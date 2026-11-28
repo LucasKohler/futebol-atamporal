@@ -9,6 +9,7 @@ import { isNavActive } from "@/lib/adminModules";
 import { api } from "@/lib/api";
 import { takeNotificationParam } from "@/lib/notifications";
 import { useSession } from "@/lib/useSession";
+import { useScrollEdges } from "./useScrollEdges";
 
 const links = [
   { href: "/", label: "Início", icon: "home" },
@@ -47,6 +48,7 @@ export function AppShell({
   // A barra inferior é a mesma para todos (decisão de design); o admin chega à Central pela Home e por "Gerenciar rodada".
   const { user, group } = useSession(false);
   const navLinks = links;
+  const edges = useScrollEdges();
 
   // Aberto pelo toque num push: ?n={id} marca o aviso como lido e sai da URL (contrato D7).
   useEffect(() => {
@@ -76,7 +78,8 @@ export function AppShell({
       </main>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-outline-variant bg-surface-container-lowest"
+        // elevation-bar só quando há conteúdo rolando por baixo (regra 27/11).
+        className={`fixed inset-x-0 bottom-0 z-30 border-t border-outline-variant bg-surface-container-lowest transition-shadow duration-base ease-standard ${edges.contentBelow ? "shadow-elevation-bar" : ""}`}
         aria-label="Principal"
       >
         <ul className="mx-auto flex max-w-lg items-stretch justify-around px-2 py-2">
