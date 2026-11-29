@@ -4,7 +4,6 @@ using FutebolAtemporal.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
@@ -21,23 +20,30 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.AuditEntry", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Action")
                         .IsRequired()
-                        .HasMaxLength(80);
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("ActorUserId");
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("CreatedAt");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid?>("EntityId");
+                    b.Property<Guid?>("EntityId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("EntityType")
                         .IsRequired()
-                        .HasMaxLength(80);
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("GroupId");
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("PayloadJson")
                         .IsRequired()
@@ -55,13 +61,16 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.FootballGroup", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("CreatedAt");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(120);
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("SettingsJson")
                         .IsRequired()
@@ -69,11 +78,13 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Slug")
                         .IsRequired()
-                        .HasMaxLength(80);
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("TimeZoneId")
                         .IsRequired()
-                        .HasMaxLength(80);
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -86,21 +97,27 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.GroupMembership", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("CreatedAt");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("GroupId");
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Role")
                         .IsRequired()
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("UserId");
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -113,7 +130,8 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.Match", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTimeOffset?>("CasualRegistrationOpensAt")
                         .HasColumnType("TEXT");
@@ -121,33 +139,42 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("TEXT");
 
-                    b.Property<Guid>("GroupId");
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Location")
                         .IsRequired()
-                        .HasMaxLength(200);
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTimeOffset?>("MonthlyRegistrationOpensAt")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Notes")
-                        .HasMaxLength(2000);
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
 
-                    b.Property<int>("PlayerLimit");
+                    b.Property<int>("PlayerLimit")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset>("StartsAt");
+                    b.Property<DateTimeOffset>("StartsAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Title")
-                        .HasMaxLength(160);
+                        .HasMaxLength(160)
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset?>("UpdatedAt");
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("Version")
-                        .IsConcurrencyToken();
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 
@@ -159,38 +186,51 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.MatchFeePayment", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
                     b.Property<decimal>("Amount")
-                        .HasPrecision(10, 2);
+                        .HasPrecision(10, 2)
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("CreatedAt");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset?>("DueAt");
+                    b.Property<DateTimeOffset?>("DueAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("GroupId");
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("MatchId");
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Notes")
-                        .HasMaxLength(500);
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset?>("PaidAt");
+                    b.Property<DateTimeOffset?>("PaidAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("PaymentSource")
                         .IsRequired()
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("PlayerProfileId");
+                    b.Property<Guid>("PlayerProfileId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid?>("RecordedByUserId");
+                    b.Property<Guid?>("RecordedByUserId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
-                        .IsConcurrencyToken();
+                        .IsConcurrencyToken()
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -207,21 +247,28 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.MatchLiveSheet", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("CreatedAt");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("MatchId");
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("SheetJson")
-                        .IsRequired();
+                        .IsRequired()
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("UpdatedAt");
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("UpdatedByUserId");
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("Version")
-                        .IsConcurrencyToken();
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 
@@ -234,29 +281,39 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.MatchRegistration", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset?>("ConfirmedAt");
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("CreatedAt");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("MatchId");
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("PlayerProfileId");
+                    b.Property<Guid>("PlayerProfileId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("PriorityClass")
                         .IsRequired()
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("UpdatedAt");
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<int?>("WaitlistPosition");
+                    b.Property<int?>("WaitlistPosition")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset?>("WithdrawnAt");
+                    b.Property<DateTimeOffset?>("WithdrawnAt")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -273,22 +330,30 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.MatchResult", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
-                    b.Property<int>("AwayScore");
+                    b.Property<int>("AwayScore")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset>("ClosedAt");
+                    b.Property<DateTimeOffset>("ClosedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("ClosedByUserId");
+                    b.Property<Guid>("ClosedByUserId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<int>("HomeScore");
+                    b.Property<int>("HomeScore")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<Guid>("MatchId");
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Notes")
-                        .HasMaxLength(2000);
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid?>("WinnerTeamId");
+                    b.Property<Guid?>("WinnerTeamId")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -301,23 +366,31 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.MatchResultRevision", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("CreatedAt");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("CreatedByUserId");
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<bool>("IsCurrent");
+                    b.Property<bool>("IsCurrent")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<Guid>("MatchId");
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Reason")
-                        .HasMaxLength(500);
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
 
-                    b.Property<int>("Revision");
+                    b.Property<int>("Revision")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("SheetJson")
-                        .IsRequired();
+                        .IsRequired()
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -332,15 +405,19 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.MatchTeam", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(40);
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
 
-                    b.Property<int>("SortOrder");
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<Guid>("TeamDrawId");
+                    b.Property<Guid>("TeamDrawId")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -352,21 +429,28 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.MatchTeamMember", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
-                    b.Property<bool>("CanPlayGoalkeeperSnapshot");
+                    b.Property<bool>("CanPlayGoalkeeperSnapshot")
+                        .HasColumnType("INTEGER");
 
                     b.Property<decimal?>("GoalkeeperRatingSnapshot")
-                        .HasPrecision(4, 2);
+                        .HasPrecision(4, 2)
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("MatchTeamId");
+                    b.Property<Guid>("MatchTeamId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("PlayerProfileId");
+                    b.Property<Guid>("PlayerProfileId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<int>("Role");
+                    b.Property<int>("Role")
+                        .HasColumnType("INTEGER");
 
                     b.Property<decimal>("SkillRatingSnapshot")
-                        .HasPrecision(4, 2);
+                        .HasPrecision(4, 2)
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -381,17 +465,22 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.MembershipBillingPeriod", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("GroupId");
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Label")
                         .IsRequired()
-                        .HasMaxLength(40);
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
 
-                    b.Property<int>("Month");
+                    b.Property<int>("Month")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<int>("Year");
+                    b.Property<int>("Year")
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 
@@ -404,33 +493,44 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.MembershipPayment", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
                     b.Property<decimal>("Amount")
                         .IsConcurrencyToken()
-                        .HasPrecision(10, 2);
+                        .HasPrecision(10, 2)
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("BillingPeriodId");
+                    b.Property<Guid>("BillingPeriodId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("CreatedAt");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("MonthlyMembershipId");
+                    b.Property<Guid>("MonthlyMembershipId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Notes")
-                        .HasMaxLength(1000);
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset?>("PaidAt");
+                    b.Property<DateTimeOffset?>("PaidAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<int>("PaymentSource");
+                    b.Property<int>("PaymentSource")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<Guid>("RecordedByUserId");
+                    b.Property<Guid>("RecordedByUserId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Status")
                         .IsConcurrencyToken()
                         .IsRequired()
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("UpdatedAt");
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -445,19 +545,25 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.MonthlyMembership", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset?>("EndedAt");
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("GroupId");
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("PlayerProfileId");
+                    b.Property<Guid>("PlayerProfileId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("StartedAt");
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -471,53 +577,70 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.NotificationCampaign", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("ActionUrl")
                         .IsRequired()
-                        .HasMaxLength(64);
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Audience")
                         .IsRequired()
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Body")
                         .IsRequired()
-                        .HasMaxLength(500);
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Category")
                         .IsRequired()
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("CreatedAt");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid?>("CreatedByUserId");
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("GroupId");
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("IdempotencyKey")
-                        .HasMaxLength(64);
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid?>("MatchId");
+                    b.Property<Guid?>("MatchId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<int>("PushDeviceCount");
+                    b.Property<int>("PushDeviceCount")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<int>("PushFailedCount");
+                    b.Property<int>("PushFailedCount")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<int>("PushSentCount");
+                    b.Property<int>("PushSentCount")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<int>("RecipientCount");
+                    b.Property<int>("RecipientCount")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("RequestHash")
-                        .HasMaxLength(64);
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Source")
                         .IsRequired()
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasMaxLength(120);
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -531,15 +654,19 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.NotificationCooldown", b =>
                 {
-                    b.Property<Guid>("GroupId");
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Category")
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("LastSentAt");
+                    b.Property<DateTimeOffset>("LastSentAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("Version")
-                        .IsConcurrencyToken();
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("GroupId", "Category");
 
@@ -549,13 +676,17 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.NotificationDelivery", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("NotificationId");
+                    b.Property<Guid>("NotificationId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("SentAt");
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("SubscriptionId");
+                    b.Property<Guid>("SubscriptionId")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -570,47 +701,63 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.PixCharge", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
                     b.Property<decimal>("Amount")
-                        .HasPrecision(10, 2);
+                        .HasPrecision(10, 2)
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset?>("ApprovedAt");
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("CreatedAt");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Description")
                         .IsRequired()
-                        .HasMaxLength(200);
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("ExpiresAt");
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("GroupId");
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("IdempotencyKey")
                         .IsRequired()
-                        .HasMaxLength(64);
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
 
-                    b.Property<bool>("IsSimulated");
+                    b.Property<bool>("IsSimulated")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Kind")
                         .IsRequired()
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid?>("MatchFeePaymentId");
+                    b.Property<Guid?>("MatchFeePaymentId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid?>("MatchId");
+                    b.Property<Guid?>("MatchId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid?>("MembershipPaymentId");
+                    b.Property<Guid?>("MembershipPaymentId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("MpPaymentId")
                         .IsRequired()
-                        .HasMaxLength(80);
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("PlayerProfileId");
+                    b.Property<Guid>("PlayerProfileId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("ProviderStatus")
-                        .HasMaxLength(40);
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("QrCode")
                         .IsRequired()
@@ -622,9 +769,11 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                     b.Property<string>("Status")
                         .IsConcurrencyToken()
                         .IsRequired()
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("UpdatedAt");
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -650,17 +799,22 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.PlayerAward", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("AwardedByUserId");
+                    b.Property<Guid>("AwardedByUserId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("MatchId");
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("PlayerProfileId");
+                    b.Property<Guid>("PlayerProfileId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Type")
                         .IsRequired()
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -675,21 +829,28 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.PlayerMatchRating", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("CreatedAt");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("MatchId");
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Notes")
-                        .HasMaxLength(1000);
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("PlayerProfileId");
+                    b.Property<Guid>("PlayerProfileId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("RatedByUserId");
+                    b.Property<Guid>("RatedByUserId")
+                        .HasColumnType("TEXT");
 
                     b.Property<decimal>("Score")
-                        .HasPrecision(4, 2);
+                        .HasPrecision(4, 2)
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -704,28 +865,37 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.PlayerProfile", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Bio")
-                        .HasMaxLength(1000);
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
 
-                    b.Property<bool>("CanPlayGoalkeeper");
+                    b.Property<bool>("CanPlayGoalkeeper")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset>("CreatedAt");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<decimal?>("GoalkeeperRating")
-                        .HasPrecision(4, 2);
+                        .HasPrecision(4, 2)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Phone")
-                        .HasMaxLength(40);
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("PhotoUrl")
-                        .HasMaxLength(500);
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
 
                     b.Property<decimal>("SkillRating")
-                        .HasPrecision(4, 2);
+                        .HasPrecision(4, 2)
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("UserId");
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -738,55 +908,71 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.PushSubscription", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Auth")
                         .IsRequired()
-                        .HasMaxLength(128);
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("CreatedAt");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset?>("DeactivatedAt");
+                    b.Property<DateTimeOffset?>("DeactivatedAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("DeviceLabel")
-                        .HasMaxLength(60);
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Endpoint")
                         .IsRequired()
-                        .HasMaxLength(2048);
+                        .HasMaxLength(2048)
+                        .HasColumnType("TEXT");
 
-                    b.Property<int>("FailureCount");
+                    b.Property<int>("FailureCount")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("FailureReason")
-                        .HasMaxLength(200);
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
 
-                    b.Property<bool>("IsActive");
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset>("LastSeenAt");
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset?>("LastSuccessAt");
+                    b.Property<DateTimeOffset?>("LastSuccessAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("P256dh")
                         .IsRequired()
-                        .HasMaxLength(256);
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid?>("SessionId");
+                    b.Property<Guid?>("SessionId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("UserAgent")
-                        .HasMaxLength(256);
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("UserId");
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("VapidKeyId")
                         .IsRequired()
-                        .HasMaxLength(16);
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SessionId");
-
                     b.HasIndex("Endpoint")
                         .IsUnique();
+
+                    b.HasIndex("SessionId");
 
                     b.HasIndex("UserId", "IsActive");
 
@@ -796,28 +982,37 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.TeamDraw", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("AlgorithmVersion")
-                        .HasMaxLength(40);
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset?>("ConfirmedAt");
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("CreatedAt");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("CreatedByUserId");
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("MatchId");
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Seed")
                         .IsRequired()
-                        .HasMaxLength(80);
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
-                    b.Property<int>("TeamCount");
+                    b.Property<int>("TeamCount")
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 
@@ -829,53 +1024,71 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.UserNotification", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("ActionUrl")
                         .IsRequired()
-                        .HasMaxLength(64);
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Body")
                         .IsRequired()
-                        .HasMaxLength(500);
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("CampaignId");
+                    b.Property<Guid>("CampaignId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Category")
                         .IsRequired()
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset?>("ClaimedUntil");
+                    b.Property<DateTimeOffset?>("ClaimedUntil")
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("CreatedAt");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("DedupeKey")
-                        .HasMaxLength(200);
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("DispatchVersion")
-                        .IsConcurrencyToken();
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
 
-                    b.Property<Guid>("GroupId");
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid?>("MatchId");
+                    b.Property<Guid?>("MatchId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset?>("NextPushAt");
+                    b.Property<DateTimeOffset?>("NextPushAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<int>("PushAttempts");
+                    b.Property<int>("PushAttempts")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<int>("PushSentCount");
+                    b.Property<int>("PushSentCount")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("PushState")
                         .IsRequired()
-                        .HasMaxLength(32);
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset?>("ReadAt");
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasMaxLength(120);
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("UserId");
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -896,51 +1109,70 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Infrastructure.Identity.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
-                    b.Property<int>("AccessFailedCount");
+                    b.Property<int>("AccessFailedCount")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("ConcurrencyStamp")
-                        .IsConcurrencyToken();
+                        .IsConcurrencyToken()
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("CreatedAt");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("DisplayName")
                         .IsRequired()
-                        .HasMaxLength(120);
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Email")
-                        .HasMaxLength(256);
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
 
-                    b.Property<bool>("EmailConfirmed");
+                    b.Property<bool>("EmailConfirmed")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<bool>("IsActive");
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<bool>("LockoutEnabled");
+                    b.Property<bool>("LockoutEnabled")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset?>("LockoutEnd");
+                    b.Property<DateTimeOffset?>("LockoutEnd")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Nickname")
-                        .HasMaxLength(80);
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("NormalizedEmail")
-                        .HasMaxLength(256);
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("NormalizedUserName")
-                        .HasMaxLength(256);
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
 
-                    b.Property<string>("PasswordHash");
+                    b.Property<string>("PasswordHash")
+                        .HasColumnType("TEXT");
 
-                    b.Property<string>("PhoneNumber");
+                    b.Property<string>("PhoneNumber")
+                        .HasColumnType("TEXT");
 
-                    b.Property<bool>("PhoneNumberConfirmed");
+                    b.Property<bool>("PhoneNumberConfirmed")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<string>("SecurityStamp");
+                    b.Property<string>("SecurityStamp")
+                        .HasColumnType("TEXT");
 
-                    b.Property<bool>("TwoFactorEnabled");
+                    b.Property<bool>("TwoFactorEnabled")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("UserName")
-                        .HasMaxLength(256);
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -957,18 +1189,24 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FutebolAtemporal.Infrastructure.Identity.UserSession", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("CreatedAt");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("ExpiresAt");
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset?>("RevokedAt");
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("SecurityStamp")
-                        .HasMaxLength(256);
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("UserId");
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -977,19 +1215,42 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                     b.ToTable("UserSessions");
                 });
 
+            modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("FriendlyName")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Xml")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DataProtectionKeys", (string)null);
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("ConcurrencyStamp")
-                        .IsConcurrencyToken();
+                        .IsConcurrencyToken()
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Name")
-                        .HasMaxLength(256);
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("NormalizedName")
-                        .HasMaxLength(256);
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -1003,15 +1264,17 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
                 {
                     b.Property<int>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
 
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+                    b.Property<string>("ClaimType")
+                        .HasColumnType("TEXT");
 
-                    b.Property<string>("ClaimType");
+                    b.Property<string>("ClaimValue")
+                        .HasColumnType("TEXT");
 
-                    b.Property<string>("ClaimValue");
-
-                    b.Property<Guid>("RoleId");
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -1023,15 +1286,17 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
                 {
                     b.Property<int>("Id")
-                        .ValueGeneratedOnAdd();
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
 
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+                    b.Property<string>("ClaimType")
+                        .HasColumnType("TEXT");
 
-                    b.Property<string>("ClaimType");
+                    b.Property<string>("ClaimValue")
+                        .HasColumnType("TEXT");
 
-                    b.Property<string>("ClaimValue");
-
-                    b.Property<Guid>("UserId");
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -1042,13 +1307,17 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<System.Guid>", b =>
                 {
-                    b.Property<string>("LoginProvider");
+                    b.Property<string>("LoginProvider")
+                        .HasColumnType("TEXT");
 
-                    b.Property<string>("ProviderKey");
+                    b.Property<string>("ProviderKey")
+                        .HasColumnType("TEXT");
 
-                    b.Property<string>("ProviderDisplayName");
+                    b.Property<string>("ProviderDisplayName")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("UserId");
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("LoginProvider", "ProviderKey");
 
@@ -1059,9 +1328,11 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserRole<System.Guid>", b =>
                 {
-                    b.Property<Guid>("UserId");
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<Guid>("RoleId");
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("UserId", "RoleId");
 
@@ -1072,13 +1343,17 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<System.Guid>", b =>
                 {
-                    b.Property<Guid>("UserId");
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
 
-                    b.Property<string>("LoginProvider");
+                    b.Property<string>("LoginProvider")
+                        .HasColumnType("TEXT");
 
-                    b.Property<string>("Name");
+                    b.Property<string>("Name")
+                        .HasColumnType("TEXT");
 
-                    b.Property<string>("Value");
+                    b.Property<string>("Value")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("UserId", "LoginProvider", "Name");
 

@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using FutebolAtemporal.Application.Notifications;
 using FutebolAtemporal.Domain.Enums;
 using FutebolAtemporal.Domain.Services;
@@ -167,6 +169,7 @@ public class NotificationsApiTests : IClassFixture<WebApplicationFactory<Program
             b.UseSetting("Database:UseSqlite", "true");
             b.UseSetting("ConnectionStrings:Default", $"Data Source=notif-prod-{Guid.NewGuid():N}.db");
             b.UseSetting("Seed:AdminPhone", AdminPhone);
+            b.UseSetting("DataProtection:CertificateBase64", TestDataProtectionCertificateBase64());
         });
         var prodClient = prod.CreateClient();
         var vapidProd = await prodClient.GetAsync("/api/notifications/vapid-public-key");
@@ -174,6 +177,14 @@ public class NotificationsApiTests : IClassFixture<WebApplicationFactory<Program
         Assert.Equal("push_not_configured", (await Json(vapidProd)).GetProperty("code").GetString());
         var health = await prodClient.GetAsync("/health");
         Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+    }
+
+    private static string TestDataProtectionCertificateBase64()
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=Notification test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
+        return Convert.ToBase64String(certificate.Export(X509ContentType.Pfx));
     }
 
     [Fact]

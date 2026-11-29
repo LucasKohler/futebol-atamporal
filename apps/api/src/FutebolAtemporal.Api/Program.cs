@@ -9,9 +9,16 @@ using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var port = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrWhiteSpace(port))
+{
+    builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+}
+
 builder.Host.UseSerilog((ctx, cfg) => ApiLogging.Configure(cfg, ctx.Configuration));
 
-builder.Services.AddInfrastructure(builder.Configuration);
+var migrateOnly = args.Contains("--migrate-only", StringComparer.OrdinalIgnoreCase);
+builder.Services.AddInfrastructure(builder.Configuration, builder.Environment, requireProductionDataProtectionCertificate: !migrateOnly);
 // A web envia e recebe estados como texto ("RegistrationClosed", "Inactive", "Paid"); números seguem aceitos.
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -50,9 +57,20 @@ app.UseCors("WebApp");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-app.MapHealthChecks("/health");
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapHealthChecks("/health/ready");
 
-await app.InitializeDatabaseAsync();
+var initializeOnStartup = app.Configuration.GetValue<bool?>("Database:InitializeOnStartup")
+    ?? !app.Environment.IsProduction();
+
+if (migrateOnly || initializeOnStartup)
+{
+    await app.InitializeDatabaseAsync();
+    if (migrateOnly)
+    {
+        return;
+    }
+}
 app.Run();
 
 public partial class Program;

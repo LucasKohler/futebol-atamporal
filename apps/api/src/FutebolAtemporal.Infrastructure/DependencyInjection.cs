@@ -24,7 +24,11 @@ namespace FutebolAtemporal.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment? environment = null,
+        bool requireProductionDataProtectionCertificate = true)
     {
         var useSqlite = configuration.GetValue("Database:UseSqlite", false);
         var connectionString = configuration.GetConnectionString("Default")
@@ -34,6 +38,9 @@ public static class DependencyInjection
             services.AddDbContext<AppDbContext>(options => options.UseSqlite(connectionString));
         else
             services.AddDbContext<AppDbContext, PostgresAppDbContext>(options => options.UseNpgsql(connectionString));
+
+        DataProtectionConfiguration.AddSharedDataProtection(
+            services, configuration, environment, requireProductionDataProtectionCertificate);
 
         services
             .AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
@@ -83,8 +90,19 @@ public static class DependencyInjection
         // cookie v2 — portanto não aceita um fa_sid que a versão nova revogou. E a versão nova não lê
         // cookies v1 (sem fa_sid). Ver SessionCookieEvents.TicketPurpose.
         services.AddOptions<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme)
-            .Configure<IDataProtectionProvider>((options, dataProtection) =>
-                options.TicketDataFormat = new TicketDataFormat(dataProtection.CreateProtector(SessionCookieEvents.TicketPurpose)));
+            .Configure<IDataProtectionProvider, IHostEnvironment>((options, dataProtection, env) =>
+            {
+                options.TicketDataFormat = new TicketDataFormat(dataProtection.CreateProtector(SessionCookieEvents.TicketPurpose));
+                if (env.IsProduction())
+                {
+                    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+                }
+                var sameSite = configuration["Auth:CookieSameSite"];
+                if (!string.IsNullOrWhiteSpace(sameSite) && Enum.TryParse<SameSiteMode>(sameSite, ignoreCase: true, out var parsedSameSite))
+                {
+                    options.Cookie.SameSite = parsedSameSite;
+                }
+            });
 
         services.AddHttpContextAccessor();
         services.AddScoped<IAuthService, AuthService>();
@@ -157,7 +175,15 @@ public static class DependencyInjection
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
+        var env = scope.ServiceProvider.GetRequiredService<IHostEnvironment>();
         var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DbInit");
+
+        var configuredAdminPhone = configuration["Seed:AdminPhone"];
+        if (env.IsProduction() && string.IsNullOrWhiteSpace(configuredAdminPhone))
+            throw new InvalidOperationException("Seed:AdminPhone é obrigatório em Production.");
+
+        if (!PhoneNormalizer.TryNormalize(configuredAdminPhone ?? "11999999999", out var adminPhone, out var phoneError))
+            throw new InvalidOperationException($"Seed:AdminPhone inválido: {phoneError}");
 
         await db.Database.MigrateAsync();
 
@@ -178,9 +204,6 @@ public static class DependencyInjection
             await db.SaveChangesAsync();
             logger.LogInformation("Seeded default football group {GroupId}", seedGroupId);
         }
-
-        if (!PhoneNormalizer.TryNormalize(configuration["Seed:AdminPhone"] ?? "11999999999", out var adminPhone, out var phoneError))
-            throw new InvalidOperationException($"Seed:AdminPhone inválido: {phoneError}");
 
         var admin = await userManager.FindByIdAsync(seedAdminId.ToString())
             ?? await userManager.FindByNameAsync(adminPhone);

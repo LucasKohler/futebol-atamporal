@@ -1,0 +1,13 @@
+bin/
+obj/
+.git/
+.gitignore
+.env
+.env.*
+*.db
+*.db-shm
+*.db-wal
+*.user
+*.suo
+node_modules/
+.vs/
