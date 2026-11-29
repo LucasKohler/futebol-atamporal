@@ -1,0 +1,220 @@
+name: ci-zero-token
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-zero-token-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  BACKEND_PROJECT: 'apps/api/FutebolAtemporal.slnx'
+  WEB_DIR: 'apps/web'
+  DOTNET_FALLBACK: '10.0.x'
+  NODE_VERSION: '24'
+
+jobs:
+  detect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.detect.outputs.backend }}
+      backend_project: ${{ steps.detect.outputs.backend_project }}
+      web: ${{ steps.detect.outputs.web }}
+      web_dir: ${{ steps.detect.outputs.web_dir }}
+      global_json: ${{ steps.detect.outputs.global_json }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: detect
+        name: Detectar componentes sem ignorar ambiguidades
+        shell: python
+        run: |
+          import os
+          from pathlib import Path
+          root=Path.cwd().resolve()
+          backend_cfg=os.environ.get('BACKEND_PROJECT','')
+          web_cfg=os.environ.get('WEB_DIR','')
+          backend_path=(root/backend_cfg).resolve()
+          web_pkg=(root/web_cfg/'package.json').resolve()
+          if not backend_path.is_relative_to(root) or not backend_path.is_file():
+              raise SystemExit(f'Backend: caminho inválido ({backend_cfg})')
+          if not web_pkg.is_relative_to(root) or not web_pkg.is_file():
+              raise SystemExit(f'Web: package.json inválido em ({web_cfg})')
+          if not (root/web_cfg/'package-lock.json').is_file():
+              raise SystemExit('Web: package-lock.json obrigatório para npm ci')
+          values={
+              'backend':'true',
+              'backend_project':backend_path.relative_to(root).as_posix(),
+              'web':'true',
+              'web_dir':(root/web_cfg).relative_to(root).as_posix(),
+              'global_json':'global.json' if (root/'global.json').is_file() else ''
+          }
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:
+              for key,value in values.items():
+                  if '\n' in value or '\r' in value:
+                      raise SystemExit('Nome de caminho inválido')
+                  out.write(f'{key}={value}\n')
+
+  dotnet-backend:
+    needs: detect
+    if: needs.detect.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: ${{ needs.detect.outputs.global_json }}
+          dotnet-version: ${{ needs.detect.outputs.global_json == '' && env.DOTNET_FALLBACK || '' }}
+      - name: Restore, build e testes
+        env:
+          PROJECT: ${{ needs.detect.outputs.backend_project }}
+        run: |
+          dotnet restore "$PROJECT"
+          dotnet build "$PROJECT" --no-restore --configuration Release
+          dotnet test "$PROJECT" --no-build --configuration Release --logger trx --results-directory ci-reports/dotnet
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: dotnet-test-failures
+          path: ci-reports/dotnet
+          retention-days: 7
+          if-no-files-found: ignore
+
+  web-frontend:
+    needs: detect
+    if: needs.detect.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: ${{ needs.detect.outputs.web_dir }}/package-lock.json
+      - name: Dependências, lint, tipos, testes unitários e build
+        working-directory: ${{ needs.detect.outputs.web_dir }}
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm run test --if-present
+          npm run build
+      - name: E2E headless (executa quando Playwright estiver configurado no projeto)
+        working-directory: ${{ needs.detect.outputs.web_dir }}
+        env:
+          CI: 'true'
+          PLAYWRIGHT_HTML_OPEN: never
+        run: |
+          if [ -f playwright.config.ts ] || [ -f playwright.config.js ]; then
+            npx --no-install playwright install --with-deps chromium
+            npx --no-install playwright test --reporter=line,html
+          else
+            echo "Playwright ainda não configurado nesta branch; etapa E2E ignorada." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-failure-report
+          path: |
+            ${{ needs.detect.outputs.web_dir }}/playwright-report
+            ${{ needs.detect.outputs.web_dir }}/test-results
+          retention-days: 7
+          if-no-files-found: ignore
+
+  security-scanners:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scanners CLI sem LLM, com relatórios e códigos de saída
+        shell: bash
+        run: |
+          mkdir -p ci-reports/security
+          set +e
+          docker run --rm -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
+            -v "$PWD:/src:ro" -v "$PWD/ci-reports/security:/reports" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1 git /src --redact=100 \
+            --report-format json --report-path /reports/gitleaks.json --exit-code 1
+          echo "gitleaks=$?" >> ci-reports/security/status.env
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/ci-reports/security:/reports" \
+            semgrep/semgrep:1.187.0 semgrep scan --config p/default --metrics=off \
+            --strict --error --json --output /reports/semgrep.json /src
+          echo "semgrep=$?" >> ci-reports/security/status.env
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/ci-reports/security:/reports" \
+            aquasec/trivy:0.76.2 fs --scanners vuln --severity HIGH,CRITICAL \
+            --format json --output /reports/trivy.json --exit-code 1 \
+            --skip-dirs /src/.git --skip-dirs /src/ci-reports /src
+          echo "trivy=$?" >> ci-reports/security/status.env
+      - name: Resumo compacto e portão de segurança
+        if: always()
+        shell: python
+        run: |
+          import json,os
+          from pathlib import Path
+          root=Path('ci-reports/security'); root.mkdir(parents=True,exist_ok=True)
+          status={}
+          if (root/'status.env').exists():
+              status=dict(line.split('=',1) for line in (root/'status.env').read_text().splitlines() if '=' in line)
+          summary={'scanners':{},'passed':True}
+          for name in ['gitleaks','semgrep','trivy']:
+              p=root/f'{name}.json'; valid=False; findings=None
+              try:
+                  data=json.loads(p.read_text());valid=True
+                  if name=='gitleaks': findings=len(data or [])
+                  elif name=='semgrep': findings=len(data.get('results',[]))
+                  else: findings=sum(len(r.get('Vulnerabilities') or []) for r in data.get('Results',[]))
+              except (OSError,ValueError,TypeError): pass
+              ok=status.get(name)=='0' and valid
+              summary['scanners'][name]={'exit_code':status.get(name),'valid_report':valid,'findings':findings,'passed':ok}
+              summary['passed'] &= ok
+          (root/'summary.json').write_text(json.dumps(summary,separators=(',',':')))
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
+              out.write('## Segurança — CI sem chamadas de LLM\n\n')
+              for name,item in summary['scanners'].items():
+                  out.write(f'- {name}: {"passou" if item["passed"] else "bloqueado/erro"}; achados={item["findings"]}; exit={item["exit_code"]}\n')
+          if not summary['passed']: raise SystemExit(1)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: security-json
+          path: ci-reports/security
+          retention-days: 7
+          if-no-files-found: error
+
+  ci-required:
+    name: ci-required
+    needs: [detect, dotnet-backend, web-frontend, security-scanners]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Agregar sem aceitar erro/cancelamento como verde
+        env:
+          DETECT: ${{ needs.detect.result }}
+          BACKEND_PRESENT: ${{ needs.detect.outputs.backend }}
+          BACKEND: ${{ needs.dotnet-backend.result }}
+          WEB_PRESENT: ${{ needs.detect.outputs.web }}
+          WEB: ${{ needs.web-frontend.result }}
+          SECURITY: ${{ needs.security-scanners.result }}
+        shell: bash
+        run: |
+          test "$DETECT" = success
+          test "$SECURITY" = success
+          if [ "$BACKEND_PRESENT" = true ]; then test "$BACKEND" = success; else test "$BACKEND" = skipped; fi
+          if [ "$WEB_PRESENT" = true ]; then test "$WEB" = success; else test "$WEB" = skipped; fi
