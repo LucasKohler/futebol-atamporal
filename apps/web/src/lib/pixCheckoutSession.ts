@@ -1,6 +1,13 @@
 import type { PixCharge } from "./api";
 
-export type CheckoutOpen = { key: string; charge: PixCharge; regenerate: () => Promise<void> };
+export type CheckoutMeta = { title?: string; subtitle?: string };
+export type CheckoutOpen = {
+  key: string;
+  charge: PixCharge;
+  regenerate: () => Promise<void>;
+  title?: string;
+  subtitle?: string;
+};
 
 /**
  * Sessões do checkout Pix na folha de Pagamentos. Cada abertura cria uma sessão; fechar a folha ou abrir outro
@@ -23,16 +30,23 @@ export function createCheckoutSessions(deps: {
   const now = deps.now ?? Date.now;
 
   /** Abre o checkout de `key`: reusa o Pix pendente válido ou gera um novo. */
-  async function start(key: string, create: () => Promise<PixCharge>, existing: PixCharge | null) {
+  async function start(key: string, create: () => Promise<PixCharge>, existing: PixCharge | null, meta?: CheckoutMeta) {
     const session = ++current; // abrir outro checkout invalida qualquer operação anterior
     deps.setError(null);
+    const openPayload = (charge: PixCharge, regenerate: () => Promise<void>): CheckoutOpen => ({
+      key,
+      charge,
+      regenerate,
+      ...(meta?.title !== undefined ? { title: meta.title } : {}),
+      ...(meta?.subtitle !== undefined ? { subtitle: meta.subtitle } : {}),
+    });
     const regenerate = async () => {
       const charge = await create();
       if (session !== current) return; // folha fechada ou substituída enquanto esperava: descarta
-      deps.open({ key, charge, regenerate });
+      deps.open(openPayload(charge, regenerate));
     };
     if (existing && existing.status === "Pending" && Date.parse(existing.expiresAt) > now()) {
-      deps.open({ key, charge: existing, regenerate });
+      deps.open(openPayload(existing, regenerate));
       return;
     }
     deps.setBusy(() => key);

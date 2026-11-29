@@ -118,4 +118,16 @@ describe("checkout Pix: respostas tardias não reabrem nem substituem a folha", 
     expect(t.reloads).toBe(1);
     expect(t.busy).toBeNull();
   });
+
+  it("preserva título e subtítulo da obrigação (07d) ao abrir e ao regenerar o Pix", async () => {
+    const t = setup();
+    const meta = { title: "Pagar com Pix", subtitle: "Pelada de quinta · Pague até 23:59 de 29/11." };
+    await t.s.start("d:1", () => Promise.resolve(charge("c2")), charge("c1"), meta);
+    expect(t.sheet?.title).toBe(meta.title);
+    expect(t.sheet?.subtitle).toBe(meta.subtitle);
+    await t.sheet!.regenerate();
+    expect(t.sheet?.charge.id).toBe("c2");
+    expect(t.sheet?.title).toBe(meta.title);
+    expect(t.sheet?.subtitle).toBe(meta.subtitle);
+  });
 });

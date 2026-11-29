@@ -179,34 +179,41 @@ export default function PartidaPage() {
         ) : (
           <>
             <section aria-labelledby="partida-titulo" className="rounded-xl border border-outline-variant bg-surface-container-lowest p-md sm:p-lg">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 id="partida-titulo" className="text-headline-md">
-                    {match.title || "Partida"}
-                  </h2>
-                  <p className="mt-1 text-body-md text-on-surface-variant">{formatWhen(match.startsAt, group?.timeZoneId)}</p>
-                  <p className="text-body-md text-on-surface-variant">{match.location}</p>
-                </div>
-                <span className="rounded-full bg-secondary-container px-3 py-1 text-label-md text-on-secondary-container">
-                  {match.confirmedCount}/{match.playerLimit} vagas
-                </span>
+              <div>
+                <h2 id="partida-titulo" className="text-headline-md">
+                  {match.title || "Partida"}
+                </h2>
+                <p className="mt-1 text-body-md text-on-surface-variant">
+                  {formatWhen(match.startsAt, zone)} · {match.location}
+                </p>
               </div>
 
-              <dl className="mt-md grid grid-cols-3 gap-2 text-center">
-                <Stat label="Confirmados" value={match.confirmedCount} />
-                <Stat label="Vagas livres" value={match.spotsRemaining} />
-                <Stat label="Na fila" value={match.waitlistCount} />
-              </dl>
-
-              <p className="mt-md text-label-md text-on-surface-variant">Status: {matchStatusLabel(match.status)}</p>
-              {detail.myStatus ? (
-                <p className="mt-1 text-body-md">
-                  Seu status: <strong>{registrationStatusLabel(detail.myStatus)}</strong>
-                  {detail.myWaitlistPosition ? <strong> · {detail.myWaitlistPosition}º na fila</strong> : null}
-                </p>
-              ) : (
-                <p className="mt-1 text-body-md text-on-surface-variant">Você ainda não está na lista.</p>
-              )}
+              <div className="mt-md flex flex-wrap items-center gap-2" aria-label="Resumo da partida">
+                <span className="rounded-full bg-secondary-container px-3 py-1 text-label-md text-on-secondary-container">
+                  {match.confirmedCount}/{match.playerLimit} vagas · fila {match.waitlistCount}
+                </span>
+                <span className="rounded-full bg-surface-container-low px-3 py-1 text-label-md text-on-surface-variant">
+                  {matchStatusLabel(match.status)}
+                </span>
+                <span
+                  className={`rounded-full px-3 py-1 text-label-md ${
+                    detail.myStatus === "Confirmed"
+                      ? "bg-success-bg text-success"
+                      : detail.myStatus === "Waitlisted"
+                        ? "bg-warning-bg text-warning-strong"
+                        : "bg-surface-container-low text-on-surface-variant"
+                  }`}
+                >
+                  {detail.myStatus ? (
+                    <>
+                      Seu status: {registrationStatusLabel(detail.myStatus)}
+                      {detail.myWaitlistPosition ? ` · ${detail.myWaitlistPosition}º na fila` : ""}
+                    </>
+                  ) : (
+                    "Seu status: Fora da lista"
+                  )}
+                </span>
+              </div>
 
               {windows?.isConfigured && windows.monthlyOpensAt && windows.casualOpensAt ? (
                 <p className="mt-sm text-body-md text-on-surface-variant">
@@ -214,7 +221,7 @@ export default function PartidaPage() {
                 </p>
               ) : null}
               {canJoin && windowNotice ? <p className="mt-sm text-body-md" role="status">{windowNotice}</p> : null}
-              <div className="mt-lg flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <div className="mt-md flex flex-col gap-2">
                 {canJoin ? (
                   <button
                     type="button"
@@ -223,21 +230,20 @@ export default function PartidaPage() {
                       if (windows?.isAdminEarlyBypass) setEarlyJoin(true);
                       else void run(() => api.joinMatch(match.id), "Inscrição registrada.");
                     }}
-                    className={primaryButton}
+                    className={`${primaryButton} w-full`}
                   >
                     {windows?.isAdminEarlyBypass ? "Entrar antes na fila" : "Entrar na lista"}
                   </button>
                 ) : frozen ? (
                   <p className="text-body-md text-on-surface-variant">
-                    A partida já começou: o elenco está fechado. Se não puder jogar, avise o admin; a ausência é registrada no
-                    fechamento.
+                    Elenco fechado após o início. Não vai jogar? Avise o admin.
                   </p>
                 ) : (
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => run(() => api.leaveMatch(match.id), "Você saiu da lista.")}
-                    className={secondaryButton}
+                    className={`${secondaryButton} w-full`}
                   >
                     Sair da lista
                   </button>
@@ -245,7 +251,7 @@ export default function PartidaPage() {
                 <button
                   type="button"
                   disabled={busy}
-                  className={secondaryButton}
+                  className={`${secondaryButton} w-full`}
                   onClick={() => run(async () => undefined, "Lista atualizada.")}
                 >
                   Atualizar lista
@@ -259,18 +265,23 @@ export default function PartidaPage() {
               {notice ? <p className="mt-md text-label-md text-on-surface-variant">{notice}</p> : null}
             </section>
 
-            {["Drawn", "InProgress", "AwaitingClose"].includes(match.status) ? <PublicLiveDay matchId={match.id} matchStatus={match.status} /> : null}
-
             {draw ? <ConfirmedTeams draw={draw} /> : null}
+
+            {["Drawn", "InProgress", "AwaitingClose"].includes(match.status) ? <PublicLiveDay matchId={match.id} matchStatus={match.status} /> : null}
 
             {detail.myStatus === "Confirmed" ? <PaymentsLink text="A diária desta pelada é lançada quando o admin fecha a rodada." /> : null}
 
-            <section className="rounded-xl border-l-4 border-pitch-green-container bg-surface-container-low p-md">
-              <h3 className="text-label-md">Ordem da fila</h3>
-              <p className="mt-1 text-body-md text-on-surface-variant">
+            <details className="rounded-xl border-l-4 border-pitch-green-container bg-surface-container-low px-md py-2">
+              <summary className={`flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 rounded-lg text-label-md text-fg ${focusRing}`}>
+                <span>Como funciona a fila</span>
+                <span aria-hidden="true" className="text-on-surface-variant">
+                  ▾
+                </span>
+              </summary>
+              <p className="pb-2 pt-1 text-body-md text-on-surface-variant">
                 As inscrições entram no fim da fila. Vagas liberadas seguem a posição atual. Em exceções, o admin pode ajustar a ordem.
               </p>
-            </section>
+            </details>
 
             {isAdmin ? <RegistrationControls key={match.id} detail={detail} ownId={user?.playerProfileId}
               locked={frozen || match.status === "Cancelled" || match.status === "Completed"}
@@ -325,15 +336,6 @@ export default function PartidaPage() {
         <p className="text-label-md text-on-surface-variant">Olá, {playerDisplayName(user?.registeredName, user?.nickname)}</p>
       </div>
     </AppShell>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-lg bg-surface-container-low px-2 py-2">
-      <dt className="text-label-sm text-on-surface-variant">{label}</dt>
-      <dd className="text-headline-md">{value}</dd>
-    </div>
   );
 }
 
