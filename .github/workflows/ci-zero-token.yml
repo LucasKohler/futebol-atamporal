@@ -82,6 +82,16 @@ jobs:
           dotnet restore "$PROJECT"
           dotnet build "$PROJECT" --no-restore --configuration Release
           dotnet test "$PROJECT" --no-build --configuration Release --logger trx --results-directory ci-reports/dotnet
+      - name: Auditoria de pacotes NuGet vulneráveis
+        env:
+          PROJECT: ${{ needs.detect.outputs.backend_project }}
+        run: |
+          output=$(dotnet list "$PROJECT" package --vulnerable --include-transitive)
+          echo "$output"
+          if echo "$output" | grep -qE "^\s*>"; then
+            echo "::error::Pacotes NuGet vulneraveis encontrados."
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
