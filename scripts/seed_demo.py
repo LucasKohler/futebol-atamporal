@@ -21,11 +21,21 @@ def remap(value, mapping):
         return [remap(v, mapping) for v in value]
     return mapping.get(value.upper(), value) if isinstance(value, str) else value
 
+def quote_identifier(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
 def insert_copy(db, table, row, changes):
     data = dict(row)
     data.update(changes)
-    cols = list(data)
-    db.execute(f"INSERT INTO {table} ({','.join(cols)}) VALUES ({','.join('?' for _ in cols)})", [data[c] for c in cols])
+    target = quote_identifier(table)
+    columns = ", ".join(quote_identifier(column) for column in data)
+    placeholders = ", ".join("?" for _ in data)
+    # SQLite binds values; identifiers must be quoted separately.
+    db.execute(  # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
+        f"INSERT INTO {target} ({columns}) VALUES ({placeholders})",
+        tuple(data.values()),
+    )
 
 def main():
     if not DB.exists():
