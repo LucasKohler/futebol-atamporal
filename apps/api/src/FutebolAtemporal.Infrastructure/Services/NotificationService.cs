@@ -207,16 +207,15 @@ public sealed class NotificationService : INotificationService, INotificationTri
 
     public async Task MarkReadAsync(Guid userId, Guid notificationId, CancellationToken ct = default)
     {
-        var notif = await _db.UserNotifications
-            .FirstOrDefaultAsync(n => n.Id == notificationId && n.UserId == userId, ct);
-        if (notif is null)
-            throw new NotFoundException("Notificação não encontrada.", "not_found");
+        var notification = _db.UserNotifications.Where(n => n.Id == notificationId && n.UserId == userId);
+        var readAt = DateTimeOffset.UtcNow;
 
-        if (notif.ReadAt is null)
-        {
-            notif.ReadAt = DateTimeOffset.UtcNow;
-            await _db.SaveChangesAsync(ct);
-        }
+        // O estado de leitura pode mudar sem alterar a DispatchVersion do despachante.
+        var updated = await notification.Where(n => n.ReadAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(n => n.ReadAt, readAt), ct);
+
+        if (updated == 0 && !await notification.AnyAsync(ct))
+            throw new NotFoundException("Notificação não encontrada.", "not_found");
     }
 
     public async Task<ReadAllNotificationsResponseDto> MarkAllReadAsync(Guid userId, Guid groupId, CancellationToken ct = default)
@@ -225,18 +224,12 @@ public sealed class NotificationService : INotificationService, INotificationTri
             throw new DomainException("groupId é obrigatório.", "validation_failed");
         await AccessHelper.RequireMemberAsync(_db, userId, groupId, ct);
 
-        var unread = await _db.UserNotifications
+        var readAt = DateTimeOffset.UtcNow;
+        var updated = await _db.UserNotifications
             .Where(n => n.UserId == userId && n.GroupId == groupId && n.ReadAt == null)
-            .ToListAsync(ct);
+            .ExecuteUpdateAsync(setters => setters.SetProperty(n => n.ReadAt, readAt), ct);
 
-        var now = DateTimeOffset.UtcNow;
-        foreach (var n in unread)
-            n.ReadAt = now;
-
-        if (unread.Count > 0)
-            await _db.SaveChangesAsync(ct);
-
-        return new ReadAllNotificationsResponseDto(unread.Count);
+        return new ReadAllNotificationsResponseDto(updated);
     }
 
     // ---------- Admin ----------
