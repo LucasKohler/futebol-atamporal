@@ -71,8 +71,6 @@
   --team-black: var(--neutral-900);
   --team-green: var(--green-600);
   --team-green-text: var(--green-700);
-  --scrim: rgba(11, 28, 48, 0.48);
-  --elevation-sheet: 0 -8px 32px rgba(11, 28, 48, 0.18), 0 8px 24px rgba(11, 28, 48, 0.12);
 
   /* Espaço, raio e toque */
   --space-1: 4px;
