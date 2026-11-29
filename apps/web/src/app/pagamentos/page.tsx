@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { Sheet } from "@/components/Sheet";
 import { AdminEmpty, AdminError, AdminLoading, StatusBadge, type BadgeTone } from "@/components/admin/AdminCard";
-import { focusRing, primaryButton, secondaryButton } from "@/components/admin/ui";
+import { focusRing, primaryButton } from "@/components/admin/ui";
 import { PixCheckout } from "@/components/pix/PixCheckout";
 import { usePixFocusReturn } from "@/components/pix/usePixFocusReturn";
 import { formatMoney } from "@/lib/adminFilters";
 import { api, MyMatchDayPayment, MyPayments, PixCharge, type PaymentSource } from "@/lib/api";
 import { dueAtText, isLaunchedOpenFee, isSettled, matchFeeBadge } from "@/lib/pix";
+import { createCheckoutSessions } from "@/lib/pixCheckoutSession";
 import { monthName } from "@/lib/season";
 import { useSession } from "@/lib/useSession";
 
@@ -25,7 +27,8 @@ function sourceText(source: PaymentSource, paidAt: string | null) {
   return source === "Pix" ? `Pago via Pix${when}` : source === "Manual" ? `Baixa registrada pelo admin${when}` : "";
 }
 
-type Open = { key: string; charge: PixCharge; regenerate: () => Promise<void> };
+type OpenMeta = { title: string; subtitle?: string };
+type Open = { key: string; title: string; subtitle?: string; charge: PixCharge; regenerate: () => Promise<void> };
 
 /** Atrasadas primeiro, depois as lançadas do dia; o resto mantém a ordem da API. */
 function feeRank(d: MyMatchDayPayment) {
@@ -53,7 +56,7 @@ export default function PagamentosPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
-  const checkoutRef = useRef<HTMLDivElement>(null);
+  const sessionsRef = useRef(createCheckoutSessions());
   const { remember, restore } = usePixFocusReturn();
 
   const load = useCallback(async () => {
@@ -66,7 +69,47 @@ export default function PagamentosPage() {
     load().catch((e) => setError(e instanceof Error ? e.message : "Não foi possível carregar seus pagamentos."));
   }, [load]);
 
-  // Vindo da Home ("Pagar R$ X com Pix"): abre o checkout da diária pedida uma única vez.
+  const closeSheet = useCallback(() => {
+    const closedKey = open?.key ?? sessionsRef.current.activeKey();
+    sessionsRef.current.close();
+    setBusyKey(null);
+    setOpen(null);
+    if (closedKey) restore(closedKey);
+    // Atualiza status e o Pix ativo (o botão passa a "Continuar pagamento Pix").
+    load().catch(() => undefined);
+  }, [open?.key, restore, load]);
+
+  const start = useCallback(
+    async (key: string, meta: OpenMeta, create: () => Promise<PixCharge>, existing: PixCharge | null) => {
+      const token = sessionsRef.current.start(key);
+      setActionError(null);
+      remember(); // gatilho atual; volta a ele ao fechar a folha
+      const regenerate = async () => {
+        const charge = await create();
+        if (!sessionsRef.current.isCurrent(token)) return;
+        setOpen({ key, title: meta.title, subtitle: meta.subtitle, charge, regenerate });
+      };
+      if (existing && existing.status === "Pending" && Date.parse(existing.expiresAt) > Date.now()) {
+        setOpen({ key, title: meta.title, subtitle: meta.subtitle, charge: existing, regenerate });
+        return;
+      }
+      setBusyKey(key);
+      try {
+        await regenerate();
+      } catch (e) {
+        if (!sessionsRef.current.isCurrent(token)) return;
+        setActionError(e instanceof Error ? e.message : "Não foi possível gerar o Pix.");
+        await load().catch(() => undefined); // ex.: 409 já pago: atualiza a lista
+      } finally {
+        if (sessionsRef.current.isCurrent(token)) {
+          setBusyKey(null);
+        }
+      }
+    },
+    [load, remember],
+  );
+
+  // Vindo da Home ("Pagar R$ X com Pix"): abre o checkout da diária pedida uma única vez, sem poluir histórico.
   const autoOpened = useRef(false);
   useEffect(() => {
     if (!data || autoOpened.current) return;
@@ -76,63 +119,18 @@ export default function PagamentosPage() {
     window.history.replaceState(null, "", window.location.pathname);
     const d = data.matchDays.find((x) => x.matchId === matchId);
     const off = !data.gateway.isConfigured || data.gateway.mode === "Unconfigured";
-    if (d && isLaunchedOpenFee(d) && !off) start(`d:${d.matchId}`, () => api.createMatchDayPix(d.matchId), d.activePix);
-  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (open) checkoutRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
-  }, [open?.key]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  async function start(key: string, create: () => Promise<PixCharge>, existing: PixCharge | null) {
-    setActionError(null);
-    remember(); // gatilho atual; volta a ele ao fechar o checkout
-    const regenerate = async () => {
-      const charge = await create();
-      setOpen({ key, charge, regenerate });
-    };
-    if (existing && existing.status === "Pending" && Date.parse(existing.expiresAt) > Date.now()) {
-      setOpen({ key, charge: existing, regenerate });
-      return;
+    if (d && isLaunchedOpenFee(d) && !off) {
+      const note = feeNote(d, group?.timeZoneId);
+      const subtitle = [d.matchTitle || "Diária da pelada", note].filter(Boolean).join(" · ");
+      void start(`d:${d.matchId}`, { title: "Pagar com Pix", subtitle }, () => api.createMatchDayPix(d.matchId), d.activePix);
     }
-    setBusyKey(key);
-    try {
-      await regenerate();
-    } catch (e) {
-      setActionError(e instanceof Error ? e.message : "Não foi possível gerar o Pix.");
-      await load().catch(() => undefined); // ex.: 409 já pago: atualiza a lista
-    } finally {
-      setBusyKey(null);
-    }
-  }
+  }, [data, group?.timeZoneId, start]);
 
   if (loading) return <div className="flex min-h-dvh items-center justify-center">Carregando…</div>;
 
   const pixOff = data && (!data.gateway.isConfigured || data.gateway.mode === "Unconfigured");
   const nothing = data && data.memberships.length === 0 && data.matchDays.length === 0;
   const matchDays = data ? [...data.matchDays].sort((a, b) => feeRank(a) - feeRank(b)) : [];
-
-  /** Checkout Pix aberto logo abaixo do item que o pediu (antes abria no fim da lista). */
-  const checkoutFor = (key: string) =>
-    open && open.key === key ? (
-      <div ref={checkoutRef} className="mt-md flex scroll-mt-20 flex-col gap-sm border-t border-line-subtle pt-md">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-subtitle">Pagar com Pix</h3>
-          <button
-            type="button"
-            className={secondaryButton}
-            onClick={() => {
-              setOpen(null);
-              restore(key);
-              // Atualiza status e o Pix ativo (o botão passa a "Continuar pagamento Pix").
-              load().catch(() => undefined);
-            }}
-          >
-            Fechar
-          </button>
-        </div>
-        <PixCheckout key={open.charge.id} initialCharge={open.charge} onRegenerate={open.regenerate} onSettled={() => load().catch(() => undefined)} />
-      </div>
-    ) : null;
 
   return (
     <AppShell>
@@ -183,18 +181,24 @@ export default function PagamentosPage() {
                           </div>
                           <StatusBadge tone={ob.tone}>{m.status === "Paid" ? "Mensalidade paga" : ob.label}</StatusBadge>
                         </div>
-                        {!settled && !pixOff && open?.key !== key ? (
+                        {!settled && !pixOff ? (
                           <button
                             type="button"
                             disabled={busyKey === key}
                             className={`${primaryButton} mt-md w-full sm:w-auto`}
                             data-pix-trigger={key}
-                            onClick={() => start(key, () => api.createMembershipPix(m.paymentId), m.activePix)}
+                            onClick={() =>
+                              void start(
+                                key,
+                                { title: "Pagar com Pix", subtitle: `${monthName(m.month)} de ${m.year}` },
+                                () => api.createMembershipPix(m.paymentId),
+                                m.activePix,
+                              )
+                            }
                           >
                             {busyKey === key ? "Gerando Pix…" : hasActive ? "Continuar pagamento Pix" : `Pagar ${formatMoney(m.amount)} com Pix`}
                           </button>
                         ) : null}
-                        {checkoutFor(key)}
                       </li>
                     );
                   })}
@@ -238,13 +242,23 @@ export default function PagamentosPage() {
                           </div>
                           <StatusBadge tone={ob.tone}>{d.status === "Paid" ? "Diária paga" : ob.label}</StatusBadge>
                         </div>
-                        {payable && !pixOff && open?.key !== key ? (
+                        {payable && !pixOff ? (
                           <button
                             type="button"
                             disabled={busyKey === key}
                             className={`${primaryButton} mt-md w-full sm:w-auto`}
                             data-pix-trigger={key}
-                            onClick={() => start(key, () => api.createMatchDayPix(d.matchId), d.activePix)}
+                            onClick={() =>
+                              void start(
+                                key,
+                                {
+                                  title: "Pagar com Pix",
+                                  subtitle: [d.matchTitle || "Diária da pelada", note].filter(Boolean).join(" · "),
+                                },
+                                () => api.createMatchDayPix(d.matchId),
+                                d.activePix,
+                              )
+                            }
                           >
                             {busyKey === key
                               ? "Gerando Pix…"
@@ -253,7 +267,6 @@ export default function PagamentosPage() {
                                 : `Pagar ${formatMoney(d.amount)} com Pix`}
                           </button>
                         ) : null}
-                        {checkoutFor(key)}
                       </li>
                     );
                   })}
@@ -264,6 +277,18 @@ export default function PagamentosPage() {
         )}
 
       </div>
+      <Sheet open={!!open} title={open?.title ?? "Pagar com Pix"} subtitle={open?.subtitle} onClose={closeSheet}>
+        {open ? (
+          <PixCheckout
+            key={open.charge.id}
+            initialCharge={open.charge}
+            onRegenerate={open.regenerate}
+            onSettled={() => load().catch(() => undefined)}
+            autoFocus={false}
+            embedded
+          />
+        ) : null}
+      </Sheet>
     </AppShell>
   );
 }

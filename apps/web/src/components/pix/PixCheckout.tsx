@@ -17,9 +17,12 @@ export function PixCheckout({
   onRegenerate,
   allowSimulate = false,
   autoFocus = true,
+  embedded = false,
 }: {
   /** Move o foco para o checkout ao montar (padrão). */
   autoFocus?: boolean;
+  /** Quando embutido na folha modal (`Sheet`), remove a borda externa redundante. */
+  embedded?: boolean;
   initialCharge: PixCharge;
   /** Chamado uma vez quando o servidor confirma o pagamento. */
   onSettled?: (charge: PixCharge) => void;
@@ -189,7 +192,11 @@ export function PixCheckout({
       }}
       tabIndex={-1}
       aria-label={`Pagamento Pix: ${charge.description}`}
-      className={`flex flex-col gap-md rounded-xl border-2 border-pitch-green-container bg-surface-container-lowest p-md ${focusRing}`}
+      className={
+        embedded
+          ? `flex flex-col gap-md ${focusRing}`
+          : `flex flex-col gap-md rounded-xl border-2 border-pitch-green-container bg-surface-container-lowest p-md ${focusRing}`
+      }
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-headline-md">{formatMoney(charge.amount)}</p>

@@ -34,6 +34,7 @@ const config: Config = {
         danger: { DEFAULT: v("danger-text"), strong: v("danger-text-strong"), bg: v("danger-bg") },
         info: { DEFAULT: v("info-text"), bg: v("info-bg") },
         team: { red: v("team-red"), black: v("team-black"), green: v("team-green"), "green-text": v("team-green-text") },
+        scrim: v("scrim"),
 
         // Aliases Material 3 (compatibilidade) → tokens do DS
         background: v("bg-page"),
@@ -90,6 +91,9 @@ const config: Config = {
         badge: v("radius-sm"),
         control: v("radius-md"),
         card: v("radius-lg"),
+      },
+      boxShadow: {
+        sheet: v("elevation-sheet"),
       },
     },
   },
