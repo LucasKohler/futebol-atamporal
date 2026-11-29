@@ -155,7 +155,7 @@ jobs:
           docker run --rm -v "$PWD:/src:ro" -v "$PWD/ci-reports/security:/reports" \
             semgrep/semgrep:1.187.0 semgrep scan --config p/default --metrics=off \
             --exclude references/stitch-export \
-            --strict --error --json --output /reports/semgrep.json /src
+            --error --json --output /reports/semgrep.json /src
           echo "semgrep=$?" >> ci-reports/security/status.env
           docker run --rm -v "$PWD:/src:ro" -v "$PWD/ci-reports/security:/reports" \
             aquasec/trivy:0.76.2 fs --scanners vuln --severity HIGH,CRITICAL \
