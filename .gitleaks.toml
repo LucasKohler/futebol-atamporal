@@ -1,0 +1,10 @@
+# Allowlist estreita para literais ficticios de teste HMAC/Webhook (sem segredos reais).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fixtures ficticias de teste de assinatura Pix/Mercado Pago"
+paths = [
+  '''^apps/api/tests/FutebolAtemporal\.Domain\.Tests/PixPoliciesTests\.cs$''',
+  '''^apps/api/tests/FutebolAtemporal\.Api\.Tests/PixMercadoPagoApiTests\.cs$''',
+]

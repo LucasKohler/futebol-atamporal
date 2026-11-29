@@ -8,5 +8,6 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 ENV ASPNETCORE_URLS=http://+:5080
+USER app
 EXPOSE 5080
 ENTRYPOINT ["dotnet", "FutebolAtemporal.Api.dll"]
