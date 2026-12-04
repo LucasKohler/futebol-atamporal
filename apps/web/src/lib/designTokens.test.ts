@@ -174,7 +174,6 @@ export const PENDING_MIGRATION = new Set<string>([
   "components/admin/MatchControls.tsx",
   "components/admin/RoundStepper.tsx",
   "components/admin/ScoreStepper.tsx",
-  "components/admin/live/CloseDayTab.tsx",
   "components/admin/live/SavesCounter.tsx",
   "components/pix/PaymentsLink.tsx",
 ]);
