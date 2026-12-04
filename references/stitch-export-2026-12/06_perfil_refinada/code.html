@@ -1,0 +1,392 @@
+<!DOCTYPE html><html lang="pt-BR"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>06 · Perfil — Futebol Atemporal</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ink-1000': '#050506',
+        'ink-950': '#0A0A0B',
+        'ink-900': '#121214',
+        'ink-850': '#1C1C20',
+        'ink-800': '#27272C',
+        'ink-700': '#3A3A41',
+        'ink-600': '#6E6E78',
+        'gray-500': '#8A8A94',
+        'gray-400': '#A1A1AA',
+        'gray-300': '#C8C8D0',
+        'gray-200': '#D4D4D8',
+        'gray-50': '#F5F5F4',
+        'white': '#FFFFFF',
+        'black': '#0A0A0A',
+        'gold-300': '#FFDF5E',
+        'gold-500': '#FFC20E',
+        'gold-600': '#F0A800',
+        'gold-700': '#C98500',
+        'gold-950': '#2B2105',
+        'orange-400': '#FFA94D',
+        'orange-500': '#F08C1A',
+        'orange-600': '#FF6A13',
+        'orange-950': '#2E1B07',
+        'silver-300': '#C9CDD2',
+        'green-400': '#4ADE80',
+        'green-500': '#22C55E',
+        'green-950': '#0D2617',
+        'red-400': '#F87171',
+        'red-500': '#DC2626',
+        'red-950': '#2D1113',
+        'bg-page': '#0A0A0B',
+        'surface': '#1C1C20',
+        'surface-subtle': '#121214',
+        'surface-raised': '#27272C',
+        'surface-selected': '#2B2105',
+        'text-primary': '#F5F5F4',
+        'text-secondary': '#C8C8D0',
+        'text-muted': '#A1A1AA',
+        'text-placeholder': '#8A8A94',
+        'text-on-brand': '#050506',
+        'text-on-color': '#FFFFFF',
+        'text-brand': '#FFC20E',
+        'border-subtle': '#3A3A41',
+        'border-control': '#6E6E78',
+        'focus-ring': '#FFDF5E',
+        'action-primary': '#FFC20E',
+        'action-primary-pressed': '#F0A800',
+        'action-danger': '#DC2626',
+        'brand-highlight': '#FFDF5E',
+        'brand-deep': '#C98500',
+        'glow-brand': '#FFC20E61',
+        'success-text': '#4ADE80',
+        'success-bg': '#0D2617',
+        'warning-text': '#FFA94D',
+        'warning-bg': '#2E1B07',
+        'danger-text': '#F87171',
+        'danger-bg': '#2D1113',
+        'info-text': '#D4D4D8',
+        'info-bg': '#27272C',
+        'scrim': '#000000A3',
+        'team-orange': '#FF6A13',
+        'team-orange-text': '#FFA94D',
+        'team-black': '#0A0A0A',
+        'team-green': '#22C55E',
+        'team-green-text': '#4ADE80',
+        'podium-gold': '#FFC20E',
+        'podium-silver': '#C9CDD2',
+        'podium-bronze': '#F08C1A',
+        'primary': '#FFC20E',
+        'on-primary': '#050506',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '999px',
+      },
+      spacing: {
+        'space-1': '4px',
+        'space-2': '8px',
+        'space-3': '12px',
+        'space-4': '16px',
+        'space-5': '20px',
+        'space-6': '24px',
+        'space-8': '32px',
+      },
+      fontFamily: {
+        'display': ['"Barlow Condensed"', 'sans-serif'],
+        'brush': ['"Permanent Marker"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'subtitle': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'button': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'caption': ['"Inter"', 'sans-serif'],
+        'overline': ['"Inter"', 'sans-serif'],
+        'code': ['"Roboto Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-score': ['47px', { lineHeight: '47px', fontWeight: '800' }],
+        'display-screen': ['33px', { lineHeight: '34px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'display-card': ['23px', { lineHeight: '26px', letterSpacing: '1px', fontWeight: '700' }],
+        'display-hero': ['32px', { lineHeight: '32px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'display-brand': ['21px', { lineHeight: '24px', letterSpacing: '2px', fontWeight: '800' }],
+        'display-stat': ['26px', { lineHeight: '28px', fontWeight: '800' }],
+        'brush': ['42px', { lineHeight: '44px', letterSpacing: '1px', fontWeight: '400' }],
+        'title-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.28px', fontWeight: '600' }],
+        'title': ['20px', { lineHeight: '28px', fontWeight: '600' }],
+        'subtitle': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-strong': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'button': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'label': ['12px', { lineHeight: '16px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'caption': ['12px', { lineHeight: '16px', letterSpacing: '0.6px', fontWeight: '400' }],
+        'overline': ['10px', { lineHeight: '12px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'code': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'instant': '80ms',
+        'fast': '120ms',
+        'base': '200ms',
+        'slow': '280ms',
+        'exit': '160ms',
+        'celebrate': '480ms',
+      },
+      transitionTimingFunction: {
+        'instant': 'cubic-bezier(0.2, 0, 0, 1)',
+        'fast': 'cubic-bezier(0.2, 0, 0, 1)',
+        'base': 'cubic-bezier(0.2, 0, 0, 1)',
+        'slow': 'cubic-bezier(0.2, 0, 0, 1)',
+        'exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'celebrate': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,800&amp;family=Inter:wght@400;600;800&amp;family=Roboto+Mono:wght@400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    :root {
+      --dur-instant: 80ms;
+      --dur-fast: 120ms;
+      --dur-base: 200ms;
+      --dur-exit: 160ms;
+      --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+      --ease-enter: cubic-bezier(0, 0, 0, 1);
+      --ease-emphasis: cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    @keyframes cardEnter {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes badgePulse {
+      0% { transform: scale(0.92); }
+      60% { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+    .card-enter {
+      animation: cardEnter var(--dur-base) var(--ease-enter) both;
+    }
+    .badge-pulse {
+      animation: badgePulse var(--dur-base) var(--ease-emphasis);
+    }
+    .btn-tactile {
+      transition: transform var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+    }
+    .btn-tactile:active { transform: scale(0.97); }
+    .nav-pill-active {
+      transition: background-color var(--dur-base) var(--ease-standard), color var(--dur-base) var(--ease-standard), transform var(--dur-base) var(--ease-emphasis);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .card-enter, .badge-pulse { animation: none !important; opacity: 1 !important; transform: none !important; }
+      .btn-tactile, .nav-pill-active { transition: opacity var(--dur-fast) linear, background-color var(--dur-fast) linear !important; }
+      .btn-tactile:active { transform: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-bg-page text-text-primary font-body antialiased selection:bg-action-primary selection:text-text-on-brand">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-bg-page flex flex-col relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <header class="sticky top-0 z-30 bg-bg-page/90 backdrop-blur-md border-b border-border-subtle/60 px-space-6 py-space-3 flex items-center justify-between shadow-[0_8px_24px_#00000080]">
+      <div class="flex items-center gap-space-3">
+        <div class="w-9 h-9 rounded-full bg-surface-raised border-2 border-action-primary shadow-[0_16px_30px_-6px_#000000B2,0_0_24px_#FFC20E59] flex items-center justify-center shrink-0">
+          <span class="font-display italic text-label text-text-brand" data-design-text-token="label">L7</span>
+        </div>
+        <span class="font-display italic uppercase text-display-brand tracking-wider text-text-primary" data-design-text-token="display-brand">
+          FUTEBOL <span class="text-text-brand">ATEMPORAL</span>
+        </span>
+      </div>
+      <button type="button" aria-label="Notificações (5 não lidas)" class="btn-tactile relative inline-flex items-center justify-center w-[44px] h-[44px] rounded-full bg-surface border border-border-subtle text-text-primary hover:bg-surface-raised">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+        <span aria-hidden="true" class="absolute -top-0.5 -right-0.5 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-action-danger text-text-on-color">
+          <span class="font-overline text-overline" data-design-text-token="overline">5</span>
+        </span>
+      </button>
+    </header>
+
+    <main class="flex-1 px-space-6 pt-space-4 pb-space-6 flex flex-col gap-space-4">
+
+      <!-- Identidade do jogador -->
+      <section class="card-enter flex items-center justify-between gap-space-3">
+        <div class="flex flex-col gap-1">
+          <h1 class="font-display italic uppercase text-display-screen text-text-primary" data-design-text-token="display-screen">LUCAS 7</h1>
+          <p class="font-body text-body text-text-muted tabular-nums">(11) 98888-0000</p>
+        </div>
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-selected border border-text-brand/40 font-label text-label text-text-brand">
+          <span class="w-1.5 h-1.5 rounded-full bg-action-primary" aria-hidden="true"></span>
+          Jogador · Linha
+        </span>
+      </section>
+
+      <!-- Pagamentos -->
+      <a href="#pagamentos" class="btn-tactile card-enter rounded-lg bg-surface border border-border-subtle p-space-4 flex items-center justify-between gap-space-3 hover:bg-surface-raised" style="animation-delay: 40ms;">
+        <div class="flex flex-col gap-1">
+          <h2 class="font-subtitle text-subtitle text-text-primary">Pagamentos &amp; Pix</h2>
+          <p class="font-body text-body text-text-muted text-pretty">Mensalidade e diárias da pelada. Pague com Pix pelo app.</p>
+        </div>
+        <span class="material-symbols-outlined text-[20px] text-text-brand shrink-0" aria-hidden="true">arrow_forward</span>
+      </a>
+
+      <!-- App no celular -->
+      <section class="card-enter rounded-lg bg-surface border border-border-subtle p-space-4 flex flex-col gap-space-2" style="animation-delay: 80ms;">
+        <div class="flex items-center gap-space-2">
+          <span class="material-symbols-outlined text-[20px] text-text-brand" aria-hidden="true">install_mobile</span>
+          <h2 class="font-subtitle text-subtitle text-text-primary">App no celular</h2>
+        </div>
+        <p class="font-body text-body text-text-muted text-pretty">
+          Abra este endereço no Chrome (Android) ou no Safari (iPhone) para instalar o app na tela inicial.
+        </p>
+      </section>
+
+      <!-- Avisos no celular -->
+      <section class="card-enter rounded-lg bg-surface border border-border-subtle p-space-4 flex flex-col gap-space-3" style="animation-delay: 120ms;">
+        <div class="flex items-center justify-between gap-space-2">
+          <div class="flex items-center gap-space-2">
+            <span id="push-icon" class="material-symbols-outlined text-[20px] text-warning-text" aria-hidden="true">notifications_off</span>
+            <h2 class="font-subtitle text-subtitle text-text-primary">Avisos no celular</h2>
+          </div>
+          <span id="push-badge" class="inline-flex items-center px-2.5 py-1 rounded-sm bg-info-bg text-info-text border border-border-subtle font-label text-label">Desativado</span>
+        </div>
+        <p class="font-body text-body text-text-muted text-pretty">
+          Ative para receber o aviso assim que a lista abrir ou os times saírem.
+        </p>
+        <button id="push-toggle-btn" type="button" class="btn-tactile w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-space-4 py-space-2 rounded-full bg-surface-subtle border border-border-control text-text-primary font-button text-button hover:bg-surface-raised">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">notifications_active</span>
+          <span>Ativar notificações</span>
+        </button>
+      </section>
+
+      <!-- Resumo rápido -->
+      <section class="grid grid-cols-2 gap-space-3">
+        <div class="rounded-lg bg-surface border border-border-subtle p-space-4 flex flex-col gap-1">
+          <span class="font-overline text-overline uppercase text-text-muted">PARTIDAS</span>
+          <span class="font-display text-display-stat tabular-nums text-text-brand">2</span>
+        </div>
+        <div class="rounded-lg bg-surface border border-border-subtle p-space-4 flex flex-col gap-1">
+          <span class="font-overline text-overline uppercase text-text-muted">ÚLTIMA NOTA</span>
+          <span class="font-display text-display-stat text-text-brand">—</span>
+        </div>
+      </section>
+
+      <!-- Gols e prêmios -->
+      <section class="flex flex-col gap-space-3">
+        <div class="flex flex-col gap-1">
+          <h2 class="font-subtitle text-subtitle text-text-primary">Gols e prêmios</h2>
+          <p class="font-caption text-caption text-text-muted">Novembro de 2026 · fuso America/Sao_Paulo</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-space-3">
+          <div class="rounded-lg bg-surface border border-border-subtle p-space-3 flex flex-col gap-1">
+            <span class="font-overline text-overline uppercase text-text-muted">GOLS EM NOVEMBRO</span>
+            <span class="font-display text-display-stat tabular-nums text-text-brand">0</span>
+          </div>
+          <div class="rounded-lg bg-surface border border-border-subtle p-space-3 flex flex-col gap-1">
+            <span class="font-overline text-overline uppercase text-text-muted">GOLS EM 2026</span>
+            <span class="font-display text-display-stat tabular-nums text-text-brand">0</span>
+          </div>
+          <div class="rounded-lg bg-surface border border-border-subtle p-space-3 flex flex-col gap-1">
+            <span class="font-overline text-overline uppercase text-text-muted">MELHOR JOGADOR (MÊS)</span>
+            <span class="font-display text-display-stat tabular-nums text-text-brand">0</span>
+          </div>
+          <div class="rounded-lg bg-surface border border-border-subtle p-space-3 flex flex-col gap-1">
+            <span class="font-overline text-overline uppercase text-text-muted">MELHOR GOLEIRO (MÊS)</span>
+            <span class="font-display text-display-stat tabular-nums text-text-brand">0</span>
+          </div>
+          <div class="rounded-lg bg-surface border border-border-subtle p-space-3 flex flex-col gap-1">
+            <span class="font-overline text-overline uppercase text-text-muted">PÊNALTIS DEFENDIDOS</span>
+            <span class="font-display text-display-stat tabular-nums text-text-brand">0</span>
+          </div>
+          <div class="rounded-lg bg-surface border border-border-subtle p-space-3 flex flex-col gap-1">
+            <span class="font-overline text-overline uppercase text-text-muted">VITÓRIAS PÊNALTIS</span>
+            <span class="font-display text-display-stat tabular-nums text-text-brand">2</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Histórico -->
+      <section class="flex flex-col gap-space-2">
+        <h2 class="font-subtitle text-subtitle text-text-primary">Histórico</h2>
+        <div class="rounded-lg bg-surface border border-border-subtle divide-y divide-border-subtle/60">
+          <div class="px-space-4 py-space-3 flex flex-col gap-0.5">
+            <span class="font-body-strong text-body-strong text-text-primary">Pelada de quinta</span>
+            <span class="font-caption text-caption text-text-muted">29/11/2026 · Participou</span>
+          </div>
+          <div class="px-space-4 py-space-3 flex flex-col gap-0.5">
+            <span class="font-body-strong text-body-strong text-text-primary">Pelada de quinta</span>
+            <span class="font-caption text-caption text-text-muted">22/11/2026 · Participou</span>
+          </div>
+        </div>
+      </section>
+
+      <button type="button" class="btn-tactile w-full min-h-[44px] px-space-4 py-space-2 rounded-full bg-surface border border-border-control text-button font-button text-text-primary hover:bg-danger-bg/40 hover:text-danger-text hover:border-danger-text/40">
+        Sair da conta
+      </button>
+
+    </main>
+
+    <nav aria-label="Navegação principal" class="mt-auto w-full z-30 bg-bg-page/90 backdrop-blur-xl border-t border-border-subtle/70 px-space-4 py-space-2 shadow-[0_-10px_30px_#0000008C]">
+      <ul class="grid grid-cols-4 items-center">
+        <li><a href="#inicio" data-nav-item class="btn-tactile flex flex-col items-center justify-center gap-1 min-h-[44px] text-text-muted hover:text-text-primary"><span data-nav-pill class="nav-pill-active inline-flex items-center justify-center px-space-4 py-1 rounded-full"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span></span><span data-nav-label class="font-overline text-overline uppercase">INÍCIO</span></a></li>
+        <li><a href="#partida" data-nav-item class="btn-tactile flex flex-col items-center justify-center gap-1 min-h-[44px] text-text-muted hover:text-text-primary"><span data-nav-pill class="nav-pill-active inline-flex items-center justify-center px-space-4 py-1 rounded-full"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">sports_soccer</span></span><span data-nav-label class="font-overline text-overline uppercase">PARTIDA</span></a></li>
+        <li><a href="#rankings" data-nav-item class="btn-tactile flex flex-col items-center justify-center gap-1 min-h-[44px] text-text-muted hover:text-text-primary"><span data-nav-pill class="nav-pill-active inline-flex items-center justify-center px-space-4 py-1 rounded-full"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">leaderboard</span></span><span data-nav-label class="font-overline text-overline uppercase">RANKINGS</span></a></li>
+        <li><a href="#perfil" aria-current="page" data-nav-item class="btn-tactile flex flex-col items-center justify-center gap-1 min-h-[44px] text-text-brand"><span data-nav-pill class="nav-pill-active inline-flex items-center justify-center px-space-4 py-1 rounded-full bg-action-primary text-text-on-brand"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">person</span></span><span data-nav-label class="font-overline text-overline uppercase text-text-brand">PERFIL</span></a></li>
+      </ul>
+    </nav>
+
+  </div>
+  <script>
+    const pushBtn = document.getElementById('push-toggle-btn');
+    const pushBadge = document.getElementById('push-badge');
+    const pushIcon = document.getElementById('push-icon');
+    let pushActive = false;
+    if (pushBtn && pushBadge && pushIcon) {
+      pushBtn.addEventListener('click', () => {
+        pushActive = !pushActive;
+        pushBadge.classList.remove('badge-pulse');
+        void pushBadge.offsetWidth;
+        pushBadge.classList.add('badge-pulse');
+        if (pushActive) {
+          pushBadge.textContent = 'Ativado';
+          pushBadge.className = 'badge-pulse inline-flex items-center px-2.5 py-1 rounded-sm bg-success-bg text-success-text border border-success-text/30 font-label text-label';
+          pushIcon.textContent = 'notifications_active';
+          pushIcon.className = 'material-symbols-outlined text-[20px] text-success-text';
+          pushBtn.innerHTML = '<span class="material-symbols-outlined text-[18px]" aria-hidden="true">check_circle</span><span>Notificações ativadas</span>';
+        } else {
+          pushBadge.textContent = 'Desativado';
+          pushBadge.className = 'badge-pulse inline-flex items-center px-2.5 py-1 rounded-sm bg-info-bg text-info-text border border-border-subtle font-label text-label';
+          pushIcon.textContent = 'notifications_off';
+          pushIcon.className = 'material-symbols-outlined text-[20px] text-warning-text';
+          pushBtn.innerHTML = '<span class="material-symbols-outlined text-[18px]" aria-hidden="true">notifications_active</span><span>Ativar notificações</span>';
+        }
+      });
+    }
+
+    const navItems = document.querySelectorAll('[data-nav-item]');
+    navItems.forEach((item) => {
+      item.addEventListener('click', (e) => {
+        e.preventDefault();
+        navItems.forEach((el) => {
+          el.removeAttribute('aria-current');
+          el.classList.remove('text-text-brand');
+          el.classList.add('text-text-muted');
+          el.querySelector('[data-nav-pill]').classList.remove('bg-action-primary', 'text-text-on-brand');
+          el.querySelector('[data-nav-label]').classList.remove('text-text-brand');
+        });
+        item.setAttribute('aria-current', 'page');
+        item.classList.add('text-text-brand');
+        item.classList.remove('text-text-muted');
+        item.querySelector('[data-nav-pill]').classList.add('bg-action-primary', 'text-text-on-brand');
+        item.querySelector('[data-nav-label]').classList.add('text-text-brand');
+      });
+    });
+  </script>
+
+
+</body></html>

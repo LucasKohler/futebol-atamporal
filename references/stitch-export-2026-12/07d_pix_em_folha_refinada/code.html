@@ -1,0 +1,433 @@
+<!DOCTYPE html><html lang="pt-BR"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>07d · Pix em folha — Futebol Atemporal</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ink-1000': '#050506',
+        'ink-950': '#0A0A0B',
+        'ink-900': '#121214',
+        'ink-850': '#1C1C20',
+        'ink-800': '#27272C',
+        'ink-700': '#3A3A41',
+        'ink-600': '#6E6E78',
+        'gray-500': '#8A8A94',
+        'gray-400': '#A1A1AA',
+        'gray-300': '#C8C8D0',
+        'gray-200': '#D4D4D8',
+        'gray-50': '#F5F5F4',
+        'white': '#FFFFFF',
+        'black': '#0A0A0A',
+        'gold-300': '#FFDF5E',
+        'gold-500': '#FFC20E',
+        'gold-600': '#F0A800',
+        'gold-700': '#C98500',
+        'gold-950': '#2B2105',
+        'orange-400': '#FFA94D',
+        'orange-500': '#F08C1A',
+        'orange-600': '#FF6A13',
+        'orange-950': '#2E1B07',
+        'silver-300': '#C9CDD2',
+        'green-400': '#4ADE80',
+        'green-500': '#22C55E',
+        'green-950': '#0D2617',
+        'red-400': '#F87171',
+        'red-500': '#DC2626',
+        'red-950': '#2D1113',
+        'bg-page': '#0A0A0B',
+        'surface': '#1C1C20',
+        'surface-subtle': '#121214',
+        'surface-raised': '#27272C',
+        'surface-selected': '#2B2105',
+        'text-primary': '#F5F5F4',
+        'text-secondary': '#C8C8D0',
+        'text-muted': '#A1A1AA',
+        'text-placeholder': '#8A8A94',
+        'text-on-brand': '#050506',
+        'text-on-color': '#FFFFFF',
+        'text-brand': '#FFC20E',
+        'border-subtle': '#3A3A41',
+        'border-control': '#6E6E78',
+        'focus-ring': '#FFDF5E',
+        'action-primary': '#FFC20E',
+        'action-primary-pressed': '#F0A800',
+        'action-danger': '#DC2626',
+        'brand-highlight': '#FFDF5E',
+        'brand-deep': '#C98500',
+        'glow-brand': '#FFC20E61',
+        'success-text': '#4ADE80',
+        'success-bg': '#0D2617',
+        'warning-text': '#FFA94D',
+        'warning-bg': '#2E1B07',
+        'danger-text': '#F87171',
+        'danger-bg': '#2D1113',
+        'info-text': '#D4D4D8',
+        'info-bg': '#27272C',
+        'scrim': '#000000A3',
+        'team-orange': '#FF6A13',
+        'team-orange-text': '#FFA94D',
+        'team-black': '#0A0A0A',
+        'team-green': '#22C55E',
+        'team-green-text': '#4ADE80',
+        'podium-gold': '#FFC20E',
+        'podium-silver': '#C9CDD2',
+        'podium-bronze': '#F08C1A',
+        'primary': '#FFC20E',
+        'on-primary': '#050506',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '999px',
+      },
+      spacing: {
+        'space-1': '4px',
+        'space-2': '8px',
+        'space-3': '12px',
+        'space-4': '16px',
+        'space-5': '20px',
+        'space-6': '24px',
+        'space-8': '32px',
+      },
+      fontFamily: {
+        'display': ['"Barlow Condensed"', 'sans-serif'],
+        'brush': ['"Permanent Marker"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'subtitle': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'button': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'caption': ['"Inter"', 'sans-serif'],
+        'overline': ['"Inter"', 'sans-serif'],
+        'code': ['"Roboto Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-score': ['47px', { lineHeight: '47px', fontWeight: '800' }],
+        'display-screen': ['33px', { lineHeight: '34px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'display-card': ['23px', { lineHeight: '26px', letterSpacing: '1px', fontWeight: '700' }],
+        'display-hero': ['32px', { lineHeight: '32px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'display-brand': ['21px', { lineHeight: '24px', letterSpacing: '2px', fontWeight: '800' }],
+        'display-stat': ['26px', { lineHeight: '28px', fontWeight: '800' }],
+        'brush': ['42px', { lineHeight: '44px', letterSpacing: '1px', fontWeight: '400' }],
+        'title-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.28px', fontWeight: '600' }],
+        'title': ['20px', { lineHeight: '28px', fontWeight: '600' }],
+        'subtitle': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-strong': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'button': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'label': ['12px', { lineHeight: '16px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'caption': ['12px', { lineHeight: '16px', letterSpacing: '0.6px', fontWeight: '400' }],
+        'overline': ['10px', { lineHeight: '12px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'code': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'instant': '80ms',
+        'fast': '120ms',
+        'base': '200ms',
+        'slow': '280ms',
+        'exit': '160ms',
+        'celebrate': '480ms',
+      },
+      transitionTimingFunction: {
+        'instant': 'cubic-bezier(0.2, 0, 0, 1)',
+        'fast': 'cubic-bezier(0.2, 0, 0, 1)',
+        'base': 'cubic-bezier(0.2, 0, 0, 1)',
+        'slow': 'cubic-bezier(0.2, 0, 0, 1)',
+        'exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'celebrate': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,800&amp;family=Inter:wght@400;600;800&amp;family=Roboto+Mono:wght@400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    :root {
+      --duration-instant: 80ms;
+      --duration-fast: 120ms;
+      --duration-base: 200ms;
+      --duration-slow: 280ms;
+      --duration-exit: 160ms;
+      --duration-celebrate: 480ms;
+      --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+      --ease-enter: cubic-bezier(0, 0, 0, 1);
+      --ease-exit: cubic-bezier(0.3, 0, 1, 1);
+      --ease-emphasis: cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+
+    /* Folha do Pix: abre (280ms enter) / fecha (160ms exit) */
+    @keyframes sheet-in {
+      from { opacity: 0; transform: translateY(28px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .pix-sheet {
+      animation: sheet-in var(--duration-slow) var(--ease-enter) both;
+      transition: transform var(--duration-slow) var(--ease-enter), opacity var(--duration-slow) var(--ease-enter);
+    }
+    .pix-sheet.is-closing {
+      transition: transform var(--duration-exit) var(--ease-exit), opacity var(--duration-exit) var(--ease-exit);
+      transform: translateY(28px);
+      opacity: 0;
+    }
+
+    /* Celebração fora da Súmula: Pix confirmado (480ms emphasis) */
+    @keyframes celebrate-pop {
+      0% { opacity: 0; transform: scale(0.7); }
+      60% { opacity: 1; transform: scale(1.12); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    @keyframes celebrate-ring {
+      0% { opacity: 0.9; transform: scale(0.6); }
+      100% { opacity: 0; transform: scale(1.55); }
+    }
+    .celebrate-icon {
+      animation: celebrate-pop var(--duration-celebrate) var(--ease-emphasis) both;
+    }
+    .celebrate-ring {
+      animation: celebrate-ring var(--duration-celebrate) var(--ease-enter) both;
+    }
+
+    /* Ponto âmbar respirando durante verificação */
+    @keyframes verify-dot {
+      0%, 100% { opacity: 0.4; transform: scale(0.9); }
+      50% { opacity: 1; transform: scale(1.1); }
+    }
+    .verify-dot {
+      animation: verify-dot 1.2s ease-in-out infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition-property: opacity, color, background-color, border-color !important;
+        transition-duration: var(--duration-fast) !important;
+        transition-timing-function: var(--ease-standard) !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-bg-page text-text-primary font-body antialiased selection:bg-action-primary selection:text-text-on-brand">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-bg-page flex flex-col justify-end relative overflow-hidden" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Fundo (Meus Pagamentos atrás) -->
+    <div class="p-space-6 flex flex-col gap-space-3">
+      <span class="font-overline text-overline uppercase text-text-muted">PAGAMENTOS &amp; PIX</span>
+      <h1 class="font-display text-display-screen uppercase text-text-secondary">MEUS PAGAMENTOS</h1>
+      <button id="btn-reopen" type="button" onclick="openSheet()" class="hidden mt-space-2 w-fit inline-flex items-center gap-2 min-h-[44px] px-space-4 py-space-2 rounded-full bg-action-primary text-text-on-brand font-button text-button active:scale-[0.97] transition-transform duration-fast ease-standard">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">qr_code_2</span>
+        <span>Abrir folha do Pix</span>
+      </button>
+    </div>
+
+    <!-- Scrim 64% -->
+    <div id="pix-scrim" class="fixed inset-0 bg-scrim/60 pointer-events-none transition-opacity duration-slow ease-enter"></div>
+
+    <!-- Folha que sobe do rodapé -->
+    <section id="pix-sheet" role="dialog" aria-modal="true" aria-labelledby="pix-title" class="pix-sheet relative z-10 mt-auto w-full rounded-t-lg bg-surface border-t border-x border-border-subtle p-space-6 shadow-[0_-16px_40px_-6px_#000000B2,inset_0_1px_0_#FFFFFF12] flex flex-col gap-space-4">
+      <div class="w-10 h-1 rounded-full bg-action-primary mx-auto"></div>
+
+      <div class="flex items-start justify-between gap-space-3">
+        <div>
+          <h2 id="pix-title" class="font-title text-title text-text-primary">Pagar com Pix</h2>
+          <p class="font-caption text-caption text-text-muted">Pelada de quinta · Diária 29/11/2026</p>
+        </div>
+        <button type="button" onclick="closeSheet()" class="min-h-[44px] px-space-4 rounded-full bg-surface-raised border border-border-control text-text-primary font-label text-label hover:bg-surface-subtle active:scale-[0.97] transition-[transform,background-color] duration-fast ease-standard">
+          Fechar
+        </button>
+      </div>
+
+      <div class="flex items-center justify-between gap-space-2">
+        <span class="font-display text-display-screen tabular-nums text-text-primary">R$ 25,00</span>
+        <span id="pix-timer-badge" class="inline-flex items-center gap-1 font-label text-label text-warning-text tabular-nums">
+          <span id="pix-timer-dot" class="hidden w-2 h-2 rounded-full bg-warning-text verify-dot" aria-hidden="true"></span>
+          <span id="pix-timer-icon" class="material-symbols-outlined text-[16px]" aria-hidden="true">timer</span>
+          <span id="pix-timer-text">Expira em 59m 51s</span>
+        </span>
+      </div>
+
+      <!-- Estado ativo / expirado -->
+      <div id="pix-active-body" class="flex flex-col gap-space-4 transition-opacity duration-base ease-standard">
+        <!-- QR Code em fundo claro de alto contraste -->
+        <div id="pix-qr-box" class="mx-auto p-space-3 rounded-md bg-white flex flex-col items-center justify-center transition-opacity duration-base ease-standard">
+          <div class="w-40 h-40 border-2 border-dashed border-ink-600/40 rounded-sm flex flex-col items-center justify-center text-ink-900 gap-1 p-space-2 text-center">
+            <span class="material-symbols-outlined text-[40px] text-ink-900" aria-hidden="true">qr_code_2</span>
+            <span class="font-caption text-caption text-ink-700">QR Code Pix gerado pelo Mercado Pago</span>
+          </div>
+        </div>
+
+        <!-- Aviso de código expirado -->
+        <div id="pix-expired-banner" class="hidden rounded-md bg-danger-bg border border-danger-text/30 px-space-3 py-space-2 flex items-center gap-space-2">
+          <span class="material-symbols-outlined text-[18px] text-danger-text shrink-0" aria-hidden="true">error</span>
+          <p class="font-caption text-caption text-danger-text">Este código Pix expirou. Gere um novo código para concluir o pagamento.</p>
+        </div>
+
+        <!-- Código Pix Copia e Cola -->
+        <div class="flex flex-col gap-space-2">
+          <span class="font-label text-label text-text-secondary">Código Pix Copia e Cola</span>
+          <div id="pix-code-box" class="rounded-md bg-surface-subtle border border-border-subtle px-space-3 py-space-2 transition-opacity duration-base ease-standard">
+            <p class="font-code text-code text-text-secondary break-all">
+              00020126580014br.gov.bcb.pix0136sim-0000-exemplo-simulado...
+            </p>
+          </div>
+
+          <button id="btn-copy" type="button" onclick="copyPix()" class="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-space-6 py-space-3 rounded-full bg-action-primary text-text-on-brand font-button text-button shadow-[0_8px_22px_-6px_#FFC20E61,inset_0_1px_0_#FFFFFF73,inset_0_-2px_0_#0000002E] hover:bg-action-primary-pressed active:scale-[0.97] transition-[transform,background-color] duration-fast ease-standard">
+            <span id="copy-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">content_copy</span>
+            <span id="copy-label">Copiar código Pix</span>
+          </button>
+        </div>
+
+        <!-- Verificação no servidor (nunca marca pago sozinho!) -->
+        <div class="flex flex-col gap-space-2 pt-space-1 border-t border-border-subtle/60">
+          <div id="pix-verify-wrap" class="grid grid-cols-1 gap-space-2">
+            <button id="btn-verify" type="button" onclick="verifyPix()" class="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-space-4 rounded-full bg-surface-subtle border border-border-control text-text-primary font-button text-button hover:bg-surface-raised active:scale-[0.97] transition-[transform,background-color] duration-fast ease-standard">
+              <span id="verify-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">sync</span>
+              <span id="verify-label">Já paguei / Verificar agora</span>
+            </button>
+          </div>
+          <div class="flex items-center justify-between gap-space-2">
+            <p class="font-caption text-caption text-text-muted text-pretty">
+              Consulta automática a cada 5 s.
+            </p>
+            <button id="btn-simulate-expire" type="button" onclick="expirePix()" class="font-label text-caption text-danger-text hover:underline shrink-0">
+              Simular expiração
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Estado confirmado (celebrate 480ms fora da Súmula) -->
+      <div id="pix-confirmed-body" class="hidden py-space-4 flex flex-col items-center text-center gap-space-4">
+        <div class="relative w-20 h-20 flex items-center justify-center">
+          <span class="celebrate-ring absolute inset-0 rounded-full border-2 border-success-text" aria-hidden="true"></span>
+          <span class="celebrate-icon w-16 h-16 rounded-full bg-success-bg border border-success-text/40 flex items-center justify-center text-success-text">
+            <span class="material-symbols-outlined text-[36px]" aria-hidden="true">check_circle</span>
+          </span>
+        </div>
+        <div class="flex flex-col gap-1">
+          <span class="inline-flex items-center justify-center gap-1.5 mx-auto px-2.5 py-1 rounded-sm bg-success-bg text-success-text border border-success-text/30 font-label text-label">
+            Pagamento confirmado
+          </span>
+          <h3 class="font-title text-title text-text-primary mt-space-1">Diária quitada!</h3>
+          <p class="font-body text-body text-text-secondary">Recibo registrado na sua conta. Bom descanso até quinta!</p>
+        </div>
+        <button type="button" onclick="resetPix()" class="w-full min-h-[48px] px-space-6 py-space-3 rounded-full bg-action-primary text-text-on-brand font-button text-button shadow-[0_8px_22px_-6px_#FFC20E61] active:scale-[0.97] transition-transform duration-fast ease-standard">
+          Voltar para Meus Pagamentos
+        </button>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const sheet = document.getElementById('pix-sheet');
+    const scrim = document.getElementById('pix-scrim');
+    const btnReopen = document.getElementById('btn-reopen');
+    const activeBody = document.getElementById('pix-active-body');
+    const confirmedBody = document.getElementById('pix-confirmed-body');
+    const qrBox = document.getElementById('pix-qr-box');
+    const codeBox = document.getElementById('pix-code-box');
+    const btnCopy = document.getElementById('btn-copy');
+    const copyLabel = document.getElementById('copy-label');
+    const copyIcon = document.getElementById('copy-icon');
+    const timerBadge = document.getElementById('pix-timer-badge');
+    const timerDot = document.getElementById('pix-timer-dot');
+    const timerIcon = document.getElementById('pix-timer-icon');
+    const timerText = document.getElementById('pix-timer-text');
+    let isExpired = false;
+
+    function closeSheet() {
+      sheet.classList.add('is-closing');
+      scrim.style.opacity = '0';
+      setTimeout(() => {
+        sheet.classList.add('hidden');
+        btnReopen.classList.remove('hidden');
+      }, 160);
+    }
+
+    function openSheet() {
+      btnReopen.classList.add('hidden');
+      sheet.classList.remove('hidden', 'is-closing');
+      scrim.style.opacity = '1';
+    }
+
+    function copyPix() {
+      if (isExpired) {
+        resetPix();
+        return;
+      }
+      copyLabel.textContent = 'Código copiado!';
+      copyIcon.textContent = 'check';
+      setTimeout(() => {
+        copyLabel.textContent = 'Copiar código Pix';
+        copyIcon.textContent = 'content_copy';
+      }, 1800);
+    }
+
+    function verifyPix() {
+      if (isExpired) return;
+      const label = document.getElementById('verify-label');
+      const icon = document.getElementById('verify-icon');
+      label.textContent = 'Verificando no servidor…';
+      icon.classList.add('animate-spin');
+      timerDot.classList.remove('hidden');
+      timerIcon.classList.add('hidden');
+      timerText.textContent = 'Consultando banco…';
+
+      setTimeout(() => {
+        icon.classList.remove('animate-spin');
+        timerDot.classList.add('hidden');
+        activeBody.classList.add('hidden');
+        confirmedBody.classList.remove('hidden');
+        timerBadge.className = 'inline-flex items-center gap-1 font-label text-label text-success-text tabular-nums';
+        timerIcon.textContent = 'verified';
+        timerIcon.classList.remove('hidden');
+        timerText.textContent = 'Pago via Pix';
+      }, 1400);
+    }
+
+    function expirePix() {
+      isExpired = true;
+      qrBox.classList.add('opacity-40');
+      codeBox.classList.add('opacity-40');
+      document.getElementById('pix-expired-banner').classList.remove('hidden');
+      document.getElementById('pix-verify-wrap').classList.add('hidden');
+      document.getElementById('btn-simulate-expire').classList.add('hidden');
+      timerBadge.className = 'inline-flex items-center gap-1 font-label text-label text-danger-text tabular-nums';
+      timerIcon.textContent = 'error';
+      timerText.textContent = 'Pix expirado';
+      copyIcon.textContent = 'refresh';
+      copyLabel.textContent = 'Gerar novo Pix';
+    }
+
+    function resetPix() {
+      isExpired = false;
+      confirmedBody.classList.add('hidden');
+      activeBody.classList.remove('hidden');
+      qrBox.classList.remove('opacity-40');
+      codeBox.classList.remove('opacity-40');
+      document.getElementById('pix-expired-banner').classList.add('hidden');
+      document.getElementById('pix-verify-wrap').classList.remove('hidden');
+      document.getElementById('btn-simulate-expire').classList.remove('hidden');
+      timerBadge.className = 'inline-flex items-center gap-1 font-label text-label text-warning-text tabular-nums';
+      timerIcon.textContent = 'timer';
+      timerIcon.classList.remove('hidden');
+      timerText.textContent = 'Expira em 59m 51s';
+      copyIcon.textContent = 'content_copy';
+      copyLabel.textContent = 'Copiar código Pix';
+      document.getElementById('verify-label').textContent = 'Já paguei / Verificar agora';
+    }
+  </script>
+
+
+</body></html>

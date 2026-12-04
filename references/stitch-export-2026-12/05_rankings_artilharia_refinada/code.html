@@ -1,0 +1,374 @@
+<!DOCTYPE html><html lang="pt-BR"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>05 · Rankings Artilharia — Futebol Atemporal</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ink-1000': '#050506',
+        'ink-950': '#0A0A0B',
+        'ink-900': '#121214',
+        'ink-850': '#1C1C20',
+        'ink-800': '#27272C',
+        'ink-700': '#3A3A41',
+        'ink-600': '#6E6E78',
+        'gray-500': '#8A8A94',
+        'gray-400': '#A1A1AA',
+        'gray-300': '#C8C8D0',
+        'gray-200': '#D4D4D8',
+        'gray-50': '#F5F5F4',
+        'white': '#FFFFFF',
+        'black': '#0A0A0A',
+        'gold-300': '#FFDF5E',
+        'gold-500': '#FFC20E',
+        'gold-600': '#F0A800',
+        'gold-700': '#C98500',
+        'gold-950': '#2B2105',
+        'orange-400': '#FFA94D',
+        'orange-500': '#F08C1A',
+        'orange-600': '#FF6A13',
+        'orange-950': '#2E1B07',
+        'silver-300': '#C9CDD2',
+        'green-400': '#4ADE80',
+        'green-500': '#22C55E',
+        'green-950': '#0D2617',
+        'red-400': '#F87171',
+        'red-500': '#DC2626',
+        'red-950': '#2D1113',
+        'bg-page': '#0A0A0B',
+        'surface': '#1C1C20',
+        'surface-subtle': '#121214',
+        'surface-raised': '#27272C',
+        'surface-selected': '#2B2105',
+        'text-primary': '#F5F5F4',
+        'text-secondary': '#C8C8D0',
+        'text-muted': '#A1A1AA',
+        'text-placeholder': '#8A8A94',
+        'text-on-brand': '#050506',
+        'text-on-color': '#FFFFFF',
+        'text-brand': '#FFC20E',
+        'border-subtle': '#3A3A41',
+        'border-control': '#6E6E78',
+        'focus-ring': '#FFDF5E',
+        'action-primary': '#FFC20E',
+        'action-primary-pressed': '#F0A800',
+        'action-danger': '#DC2626',
+        'brand-highlight': '#FFDF5E',
+        'brand-deep': '#C98500',
+        'glow-brand': '#FFC20E61',
+        'success-text': '#4ADE80',
+        'success-bg': '#0D2617',
+        'warning-text': '#FFA94D',
+        'warning-bg': '#2E1B07',
+        'danger-text': '#F87171',
+        'danger-bg': '#2D1113',
+        'info-text': '#D4D4D8',
+        'info-bg': '#27272C',
+        'scrim': '#000000A3',
+        'team-orange': '#FF6A13',
+        'team-orange-text': '#FFA94D',
+        'team-black': '#0A0A0A',
+        'team-green': '#22C55E',
+        'team-green-text': '#4ADE80',
+        'podium-gold': '#FFC20E',
+        'podium-silver': '#C9CDD2',
+        'podium-bronze': '#F08C1A',
+        'primary': '#FFC20E',
+        'on-primary': '#050506',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '999px',
+      },
+      spacing: {
+        'space-1': '4px',
+        'space-2': '8px',
+        'space-3': '12px',
+        'space-4': '16px',
+        'space-5': '20px',
+        'space-6': '24px',
+        'space-8': '32px',
+      },
+      fontFamily: {
+        'display': ['"Barlow Condensed"', 'sans-serif'],
+        'brush': ['"Permanent Marker"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'subtitle': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'button': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'caption': ['"Inter"', 'sans-serif'],
+        'overline': ['"Inter"', 'sans-serif'],
+        'code': ['"Roboto Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-score': ['47px', { lineHeight: '47px', fontWeight: '800' }],
+        'display-screen': ['33px', { lineHeight: '34px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'display-card': ['23px', { lineHeight: '26px', letterSpacing: '1px', fontWeight: '700' }],
+        'display-hero': ['32px', { lineHeight: '32px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'display-brand': ['21px', { lineHeight: '24px', letterSpacing: '2px', fontWeight: '800' }],
+        'display-stat': ['26px', { lineHeight: '28px', fontWeight: '800' }],
+        'brush': ['42px', { lineHeight: '44px', letterSpacing: '1px', fontWeight: '400' }],
+        'title-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.28px', fontWeight: '600' }],
+        'title': ['20px', { lineHeight: '28px', fontWeight: '600' }],
+        'subtitle': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-strong': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'button': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'label': ['12px', { lineHeight: '16px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'caption': ['12px', { lineHeight: '16px', letterSpacing: '0.6px', fontWeight: '400' }],
+        'overline': ['10px', { lineHeight: '12px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'code': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'instant': '80ms',
+        'fast': '120ms',
+        'base': '200ms',
+        'slow': '280ms',
+        'exit': '160ms',
+        'celebrate': '480ms',
+      },
+      transitionTimingFunction: {
+        'instant': 'cubic-bezier(0.2, 0, 0, 1)',
+        'fast': 'cubic-bezier(0.2, 0, 0, 1)',
+        'base': 'cubic-bezier(0.2, 0, 0, 1)',
+        'slow': 'cubic-bezier(0.2, 0, 0, 1)',
+        'exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'celebrate': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,800&amp;family=Inter:wght@400;600;800&amp;family=Roboto+Mono:wght@400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    :root {
+      --duration-instant: 80ms;
+      --duration-fast: 120ms;
+      --duration-base: 200ms;
+      --duration-stagger: 40ms;
+      --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+      --ease-enter: cubic-bezier(0, 0, 0, 1);
+    }
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+
+    @keyframes podium-in {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .podium-row {
+      animation: podium-in var(--duration-base) var(--ease-enter) both;
+    }
+    .podium-row:nth-child(2) { animation-delay: calc(var(--duration-stagger) * 1); }
+    .podium-row:nth-child(3) { animation-delay: calc(var(--duration-stagger) * 2); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition-property: opacity, color, background-color, border-color !important;
+        transition-duration: var(--duration-fast) !important;
+        transition-timing-function: var(--ease-standard) !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-bg-page text-text-primary font-body antialiased selection:bg-action-primary selection:text-text-on-brand">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-bg-page flex flex-col relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <header class="sticky top-0 z-30 bg-bg-page/90 backdrop-blur-md border-b border-border-subtle/60 px-space-6 py-space-3 flex items-center justify-between shadow-[0_8px_24px_#00000080]">
+      <div class="flex items-center gap-space-3">
+        <div class="w-9 h-9 rounded-full bg-surface-raised border-2 border-action-primary shadow-[0_16px_30px_-6px_#000000B2,0_0_24px_#FFC20E59] flex items-center justify-center shrink-0">
+          <span class="font-display italic text-label text-text-brand" data-design-text-token="label">L7</span>
+        </div>
+        <span class="font-display italic uppercase text-display-brand tracking-wider text-text-primary" data-design-text-token="display-brand">
+          FUTEBOL <span class="text-text-brand">ATEMPORAL</span>
+        </span>
+      </div>
+      <button type="button" aria-label="Notificações (5 não lidas)" class="relative inline-flex items-center justify-center w-[44px] h-[44px] rounded-full bg-surface border border-border-subtle text-text-primary hover:bg-surface-raised">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+        <span aria-hidden="true" class="absolute -top-0.5 -right-0.5 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-action-danger text-text-on-color">
+          <span class="font-overline text-overline" data-design-text-token="overline">5</span>
+        </span>
+      </button>
+    </header>
+
+    <main class="flex-1 px-space-6 pt-space-4 pb-space-6 flex flex-col gap-space-4">
+
+      <section class="flex flex-col gap-space-3">
+        <h1 class="font-display italic uppercase text-display-screen text-text-primary" data-design-text-token="display-screen">RANKINGS</h1>
+
+        <!-- Filtros de período -->
+        <div class="grid grid-cols-2 gap-space-3">
+          <div class="flex flex-col gap-1">
+            <label for="mes-select" class="font-label text-label text-text-muted" data-design-text-token="label">Mês</label>
+            <select id="mes-select" class="w-full min-h-[44px] px-space-3 rounded-md bg-surface border border-border-subtle text-body text-text-primary focus:border-text-brand focus:ring-focus-ring">
+              <option selected>Novembro</option>
+              <option>Outubro</option>
+              <option>Setembro</option>
+            </select>
+          </div>
+          <div class="flex flex-col gap-1">
+            <label for="ano-select" class="font-label text-label text-text-muted" data-design-text-token="label">Ano</label>
+            <select id="ano-select" class="w-full min-h-[44px] px-space-3 rounded-md bg-surface border border-border-subtle text-body text-text-primary focus:border-text-brand focus:ring-focus-ring">
+              <option selected>2026</option>
+              <option>2025</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Abas de categoria -->
+        <div class="flex flex-wrap gap-space-2" role="tablist" aria-label="Categorias de ranking">
+          <button type="button" role="tab" aria-selected="true" onclick="selectRankTab(this)" class="rank-tab min-h-[40px] px-space-4 rounded-full bg-action-primary text-text-on-brand font-button text-button shadow-[0_6px_18px_-2px_#FFC20E73] active:scale-[0.97] transition-[transform,background-color,color] duration-fast ease-standard whitespace-nowrap">Artilharia</button>
+          <button type="button" role="tab" aria-selected="false" onclick="selectRankTab(this)" class="rank-tab min-h-[40px] px-space-4 rounded-full bg-surface border border-border-subtle text-text-secondary font-button text-button hover:bg-surface-raised active:scale-[0.97] transition-[transform,background-color,color] duration-fast ease-standard whitespace-nowrap">Cores e rodadas</button>
+          <button type="button" role="tab" aria-selected="false" onclick="selectRankTab(this)" class="rank-tab min-h-[40px] px-space-4 rounded-full bg-surface border border-border-subtle text-text-secondary font-button text-button hover:bg-surface-raised active:scale-[0.97] transition-[transform,background-color,color] duration-fast ease-standard whitespace-nowrap">Prêmios</button>
+          <button type="button" role="tab" aria-selected="false" onclick="selectRankTab(this)" class="rank-tab min-h-[40px] px-space-4 rounded-full bg-surface border border-border-subtle text-text-secondary font-button text-button hover:bg-surface-raised active:scale-[0.97] transition-[transform,background-color,color] duration-fast ease-standard whitespace-nowrap">Histórico</button>
+        </div>
+      </section>
+
+      <!-- Card 1: Artilheiro do mês -->
+      <section class="rounded-lg bg-surface border border-text-brand/40 p-space-4 shadow-[0_18px_40px_-10px_#00000099,0_0_40px_-6px_#FFC20E1A] flex flex-col gap-space-3">
+        <div class="flex items-start justify-between gap-space-2">
+          <div class="flex flex-col gap-1">
+            <h2 class="font-display italic uppercase text-display-card text-text-primary" data-design-text-token="display-card">
+              ARTILHEIRO DE <span class="text-text-brand">NOVEMBRO</span>
+            </h2>
+            <p class="font-caption text-caption text-text-muted text-balance" data-design-text-token="caption">Administrador e Fábio dividem a liderança · 3 gols</p>
+          </div>
+          <span class="material-symbols-outlined text-[24px] text-text-brand shrink-0" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">emoji_events</span>
+        </div>
+
+        <ol class="flex flex-col divide-y divide-border-subtle/50 rounded-md overflow-hidden border border-border-subtle/60 bg-surface-subtle">
+          <li class="podium-row px-space-3 py-space-2 min-h-[44px] flex items-center justify-between gap-space-3 bg-surface-selected/70 border-l-2 border-action-primary">
+            <div class="flex items-center gap-space-3 min-w-0">
+              <span class="font-display italic text-subtitle text-text-brand tabular-nums w-6">1º</span>
+              <span class="font-body-strong text-body-strong text-text-primary">Administrador</span>
+              <span class="material-symbols-outlined text-[16px] text-text-brand shrink-0" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">military_tech</span>
+            </div>
+            <span class="font-display text-display-stat text-text-brand tabular-nums">3</span>
+          </li>
+          <li class="podium-row px-space-3 py-space-2 min-h-[44px] flex items-center justify-between gap-space-3 bg-surface-selected/70 border-l-2 border-action-primary">
+            <div class="flex items-center gap-space-3 min-w-0">
+              <span class="font-display italic text-subtitle text-text-brand tabular-nums w-6">1º</span>
+              <span class="font-body-strong text-body-strong text-text-primary">Fábio</span>
+              <span class="material-symbols-outlined text-[16px] text-text-brand shrink-0" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">military_tech</span>
+            </div>
+            <span class="font-display text-display-stat text-text-brand tabular-nums">3</span>
+          </li>
+          <li class="podium-row px-space-3 py-space-2 min-h-[44px] flex items-center justify-between gap-space-3">
+            <div class="flex items-center gap-space-3 min-w-0">
+              <span class="font-display italic text-subtitle text-podium-bronze tabular-nums w-6">3º</span>
+              <span class="font-body text-body text-text-primary">Henrique</span>
+            </div>
+            <span class="font-display text-display-card text-podium-bronze tabular-nums">2</span>
+          </li>
+          <li class="px-space-3 py-space-2 min-h-[44px] flex items-center justify-between gap-space-3">
+            <div class="flex items-center gap-space-3 min-w-0">
+              <span class="font-display italic text-subtitle text-podium-bronze tabular-nums w-6">3º</span>
+              <span class="font-body text-body text-text-primary">Edu</span>
+            </div>
+            <span class="font-display text-display-card text-podium-bronze tabular-nums">2</span>
+          </li>
+          <li class="px-space-3 py-space-2 min-h-[44px] flex items-center justify-between gap-space-3">
+            <div class="flex items-center gap-space-3 min-w-0">
+              <span class="font-display italic text-subtitle text-podium-bronze tabular-nums w-6">3º</span>
+              <span class="font-body text-body text-text-primary">João</span>
+            </div>
+            <span class="font-display text-display-card text-podium-bronze tabular-nums">2</span>
+          </li>
+          <li class="px-space-3 py-space-2 min-h-[44px] flex items-center justify-between gap-space-3 bg-surface-raised/50">
+            <div class="flex items-center gap-space-3 min-w-0">
+              <span class="font-display italic text-subtitle text-text-muted tabular-nums w-6">7º</span>
+              <span class="font-body-strong text-body-strong text-text-primary">Lucas 7</span>
+              <span class="px-2 py-0.5 rounded-full bg-surface-selected border border-text-brand/40 font-overline text-overline uppercase text-text-brand">Você</span>
+            </div>
+            <span class="font-display text-display-card text-text-primary tabular-nums">1</span>
+          </li>
+          <li class="px-space-3 py-space-2 min-h-[44px] flex items-center justify-between gap-space-3">
+            <div class="flex items-center gap-space-3 min-w-0">
+              <span class="font-display italic text-subtitle text-text-muted tabular-nums w-6">7º</span>
+              <span class="font-body text-body text-text-secondary">Kaique</span>
+            </div>
+            <span class="font-display text-display-card text-text-primary tabular-nums">1</span>
+          </li>
+        </ol>
+      </section>
+
+      <!-- Card 2: Artilheiro do ano -->
+      <section class="rounded-lg bg-surface border border-border-subtle p-space-4 flex flex-col gap-space-3">
+        <div class="flex flex-col gap-1">
+          <h2 class="font-subtitle text-subtitle text-text-primary" data-design-text-token="subtitle">Artilheiro de 2026</h2>
+          <p class="font-caption text-caption text-text-muted text-balance" data-design-text-token="caption">Administrador, Fábio e Gui dividem a liderança · 4 gols</p>
+        </div>
+
+        <ol class="flex flex-col divide-y divide-border-subtle/50 rounded-md overflow-hidden border border-border-subtle/60 bg-surface-subtle">
+          <li class="px-space-3 py-space-2 min-h-[44px] flex items-center justify-between gap-space-3 bg-surface-selected/70 border-l-2 border-action-primary">
+            <div class="flex items-center gap-space-3 min-w-0">
+              <span class="font-display italic text-subtitle text-text-brand tabular-nums w-6">1º</span>
+              <span class="font-body-strong text-body-strong text-text-primary">Administrador</span>
+            </div>
+            <span class="font-display text-display-stat text-text-brand tabular-nums">4</span>
+          </li>
+          <li class="px-space-3 py-space-2 min-h-[44px] flex items-center justify-between gap-space-3 bg-surface-selected/70 border-l-2 border-action-primary">
+            <div class="flex items-center gap-space-3 min-w-0">
+              <span class="font-display italic text-subtitle text-text-brand tabular-nums w-6">1º</span>
+              <span class="font-body-strong text-body-strong text-text-primary">Fábio</span>
+            </div>
+            <span class="font-display text-display-stat text-text-brand tabular-nums">4</span>
+          </li>
+          <li class="px-space-3 py-space-2 min-h-[44px] flex items-center justify-between gap-space-3 bg-surface-selected/70 border-l-2 border-action-primary">
+            <div class="flex items-center gap-space-3 min-w-0">
+              <span class="font-display italic text-subtitle text-text-brand tabular-nums w-6">1º</span>
+              <span class="font-body-strong text-body-strong text-text-primary">Gui</span>
+            </div>
+            <span class="font-display text-display-stat text-text-brand tabular-nums">4</span>
+          </li>
+          <li class="px-space-3 py-space-2 min-h-[44px] flex items-center justify-between gap-space-3">
+            <div class="flex items-center gap-space-3 min-w-0">
+              <span class="font-display italic text-subtitle text-text-muted tabular-nums w-6">4º</span>
+              <span class="font-body text-body text-text-secondary">Henrique</span>
+            </div>
+            <span class="font-display text-display-card text-text-primary tabular-nums">3</span>
+          </li>
+        </ol>
+      </section>
+
+      <p class="font-caption text-caption text-text-muted text-pretty" data-design-text-token="caption">
+        Fuso America/Sao_Paulo · Gol contra não conta · Empate divide a liderança.
+      </p>
+
+    </main>
+
+    <nav aria-label="Navegação principal" class="mt-auto w-full z-30 bg-bg-page/90 backdrop-blur-xl border-t border-border-subtle/70 px-space-4 py-space-2 shadow-[0_-10px_30px_#0000008C]">
+      <ul class="grid grid-cols-4 items-center">
+        <li><a href="#inicio" class="flex flex-col items-center justify-center gap-1 min-h-[44px] text-text-muted hover:text-text-primary"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span><span class="font-overline text-overline uppercase">INÍCIO</span></a></li>
+        <li><a href="#partida" class="flex flex-col items-center justify-center gap-1 min-h-[44px] text-text-muted hover:text-text-primary"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">sports_soccer</span><span class="font-overline text-overline uppercase">PARTIDA</span></a></li>
+        <li><a href="#rankings" aria-current="page" class="flex flex-col items-center justify-center gap-1 min-h-[44px] text-text-brand"><span class="inline-flex items-center justify-center px-space-4 py-1 rounded-full bg-action-primary text-text-on-brand"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">leaderboard</span></span><span class="font-overline text-overline uppercase text-text-brand">RANKINGS</span></a></li>
+        <li><a href="#perfil" class="flex flex-col items-center justify-center gap-1 min-h-[44px] text-text-muted hover:text-text-primary"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">person</span><span class="font-overline text-overline uppercase">PERFIL</span></a></li>
+      </ul>
+    </nav>
+
+  </div>
+  <script>
+    function selectRankTab(activeBtn) {
+      document.querySelectorAll('.rank-tab').forEach((btn) => {
+        const isSelected = btn === activeBtn;
+        btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+        btn.className = isSelected
+          ? 'rank-tab min-h-[40px] px-space-4 rounded-full bg-action-primary text-text-on-brand font-button text-button shadow-[0_6px_18px_-2px_#FFC20E73] active:scale-[0.97] transition-[transform,background-color,color] duration-fast ease-standard whitespace-nowrap'
+          : 'rank-tab min-h-[40px] px-space-4 rounded-full bg-surface border border-border-subtle text-text-secondary font-button text-button hover:bg-surface-raised active:scale-[0.97] transition-[transform,background-color,color] duration-fast ease-standard whitespace-nowrap';
+      });
+    }
+  </script>
+
+
+</body></html>
