@@ -4,7 +4,6 @@ import { useScrollEdges } from "@/components/useScrollEdges";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
-import { PaymentsLink } from "@/components/pix/PaymentsLink";
 import { PublicLiveDay } from "@/components/live/PublicLiveDay";
 import { AdminConfirmButton } from "@/components/admin/AdminDrawer";
 import { RegistrationControls, RegistrationReasonDialog } from "@/components/admin/RegistrationControls";
@@ -12,27 +11,45 @@ import { formatRegistrationTime, registrationWindowMessage } from "@/lib/registr
 import { useRegistrationWindowRefresh } from "@/lib/useRegistrationWindowRefresh";
 import { AdminSearch } from "@/components/admin/AdminSearch";
 import { focusRing, inputClass, primaryButton, secondaryButton } from "@/components/admin/ui";
-import { filterRegistrations } from "@/lib/adminFilters";
+import { filterRegistrations, formatMoney } from "@/lib/adminFilters";
 import { api, Draw, MatchDetail, MatchSummary } from "@/lib/api";
 import { Icon } from "@/components/icons/Icon";
+import { Button, Card, ConfirmDialog, EmptyState, ScreenTitle, SkeletonCard, StatusBadge, TeamDot, type StatusTone } from "@/components/ui";
 import { playerDisplayName } from "@/lib/playerDisplayName";
 import { formatRating } from "@/lib/ratings";
 import { deriveRoundStep } from "@/lib/roundStep";
 import { isGoalkeeper, isLineupFrozen, orderedMembers, teamStyle } from "@/lib/teams";
-import { matchStatusLabel, registrationStatusLabel, useSession } from "@/lib/useSession";
+import { matchStatusLabel, useSession } from "@/lib/useSession";
 
 /** A partir desse total de inscritos, o admin ganha busca na lista. */
 const SEARCH_THRESHOLD = 8;
 
+/** "qui., 26 de nov., 20:00" no fuso do grupo. */
 function formatWhen(iso: string, timeZone?: string) {
-  return new Date(iso).toLocaleString("pt-BR", {
+  const date = new Date(iso);
+  const day = date.toLocaleDateString("pt-BR", {
     weekday: "short",
     day: "2-digit",
     month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
     timeZone,
   });
+  const time = date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone });
+  return `${day}, ${time}`;
+}
+
+function statusTone(status: string): StatusTone {
+  switch (status) {
+    case "RegistrationOpen":
+      return "success";
+    case "Drawn":
+    case "InProgress":
+    case "AwaitingClose":
+      return "warning";
+    case "Cancelled":
+      return "danger";
+    default:
+      return "info";
+  }
 }
 
 export default function PartidaPage() {
@@ -45,6 +62,9 @@ export default function PartidaPage() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  /** Cada toque remonta o ícone e reinicia a animação de girar uma vez. */
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const [draw, setDraw] = useState<Draw | null>(null);
   /** Sorteio como está (prévia ou confirmado), só para o stepper do admin. */
@@ -119,7 +139,7 @@ export default function PartidaPage() {
   }
 
   if (loading) return <div className="flex min-h-dvh items-center justify-center">Carregando…</div>;
-  if (error) return <p className="p-lg text-error">{error}</p>;
+  if (error) return <p className="p-lg text-danger">{error}</p>;
 
   const match = detail?.match;
   const canJoin = !detail?.myStatus || detail.myStatus === "Withdrawn" || detail.myStatus === "Removed";
@@ -128,16 +148,14 @@ export default function PartidaPage() {
   const windows = detail?.registrationWindows;
   const zone = detail?.groupTimeZoneId ?? group?.timeZoneId ?? "UTC";
   const windowNotice = windows ? registrationWindowMessage(windows, zone) : null;
+  const fine = detail?.leaveFineAmount;
 
   return (
     <AppShell>
-      <div className="flex flex-col gap-lg">
-        <div>
-          <p className="text-label-sm uppercase text-on-surface-variant">Lista da partida</p>
-          <h1 className="text-headline-lg">Próxima pelada</h1>
-        </div>
+      <div className="flex flex-col gap-5">
+        <ScreenTitle overline="LISTA DA PARTIDA" title="PRÓXIMA" highlight="PELADA" />
 
-        {isAdmin && matchChoices.length > 0 ? <label className="flex flex-col gap-1">
+        {isAdmin && matchChoices.length > 0 ? <label className="flex flex-col gap-1 text-label text-fg-secondary">
           Partida para administrar
           <select className={inputClass} value={chosenMatchId} disabled={busy} onChange={(event) => {
             setLoaded(false);
@@ -156,12 +174,14 @@ export default function PartidaPage() {
         </div>
 
         {!loaded ? (
-          <p className="text-body-md text-on-surface-variant">Carregando lista…</p>
+          <SkeletonCard lines={3} label="Carregando lista" />
         ) : !detail || !match ? (
-          <div className="rounded-xl border border-dashed border-outline-variant bg-surface-container-low p-lg">
-            <p className="text-body-md text-on-surface-variant">Nenhuma partida aberta no momento.</p>
+          <Card tone="subtle" className="flex flex-col gap-3">
+            <EmptyState icon="event" title="Nenhuma partida aberta no momento.">
+              A próxima lista aparece aqui assim que o admin abrir.
+            </EmptyState>
             {msg ? (
-              <p role="alert" className="mt-md rounded-lg bg-error-container p-3 text-on-error-container">
+              <p role="alert" className="rounded-control bg-danger-bg p-3 text-body text-danger">
                 {msg}
               </p>
             ) : null}
@@ -175,127 +195,86 @@ export default function PartidaPage() {
                 }}
               />
             ) : null}
-          </div>
+          </Card>
         ) : (
           <>
-            <section aria-labelledby="partida-titulo" className="rounded-xl border border-outline-variant bg-surface-container-lowest p-md sm:p-lg">
-              <div>
-                <h2 id="partida-titulo" className="text-headline-md">
-                  {match.title || "Partida"}
-                </h2>
-                <p className="mt-1 text-body-md text-on-surface-variant">
+            <Card className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <h2 className="break-words text-subtitle text-fg">{match.title || "Partida"}</h2>
+                <p className="text-body text-fg-muted">
                   {formatWhen(match.startsAt, zone)} · {match.location}
                 </p>
               </div>
 
-              <div className="mt-md flex flex-wrap items-center gap-2" aria-label="Resumo da partida">
-                <span className="rounded-full bg-secondary-container px-3 py-1 text-label-md text-on-secondary-container">
+              <div className="flex flex-wrap items-center gap-2" aria-label="Resumo da partida">
+                <StatusBadge tone="info">
                   {match.confirmedCount}/{match.playerLimit} vagas · fila {match.waitlistCount}
-                </span>
-                <span className="rounded-full bg-surface-container-low px-3 py-1 text-label-md text-on-surface-variant">
-                  {matchStatusLabel(match.status)}
-                </span>
-                <span
-                  className={`rounded-full px-3 py-1 text-label-md ${
-                    detail.myStatus === "Confirmed"
-                      ? "bg-success-bg text-success"
-                      : detail.myStatus === "Waitlisted"
-                        ? "bg-warning-bg text-warning-strong"
-                        : "bg-surface-container-low text-on-surface-variant"
-                  }`}
-                >
-                  {detail.myStatus ? (
-                    <>
-                      Seu status: {registrationStatusLabel(detail.myStatus)}
-                      {detail.myWaitlistPosition ? ` · ${detail.myWaitlistPosition}º na fila` : ""}
-                    </>
-                  ) : (
-                    "Seu status: Fora da lista"
-                  )}
-                </span>
+                </StatusBadge>
+                <StatusBadge tone={statusTone(match.status)}>{matchStatusLabel(match.status)}</StatusBadge>
+                {detail.myStatus === "Confirmed" ? (
+                  <StatusBadge tone="success">
+                    <Icon name="check_circle" size={14} />
+                    Confirmado
+                  </StatusBadge>
+                ) : detail.myStatus === "Waitlisted" ? (
+                  <StatusBadge tone="warning">
+                    Na fila{detail.myWaitlistPosition ? ` · ${detail.myWaitlistPosition}º` : ""}
+                  </StatusBadge>
+                ) : (
+                  <StatusBadge tone="info">Fora da lista</StatusBadge>
+                )}
               </div>
 
-              {windows?.isConfigured && windows.monthlyOpensAt && windows.casualOpensAt ? (
-                <p className="mt-sm text-body-md text-on-surface-variant">
-                  Mensalistas: {formatRegistrationTime(windows.monthlyOpensAt, zone)} · Geral: {formatRegistrationTime(windows.casualOpensAt, zone)} ({zone})
-                </p>
+              {frozen ? (
+                <p className="text-caption text-fg-muted">Elenco fechado após o início. Não vai jogar? Avise o admin.</p>
               ) : null}
-              {canJoin && windowNotice ? <p className="mt-sm text-body-md" role="status">{windowNotice}</p> : null}
-              <div className="mt-md flex flex-col gap-2">
+
+              <div className="flex flex-col gap-2">
                 {canJoin ? (
-                  <button
-                    type="button"
+                  <Button
+                    fullWidth
                     disabled={busy || !(windows?.canJoinNow ?? (match.status === "RegistrationOpen"))}
                     onClick={() => {
                       if (windows?.isAdminEarlyBypass) setEarlyJoin(true);
                       else void run(() => api.joinMatch(match.id), "Inscrição registrada.");
                     }}
-                    className={`${primaryButton} w-full`}
                   >
                     {windows?.isAdminEarlyBypass ? "Entrar antes na fila" : "Entrar na lista"}
-                  </button>
-                ) : frozen ? (
-                  <p className="text-body-md text-on-surface-variant">
-                    Elenco fechado após o início. Não vai jogar? Avise o admin.
-                  </p>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => run(() => api.leaveMatch(match.id), "Você saiu da lista.")}
-                    className={`${secondaryButton} w-full`}
-                  >
+                  </Button>
+                ) : null}
+                <Button variant="secondary" fullWidth disabled={busy} onClick={() => {
+                  setRefreshKey((key) => key + 1);
+                  void run(async () => undefined, "Lista atualizada.");
+                }}>
+                  <span className="inline-flex items-center gap-2">
+                    <Icon
+                      key={refreshKey}
+                      name="refresh"
+                      className={refreshKey > 0 ? "animate-[spin_280ms_var(--ease-standard)_1] motion-reduce:animate-none" : undefined}
+                    />
+                    Atualizar lista
+                  </span>
+                </Button>
+                {!canJoin && !frozen ? (
+                  <Button variant="secondary" fullWidth disabled={busy} onClick={() => setLeaveOpen(true)}>
                     Sair da lista
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={busy}
-                  className={`${secondaryButton} w-full`}
-                  onClick={() => run(async () => undefined, "Lista atualizada.")}
-                >
-                  Atualizar lista
-                </button>
+                  </Button>
+                ) : null}
               </div>
+
+              {windows?.isConfigured && windows.monthlyOpensAt && windows.casualOpensAt ? (
+                <p className="text-caption text-fg-muted">
+                  Mensalistas: {formatRegistrationTime(windows.monthlyOpensAt, zone)} · Geral: {formatRegistrationTime(windows.casualOpensAt, zone)} ({zone})
+                </p>
+              ) : null}
+              {canJoin && windowNotice ? <p className="text-body text-fg-secondary" role="status">{windowNotice}</p> : null}
               {msg ? (
-                <p role="alert" className="mt-md rounded-lg bg-error-container p-3 text-on-error-container">
+                <p role="alert" className="rounded-control bg-danger-bg p-3 text-body text-danger">
                   {msg}
                 </p>
               ) : null}
-              {notice ? <p className="mt-md text-label-md text-on-surface-variant">{notice}</p> : null}
-            </section>
-
-            {draw ? <ConfirmedTeams draw={draw} /> : null}
-
-            {["Drawn", "InProgress", "AwaitingClose"].includes(match.status) ? <PublicLiveDay matchId={match.id} matchStatus={match.status} /> : null}
-
-            {detail.myStatus === "Confirmed" ? <PaymentsLink text="A diária desta pelada é lançada quando o admin fecha a rodada." /> : null}
-
-            <details className="rounded-xl border-l-4 border-pitch-green-container bg-surface-container-low px-md py-2">
-              <summary className={`flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 rounded-lg text-label-md text-fg ${focusRing}`}>
-                <span>Como funciona a fila</span>
-                <span aria-hidden="true" className="text-on-surface-variant">
-                  ▾
-                </span>
-              </summary>
-              <p className="pb-2 pt-1 text-body-md text-on-surface-variant">
-                As inscrições entram no fim da fila. Vagas liberadas seguem a posição atual. Em exceções, o admin pode ajustar a ordem.
-              </p>
-            </details>
-
-            {isAdmin ? <RegistrationControls key={match.id} detail={detail} ownId={user?.playerProfileId}
-              locked={frozen || match.status === "Cancelled" || match.status === "Completed"}
-              onChanged={(updated) => { setDetail(updated); void loadDraw(updated.match.id); }} /> : null}
-            {earlyJoin ? <RegistrationReasonDialog title="Entrar antes na fila de espera" onCancel={() => setEarlyJoin(false)}
-              onSubmit={async (reason) => {
-                const joined = await api.joinMatch(match.id, reason);
-                setDetail(joined);
-                setEarlyJoin(false);
-                setNotice(joined.myStatus === "Waitlisted" ? "Você entrou na fila de espera." : "Inscrição registrada.");
-                void loadDraw(match.id);
-              }}>
-              <p>Se a sua janela ainda estiver fechada, você entrará no fim da fila de espera. O motivo ficará no histórico do grupo.</p>
-            </RegistrationReasonDialog> : null}
+              {notice ? <p className="text-label text-fg-muted">{notice}</p> : null}
+            </Card>
 
             {isAdmin && detail.confirmed.length + detail.waitlist.length >= SEARCH_THRESHOLD ? (
               <AdminSearch
@@ -314,10 +293,11 @@ export default function PartidaPage() {
               isAdmin={isAdmin}
               canRemove={isAdmin && !frozen}
               busy={busy}
+              meId={user?.playerProfileId ?? undefined}
               onRemove={(p) =>
                 run(() => api.removeRegistration(match.id, p.playerProfileId), `${playerDisplayName(p.displayName)} removido da lista.`)
               }
-              emptyText="Ninguém confirmado ainda."
+              emptyTitle="Ninguém confirmado ainda."
             />
             <PlayerList
               title="Fila de espera"
@@ -325,49 +305,101 @@ export default function PartidaPage() {
               isAdmin={isAdmin}
               canRemove={isAdmin && !frozen}
               busy={busy}
+              meId={user?.playerProfileId ?? undefined}
               onRemove={(p) =>
                 run(() => api.removeRegistration(match.id, p.playerProfileId), `${playerDisplayName(p.displayName)} removido da fila.`)
               }
-              emptyText="Fila vazia."
+              emptyTitle="Fila vazia"
               waitlist
             />
+
+            {draw ? <ConfirmedTeams draw={draw} /> : null}
+
+            {["Drawn", "InProgress", "AwaitingClose"].includes(match.status) ? <PublicLiveDay matchId={match.id} matchStatus={match.status} /> : null}
+
+            {detail.myStatus === "Confirmed" ? (
+              <Card
+                as={Link}
+                href="/pagamentos"
+                className={`press flex min-h-touch items-center justify-between gap-3 transition-colors duration-fast ease-standard hover:bg-raised ${focusRing}`}
+              >
+                <span className="flex min-w-0 flex-col gap-1">
+                  <span className="text-subtitle text-fg">Pagamentos &amp; Pix</span>
+                  <span className="text-body text-fg-muted">A diária desta pelada é lançada quando o admin fecha a rodada.</span>
+                </span>
+                <Icon name="arrow_forward" className="text-fg-brand" />
+              </Card>
+            ) : null}
+
+            {isAdmin ? <RegistrationControls key={match.id} detail={detail} ownId={user?.playerProfileId}
+              locked={frozen || match.status === "Cancelled" || match.status === "Completed"}
+              onChanged={(updated) => { setDetail(updated); void loadDraw(updated.match.id); }} /> : null}
+            {earlyJoin ? <RegistrationReasonDialog title="Entrar antes na fila de espera" onCancel={() => setEarlyJoin(false)}
+              onSubmit={async (reason) => {
+                const joined = await api.joinMatch(match.id, reason);
+                setDetail(joined);
+                setEarlyJoin(false);
+                setNotice(joined.myStatus === "Waitlisted" ? "Você entrou na fila de espera." : "Inscrição registrada.");
+                void loadDraw(match.id);
+              }}>
+              <p>Se a sua janela ainda estiver fechada, você entrará no fim da fila de espera. O motivo ficará no histórico do grupo.</p>
+            </RegistrationReasonDialog> : null}
+
+            <ConfirmDialog
+              open={leaveOpen}
+              tone="danger"
+              title="Sair da lista?"
+              confirmLabel="Confirmar saída"
+              cancelLabel="Manter minha vaga"
+              busy={busy}
+              onCancel={() => setLeaveOpen(false)}
+              onConfirm={() => {
+                setLeaveOpen(false);
+                void run(() => api.leaveMatch(match.id), "Você saiu da lista.");
+              }}
+            >
+              <p>Sua vaga será liberada e o admin será avisado da sua ausência.</p>
+              <p className="mt-2">
+                {typeof fine === "number"
+                  ? `Sair agora gera multa de ${formatMoney(fine)}`
+                  : "Cancelamentos dentro do prazo não geram multa."}
+              </p>
+            </ConfirmDialog>
           </>
         )}
-        <p className="text-label-md text-on-surface-variant">Olá, {playerDisplayName(user?.registeredName, user?.nickname)}</p>
       </div>
     </AppShell>
   );
 }
 
-/** Escalação confirmada: times por texto e cor, goleiro identificado, sem notas. */
+/** Escalação confirmada: times por cor, goleiro primeiro, sem notas. */
 function ConfirmedTeams({ draw }: { draw: Draw }) {
   const teams = [...draw.teams].sort((a, b) => a.sortOrder - b.sortOrder);
   return (
-    <section aria-labelledby="times-titulo" className="flex flex-col gap-sm">
-      <h2 id="times-titulo" className="text-headline-md">
+    <section aria-labelledby="times-titulo" className="flex flex-col gap-3">
+      <h2 id="times-titulo" className="text-subtitle text-fg">
         Times da rodada
       </h2>
-      <div className="grid gap-sm sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         {teams.map((team) => {
           const style = teamStyle(team);
           return (
-            <div key={team.id} className={`rounded-xl border-2 ${style.border} bg-surface-container-lowest p-md`}>
-              <h3 className="flex items-center gap-2 text-label-md font-semibold">
-                <span aria-hidden="true" className={`inline-block h-3 w-3 rounded-full ${style.swatch}`} />
-                {style.label}
+            <Card key={team.id} className={`flex flex-col gap-2 border-2 ${style.border}`}>
+              <h3 className="text-subtitle text-fg">
+                <TeamDot team={team} />
               </h3>
-              <ul className="mt-1 text-body-md">
+              <ul className="grid grid-cols-2 gap-x-3 gap-y-1 text-body text-fg">
                 {orderedMembers(team).map((m) => (
-                  <li key={m.playerProfileId}>
+                  <li key={m.playerProfileId} className="break-words">
                     {playerDisplayName(m.displayName)}
-                    {isGoalkeeper(m) ? <span className="text-label-md text-on-surface-variant"> · goleiro</span> : null}
+                    {isGoalkeeper(m) ? <span className="text-caption text-fg-muted"> · gol</span> : null}
                   </li>
                 ))}
               </ul>
               {!draw.isLegacy && !team.members.some(isGoalkeeper) ? (
-                <p className="mt-1 text-label-md text-on-surface-variant">Gol em rodízio</p>
+                <p className="text-caption text-fg-muted">Gol em rodízio</p>
               ) : null}
-            </div>
+            </Card>
           );
         })}
       </div>
@@ -382,9 +414,10 @@ function PlayerList({
   canRemove,
   busy,
   onRemove,
-  emptyText,
+  emptyTitle,
   waitlist,
   positionOf,
+  meId,
 }: {
   title: string;
   players: MatchDetail["confirmed"];
@@ -393,66 +426,67 @@ function PlayerList({
   canRemove: boolean;
   busy: boolean;
   onRemove: (p: MatchDetail["confirmed"][number]) => void;
-  emptyText: string;
+  emptyTitle: string;
   waitlist?: boolean;
   /** Posição real na lista completa (a busca filtra sem renumerar). */
   positionOf?: (p: MatchDetail["confirmed"][number]) => number;
+  /** Jogador logado, para o selo "Você". */
+  meId?: string;
 }) {
   return (
-    <section aria-label={`${title} (${players.length})`}>
-      <h2 className="mb-sm text-headline-md">
-        {title} <span className="text-body-md text-on-surface-variant">({players.length})</span>
+    <section aria-label={`${title} (${players.length})`} className="flex flex-col gap-3">
+      <h2 className="text-subtitle text-fg">
+        {title} <span className="text-body text-fg-muted">({players.length})</span>
       </h2>
-      <div
-        className={`overflow-hidden rounded-xl border border-outline-variant ${waitlist ? "border-dashed bg-surface-variant/40" : "bg-surface-container-lowest"}`}
-      >
-        {players.length === 0 ? (
-          <p className="p-md text-body-md text-on-surface-variant">{emptyText}</p>
-        ) : (
-          <ol>
-            {players.map((p, i) => {
-              const name = playerDisplayName(p.displayName);
-              const position = waitlist ? (p.waitlistPosition ?? i + 1) : (positionOf?.(p) ?? i + 1);
-              return (
-                <li
-                  key={p.registrationId}
-                  className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant px-md py-sm last:border-0"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="w-7 shrink-0 text-label-md text-on-surface-variant">{waitlist ? `${position}º` : `${position}.`}</span>
-                    <div className="min-w-0">
-                      <p className="truncate text-body-md font-semibold">{name}</p>
-                      {isAdmin && p.skillRating !== null ? (
-                        <p className="text-label-md text-on-surface-variant">Linha {formatRating(p.skillRating)}</p>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                    <span className="rounded-full bg-secondary-container px-2 py-0.5 text-label-md">
-                      {p.priorityClass === "Monthly" ? "Mensalista" : "Avulso"}
-                    </span>
-                    {canRemove ? (
-                      <AdminConfirmButton
-                        label="Remover"
-                        question={`Remover ${name}?`}
-                        confirmLabel="Remover"
-                        disabled={busy}
-                        className={`min-h-11 px-2 text-label-md text-error underline disabled:opacity-50 ${focusRing}`}
-                        onConfirm={() => onRemove(p)}
-                      />
+      {players.length === 0 ? (
+        <EmptyState icon={waitlist ? "hourglass_top" : "group"} title={emptyTitle}>
+          {waitlist ? "Quem entrar agora fica no fim da fila." : "A lista ainda está vazia."}
+        </EmptyState>
+      ) : (
+        <ol className="overflow-hidden rounded-card border border-line-subtle bg-card">
+          {players.map((p, i) => {
+            const name = playerDisplayName(p.displayName);
+            const position = waitlist ? (p.waitlistPosition ?? i + 1) : (positionOf?.(p) ?? i + 1);
+            return (
+              <li
+                key={p.registrationId}
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle px-4 py-3 last:border-0"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="w-8 shrink-0 font-display text-subtitle tabular-nums text-fg-muted">
+                    {waitlist ? `${position}º` : `${position}.`}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="break-words text-body-strong text-fg">{name}</p>
+                    {isAdmin && p.skillRating !== null ? (
+                      <p className="text-caption text-fg-muted">Linha {formatRating(p.skillRating)}</p>
                     ) : null}
                   </div>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-      </div>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                  {p.playerProfileId === meId ? <StatusBadge tone="brand">Você</StatusBadge> : null}
+                  {isAdmin ? (
+                    <StatusBadge tone="info">{p.priorityClass === "Monthly" ? "Mensalista" : "Avulso"}</StatusBadge>
+                  ) : null}
+                  {canRemove ? (
+                    <AdminConfirmButton
+                      label="Remover"
+                      question={`Remover ${name}?`}
+                      confirmLabel="Remover"
+                      disabled={busy}
+                      className={`min-h-11 px-2 text-label text-danger underline disabled:opacity-50 ${focusRing}`}
+                      onConfirm={() => onRemove(p)}
+                    />
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
     </section>
   );
 }
-
-/** "2026-11-28T10:00" no fuso do aparelho, para o campo datetime-local (mesma regra do formulário de criação). */
 
 function CreateMatchForm({ groupId, onCreated }: { groupId: string; onCreated: (match: MatchSummary) => void }) {
   const [location, setLocation] = useState("Arena Central");
@@ -469,7 +503,7 @@ function CreateMatchForm({ groupId, onCreated }: { groupId: string; onCreated: (
 
   return (
     <form
-      className="mt-lg flex flex-col gap-md"
+      className="flex flex-col gap-3"
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
@@ -491,44 +525,29 @@ function CreateMatchForm({ groupId, onCreated }: { groupId: string; onCreated: (
         }
       }}
     >
-      <label className="text-label-md">
+      <label className="text-label text-fg-secondary">
         Data/hora
-        <input
-          type="datetime-local"
-          className={`mt-1 min-h-touch w-full rounded-lg border border-line-control bg-card px-3 py-2 ${focusRing}`}
-          value={when}
-          onChange={(e) => setWhen(e.target.value)}
-        />
+        <input type="datetime-local" className={`mt-1 w-full ${inputClass}`} value={when} onChange={(e) => setWhen(e.target.value)} />
       </label>
-      <label className="text-label-md">
+      <label className="text-label text-fg-secondary">
         Local
-        <input
-          className={`mt-1 min-h-touch w-full rounded-lg border border-line-control bg-card px-3 py-2 ${focusRing}`}
-          value={location}
-          onChange={(e) => setLocation(e.target.value)}
-        />
+        <input className={`mt-1 w-full ${inputClass}`} value={location} onChange={(e) => setLocation(e.target.value)} />
       </label>
-      <label className="text-label-md">
+      <label className="text-label text-fg-secondary">
         Limite
-        <input
-          type="number"
-          min={2}
-          className={`mt-1 min-h-touch w-full rounded-lg border border-line-control bg-card px-3 py-2 ${focusRing}`}
-          value={limit}
-          onChange={(e) => setLimit(Number(e.target.value))}
-        />
+        <input type="number" min={2} className={`mt-1 w-full ${inputClass}`} value={limit} onChange={(e) => setLimit(Number(e.target.value))} />
       </label>
-      <label className="text-label-md">
+      <label className="flex items-center gap-2 text-label text-fg-secondary">
         <input type="checkbox" checked={openRegistrations} onChange={(e) => setOpenRegistrations(e.target.checked)} /> Abrir a lista imediatamente
       </label>
       {formError ? (
-        <p role="alert" className="rounded-lg bg-error-container p-3 text-on-error-container">
+        <p role="alert" className="rounded-control bg-danger-bg p-3 text-body text-danger">
           {formError}
         </p>
       ) : null}
-      <button type="submit" disabled={busy} className={primaryButton}>
+      <Button type="submit" fullWidth loading={busy}>
         {openRegistrations ? "Criar partida e abrir lista" : "Criar rascunho para configurar aberturas"}
-      </button>
+      </Button>
     </form>
   );
 }
@@ -548,10 +567,10 @@ function AdminRoundBar({ match, draw }: { match: MatchSummary; draw: Draw | null
     <nav
       aria-label="Atalhos do admin"
       // elevation-bar-top só quando o conteúdo rola por baixo da barra (regra 27/11).
-      className={`sticky top-14 z-20 flex flex-wrap items-center justify-between gap-2 rounded-card border border-line-subtle bg-card p-sm transition-shadow duration-base ease-standard ${scrolled ? "shadow-elevation-bar-top" : ""}`}
+      className={`sticky top-14 z-20 flex flex-wrap items-center justify-between gap-2 rounded-card border border-line-subtle bg-card p-2 transition-shadow duration-base ease-standard ${scrolled ? "shadow-elevation-bar-top" : ""}`}
     >
-      <p className="min-w-0 px-1 text-body-md">
-        <span className="text-label-md uppercase text-fg-muted">Etapa {step.current} de 4 · </span>
+      <p className="min-w-0 px-1 text-body">
+        <span className="text-label uppercase text-fg-muted">Etapa {step.current} de 4 · </span>
         <span className="font-semibold">{step.headline}</span>
         {step.blocker ? <span className="block text-caption text-danger">{step.blocker}</span> : null}
       </p>
