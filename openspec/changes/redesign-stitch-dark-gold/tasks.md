@@ -14,7 +14,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 ## 2. Motion
 
 - [x] 2.1 [claude] Escrever testes de `lib/motion.ts`: teto de 300 ms na súmula, `staggerDelayMs` com 40 ms, `emphasis` só ≥ 200 ms, seleção da versão reduzida. Verificar: testes falham antes da implementação.
-- [ ] 2.2 [opencode] Adicionar tokens `ambient`, `shimmer`, `stagger` e os keyframes/classes da referência (`score-digit-up/down`, `team-flash-*`, `cascade-item`, `celebrate-pop/ring`, `field-shake`, `stadium-light`, `shimmer`, `verify-dot`, `menu-in`, `toast-in/out`, `row-move`) com o bloco `prefers-reduced-motion` trocando tudo por fade de 120 ms. REF: `anima_es_movimento_revis_o.md` §5. TESTES: 2.1. ALVOS: `globals.css`, `tailwind.config.ts`, `lib/motion.ts`. VALIDADOR: web.
+- [x] 2.2 [opencode] Adicionar tokens `ambient`, `shimmer`, `stagger` e os keyframes/classes da referência (`score-digit-up/down`, `team-flash-*`, `cascade-item`, `celebrate-pop/ring`, `field-shake`, `stadium-light`, `shimmer`, `verify-dot`, `menu-in`, `toast-in/out`, `row-move`) com o bloco `prefers-reduced-motion` trocando tudo por fade de 120 ms. REF: `anima_es_movimento_revis_o.md` §5. TESTES: 2.1. ALVOS: `globals.css`, `tailwind.config.ts`, `lib/motion.ts`. VALIDADOR: web.
 - [ ] 2.3 [claude] Implementar `useReducedMotion`, feedback de toque/hover global, Toast único por tela, faixa offline e Skeleton/EmptyState animados. Verificar: testes de componente com `matchMedia` mockado (reduzido e normal) e E2E disparando `offline`.
 
 ## 3. Navegação e shell
