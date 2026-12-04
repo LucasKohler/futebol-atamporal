@@ -2,3 +2,4 @@
 2026-12-04 | redesign-stitch-dark-gold 2.1 testes de motion | assumida (tarefa do orquestrador) | 1 | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold 5.1 testes de cores de time | assumida (tarefa do orquestrador) | 1 | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold 5.2 Laranja no domínio + migração | assumida (integridade de dados) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 13.1 simulate-expire | assumida (dinheiro/Pix) | 1 | Orca (orquestrador: Claude Opus 5.5)

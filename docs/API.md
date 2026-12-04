@@ -70,3 +70,12 @@ Rate limit: não aplicável neste tamanho de grupo.
 |--------|------|
 | GET | `/api/groups/{groupId}/rankings?sortBy=wins\|winrate\|rating\|motm` |
 | GET | `/api/players/{playerProfileId}/history` |
+
+## Pix (simulador de desenvolvimento)
+
+Só existem com `MercadoPago:UseSandboxSimulator=true`; fora do simulador respondem `404`.
+
+| Método | Path | Quem |
+|--------|------|------|
+| POST | `/api/payments/pix/{pixChargeId}/simulate-approve` | admin |
+| POST | `/api/payments/pix/{pixChargeId}/simulate-expire` | dono da cobrança ou admin — expira na hora uma cobrança `Pending` |

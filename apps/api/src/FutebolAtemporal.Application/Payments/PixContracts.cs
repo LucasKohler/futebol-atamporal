@@ -182,6 +182,8 @@ public interface IPixPaymentService
     Task<PixChargeDto> GetPixChargeAsync(Guid userId, Guid pixChargeId, CancellationToken ct = default);
     Task<PixVerifyResultDto> VerifyPixChargeAsync(Guid userId, Guid pixChargeId, CancellationToken ct = default);
     Task<PixVerifyResultDto> SimulateApproveAsync(Guid userId, Guid pixChargeId, CancellationToken ct = default);
+    /// <summary>Só no modo simulador: expira agora uma cobrança pendente (dono ou admin). Fora dele: 404.</summary>
+    Task<PixVerifyResultDto> SimulateExpireAsync(Guid userId, Guid pixChargeId, CancellationToken ct = default);
     Task<bool> ProcessWebhookAsync(string? topic, string? dataId, string? xSignature, string? xRequestId, CancellationToken ct = default);
     Task<GatewayStatusDto> GetPaymentSettingsAsync(Guid userId, Guid groupId, CancellationToken ct = default);
     Task<GatewayStatusDto> UpdatePaymentSettingsAsync(Guid userId, Guid groupId, UpdatePaymentSettingsRequest request, CancellationToken ct = default);

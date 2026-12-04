@@ -435,6 +435,42 @@ public sealed class PixPaymentService : IPixPaymentService
         return new PixVerifyResultDto(dto, obligationStatus.ToString(), wasUpdated, message);
     }
 
+    public async Task<PixVerifyResultDto> SimulateExpireAsync(Guid userId, Guid pixChargeId, CancellationToken ct = default)
+    {
+        // Fora do simulador a rota não existe para o cliente: 404 antes de qualquer consulta.
+        if (!_mp.IsSimulated || _simControl is null)
+            throw new NotFoundException("Rota disponível só no modo simulador.", "simulator_only");
+
+        var charge = await _db.PixCharges.FirstOrDefaultAsync(c => c.Id == pixChargeId, ct)
+            ?? throw new NotFoundException("Cobrança Pix não encontrada.");
+
+        var (actorMembership, actorProfile) = await AccessHelper.RequireMemberAsync(_db, userId, charge.GroupId, ct);
+        if (actorMembership.Role != GroupRole.Admin && actorProfile.Id != charge.PlayerProfileId)
+            throw new ForbiddenException("Você não tem permissão para alterar esta cobrança Pix.");
+        if (!charge.IsSimulated)
+            throw new NotFoundException("Cobrança Pix não encontrada no simulador.", "simulator_only");
+
+        var now = DateTimeOffset.UtcNow;
+        var wasUpdated = false;
+        if (charge.Status == PixChargeStatus.Pending)
+        {
+            charge.ExpiresAt = now;
+            charge.Status = PixChargeStatus.Expired;
+            charge.UpdatedAt = now;
+            await _db.SaveChangesAsync(ct);
+            wasUpdated = true;
+        }
+
+        var obligationStatus = await ResolveObligationStatusAsync(charge, ct);
+        var playerName = (await AccessHelper.DisplayNamesForProfilesAsync(_db, [charge.PlayerProfileId], ct))
+            .GetValueOrDefault(charge.PlayerProfileId, "Jogador");
+        var dto = MapChargeDto(charge, playerName, obligationStatus.ToString(), true, false, now);
+        var message = wasUpdated
+            ? "Este código Pix expirou. Gere um novo código para pagar."
+            : "A cobrança não estava pendente; nada mudou.";
+        return new PixVerifyResultDto(dto, obligationStatus.ToString(), wasUpdated, message);
+    }
+
     public async Task<bool> ProcessWebhookAsync(string? topic, string? dataId, string? xSignature, string? xRequestId, CancellationToken ct = default)
     {
         if (!MercadoPagoSignatureValidator.Validate(xSignature, xRequestId, dataId, _options.WebhookSecret))

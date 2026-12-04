@@ -41,6 +41,10 @@ public class PixPaymentsController : ControllerBase
     public async Task<ActionResult<PixVerifyResultDto>> SimulateApprove(Guid pixChargeId, CancellationToken ct)
         => Ok(await _pix.SimulateApproveAsync(CurrentUserId(), pixChargeId, ct));
 
+    [HttpPost("api/payments/pix/{pixChargeId:guid}/simulate-expire")]
+    public async Task<ActionResult<PixVerifyResultDto>> SimulateExpire(Guid pixChargeId, CancellationToken ct)
+        => Ok(await _pix.SimulateExpireAsync(CurrentUserId(), pixChargeId, ct));
+
     [HttpGet("api/groups/{groupId:guid}/payments/settings")]
     public async Task<ActionResult<GatewayStatusDto>> GetSettings(Guid groupId, CancellationToken ct)
         => Ok(await _pix.GetPaymentSettingsAsync(CurrentUserId(), groupId, ct));
