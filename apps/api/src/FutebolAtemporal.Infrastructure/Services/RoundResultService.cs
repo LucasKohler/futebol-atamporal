@@ -649,7 +649,7 @@ public sealed class RoundResultService : IRoundResultService
             sheet.Notes, null, null, null, history, RulesVersion: sheet.RulesVersion);
     }
 
-    public async Task<SeasonStatsDto> GetSeasonAsync(Guid userId, Guid groupId, int? year, int? month, CancellationToken ct = default)
+    public async Task<SeasonStatsDto> GetSeasonAsync(Guid userId, Guid groupId, int? year, int? month, CancellationToken ct = default, bool allTime = false)
     {
         await AccessHelper.RequireMemberAsync(_db, userId, groupId, ct);
         if (month is < 1 or > 12)
@@ -658,14 +658,16 @@ public sealed class RoundResultService : IRoundResultService
         var group = await _db.FootballGroups.AsNoTracking().FirstAsync(g => g.Id == groupId, ct);
         var today = GroupClock.LocalDate(DateTimeOffset.UtcNow, group.TimeZoneId);
         var y = year ?? today.Year;
-        var scorerMonth = month ?? (y == today.Year ? today.Month : (int?)null);
+        // rankings-ui (Histórico): todo o período, sem ano nem mês.
+        if (allTime) month = null;
+        var scorerMonth = allTime ? null : month ?? (y == today.Year ? today.Month : (int?)null);
 
         var completed = await _db.Matches.AsNoTracking()
             .Where(m => m.GroupId == groupId && m.Status == MatchStatus.Completed)
             .ToListAsync(ct);
         var inYear = completed
             .Select(m => (Match: m, Local: GroupClock.LocalDate(m.StartsAt, group.TimeZoneId)))
-            .Where(x => x.Local.Year == y)
+            .Where(x => allTime || x.Local.Year == y)
             .ToList();
         var ids = inYear.Select(x => x.Match.Id).ToList();
 

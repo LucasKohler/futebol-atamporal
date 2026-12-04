@@ -243,8 +243,8 @@ public sealed class SeasonController : ControllerBase
 
     /// <summary>Artilharia do mês/ano (data local do jogo), vitórias por cor, jogadores e rodadas.</summary>
     [HttpGet]
-    public async Task<ActionResult> Get(Guid groupId, [FromQuery] int? year, [FromQuery] int? month, CancellationToken ct)
-        => Ok(await _rounds.GetSeasonAsync(User.GetUserId(), groupId, year, month, ct));
+    public async Task<ActionResult> Get(Guid groupId, [FromQuery] int? year, [FromQuery] int? month, CancellationToken ct, [FromQuery] bool all = false)
+        => Ok(await _rounds.GetSeasonAsync(User.GetUserId(), groupId, year, month, ct, all));
 }
 
 [ApiController]

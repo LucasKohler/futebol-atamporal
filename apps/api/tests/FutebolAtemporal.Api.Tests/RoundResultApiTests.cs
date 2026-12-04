@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -284,6 +284,12 @@ public class RoundResultApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Empty(jan.GetProperty("monthScorers").EnumerateArray());
         Assert.Empty(jan.GetProperty("yearScorers").EnumerateArray());
         Assert.Empty(jan.GetProperty("rounds").EnumerateArray());
+
+        // rankings-ui (Histórico): all=true ignora ano e mês e soma todo o período.
+        var all = await Json(await r.Player.GetAsync($"/api/groups/{r.GroupId}/season?year=2027&month=1&all=true"));
+        Assert.Single(all.GetProperty("rounds").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, all.GetProperty("month").ValueKind);
+        Assert.Equal(1, all.GetProperty("players").EnumerateArray().Sum(p => p.GetProperty("goals").GetInt32()));
     }
 
     [Fact]

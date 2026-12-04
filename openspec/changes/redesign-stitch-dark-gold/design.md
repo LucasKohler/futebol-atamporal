@@ -44,7 +44,7 @@
 8. **Materialização preguiçosa + verificador periódico.** A próxima partida é criada (idempotente, com índice único por grupo + data local) ao ler `matches/upcoming` (o que cobre a rodada recém-concluída) e por um `BackgroundService` com `PeriodicTimer` de 1 min que também dispara o aviso "Lista da pelada liberada" (marcado como enviado na partida). Funciona com Cloud Run escalado a zero porque a leitura também materializa; o aviso pode atrasar até a próxima requisição/instância — aceito.
 9. **Multa como nova cobrança** (`CancellationFine`) ao lado das diárias, reaproveitando o fluxo Pix (`api/payments/multas/{id}/pix`) e a auditoria. A regra fica numa política de domínio pura (`CancellationFinePolicy`) testada isoladamente. Mensalistas também são multados (multa é penalidade, não diária); pode ser revisto sem migração.
 10. **`simulate-expire`** espelha `simulate-approve`: mesma guarda de modo simulado, 404 fora dele.
-11. **Histórico geral** pede agregado de todo o período: o endpoint de temporada ganha `scope=all` (sem ano/mês), retornando totais de rodadas, gols e atletas.
+11. **Histórico geral** pede agregado de todo o período: o endpoint de temporada ganha `all=true` (sem ano/mês); totais de rodadas, gols e atletas são somados no cliente.
 
 ## Risks / Trade-offs
 
