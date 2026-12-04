@@ -9,7 +9,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 - [x] 1.3 [claude] Carregar Barlow Condensed, Inter, Permanent Marker, Roboto Mono e Material Symbols Outlined via `next/font` em `layout.tsx`; criar a escala tipográfica (`display-*`, `title*`, `subtitle`, `body*`, `button`, `label`, `caption`, `overline`, `code`) no Tailwind. Verificar: build sem requisições a CDN em runtime e teste de snapshot do `<html>` com as variáveis de fonte.
 - [x] 1.4 [claude] Criar `<Icon name>` (Material Symbols com `aria-hidden` e largura reservada) e substituir `NavIcon`/`AdminIcon`. Verificar: teste de componente e `grep` sem `NavIcon|AdminIcon` em `src`.
 - [x] 1.5 [claude] Criar componentes base do design system em `src/components/ui/` (Button, Chip, StatusBadge, Card, StatCard, RankRow, StickyTable, Sheet, Dialog, Toast, EmptyState, Skeleton) com testes de alvo ≥ 44 px, foco visível e variantes. Verificar: testes Vitest dos componentes passam.
-- [ ] 1.6 [claude] Substituir `docs/DESIGN.md` pelo design system novo (tokens, tipografia, componentes, regras de ouro) e atualizar `docs/STITCH_EXPORT_AUDIT.md` apontando para `references/stitch-export-2026-12/`. Verificar: links do doc resolvem para arquivos existentes.
+- [x] 1.6 [claude] Substituir `docs/DESIGN.md` pelo design system novo (tokens, tipografia, componentes, regras de ouro) e atualizar `docs/STITCH_EXPORT_AUDIT.md` apontando para `references/stitch-export-2026-12/`. Verificar: links do doc resolvem para arquivos existentes.
 
 ## 2. Motion
 

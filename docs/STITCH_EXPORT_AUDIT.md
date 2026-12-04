@@ -1,5 +1,7 @@
 # Stitch Export Audit
 
+> **Atualização 04/12/2026:** a referência visual vigente é a exportação `references/stitch-export-2026-12/` (31 telas + design system escuro/dourado, jornada em 6 etapas e revisão de movimento), implementada pela mudança OpenSpec `redesign-stitch-dark-gold`. O conteúdo abaixo descreve a exportação anterior (`references/stitch-export/`, tema claro "PitchPerfect Elite") e fica só como histórico.
+
 ## 1. Localização do ZIP
 
 **Não encontrado** no repositório. Nenhuma pasta contém `stitch-export.zip` ou equivalente.
