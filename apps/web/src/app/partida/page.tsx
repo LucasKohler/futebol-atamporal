@@ -254,9 +254,45 @@ export default function PartidaPage() {
                   `${playerDisplayName(p.displayName)} foi para a fila de espera.`,
                 );
               }}
+              onJoin={() => {
+                if (windows?.isAdminEarlyBypass) setEarlyJoin(true);
+                else void run(() => api.joinMatch(match.id), "Inscrição registrada.");
+              }}
+              onLeave={() => setLeaveOpen(true)}
             />
             {draw ? <ConfirmedTeams draw={draw} /> : null}
             {["Drawn", "InProgress", "AwaitingClose"].includes(match.status) ? <PublicLiveDay matchId={match.id} matchStatus={match.status} /> : null}
+            {earlyJoin ? <RegistrationReasonDialog title="Entrar antes na fila de espera" onCancel={() => setEarlyJoin(false)}
+              onSubmit={async (reason) => {
+                const joined = await api.joinMatch(match.id, reason);
+                setDetail(joined);
+                setEarlyJoin(false);
+                setNotice(joined.myStatus === "Waitlisted" ? "Você entrou na fila de espera." : "Inscrição registrada.");
+                void loadDraw(match.id);
+              }}>
+              <p>Se a sua janela ainda estiver fechada, você entrará no fim da fila de espera. O motivo ficará no histórico do grupo.</p>
+            </RegistrationReasonDialog> : null}
+
+            <ConfirmDialog
+              open={leaveOpen}
+              tone="danger"
+              title="Sair da lista?"
+              confirmLabel="Confirmar saída"
+              cancelLabel="Manter minha vaga"
+              busy={busy}
+              onCancel={() => setLeaveOpen(false)}
+              onConfirm={() => {
+                setLeaveOpen(false);
+                void run(() => api.leaveMatch(match.id), "Você saiu da lista.");
+              }}
+            >
+              <p>Sua vaga será liberada e o admin será avisado da sua ausência.</p>
+              <p className="mt-2">
+                {typeof fine === "number"
+                  ? `Sair agora gera multa de ${formatMoney(fine)}`
+                  : "Cancelamentos dentro do prazo não geram multa."}
+              </p>
+            </ConfirmDialog>
           </>
         ) : (
           <>
@@ -591,6 +627,8 @@ function AdminMatchView({
   onChanged,
   onRemove,
   onMove,
+  onJoin,
+  onLeave,
 }: {
   detail: MatchDetail;
   query: string;
@@ -605,6 +643,10 @@ function AdminMatchView({
   onChanged: (detail: MatchDetail) => void;
   onRemove: (player: RegistrationPlayer) => void;
   onMove: (player: RegistrationPlayer) => void;
+  /** Entrar na lista (ou abrir o motivo da entrada antecipada). */
+  onJoin: () => void;
+  /** Abrir a confirmação de saída com a prévia de multa. */
+  onLeave: () => void;
 }) {
   const match = detail.match;
   const zone = detail.groupTimeZoneId ?? "UTC";
@@ -612,6 +654,10 @@ function AdminMatchView({
   const waitlist = filterRegistrations(detail.waitlist, query);
   const canDraw = match.confirmedCount >= MIN_PLAYERS_TO_DRAW;
   const missing = Math.max(0, MIN_PLAYERS_TO_DRAW - match.confirmedCount);
+  const frozen = isLineupFrozen(match.status);
+  const canJoin = !detail.myStatus || detail.myStatus === "Withdrawn" || detail.myStatus === "Removed";
+  const windows = detail.registrationWindows;
+  const canJoinNow = windows?.canJoinNow ?? match.status === "RegistrationOpen";
   const [pending, setPending] = useState<{ kind: "move" | "remove"; player: RegistrationPlayer } | null>(null);
   const pendingName = pending ? playerDisplayName(pending.player.displayName) : "";
 
@@ -662,6 +708,39 @@ function AdminMatchView({
             <Icon name="swap_vert" size={18} />
             Reordenar fila
           </Link>
+        </div>
+      </Card>
+
+      <Card className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-subtitle text-fg">Sua presença</h2>
+          {detail.myStatus === "Confirmed" ? (
+            <StatusBadge tone="success">
+              <Icon name="check_circle" size={14} />
+              Confirmado
+            </StatusBadge>
+          ) : detail.myStatus === "Waitlisted" ? (
+            <StatusBadge tone="warning">
+              Na fila{detail.myWaitlistPosition ? ` · ${detail.myWaitlistPosition}º` : ""}
+            </StatusBadge>
+          ) : (
+            <StatusBadge tone="info">Fora da lista</StatusBadge>
+          )}
+        </div>
+        {frozen ? (
+          <p className="text-caption text-fg-muted">Elenco fechado após o início. Não vai jogar? Avise o admin.</p>
+        ) : null}
+        <div className="flex flex-col gap-2">
+          {canJoin ? (
+            <Button variant="secondary" fullWidth disabled={busy || !canJoinNow} onClick={onJoin}>
+              {windows?.isAdminEarlyBypass ? "Entrar antes na fila" : "Entrar na lista"}
+            </Button>
+          ) : null}
+          {!canJoin && !frozen ? (
+            <Button variant="secondary" fullWidth disabled={busy} onClick={onLeave}>
+              Sair da lista
+            </Button>
+          ) : null}
         </div>
       </Card>
 

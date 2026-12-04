@@ -141,6 +141,20 @@ const eligible = {
   goalkeeperRating: null,
 };
 
+/** Admin que ainda não está na lista (a Home manda para cá quando a janela fecha). */
+function outsideList(overrides: Partial<MatchDetail> = {}): MatchDetail {
+  return {
+    ...detail,
+    myStatus: null,
+    myWaitlistPosition: null,
+    confirmed: [
+      ...detail.confirmed.filter((player) => player.playerProfileId !== "p1"),
+      { registrationId: "r6", playerProfileId: "p6", displayName: "Caio", status: "Confirmed", priorityClass: "Casual", waitlistPosition: null, skillRating: 6 },
+    ],
+    ...overrides,
+  };
+}
+
 function setup(pageDetail: MatchDetail = detail) {
   h.session.current = { user, group, loading: false, error: null, isAdmin: true, refresh: vi.fn(), applyUser: vi.fn() };
   h.api.upcomingMatch.mockResolvedValue(pageDetail);
@@ -149,6 +163,8 @@ function setup(pageDetail: MatchDetail = detail) {
   h.api.getLive.mockResolvedValue(null);
   h.api.listMatches.mockResolvedValue([pageDetail.match]);
   h.api.listPlayers.mockResolvedValue([eligible]);
+  h.api.joinMatch.mockResolvedValue(pageDetail);
+  h.api.leaveMatch.mockResolvedValue({ ...pageDetail, myStatus: "Withdrawn" });
   h.api.adminEnroll.mockResolvedValue(pageDetail);
   h.api.adjustRegistrationStatus.mockResolvedValue(pageDetail);
   h.api.removeRegistration.mockResolvedValue(pageDetail);
@@ -250,8 +266,56 @@ describe("Partida do admin", () => {
   });
 });
 
+describe("Presença do admin", () => {
+  it("admin fora da lista vê Entrar na lista como ação secundária", async () => {
+    await renderAdmin(outsideList());
+
+    expect(screen.getByRole("heading", { name: "Sua presença" })).toBeTruthy();
+    expect(screen.getByText("Fora da lista")).toBeTruthy();
+    const join = screen.getByRole("button", { name: "Entrar na lista" });
+    expect(join.getAttribute("data-variant")).toBe("secondary");
+    expect(screen.getByRole("link", { name: "Sortear 3 cores" }).className).toContain("bg-action");
+  });
+
+  it("admin com isAdminEarlyBypass abre o diálogo de motivo antes de entrar na fila", async () => {
+    await renderAdmin(outsideList({
+      registrationWindows: { ...windows, isAdminEarlyBypass: true, canJoinNow: true },
+    }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Entrar antes na fila" }));
+    expect(await screen.findByText("Entrar antes na fila de espera")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/Motivo/), { target: { value: "Abertura antecipada do admin" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+
+    await waitFor(() => expect(h.api.joinMatch).toHaveBeenCalledWith("m1", "Abertura antecipada do admin"));
+  });
+
+  it("admin confirmado vê Sair da lista e o diálogo com a multa", async () => {
+    await renderAdmin({ ...detail, leaveFineAmount: 15 });
+
+    const leave = screen.getByRole("button", { name: "Sair da lista" });
+    expect(leave.getAttribute("data-variant")).toBe("secondary");
+    fireEvent.click(leave);
+
+    const dialog = await screen.findByRole("alertdialog", { name: "Sair da lista?" });
+    expect(within(dialog).getByText("Sair agora gera multa de R$ 15,00")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar saída" }));
+
+    await waitFor(() => expect(h.api.leaveMatch).toHaveBeenCalledWith("m1"));
+  });
+
+  it("com o elenco fechado avisa e não oferece Sair da lista", async () => {
+    await renderAdmin({ ...detail, match: { ...detail.match, status: "InProgress" } });
+
+    expect(screen.getByText("Elenco fechado após o início. Não vai jogar? Avise o admin.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sair da lista" })).toBeNull();
+  });
+});
+
 describe("Inscrever exceção", () => {
   it("pede quem será rebaixado quando a lista está cheia antes de enviar", async () => {
+    setup();
     const onChanged = vi.fn();
     render(<RegistrationControls detail={detail} locked={false} onChanged={onChanged} enrollOnly />);
 
