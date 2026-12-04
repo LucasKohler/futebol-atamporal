@@ -21,3 +21,4 @@
 2026-12-04 | redesign-stitch-dark-gold 5.3 cores de time no web (teams.ts, TeamDot) | assumida (era opencode; lib compartilhada) | 1 | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold 5.4 docs de cores | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold 11.1 histórico geral na temporada (all=true) | assumida (API) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 11.2 testes de rankings (lib/rankings) | assumida (testes primeiro) | 1 | Orca (orquestrador: Claude Opus 5.5)

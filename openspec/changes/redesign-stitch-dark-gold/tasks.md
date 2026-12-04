@@ -70,7 +70,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 ## 11. Rankings
 
 - [x] 11.1 [codex] Adicionar `all=true` ao endpoint de temporada (todo o histórico: rodadas, jogadores e gols; os totais saem dos dados). O ranking de prêmios do mês sai dos contadores `bestPlayer`/`bestGoalkeeper` que o endpoint já devolve. Verificar: teste de API do histórico geral.
-- [ ] 11.2 [claude] Escrever testes da posição com empate ("1º, 1º, 3º"), frase de liderança e estado na URL. Verificar: testes falham antes da implementação.
+- [x] 11.2 [claude] Escrever testes da posição com empate ("1º, 1º, 3º"), frase de liderança e estado na URL. Verificar: testes falham antes da implementação.
 - [ ] 11.3 [opencode] Implementar as 4 abas, chips Mês/Ano, pódio com cascata só na 1ª exibição, "Você", Cores e rodadas, Prêmios, Histórico com coluna fixa e rodapé de regras. REF: `05`, `05b`, `21`, `22`, `23`. TESTES: 11.2. ALVOS: `src/app/rankings/page.tsx`, `src/lib/season.ts`. VALIDADOR: web.
 
 ## 12. Perfil
