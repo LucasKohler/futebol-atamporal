@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { primaryButton, secondaryButton } from "@/components/admin/ui";
+import { Icon, type IconName } from "@/components/icons/Icon";
+import { Button, StatusBadge, type StatusTone } from "@/components/ui";
 import { pushState, revocationMessage, type PushState } from "@/lib/notifications";
 import { useSession } from "@/lib/useSession";
 import {
@@ -22,14 +23,26 @@ const HELP: Record<PushState, string> = {
     "No iPhone, os avisos no celular só funcionam com o app instalado na Tela de Início (iOS 16.4 ou mais novo). Instale e abra pelo ícone para ativar.",
   "server-disabled": "O envio de push está desligado no servidor agora. Os avisos continuam no sininho do app.",
   denied:
-    "As notificações foram bloqueadas neste navegador. Para reativar: toque no cadeado ao lado do endereço (ou nas Configurações do app/navegador) → Notificações → Permitir, e volte aqui.",
+    "As notificações estão bloqueadas neste navegador. Para liberar, abra as configurações do app ou do navegador (cadeado ao lado do endereço), toque em Notificações e escolha Permitir; depois volte aqui.",
   "needs-update":
     "Este navegador é antigo demais para ativar os avisos no celular com segurança. Atualize o navegador (no iPhone, iOS 16.4 ou mais novo) para ativar. Os avisos continuam no sininho do app.",
-  off: "Receba no celular os avisos de lista aberta, promoção da fila, sorteio e fim da pelada.",
+  off: "Ative para receber no celular os avisos de lista aberta, promoção da fila, sorteio e fim da pelada.",
   on: "Avisos ativados neste aparelho.",
 };
 
-/** Liga/desliga o push deste aparelho. A permissão só é pedida no toque em "Ativar". */
+/** Ícone e tom do selo para cada estado do push (o texto do selo é sempre Ativado/Desativado). */
+function statusVisual(state: PushState): { icon: IconName; iconClass: string; tone: StatusTone } {
+  if (state === "on") return { icon: "notifications_active", iconClass: "text-success", tone: "success" };
+  if (state === "denied" || state === "ios-needs-install" || state === "needs-update") {
+    return { icon: "notifications_off", iconClass: "text-warning", tone: "warning" };
+  }
+  if (state === "unsupported" || state === "server-disabled") {
+    return { icon: "notifications_off", iconClass: "text-fg-muted", tone: "info" };
+  }
+  return { icon: "notifications_off", iconClass: "text-warning", tone: "info" };
+}
+
+/** Liga/desliga o push deste aparelho. A permissão só é pedida no toque em "Ativar notificações". */
 export function PushToggle({ serverMode, onChange }: { serverMode: string | null; onChange?: () => void }) {
   // Usuário da sessão no momento do toque: a ativação fica vinculada a ele (troca de conta no meio = descarta).
   const { user } = useSession(false);
@@ -85,10 +98,10 @@ export function PushToggle({ serverMode, onChange }: { serverMode: string | null
             : r.reason === "storage"
               ? "Não foi possível ativar: o armazenamento do navegador está indisponível. Libere espaço ou saia do modo privado e tente de novo."
               : r.reason === "cancelled"
-              ? "Os avisos foram desligados enquanto você ativava. Toque em Ativar de novo se quiser recebê-los."
-              : r.reason === "needs-update"
-              ? "Não é possível ativar neste navegador. Atualize-o para receber os avisos no celular."
-              : (r.message ?? "Não foi possível ativar neste aparelho."),
+                ? "Os avisos foram desligados enquanto você ativava. Toque em Ativar de novo se quiser recebê-los."
+                : r.reason === "needs-update"
+                  ? "Não é possível ativar neste navegador. Atualize-o para receber os avisos no celular."
+                  : (r.message ?? "Não foi possível ativar neste aparelho."),
       );
     } else setMsg("Pronto! Este aparelho vai receber os avisos.");
     await refresh();
@@ -110,56 +123,73 @@ export function PushToggle({ serverMode, onChange }: { serverMode: string | null
   }
 
   if (!state) return null;
+
   if (readFailed) {
     return (
-      <div className="flex flex-col gap-2 rounded-xl border border-outline-variant bg-surface-container-low p-md">
-        <p className="text-body-md font-semibold">🔔 Avisos no celular</p>
-        <p role="alert" className="rounded-lg bg-danger-bg p-2 text-body-md text-danger-strong">
+      <section aria-label="Avisos no celular" className="flex flex-col gap-3 rounded-card border border-line-subtle bg-card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Icon name="notifications_off" className="text-warning" />
+            <h2 className="text-subtitle text-fg">Avisos no celular</h2>
+          </div>
+          <StatusBadge tone="warning">Não verificado</StatusBadge>
+        </div>
+        <p role="alert" className="rounded-control bg-danger-bg p-3 text-body text-danger">
           Não foi possível verificar os avisos deste aparelho. Eles podem continuar ativos.
         </p>
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={busy} className={secondaryButton} onClick={() => refresh().catch(() => undefined)}>
+          <Button variant="secondary" disabled={busy} onClick={() => refresh().catch(() => undefined)}>
             Verificar de novo
-          </button>
-          <button type="button" disabled={busy} className={secondaryButton} onClick={disable}>
+          </Button>
+          <Button variant="secondary" disabled={busy} onClick={disable}>
             {busy ? "Desativando…" : "Desativar neste aparelho"}
-          </button>
+          </Button>
         </div>
         {msg ? (
-          <p role={msgIsError ? "alert" : "status"} className="text-body-md">
+          <p role={msgIsError ? "alert" : "status"} className={msgIsError ? "text-body text-danger" : "text-body text-fg-secondary"}>
             {msg}
           </p>
         ) : null}
-      </div>
+      </section>
     );
   }
+
+  const visual = statusVisual(state);
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-outline-variant bg-surface-container-low p-md">
+    <section aria-label="Avisos no celular" className="flex flex-col gap-3 rounded-card border border-line-subtle bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-body-md font-semibold">🔔 Avisos no celular</p>
-        <span className={`rounded-full px-2 py-0.5 text-label-md ${state === "on" ? "bg-green-100 text-green-900" : "bg-surface-container text-on-surface-variant"}`}>
-          {state === "on" ? "Ativado" : "Desativado"}
-        </span>
+        <div className="flex items-center gap-2">
+          <Icon name={visual.icon} className={visual.iconClass} />
+          <h2 className="text-subtitle text-fg">Avisos no celular</h2>
+        </div>
+        <StatusBadge tone={visual.tone}>{state === "on" ? "Ativado" : "Desativado"}</StatusBadge>
       </div>
-      <p className="text-body-md text-on-surface-variant">{HELP[state]}</p>
+      <p className="text-body text-fg-muted">{HELP[state]}</p>
+
       {state === "off" ? (
-        <button type="button" disabled={busy} className={`${primaryButton} self-start`} onClick={enable}>
-          {busy ? "Ativando…" : "Ativar avisos neste aparelho"}
-        </button>
+        <Button variant="secondary" fullWidth icon="notifications_active" disabled={busy} onClick={enable}>
+          {busy ? "Ativando…" : "Ativar notificações"}
+        </Button>
       ) : null}
       {state === "on" ? (
-        <button type="button" disabled={busy} className={`${secondaryButton} self-start`} onClick={disable}>
+        <Button variant="secondary" fullWidth icon="notifications_off" disabled={busy} onClick={disable}>
           {busy ? "Desativando…" : "Desativar neste aparelho"}
-        </button>
+        </Button>
       ) : null}
+      {state === "denied" || state === "ios-needs-install" ? (
+        <Button variant="secondary" className="self-start" disabled={busy} onClick={() => refresh().catch(() => undefined)}>
+          Verificar de novo
+        </Button>
+      ) : null}
+
       {msg ? (
         <p
           role={msgIsError ? "alert" : "status"}
-          className={msgIsError ? "rounded-lg bg-danger-bg p-2 text-body-md text-danger-strong" : "text-body-md"}
+          className={msgIsError ? "rounded-control bg-danger-bg p-3 text-body text-danger" : "text-body text-fg-secondary"}
         >
           {msg}
         </p>
       ) : null}
-    </div>
+    </section>
   );
 }
