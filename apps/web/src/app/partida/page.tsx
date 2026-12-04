@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { PublicLiveDay } from "@/components/live/PublicLiveDay";
-import { AdminConfirmButton } from "@/components/admin/AdminDrawer";
+import { AdminConfirmButton } from "@/components/admin/AdminConfirmButton";
 import { RegistrationControls, RegistrationReasonDialog } from "@/components/admin/RegistrationControls";
 import { formatRegistrationTime, registrationWindowMessage } from "@/lib/registrationWindows";
 import { useRegistrationWindowRefresh } from "@/lib/useRegistrationWindowRefresh";

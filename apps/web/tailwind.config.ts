@@ -1,10 +1,9 @@
 import type { Config } from "tailwindcss";
 
 /**
- * Tema = tokens do Design System (variáveis CSS em src/app/globals.css).
- * Nomes semânticos novos: page, card, subtle, selected, fg-*, line-*, action-*, focus,
- * success/warning/danger/info-*, team-*. Os nomes Material 3 antigos seguem como aliases
- * apontando para o token equivalente, para não exigir refatoração de todas as telas.
+ * Tema = tokens do Design System escuro/dourado (variáveis CSS em src/app/globals.css; ver docs/DESIGN.md).
+ * Só nomes semânticos: page, card, subtle, raised, selected, fg-*, line-*, action-*, focus,
+ * success/warning/danger/info-*, team-*, podium-*. Os aliases Material 3 foram removidos (15.1).
  */
 const v = (name: string) => `var(--${name})`;
 
@@ -36,7 +35,6 @@ const config: Config = {
         danger: { DEFAULT: v("danger-text"), strong: v("danger-text-strong"), bg: v("danger-bg") },
         info: { DEFAULT: v("info-text"), bg: v("info-bg") },
         team: {
-          red: v("team-red"),
           orange: v("team-orange"),
           "orange-text": v("team-orange-text"),
           black: v("team-black"),
@@ -45,28 +43,6 @@ const config: Config = {
         },
         podium: { gold: v("podium-gold"), silver: v("podium-silver"), bronze: v("podium-bronze") },
         scrim: v("scrim"),
-
-        // Aliases Material 3 (compatibilidade) → tokens do DS
-        background: v("bg-page"),
-        "on-background": v("text-primary"),
-        surface: v("bg-page"),
-        "surface-container-lowest": v("surface"),
-        "surface-container-low": v("surface-subtle"),
-        "surface-container": v("info-bg"),
-        "surface-variant": "#d3e4fe",
-        "on-surface": v("text-primary"),
-        "on-surface-variant": v("text-secondary"),
-        primary: v("action-primary-pressed"),
-        "on-primary": v("text-on-brand"),
-        "pitch-green-container": v("action-primary"),
-        secondary: v("text-muted"),
-        "secondary-container": v("surface-selected"),
-        "on-secondary-container": v("text-muted"),
-        error: v("danger-text"),
-        "error-container": "#ffdad6",
-        "on-error-container": v("danger-text-strong"),
-        outline: "#707974",
-        "outline-variant": v("border-subtle"),
       },
       fontFamily: {
         sans: ["var(--font-inter)", "system-ui", "sans-serif"],
@@ -75,15 +51,8 @@ const config: Config = {
         mono: ["var(--font-roboto-mono)", "ui-monospace", "monospace"],
       },
       fontSize: {
-        display: ["36px", { lineHeight: "44px", letterSpacing: "-0.02em", fontWeight: "700" }],
-        "headline-lg": ["28px", { lineHeight: "36px", letterSpacing: "-0.01em", fontWeight: "600" }],
-        "headline-md": ["20px", { lineHeight: "28px", fontWeight: "600" }],
         subtitle: ["16px", { lineHeight: "24px", fontWeight: "600" }],
         "body-lg": ["16px", { lineHeight: "24px", fontWeight: "400" }],
-        "body-md": ["14px", { lineHeight: "20px", fontWeight: "400" }],
-        "label-md": ["12px", { lineHeight: "16px", letterSpacing: "0.05em", fontWeight: "600" }],
-        // DS: o sobretítulo 10/12 era pequeno demais; agora 12/16 bold.
-        "label-sm": ["12px", { lineHeight: "16px", letterSpacing: "0.05em", fontWeight: "700" }],
         caption: ["12px", { lineHeight: "16px", letterSpacing: "0.6px", fontWeight: "400" }],
         // Escala do design system (Barlow: use com font-display; Inter é o padrão).
         "display-score": ["47px", { lineHeight: "47px", fontWeight: "800" }],

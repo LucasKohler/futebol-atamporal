@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { MatchSummary } from "@/lib/api";
 import { isLineupFrozen } from "@/lib/teams";
-import { AdminConfirmButton } from "./AdminDrawer";
+import { AdminConfirmButton } from "./AdminConfirmButton";
 import { focusRing, inputClass, secondaryButton } from "./ui";
 
 function toLocalInput(iso: string) {

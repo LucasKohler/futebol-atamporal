@@ -147,7 +147,7 @@ export function Sheet({
             <h2 id={titleId} className="text-subtitle text-fg">
               {title}
             </h2>
-            {subtitle ? <p className="mt-0.5 text-label-md text-fg-secondary">{subtitle}</p> : null}
+            {subtitle ? <p className="mt-0.5 text-label text-fg-secondary">{subtitle}</p> : null}
           </div>
           <button
             type="button"

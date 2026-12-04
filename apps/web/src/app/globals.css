@@ -78,7 +78,6 @@
   --team-orange: var(--orange-600);
   --team-orange-text: var(--orange-400);
   /* Time vermelho não existe mais (team-colors); aponta para o laranja até a tarefa de cores de time. */
-  --team-red: var(--team-orange);
   --team-black: var(--black);
   --team-green: var(--green-500);
   --team-green-text: var(--green-400);

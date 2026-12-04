@@ -164,7 +164,6 @@ const TEAM_RED = /team-red/;
  * A tarefa 15.1 zera a lista.
  */
 export const PENDING_MIGRATION = new Set<string>([
-  "components/admin/AdminDrawer.tsx",
 ]);
 
 function offenders(): Map<string, string[]> {
@@ -196,5 +195,19 @@ describe("telas usam só tokens do design system", () => {
   it("a lista de exceções não guarda arquivo já migrado (ela só encolhe)", () => {
     const stale = [...PENDING_MIGRATION].filter((f) => !found.has(f));
     expect(stale).toEqual([]);
+  });
+});
+
+describe("tema sem aliases Material 3 (15.1)", () => {
+  it("a lista de exceções está vazia", () => {
+    expect([...PENDING_MIGRATION]).toEqual([]);
+  });
+
+  it("tailwind.config não expõe mais os nomes antigos nem o time vermelho", async () => {
+    const config = (await import("../../tailwind.config")).default;
+    const colors = Object.keys((config.theme!.extend as { colors: Record<string, unknown> }).colors);
+    for (const old of ["background", "on-background", "surface", "on-surface", "on-surface-variant", "surface-container", "pitch-green-container", "primary", "secondary", "error", "outline", "outline-variant"])
+      expect(colors).not.toContain(old);
+    expect(JSON.stringify(config.theme)).not.toContain("team-red");
   });
 });

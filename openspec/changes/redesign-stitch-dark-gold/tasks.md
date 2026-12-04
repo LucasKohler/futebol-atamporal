@@ -91,7 +91,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 
 ## 15. Integração
 
-- [ ] 15.1 [claude] Zerar a lista de exceções do teste de tokens (1.1) e remover aliases Material 3 do `tailwind.config.ts`. Verificar: teste de tokens passa sem exceções.
+- [x] 15.1 [claude] Zerar a lista de exceções do teste de tokens (1.1) e remover aliases Material 3 do `tailwind.config.ts`. Verificar: teste de tokens passa sem exceções.
 - [x] 15.2 [claude] Atualizar `e2e/jornada-principal.spec.ts` para as 6 etapas da jornada (acesso, lista e fila, dia de jogo, fechamento, pagamento, pós-jogo) e rodar em 375 px e com `reducedMotion: 'reduce'`. Verificar: `npx playwright test` verde nos dois modos.
 - [ ] 15.3 [claude] Revisão visual lado a lado de cada rota com a tela de referência em 375 px e checagem de rolagem horizontal em 320 px. Verificar: capturas anexadas ao PR e nenhum `scrollWidth` maior que a janela.
 
