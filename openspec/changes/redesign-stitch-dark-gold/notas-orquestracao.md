@@ -12,20 +12,18 @@ Próxima tarefa: nenhuma (48/48). Falta o fechamento do change (passo F.3).
 - web: lint, typecheck, test (639), build e Playwright (375 px e reducedMotion: 5 passaram, 1 pulado) verdes; sem rolagem horizontal em 320 px.
 - API: NÃO verificado nesta máquina. SDK 9.0.101 não lê .slnx nem mira .NET 10 (NETSDK1045). Rodar `dotnet test apps/api/FutebolAtemporal.slnx` com o SDK 10.
 
-## Pendências (passo F.3)
-1. `dotnet test` da API com o SDK 10.
-2. Resumo das delegações a partir de `.agents/orquestracao.log`.
-3. Revisão do Codex FEITA (ctx_eb9791eeecac). Achados abertos abaixo: corrigir, ou o Lucas decidir quais ficam.
-4. 1 retain no Hindsight (bank eng-futebolatemporal, até 2.500 caracteres).
-5. PR com as capturas anexadas.
-
 ## Workers em andamento
 - Nenhum. Run sem mensagens.
 
-## Achados da revisão do Codex (nenhum corrigido ainda; API não roda aqui, SDK 9)
-- P1 RegistrationService.cs:59-63 e :350-353: com promoção automática desligada, a saída deixa vaga e um novo inscrito entra confirmado à frente da fila.
-- P2 PixPaymentService.cs:900-909: KPIs gerais ignoram CancellationFines pagas/pendentes.
-- P2 PixPaymentService.cs:449-463: simulate-expire deixa o dono da cobrança agir; simulate-approve exige admin (design pede a mesma guarda). O teste atual aceita o acesso do membro.
-- P2 RegistrationSchedulePolicy.cs:42-50: LastBefore remapeia abertura posterior ao jogo para a semana anterior; jogo quinta 20h com mensalistas sexta 10h/avulsos sábado 10h é aceito, mas o cenário exige rejeição.
-- P2 web/admin/fila/page.tsx:56-78: Salvar ordem faz vários POSTs sequenciais; conflito no 2º persiste o 1º e recarrega ordem parcial.
-- Não revisado: estilo fino, execução da API, PostgreSQL real, Pix externo, cada um dos 263 arquivos.
+## Achados da revisão do Codex: TODOS corrigidos (workers opencode, sessão 3)
+- P1 fila furada (RegistrationService): 8f6f072.
+- P2 KPIs com multas + simulate-expire só admin (PixPaymentService): 45c4667.
+- P2 salvar ordem da fila no web (menos POSTs via LCS + aviso de falha parcial): 08386d7. API só tem move individual.
+- P2 agenda (RegistrationSchedulePolicy): 2de7d00. Regra heurística: abertura 5-6 dias antes do jogo é recusada (corte MaxOpeningDaysBeforeMatch = 4). Para jogo de quinta bate com o spec ("depois do início da partida da mesma semana"); para outros dias da semana é aproximação (ex.: sábado para jogo de segunda continua aceito). Confirmar com o Lucas se quer a regra por semana de calendário.
+- NENHUMA correção de API foi executada (SDK 9 local, NETSDK1045). Só o web rodou (lint, typecheck, 642 testes).
+- Não revisado pelo Codex: estilo fino, execução da API, PostgreSQL real, Pix externo, cada um dos 263 arquivos. As correções acima NÃO foram revisadas de novo.
+
+## Pendências restantes (passo F.3)
+1. `dotnet test apps/api/FutebolAtemporal.slnx` com o SDK 10 (obrigatório: 4 correções de API sem execução).
+2. Resumo das delegações (log) e 1 retain no Hindsight (bank eng-futebolatemporal).
+3. PR com as capturas anexadas.
