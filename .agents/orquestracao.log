@@ -36,3 +36,5 @@
 2026-12-04 | redesign-stitch-dark-gold 8.5 docs da agenda | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold 9.4 docs da multa | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold 10.2 súmula ao vivo (placar eletrônico, flash, desfazer, retry, pênaltis) | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 13.3 financeiro do admin (com multas e dispensa) | aceita | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 9.3 multas na UI (Home, Pagamentos, financeiro do admin) | concluída via 6.2, 13.2 e 13.3 | 1 | Orca (orquestrador: Claude Opus 5.5)

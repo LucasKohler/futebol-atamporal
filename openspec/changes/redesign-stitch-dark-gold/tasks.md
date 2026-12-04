@@ -57,7 +57,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 
 - [x] 9.1 [codex] Escrever contrato (configuração da multa no grupo, `leaveFine` no detalhe da partida, `POST api/payments/multas/{id}/pix`, dispensa pelo admin) e testes de `CancellationFinePolicy` (antes/depois do limite, outro dia, fila, remoção pelo admin, partida cancelada, inativa, mensalista) e do fluxo Pix. Verificar: testes falham antes da implementação.
 - [x] 9.2 [codex] Implementar entidade `CancellationFine`, migração, lançamento na saída, prévia no detalhe da partida, Pix e dispensa auditada. Verificar: testes de 9.1 passam.
-- [ ] 9.3 [claude] Exibir multas em Pagamentos do jogador, no diálogo de saída e no financeiro do admin (rótulo "Multa", dispensar com motivo). Verificar: testes de componente e E2E saindo após o limite em ambiente de teste.
+- [x] 9.3 [claude] Exibir multas em Pagamentos do jogador, no diálogo de saída e no financeiro do admin (rótulo "Multa", dispensar com motivo). Verificar: testes de componente e E2E saindo após o limite em ambiente de teste.
 - [x] 9.4 [claude] Documentar a regra da multa em `docs/DOMAIN_RULES.md` e `docs/PRD.md`. Verificar: doc cita limite, valor, exceções e dispensa.
 
 ## 10. Dia de jogo do admin
@@ -81,7 +81,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 
 - [x] 13.1 [codex] Implementar `POST api/payments/pix/{id}/simulate-expire` com a mesma guarda do `simulate-approve` e testes (modo simulado expira; fora dele 404). Verificar: `dotnet test` verde.
 - [x] 13.2 [claude] Refazer Meus pagamentos (`07`) e a folha do Pix (`07d`) com estados verificando/confirmado/expirado, foco preso e retorno, timer só mudando de cor e "Simular expiração" em modo teste. Verificar: testes de `PixCheckout` para cada estado e E2E pagando e expirando em modo simulado.
-- [ ] 13.3 [opencode] Refazer o financeiro do admin (`10`, `11`, `12`): competência, cobrar pendentes, diárias com devolução e multas, transações e valores do grupo. REF: `10_mensalidades_admin_refinada`, `11_di_rias_da_rodada_refinada`, `12_transa_es_pix_refinada`. TESTES: escrever antes os cenários de `payments-pix-ui` (admin). ALVOS: `src/app/admin/mensalistas/page.tsx`, `components/admin/pix/PixAdmin.tsx`. VALIDADOR: web.
+- [x] 13.3 [opencode] Refazer o financeiro do admin (`10`, `11`, `12`): competência, cobrar pendentes, diárias com devolução e multas, transações e valores do grupo. REF: `10_mensalidades_admin_refinada`, `11_di_rias_da_rodada_refinada`, `12_transa_es_pix_refinada`. TESTES: escrever antes os cenários de `payments-pix-ui` (admin). ALVOS: `src/app/admin/mensalistas/page.tsx`, `components/admin/pix/PixAdmin.tsx`. VALIDADOR: web.
 
 ## 14. Central do admin, Elenco e Notificações
 
