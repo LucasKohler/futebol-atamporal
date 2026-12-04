@@ -57,6 +57,32 @@ public class RegistrationSchedulePolicyTests
         Assert.Equal("invalid_registration_windows", ex.Code);
     }
 
+    [Fact]
+    public void Monthly_friday_and_casual_saturday_after_thursday_kickoff_are_rejected()
+    {
+        var s = Quinta();
+        s.MonthlyOpenDay = DayOfWeek.Friday;
+        s.MonthlyOpenTime = "10:00";
+        s.CasualOpenDay = DayOfWeek.Saturday;
+        s.CasualOpenTime = "10:00";
+        var ex = Assert.Throws<DomainException>(() => RegistrationSchedulePolicy.Validate(s));
+        Assert.Equal("invalid_registration_windows", ex.Code);
+    }
+
+    [Fact]
+    public void Monday_opening_before_thursday_kickoff_stays_valid_and_next_is_in_the_same_week()
+    {
+        var s = Quinta();
+        s.MonthlyOpenDay = DayOfWeek.Monday;
+        s.MonthlyOpenTime = "10:00";
+        RegistrationSchedulePolicy.Validate(s);
+
+        var now = new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.FromHours(-3)); // sexta
+        var o = RegistrationSchedulePolicy.Next(s, Sp, now);
+        Assert.Equal(new DateTimeOffset(2026, 12, 7, 13, 0, 0, TimeSpan.Zero), o.MonthlyOpensAt); // segunda 10h
+        Assert.Equal(new DateTimeOffset(2026, 12, 10, 23, 0, 0, TimeSpan.Zero), o.StartsAt);
+    }
+
     [Theory]
     [InlineData("25:00")]
     [InlineData("12h")]
