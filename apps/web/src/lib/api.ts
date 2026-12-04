@@ -289,6 +289,23 @@ export type AdminMatchFee = {
   dueAt?: string | null;
 };
 
+/**
+ * Multa por cancelamento fora do prazo (contrato cancellation-fine). O admin vê a multa da rodada
+ * junto das diárias; `status` segue PaymentStatus: Pending, Overdue, Paid ou Exempt (dispensada).
+ */
+export type AdminFine = {
+  fineId: string;
+  matchId: string;
+  playerProfileId: string;
+  playerName: string;
+  amount: number;
+  status: string;
+  dueAt: string;
+  paidAt: string | null;
+  waiverReason: string | null;
+  latestPix: PixChargeSummary | null;
+};
+
 export type PixAdminKpis = {
   pendingCount: number;
   approvedCount: number;
@@ -1136,6 +1153,16 @@ export const api = {
       credentials: "include",
       body: JSON.stringify(body),
     }).then((r) => parseJson<AdminMatchFee>(r));
+  },
+  /** Multas por cancelamento da rodada (mesma lista das diárias no financeiro do admin). */
+  matchFines(groupId: string, matchId: string) {
+    return fetch(url(`/api/groups/${groupId}/matches/${matchId}/fines`), { credentials: "include" }).then((r) =>
+      parseJson<AdminFine[]>(r),
+    );
+  },
+  /** Dispensa a multa com motivo (mínimo 3 caracteres); a API cancela os Pix pendentes dela. */
+  waiveFine(groupId: string, fineId: string, body: { reason: string }) {
+    return send<AdminFine>("POST", `/api/groups/${groupId}/fines/${fineId}/waive`, body);
   },
   pixOverview(groupId: string, filters: { status?: string; kind?: string; year?: number; month?: number; matchId?: string } = {}) {
     const qs = new URLSearchParams();
