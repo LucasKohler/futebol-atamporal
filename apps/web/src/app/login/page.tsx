@@ -1,43 +1,68 @@
 "use client";
 
 import { FormEvent, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { PasswordField } from "@/components/PasswordField";
-import { inputClass, primaryButton } from "@/components/admin/ui";
+import { Icon } from "@/components/icons/Icon";
+import { Button, Card, ScreenTitle } from "@/components/ui";
+import { inputClass } from "@/components/admin/ui";
 import { api, ApiError } from "@/lib/api";
 import { loginErrorMessage } from "@/lib/password";
-import { tryNormalize } from "@/lib/phone";
+import { formatBr, tryNormalize } from "@/lib/phone";
 import { useSession } from "@/lib/useSession";
 
+const EMPTY_MESSAGE = "Preencha celular e senha para entrar.";
+const SESSION_NOTE = "Sessão ativa por 28 dias · Confirme presença, veja os times e pague a diária.";
+
+/** Máscara brasileira existente em lib/phone: até 11 dígitos, formatados como (11) 99999-9999. */
+function maskPhone(value: string) {
+  return formatBr(value.replace(/\D/g, "").slice(0, 11));
+}
+
+/**
+ * Tela de login (referência 01_login_refinada). O local da pelada não é exposto por um endpoint público
+ * antes do login; por isso o subtítulo mostra só "Pelada de quinta".
+ */
 export default function LoginPage() {
   const router = useRouter();
   const { applyUser } = useSession(false);
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [field, setField] = useState<"phone" | "password" | null>(null);
+  const [invalid, setInvalid] = useState({ phone: false, password: false });
+  const [forgotOpen, setForgotOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const phoneRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
+  function clearFeedback() {
     setError(null);
-    setField(null);
+    setInvalid({ phone: false, password: false });
+  }
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (loading) return;
+
+    const missingPhone = phone.trim() === "";
+    const missingPassword = password === "";
+    if (missingPhone || missingPassword) {
+      setInvalid({ phone: missingPhone, password: missingPassword });
+      setError(EMPTY_MESSAGE);
+      (missingPhone ? phoneRef : passwordRef).current?.focus();
+      return;
+    }
+
+    clearFeedback();
     const normalized = tryNormalize(phone);
     if (!normalized.ok) {
+      setInvalid({ phone: true, password: false });
       setError(normalized.error);
-      setField("phone");
       phoneRef.current?.focus();
       return;
     }
-    if (!password) {
-      setError("Informe a senha.");
-      setField("password");
-      passwordRef.current?.focus();
-      return;
-    }
+
     setLoading(true);
     try {
       const user = await api.login(normalized.phone, password);
@@ -47,65 +72,113 @@ export default function LoginPage() {
       // 401 com code: invalid_credentials (genérico, não revela se o celular existe), locked_out, invalid_phone.
       const fallback = err instanceof Error ? err.message : "Não foi possível entrar. Tente de novo.";
       setError(loginErrorMessage(err instanceof ApiError ? err.code : null, fallback));
-      setPassword("");
-      passwordRef.current?.focus();
+      phoneRef.current?.focus();
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-page px-page-mobile">
-      <div className="w-full max-w-md rounded-card border border-line-subtle bg-card p-lg shadow-elevation-1">
-        <div className="mb-lg text-center">
-          <p className="text-label-sm uppercase text-fg-brand">Futebol Atemporal</p>
-          <h1 className="mt-2 text-headline-lg text-fg">Entrar</h1>
-        </div>
-        <form onSubmit={onSubmit} className="flex flex-col gap-md" noValidate aria-describedby={error ? "login-erro" : undefined}>
-          <div>
-            <label htmlFor="phone" className="mb-1 block text-label-md text-fg">
-              Celular
-            </label>
-            <input
-              ref={phoneRef}
-              id="phone"
-              type="tel"
-              inputMode="numeric"
-              autoComplete="tel"
-              required
-              placeholder="11 99999-9999"
-              aria-invalid={field === "phone" || undefined}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className={`${inputClass} w-full py-3`}
-            />
+    <div className="mx-auto flex min-h-dvh w-full max-w-[390px] flex-col justify-between bg-page px-page-mobile py-8">
+      <main className="flex flex-1 flex-col justify-center gap-6">
+        <header className="flex flex-col items-center gap-3 text-center">
+          <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-action bg-raised shadow-glow-brand-ring">
+            <Icon name="sports_soccer" size={36} className="text-fg-brand" />
           </div>
-          <PasswordField
-            ref={passwordRef}
-            id="password"
-            label="Senha"
-            autoComplete="current-password"
-            value={password}
-            onChange={setPassword}
-            invalid={field === "password"}
-          />
-          {error ? (
-            <p id="login-erro" role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-body-md text-danger-strong">
-              {error}
-            </p>
+          <div className="flex flex-col gap-1">
+            <ScreenTitle title="FUTEBOL" highlight="ATEMPORAL" />
+            <p className="text-caption text-fg-muted">Pelada de quinta</p>
+          </div>
+        </header>
+
+        <Card className="flex flex-col gap-5 p-5">
+          <h2 className="text-center font-display text-display-card uppercase italic text-fg">Entrar</h2>
+
+          <form className="flex flex-col gap-4" onSubmit={onSubmit} noValidate aria-describedby={error ? "login-erro" : undefined}>
+            <div className="flex flex-col gap-2">
+              <label htmlFor="phone" className="text-label text-fg-secondary">
+                Celular
+              </label>
+              <input
+                ref={phoneRef}
+                id="phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                required
+                placeholder="(11) 99999-9999"
+                aria-invalid={invalid.phone || undefined}
+                aria-describedby={error ? "login-erro" : undefined}
+                value={phone}
+                onChange={(e) => {
+                  setPhone(maskPhone(e.target.value));
+                  clearFeedback();
+                }}
+                className={`${inputClass} w-full ${invalid.phone ? "fa-shake" : ""}`}
+              />
+            </div>
+
+            <PasswordField
+              ref={passwordRef}
+              id="password"
+              label="Senha"
+              autoComplete="current-password"
+              placeholder="Sua senha"
+              value={password}
+              onChange={(value) => {
+                setPassword(value);
+                clearFeedback();
+              }}
+              invalid={invalid.password}
+              describedBy={error ? "login-erro" : undefined}
+              action={
+                <button
+                  type="button"
+                  aria-expanded={forgotOpen}
+                  aria-controls="login-esqueceu"
+                  onClick={() => setForgotOpen((open) => !open)}
+                  className="-m-1 p-1 text-label font-semibold text-fg-brand hover:underline"
+                >
+                  Esqueceu a senha?
+                </button>
+              }
+            />
+
+            {error ? (
+              <p id="login-erro" role="alert" className="text-caption text-danger">
+                {error}
+              </p>
+            ) : null}
+
+            <Button type="submit" fullWidth trailingIcon="arrow_forward" loading={loading}>
+              Entrar
+            </Button>
+          </form>
+
+          {forgotOpen ? (
+            <div id="login-esqueceu" className="rounded-control border border-line-subtle bg-subtle p-3 text-body text-fg-secondary">
+              <p>Jogadores pedem a redefinição da senha ao admin do grupo.</p>
+              <p className="mt-1">
+                É admin?{" "}
+                <Link href="/configuracao-inicial?aba=recuperar" className="font-semibold text-fg-brand hover:underline">
+                  Recuperar acesso do admin
+                </Link>
+              </p>
+            </div>
           ) : null}
-          <button type="submit" disabled={loading} className={`${primaryButton} w-full py-3`}>
-            {loading ? "Entrando…" : "Entrar"}
-          </button>
-          <p className="text-body-md text-fg-secondary">Esqueceu a senha? Peça ao admin do grupo para redefinir.</p>
-        </form>
-        <p className="mt-lg text-center text-body-md text-fg-secondary">
-          Não tem conta?{" "}
-          <Link href="/cadastro" className="font-semibold text-fg-brand underline-offset-2 hover:underline">
-            Cadastre-se
-          </Link>
-        </p>
-      </div>
+
+          <div className="flex items-center justify-center gap-2 border-t border-line-subtle pt-3">
+            <span className="text-body text-fg-muted">Não tem conta?</span>
+            <Link href="/cadastro" className="text-body-strong text-fg-brand hover:underline">
+              Cadastre-se
+            </Link>
+          </div>
+        </Card>
+      </main>
+
+      <footer className="pt-6 text-center">
+        <p className="text-caption text-fg-muted text-pretty">{SESSION_NOTE}</p>
+      </footer>
     </div>
   );
 }

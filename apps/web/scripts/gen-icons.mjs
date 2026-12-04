@@ -17,7 +17,7 @@ export const ICONS = [
   "expand_more", "format_list_bulleted", "group", "groups", "history", "home", "hourglass_top", "info",
   "install_mobile", "leaderboard", "location_on", "lock", "logout", "military_tech", "more_horiz", "more_vert",
   "notifications", "notifications_active", "notifications_off", "payments", "person", "person_add", "person_remove",
-  "qr_code_2", "refresh", "remove", "schedule", "science", "scoreboard", "search", "settings", "share", "shield",
+  "qr_code_2", "radio_button_unchecked", "refresh", "remove", "schedule", "science", "scoreboard", "search", "settings", "share", "shield",
   "shuffle", "sports", "sports_handball", "sports_soccer", "star", "swap_vert", "sync", "timer", "tune", "undo",
   "verified_user", "visibility", "visibility_off", "warning", "wifi_off",
 ];
