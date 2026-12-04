@@ -48,3 +48,4 @@
 2026-12-04 | redesign-stitch-dark-gold CHECKPOINT: pausado a pedido; 47/48 tarefas; pendente 15.3 + revisão Codex + PR | - | - | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | 15.3 | assumida (ajuste de UI, Claude) | 1 | Orca | Claude
 2026-12-04 | revisao do diff (Codex) | concluida: 1 P1 + 4 P2 abertos | 1 | Orca ctx_eb9791eeecac | Claude
+2026-12-04 | fix P1 fila (revisao Codex) | aceita (dotnet nao rodou, SDK 9) | 1 | Orca ctx_cbbd61b586d5 | Claude

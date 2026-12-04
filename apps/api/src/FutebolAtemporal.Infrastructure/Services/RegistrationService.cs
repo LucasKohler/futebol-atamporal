@@ -224,7 +224,13 @@ public sealed class RegistrationService : IRegistrationService
         => regs.Count(r => r.Status == RegistrationStatus.Confirmed);
 
     private static RegistrationStatus NormalPlacement(Match match, List<MatchRegistration> regs)
-        => WaitlistLogic.Place(ConfirmedCount(regs), match.PlayerLimit, regs.Count(r => r.Status == RegistrationStatus.Waitlisted)).Status;
+    {
+        var waitlisted = regs.Count(r => r.Status == RegistrationStatus.Waitlisted);
+        // Com fila, a vaga livre pertence à promoção: o novo inscrito entra no fim da fila.
+        if (waitlisted > 0)
+            return RegistrationStatus.Waitlisted;
+        return WaitlistLogic.Place(ConfirmedCount(regs), match.PlayerLimit, waitlisted).Status;
+    }
 
     private static bool IsActive(MatchRegistration? registration)
         => registration?.Status is RegistrationStatus.Confirmed or RegistrationStatus.Waitlisted;

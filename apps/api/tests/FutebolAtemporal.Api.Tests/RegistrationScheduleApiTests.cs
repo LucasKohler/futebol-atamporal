@@ -206,6 +206,35 @@ public class RegistrationScheduleApiTests : IClassFixture<WebApplicationFactory<
         Assert.Equal(spotsLeft, after.GetProperty("match").GetProperty("spotsRemaining").GetInt32());
     }
 
+    [Fact]
+    public async Task New_player_joins_the_queue_when_auto_promotion_is_off_and_a_spot_is_open()
+    {
+        var (admin, groupId) = await AdminAsync();
+        await ReadAsync(await admin.PutAsJsonAsync($"/api/groups/{groupId}/registration-schedule", Schedule(enabled: false, autoPromote: false)));
+        var match = await ReadAsync(await admin.PostAsJsonAsync("/api/matches", new
+        {
+            groupId, title = "Fila com vaga", startsAt = Friday.AddDays(2), location = "Arena", playerLimit = 2, openRegistrations = true,
+        }));
+        var route = $"/api/matches/{match.GetProperty("id").GetGuid()}";
+        var (p1, _) = await RegisterAsync("11977772401", "P1");
+        var (p2, _) = await RegisterAsync("11977772402", "P2");
+        var (p3, _) = await RegisterAsync("11977772403", "P3");
+        foreach (var p in new[] { p1, p2, p3 }) await ReadAsync(await p.PostAsync($"{route}/join", null));
+
+        // Sem promoção automática, a saída de um confirmado deixa a vaga livre e a fila intacta.
+        await ReadAsync(await p1.PostAsync($"{route}/leave", null));
+        Assert.Equal(1, (await ReadAsync(await p2.GetAsync(route))).GetProperty("match").GetProperty("spotsRemaining").GetInt32());
+
+        // O novo inscrito não pode pegar a vaga à frente de quem já esperava: entra no fim da fila.
+        var (p4, _) = await RegisterAsync("11977772404", "P4");
+        var joined = await ReadAsync(await p4.PostAsync($"{route}/join", null));
+        Assert.Equal("Waitlisted", joined.GetProperty("myStatus").GetString());
+        Assert.Equal(2, joined.GetProperty("myWaitlistPosition").GetInt32());
+        Assert.Equal(1, joined.GetProperty("match").GetProperty("spotsRemaining").GetInt32());
+        var queue = joined.GetProperty("waitlist").EnumerateArray().Select(r => r.GetProperty("displayName").GetString()).ToList();
+        Assert.Equal(new[] { "P3", "P4" }, queue);
+    }
+
     private async Task<int> NotifyAsync()
     {
         await using var scope = _host.Services.CreateAsyncScope();
