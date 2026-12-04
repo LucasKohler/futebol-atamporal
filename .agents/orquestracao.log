@@ -50,3 +50,4 @@
 2026-12-04 | revisao do diff (Codex) | concluida: 1 P1 + 4 P2 abertos | 1 | Orca ctx_eb9791eeecac | Claude
 2026-12-04 | fix P1 fila (revisao Codex) | aceita (dotnet nao rodou, SDK 9) | 1 | Orca ctx_cbbd61b586d5 | Claude
 2026-12-04 | fix P2 KPIs multas + simulate-expire admin | aceita (dotnet nao rodou, SDK 9; worker nao enviou worker_done, diff lido do worktree) | 1 | Orca ctx_28179c9b3aa6 | Claude
+2026-12-04 | fix P2 salvar ordem da fila (web) | aceita (lint/typecheck/642 testes; LCS verificado em 20k permutacoes) | 1 | Orca ctx_e7aa4c3514e7 | Claude

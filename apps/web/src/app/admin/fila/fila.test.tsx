@@ -63,4 +63,28 @@ describe("Reordenar fila", () => {
     expect(await screen.findByText(/A fila mudou enquanto você editava/)).toBeTruthy();
     expect(api.upcomingMatch).toHaveBeenCalledTimes(2);
   });
+
+  it("conflito no 2º movimento avisa que a ordem foi salva só em parte e mostra o estado do servidor", async () => {
+    // [b, r, t] -> [t, r, b]: move b para 3º e r para 2º. O 1º grava; o 2º conflita.
+    const serverAfterFirst = detail([p("r", "Rafael", "Monthly"), p("t", "Thiago"), p("b", "Bruno")], 6);
+    api.moveWaitlist
+      .mockResolvedValueOnce(serverAfterFirst)
+      .mockRejectedValueOnce(new ApiError("conflito", 409));
+    render(<ReordenarFilaPage />);
+    await screen.findByText("Bruno");
+    api.upcomingMatch.mockResolvedValueOnce(serverAfterFirst);
+    fireEvent.click(screen.getByRole("button", { name: "Subir Thiago" }));
+    fireEvent.click(screen.getByRole("button", { name: "Subir Thiago" }));
+    fireEvent.click(screen.getByRole("button", { name: "Descer Bruno" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar ordem da fila" }));
+
+    expect(await screen.findByText(/A ordem foi salva só em parte/)).toBeTruthy();
+    expect(screen.getByText(/A fila mudou enquanto você editava/)).toBeTruthy();
+    expect(api.moveWaitlist).toHaveBeenCalledTimes(2);
+    expect(api.moveWaitlist.mock.calls[1][1]).toEqual(expect.objectContaining({ expectedVersion: 6 }));
+    expect(api.upcomingMatch).toHaveBeenCalledTimes(2);
+    // A tela mostra a ordem real do servidor (1º movimento), não a ordem desejada.
+    const names = screen.getAllByText(/^(Rafael|Thiago|Bruno)$/).map((el) => el.textContent);
+    expect(names).toEqual(["Rafael", "Thiago", "Bruno"]);
+  });
 });

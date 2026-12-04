@@ -25,21 +25,23 @@ export default function ReordenarFilaPage() {
   const [moved, setMoved] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!groupId) return;
+    if (!groupId) return false;
     try {
       const d = await api.upcomingMatch(groupId);
       setDetail(d);
       setOrder(d?.waitlist ?? []);
       setError(null);
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível carregar a fila.");
+      return false;
     } finally {
       setLoaded(true);
     }
   }, [groupId]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   function step(index: number, delta: -1 | 1) {
@@ -54,22 +56,38 @@ export default function ReordenarFilaPage() {
     if (!detail) return;
     setSaving(true);
     setError(null);
+    let applied = 0;
+    let total = 0;
     try {
       const moves = reorderMoves(original, order.map((w) => w.playerProfileId));
+      total = moves.length;
       let version = detail.version ?? 0;
       let latest = detail;
       for (const m of moves) {
         latest = await api.moveWaitlist(detail.match.id, { ...m, expectedVersion: version, reason: REASON });
         version = latest.version ?? version + 1;
+        applied += 1;
       }
       setDetail(latest);
       setOrder(latest.waitlist);
       toast.show("Ordem da fila salva.", "success");
     } catch (e) {
-      // Conflito de versão ou fila alterada: recarrega e não aplica a ordem antiga.
+      // A API só aceita um movimento por POST e não é atômica. Se falhar depois do 1º, parte da ordem já foi gravada.
       const conflict = (e instanceof ApiError && e.status === 409) || (e instanceof Error && /recarregue/.test(e.message));
-      await load();
-      setError(conflict ? "A fila mudou enquanto você editava. Recarregamos a ordem atual; ajuste de novo." : e instanceof Error ? e.message : "Não foi possível salvar.");
+      const reason = e instanceof Error ? e.message : "Não foi possível salvar.";
+      const partial = applied > 0;
+      const cause = conflict ? "A fila mudou enquanto você editava. " : `${reason} `;
+      const reloaded = await load();
+      if (!reloaded) {
+        const partialMsg = partial ? `A ordem foi salva só em parte: ${applied} de ${total} movimentos foram aplicados. ` : "";
+        setError(`${partialMsg}${cause}Não foi possível recarregar; atualize a página para ver o estado real do servidor.`);
+      } else if (partial) {
+        setError(
+          `${cause}A ordem foi salva só em parte: ${applied} de ${total} movimentos foram aplicados. Mostrando a ordem atual do servidor; ajuste de novo.`,
+        );
+      } else {
+        setError(conflict ? "A fila mudou enquanto você editava. Recarregamos a ordem atual; ajuste de novo." : reason);
+      }
     } finally {
       setSaving(false);
     }

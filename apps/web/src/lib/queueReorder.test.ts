@@ -11,6 +11,13 @@ function apply(list: string[], moves: { playerProfileId: string; targetPosition:
   return w;
 }
 
+function permutations<T>(items: T[]): T[][] {
+  if (items.length <= 1) return [items];
+  return items.flatMap((item, i) =>
+    permutations([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => [item, ...rest]),
+  );
+}
+
 describe("Reordenar fila", () => {
   it("3º vira 1º com um movimento", () => {
     const moves = reorderMoves(["a", "b", "c", "d"], ["c", "a", "b", "d"]);
@@ -21,6 +28,21 @@ describe("Reordenar fila", () => {
     const from = ["a", "b", "c", "d", "e"];
     const to = ["e", "c", "a", "d", "b"];
     expect(apply(from, reorderMoves(from, to))).toEqual(to);
+  });
+
+  it("colapsa movimentos que se anulam: mover um item para baixo resolve o bloco", () => {
+    expect(reorderMoves(["a", "b", "c", "d"], ["b", "c", "a", "d"])).toEqual([{ playerProfileId: "a", targetPosition: 3 }]);
+    expect(reorderMoves(["a", "b", "c", "d"], ["b", "c", "d", "a"])).toEqual([{ playerProfileId: "a", targetPosition: 4 }]);
+    expect(reorderMoves(["a", "b", "c", "d"], ["c", "d", "a", "b"])).toHaveLength(2);
+  });
+
+  it("a sequência mínima chega na ordem desejada em qualquer permutação de 5", () => {
+    const base = ["a", "b", "c", "d", "e"];
+    for (const from of permutations(base)) {
+      for (const to of permutations(base)) {
+        expect(apply(from, reorderMoves(from, to))).toEqual(to);
+      }
+    }
   });
 
   it("mesma ordem não gera movimento", () => {
