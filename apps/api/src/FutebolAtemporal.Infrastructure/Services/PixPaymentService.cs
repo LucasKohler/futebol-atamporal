@@ -446,8 +446,9 @@ public sealed class PixPaymentService : IPixPaymentService
         var charge = await _db.PixCharges.FirstOrDefaultAsync(c => c.Id == pixChargeId, ct)
             ?? throw new NotFoundException("Cobrança Pix não encontrada.");
 
-        // Mesma guarda do simulate-approve: só admin pode alterar o estado da cobrança.
-        await AccessHelper.RequireMemberAsync(_db, userId, charge.GroupId, ct, adminOnly: true);
+        var (actorMembership, actorProfile) = await AccessHelper.RequireMemberAsync(_db, userId, charge.GroupId, ct);
+        if (actorMembership.Role != GroupRole.Admin && actorProfile.Id != charge.PlayerProfileId)
+            throw new ForbiddenException("Você não tem permissão para alterar esta cobrança Pix.");
 
         if (!charge.IsSimulated)
             throw new NotFoundException("Cobrança Pix não encontrada no simulador.", "simulator_only");
