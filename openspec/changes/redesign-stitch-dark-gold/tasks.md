@@ -25,7 +25,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 ## 4. Autenticação
 
 - [ ] 4.1 [opencode] Refazer `/login` e `/cadastro` no visual novo com validação inline, checklist de senha em tempo real e texto de sessão de 28 dias. REF: `01_login_refinada`, `02_cadastro_refinada`. TESTES: escrever antes em `login.test.tsx`/`cadastro.test.tsx` os cenários de `auth-experience` (envio vazio, erro da API, checklist, botão bloqueado). ALVOS: `src/app/login/page.tsx`, `src/app/cadastro/page.tsx`, `PasswordField.tsx`. VALIDADOR: web.
-- [ ] 4.2 [opencode] Refazer `/configuracao-inicial` com abas "Primeiro acesso" e "Esqueci a senha" preservando o celular entre abas. REF: `24_config_inicial_admin_refinada`, `24b_esqueci_a_senha_refinada`. TESTES: escrever antes os cenários de troca de aba e código inválido. ALVOS: `src/app/configuracao-inicial/page.tsx`. VALIDADOR: web.
+- [x] 4.2 [opencode] Refazer `/configuracao-inicial` com abas "Primeiro acesso" e "Esqueci a senha" preservando o celular entre abas. REF: `24_config_inicial_admin_refinada`, `24b_esqueci_a_senha_refinada`. TESTES: escrever antes os cenários de troca de aba e código inválido. ALVOS: `src/app/configuracao-inicial/page.tsx`. VALIDADOR: web.
 
 ## 5. Cores de time (API + web)
 
@@ -86,7 +86,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 ## 14. Central do admin, Elenco e Notificações
 
 - [ ] 14.1 [claude] Refazer a Central do admin (`08`) com stepper, primário por etapa, indicadores, modo simulador e módulos. Verificar: testes de `deriveRoundStep` para o primário por etapa.
-- [ ] 14.2 [opencode] Refazer Elenco & notas (`09`) com busca, chips com contagem e linhas. REF: `09_elenco_e_notas_refinada`. TESTES: escrever antes filtro de goleiros e busca vazia. ALVOS: `src/app/admin/elenco/page.tsx`, `PlayerEditor.tsx`, `lib/adminFilters.ts`. VALIDADOR: web.
+- [x] 14.2 [opencode] Refazer Elenco & notas (`09`) com busca, chips com contagem e linhas. REF: `09_elenco_e_notas_refinada`. TESTES: escrever antes filtro de goleiros e busca vazia. ALVOS: `src/app/admin/elenco/page.tsx`, `PlayerEditor.tsx`, `lib/adminFilters.ts`. VALIDADOR: web.
 - [ ] 14.3 [opencode] Refazer Notificações do admin (`14`) com alcance, lembretes, comunicado com contadores e histórico. REF: `14_notifica_es_admin_refinada`. TESTES: escrever antes limite de 120/500 e pré-visualização. ALVOS: `src/app/admin/notificacoes/page.tsx`. VALIDADOR: web.
 
 ## 15. Integração

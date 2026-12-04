@@ -164,7 +164,6 @@ const TEAM_RED = /team-red/;
  * A tarefa 15.1 zera a lista.
  */
 export const PENDING_MIGRATION = new Set<string>([
-  "app/admin/elenco/page.tsx",
   "app/admin/mensalistas/page.tsx",
   "app/admin/notificacoes/page.tsx",
   "app/admin/page.tsx",
@@ -182,7 +181,6 @@ export const PENDING_MIGRATION = new Set<string>([
   "components/admin/AdminSearch.tsx",
   "components/admin/AdminShell.tsx",
   "components/admin/MatchControls.tsx",
-  "components/admin/PlayerEditor.tsx",
   "components/admin/RoundStepper.tsx",
   "components/admin/ScoreStepper.tsx",
   "components/admin/live/CloseDayTab.tsx",
