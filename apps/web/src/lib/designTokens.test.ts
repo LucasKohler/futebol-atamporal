@@ -167,7 +167,6 @@ export const PENDING_MIGRATION = new Set<string>([
   "app/admin/page.tsx",
   "app/admin/registro/page.tsx",
   "app/admin/sorteio/page.tsx",
-  "app/rankings/page.tsx",
   "components/WhatsAppSummary.tsx",
   "components/admin/AdminCard.tsx",
   "components/admin/AdminDrawer.tsx",
