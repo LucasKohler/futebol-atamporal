@@ -1,0 +1,66 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/admin/fila", useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("@/lib/useSession", () => ({
+  useSession: () => ({ user: { id: "u1", displayName: "Admin", memberships: [] }, group: { id: "g1", timeZoneId: "America/Sao_Paulo" }, loading: false, isAdmin: true }),
+}));
+vi.mock("@/components/notifications/NotificationBell", () => ({ NotificationBell: () => null }));
+vi.mock("@/components/pwa/InstallAppBanner", () => ({ InstallAppBanner: () => null }));
+
+const api = vi.hoisted(() => ({ upcomingMatch: vi.fn(), moveWaitlist: vi.fn(), readNotification: vi.fn() }));
+const { ApiError } = vi.hoisted(() => ({
+  ApiError: class ApiError extends Error {
+    status: number;
+    constructor(msg: string, status: number) {
+      super(msg);
+      this.status = status;
+    }
+  },
+}));
+vi.mock("@/lib/api", () => ({ api, ApiError }));
+
+import ReordenarFilaPage from "./page";
+
+const p = (id: string, name: string, cls = "Casual") => ({ registrationId: `r${id}`, playerProfileId: id, displayName: name, status: "Waitlisted", priorityClass: cls, skillRating: null });
+const detail = (wait: ReturnType<typeof p>[], version = 5) => ({ match: { id: "m1", title: "Pelada de quinta" }, version, waitlist: wait, confirmed: [] });
+
+beforeEach(() => {
+  api.upcomingMatch.mockResolvedValue(detail([p("b", "Bruno"), p("r", "Rafael", "Monthly"), p("t", "Thiago")]));
+  api.moveWaitlist.mockReset();
+  api.upcomingMatch.mockClear();
+});
+afterEach(cleanup);
+
+describe("Reordenar fila", () => {
+  it("lista com posição e vínculo; seta de subir desabilitada no 1º", async () => {
+    render(<ReordenarFilaPage />);
+    expect(await screen.findByText("Bruno")).toBeTruthy();
+    expect(screen.getByText("Mensalista")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Subir Bruno" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Descer Thiago" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("salvar envia os movimentos com a versão esperada e mostra a nova ordem", async () => {
+    api.moveWaitlist.mockResolvedValue(detail([p("t", "Thiago"), p("b", "Bruno"), p("r", "Rafael", "Monthly")], 6));
+    render(<ReordenarFilaPage />);
+    await screen.findByText("Thiago");
+    fireEvent.click(screen.getByRole("button", { name: "Subir Thiago" }));
+    fireEvent.click(screen.getByRole("button", { name: "Subir Thiago" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar ordem da fila" }));
+    await waitFor(() =>
+      expect(api.moveWaitlist).toHaveBeenCalledWith("m1", expect.objectContaining({ playerProfileId: "t", targetPosition: 1, expectedVersion: 5 })),
+    );
+  });
+
+  it("conflito de versão recarrega a fila e não aplica a ordem antiga", async () => {
+    api.moveWaitlist.mockRejectedValue(new ApiError("conflito", 409));
+    render(<ReordenarFilaPage />);
+    await screen.findByText("Thiago");
+    fireEvent.click(screen.getByRole("button", { name: "Subir Thiago" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar ordem da fila" }));
+    expect(await screen.findByText(/A fila mudou enquanto você editava/)).toBeTruthy();
+    expect(api.upcomingMatch).toHaveBeenCalledTimes(2);
+  });
+});

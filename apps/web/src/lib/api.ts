@@ -96,6 +96,31 @@ export type RegistrationWindows = {
 
 export type WaitlistPlacement = "Auto" | "Waitlist" | "Confirmed";
 type WaitlistChange = { expectedVersion: number; reason: string };
+
+/** registration-openings. Dias: 0 = domingo … 6 = sábado; horários "HH:mm" no fuso do grupo. */
+export type RegistrationScheduleInput = {
+  enabled: boolean;
+  matchDay: number;
+  matchTime: string;
+  location: string;
+  title: string | null;
+  playerLimit: number;
+  monthlyOpenDay: number;
+  monthlyOpenTime: string;
+  casualOpenDay: number;
+  casualOpenTime: string;
+  autoPromoteWaitlist: boolean;
+  cancellationFineEnabled: boolean;
+  cancellationFineDeadline: string;
+  cancellationFineAmount: number;
+};
+
+export type RegistrationSchedule = RegistrationScheduleInput & {
+  groupTimeZoneId: string;
+  nextStartsAt: string | null;
+  nextMonthlyOpensAt: string | null;
+  nextCasualOpensAt: string | null;
+};
 type WaitlistSnapshot = {
   monthlyRegistrationOpensAt: string | null;
   casualRegistrationOpensAt: string | null;
@@ -760,6 +785,16 @@ export const api = {
   },
   updateRegistrationWindows(matchId: string, body: WaitlistChange & { monthlyOpensAt: string | null; casualOpensAt: string | null }) {
     return send<MatchDetail>("PUT", `/api/matches/${matchId}/registration-windows`, body);
+  },
+  /** registration-openings: agenda semanal de aberturas do grupo (inclui multa e promoção automática). */
+  registrationSchedule(groupId: string) {
+    return send<RegistrationSchedule>("GET", `/api/groups/${groupId}/registration-schedule`);
+  },
+  saveRegistrationSchedule(groupId: string, body: RegistrationScheduleInput) {
+    return send<RegistrationSchedule>("PUT", `/api/groups/${groupId}/registration-schedule`, body);
+  },
+  openNow(matchId: string, body: { reason: string; expectedVersion?: number }) {
+    return send<MatchDetail>("POST", `/api/matches/${matchId}/open-now`, body);
   },
   moveWaitlist(matchId: string, body: WaitlistChange & { playerProfileId: string; targetPosition: number }) {
     return send<MatchDetail>("POST", `/api/matches/${matchId}/waitlist/move`, body);
