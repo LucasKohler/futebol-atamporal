@@ -78,6 +78,8 @@ export type MatchDetail = {
   version?: number;
   groupTimeZoneId?: string;
   registrationWindows?: RegistrationWindows;
+  /** cancellation-fine: multa se o jogador logado sair agora (null = sem multa). */
+  leaveFineAmount?: number | null;
 };
 
 export type RegistrationWindows = {
