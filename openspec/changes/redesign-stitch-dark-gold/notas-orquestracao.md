@@ -27,3 +27,10 @@ Próxima tarefa: nenhuma (48/48). Falta o fechamento do change (passo F.3).
 1. `dotnet test apps/api/FutebolAtemporal.slnx` com o SDK 10 (obrigatório: 4 correções de API sem execução).
 2. Resumo das delegações (log) e 1 retain no Hindsight (bank eng-futebolatemporal).
 3. PR com as capturas anexadas.
+
+## Segunda revisão do Codex (ctx_30ad82dd9920) e decisões do Lucas
+- Fila, KPIs de multas e LCS: resolvidos.
+- simulate-expire: DECISÃO DO LUCAS: dono OU admin, só em modo simulado (cenário do spec payments-pix-ui: "o jogador toca Simular expiração"). A guarda admin-only de 45c4667 foi revertida em 2045624 (código e teste antigos). O ajuste do fixf (botão só para admin) foi descartado.
+- Agenda (2de7d00 reprovado: corte de 4 dias): refeita por semana de calendário segunda→domingo, abertura estritamente antes do início, mensalistas estritamente antes dos avulsos (commit seguinte). Se o Lucas preferir semana domingo→sábado, ajustar IsoDay.
+- Ressalva conhecida, sem correção (pré-existente): KPI de pagamentos filtrado por matchId ainda soma mensalidades globais (PixPaymentService ~875-882).
+- Após estas correções ainda não houve 3ª revisão. API segue sem execução local (SDK 9).

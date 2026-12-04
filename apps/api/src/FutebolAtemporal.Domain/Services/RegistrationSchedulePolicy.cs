@@ -28,9 +28,6 @@ public static class RegistrationSchedulePolicy
 {
     public const int MinPlayerLimit = 2;
 
-    /// <summary>Até 4 dias antes da partida; 5-6 dias antes já é a abertura da semana anterior (depois do jogo).</summary>
-    private const int MaxOpeningDaysBeforeMatch = 4;
-
     /// <summary>Valida a agenda; lança <see cref="DomainException"/> com código estável.</summary>
     public static void Validate(RegistrationScheduleSettings s)
     {
@@ -43,16 +40,14 @@ public static class RegistrationSchedulePolicy
         if (string.IsNullOrWhiteSpace(s.Location))
             throw new DomainException("Informe o local da partida.", "invalid_schedule_location");
 
-        // Relativo a uma partida qualquer: mensalistas abrem antes dos avulsos, e os dois antes do início.
-        // A abertura precisa cair nos dias que antecedem a partida (ou no próprio dia, mais cedo).
-        // Uma ocorrência 5-6 dias antes seria a da semana anterior, ou seja, depois do jogo no ciclo semanal.
-        var kickoff = new DateTime(2026, 1, 1).AddDays(((int)s.MatchDay - (int)new DateTime(2026, 1, 1).DayOfWeek + 7) % 7).Add(Parse(s.MatchTime));
-        var monthlyDays = DaysBefore(kickoff.DayOfWeek, s.MonthlyOpenDay);
-        var casualDays = DaysBefore(kickoff.DayOfWeek, s.CasualOpenDay);
-        var monthly = kickoff.Date.AddDays(-monthlyDays).Add(Parse(s.MonthlyOpenTime));
-        var casual = kickoff.Date.AddDays(-casualDays).Add(Parse(s.CasualOpenTime));
-        if (monthlyDays > MaxOpeningDaysBeforeMatch || casualDays > MaxOpeningDaysBeforeMatch
-            || monthly > kickoff || casual > kickoff || monthly >= casual)
+        // Semana de calendário segunda→domingo: abertura posicionada na MESMA semana da partida.
+        // Mensalistas abrem estritamente antes dos avulsos, e os dois estritamente antes do início.
+        var reference = new DateTime(2026, 1, 1);
+        var weekStart = reference.AddDays(1 - IsoDay(reference.DayOfWeek));
+        var kickoff = weekStart.AddDays(IsoDay(s.MatchDay) - 1).Add(Parse(s.MatchTime));
+        var monthly = weekStart.AddDays(IsoDay(s.MonthlyOpenDay) - 1).Add(Parse(s.MonthlyOpenTime));
+        var casual = weekStart.AddDays(IsoDay(s.CasualOpenDay) - 1).Add(Parse(s.CasualOpenTime));
+        if (monthly >= casual || monthly >= kickoff || casual >= kickoff)
             throw new DomainException("Os mensalistas abrem antes dos avulsos, e os dois antes do início da partida.", "invalid_registration_windows");
     }
 
@@ -71,10 +66,10 @@ public static class RegistrationSchedulePolicy
             kickoff.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
 
-    /// <summary>
-    /// Dias a retroceder até a última ocorrência da abertura (0 = mesmo dia). 5-6 significa que a ocorrência
-    /// fica na semana anterior, depois da partida no ciclo semanal.
-    /// </summary>
+    /// <summary>Dia na semana segunda→domingo com domingo = 7 (padrão ISO).</summary>
+    private static int IsoDay(DayOfWeek day) => day == DayOfWeek.Sunday ? 7 : (int)day;
+
+    /// <summary>Dias a retroceder até a última ocorrência da abertura (0 = mesmo dia).</summary>
     private static int DaysBefore(DayOfWeek kickoffDay, DayOfWeek openDay)
         => ((int)kickoffDay - (int)openDay + 7) % 7;
 

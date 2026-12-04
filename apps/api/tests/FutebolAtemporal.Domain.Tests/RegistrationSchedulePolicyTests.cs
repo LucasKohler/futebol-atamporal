@@ -83,6 +83,77 @@ public class RegistrationSchedulePolicyTests
         Assert.Equal(new DateTimeOffset(2026, 12, 10, 23, 0, 0, TimeSpan.Zero), o.StartsAt);
     }
 
+    [Fact]
+    public void Sunday_kickoff_with_monday_monthly_opening_is_valid()
+    {
+        var s = Quinta();
+        s.MatchDay = DayOfWeek.Sunday;
+        s.MonthlyOpenDay = DayOfWeek.Monday;
+        s.MonthlyOpenTime = "10:00";
+        RegistrationSchedulePolicy.Validate(s);
+    }
+
+    [Fact]
+    public void Saturday_kickoff_with_monday_monthly_opening_is_valid()
+    {
+        var s = Quinta();
+        s.MatchDay = DayOfWeek.Saturday;
+        s.MonthlyOpenDay = DayOfWeek.Monday;
+        s.MonthlyOpenTime = "10:00";
+        RegistrationSchedulePolicy.Validate(s);
+    }
+
+    [Fact]
+    public void Monday_kickoff_with_saturday_casual_opening_is_rejected()
+    {
+        var s = Quinta();
+        s.MatchDay = DayOfWeek.Monday;
+        s.MonthlyOpenDay = DayOfWeek.Monday;
+        s.MonthlyOpenTime = "08:00";
+        s.CasualOpenDay = DayOfWeek.Saturday;
+        s.CasualOpenTime = "10:00";
+        var ex = Assert.Throws<DomainException>(() => RegistrationSchedulePolicy.Validate(s));
+        Assert.Equal("invalid_registration_windows", ex.Code);
+    }
+
+    [Fact]
+    public void Monday_kickoff_with_monthly_and_casual_earlier_on_monday_is_valid()
+    {
+        var s = Quinta();
+        s.MatchDay = DayOfWeek.Monday;
+        s.MonthlyOpenDay = DayOfWeek.Monday;
+        s.MonthlyOpenTime = "08:00";
+        s.CasualOpenDay = DayOfWeek.Monday;
+        s.CasualOpenTime = "10:00";
+        RegistrationSchedulePolicy.Validate(s);
+    }
+
+    [Fact]
+    public void Opening_at_the_exact_kickoff_minute_is_rejected()
+    {
+        var s = Quinta();
+        s.CasualOpenDay = DayOfWeek.Thursday;
+        s.CasualOpenTime = "20:00"; // mesmo instante do início da partida
+        var ex = Assert.Throws<DomainException>(() => RegistrationSchedulePolicy.Validate(s));
+        Assert.Equal("invalid_registration_windows", ex.Code);
+    }
+
+    [Fact]
+    public void Next_for_sunday_kickoff_uses_openings_of_the_same_calendar_week()
+    {
+        var s = Quinta();
+        s.MatchDay = DayOfWeek.Sunday;
+        s.MonthlyOpenDay = DayOfWeek.Monday;
+        s.MonthlyOpenTime = "10:00";
+        RegistrationSchedulePolicy.Validate(s);
+
+        var now = new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.FromHours(-3)); // sexta
+        var o = RegistrationSchedulePolicy.Next(s, Sp, now);
+        Assert.Equal(new DateTimeOffset(2026, 12, 6, 23, 0, 0, TimeSpan.Zero), o.StartsAt); // domingo 20h
+        Assert.Equal(new DateTimeOffset(2026, 11, 30, 13, 0, 0, TimeSpan.Zero), o.MonthlyOpensAt); // segunda 10h
+        Assert.Equal(new DateTimeOffset(2026, 12, 2, 15, 0, 0, TimeSpan.Zero), o.CasualOpensAt); // quarta 12h
+    }
+
     [Theory]
     [InlineData("25:00")]
     [InlineData("12h")]
