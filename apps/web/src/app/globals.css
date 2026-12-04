@@ -129,6 +129,12 @@
   --duration-exit: 160ms;
   /* Comemoração fora da Súmula (Pix confirmado). Na Súmula nada passa de 300 ms (decisão 27/11). */
   --duration-celebrate: 480ms;
+  /* Loops e cascata (revisão Stitch 12/2026) */
+  --duration-ambient: 2400ms;
+  --duration-shimmer: 1400ms;
+  --duration-stagger: 40ms;
+  /* Luz do estádio do Hero: respira entre 0,24 e 0,34 (0,28 fixo com menos movimento). */
+  --stadium-light-opacity: 0.24;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-enter: cubic-bezier(0, 0, 0, 1);
   --ease-exit: cubic-bezier(0.3, 0, 1, 1);
@@ -180,11 +186,15 @@ body {
   to { transform: translateY(0); opacity: 1; }
 }
 @keyframes fa-toast-in {
-  from { transform: translateY(16px); opacity: 0; }
+  from { transform: translateY(8px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
+@keyframes fa-toast-out {
+  from { transform: translateY(0); opacity: 1; }
+  to { transform: translateY(-4px); opacity: 0; }
+}
 @keyframes fa-menu-in {
-  from { transform: scale(0.96); opacity: 0; }
+  from { transform: scale(0.94); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
 }
 @keyframes fa-check-draw {
@@ -196,11 +206,181 @@ body {
   50% { opacity: 0.3; }
 }
 
+/* Placar eletrônico: o dígito antigo sobe/desce e o novo entra de +10 px com scale 1.12 (≤ 280 ms). */
+@keyframes fa-score-digit-up {
+  from { opacity: 0; transform: translateY(10px) scale(1.12); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes fa-score-digit-down {
+  from { opacity: 0; transform: translateY(-10px) scale(1.12); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Flash na cor do time ao lançar gol; some sozinho em 280 ms. */
+@keyframes fa-team-flash {
+  0% { transform: scale(0.97); }
+  40% { transform: scale(1); filter: brightness(1.18); }
+  100% { transform: scale(1); filter: none; }
+}
+
+/* Cascata do sorteio de 3 cores e do pódio: 10 px + scale 0.97, 40 ms entre itens. */
+@keyframes fa-cascade-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Celebração fora da Súmula (Pix confirmado / Concluir dia): ícone até 1.12 e anel até 1.5. */
+@keyframes fa-celebrate-pop {
+  0% { opacity: 0; transform: scale(0.75); }
+  60% { opacity: 1; transform: scale(1.12); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes fa-celebrate-ring {
+  0% { opacity: 0.9; transform: scale(0.6); }
+  100% { opacity: 0; transform: scale(1.5); }
+}
+
+/* Erro de validação: tremor horizontal curto de ±4 px. */
+@keyframes fa-field-shake {
+  0%, 100% { transform: translateX(0); }
+  30% { transform: translateX(-4px); }
+  70% { transform: translateX(4px); }
+}
+
+/* Luz do estádio do Hero: ciclo contínuo entre 0,24 e 0,34. */
+@keyframes fa-stadium-light {
+  0%, 100% { opacity: var(--stadium-light-opacity, 0.24); }
+  50% { opacity: calc(var(--stadium-light-opacity, 0.24) + 0.1); }
+}
+
+/* Skeleton: varredura diagonal discreta em 1400 ms, sem competir com transições de UI. */
+@keyframes fa-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* Ponto de verificação do Pix respirando suave. */
+@keyframes fa-verify-dot {
+  0%, 100% { opacity: 0.45; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+/* Linha do pódio entrando. */
+@keyframes fa-row-move {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Selo de vagas/fila pulsando uma vez (1 → 1.06 → 1). */
+@keyframes fa-pop-bump {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+/* Troca de etapa da Home: crossfade + deslocamento curto de 8 px. */
+@keyframes fa-stage-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Promovido da fila: brilho dourado transitório na borda do card. */
+@keyframes fa-promote-glow {
+  0% { box-shadow: 0 0 0 0 #ffc20e00; }
+  35% { box-shadow: 0 0 0 2px #ffc20e66, 0 0 20px #ffc20e40; }
+  100% { box-shadow: 0 0 0 0 #ffc20e00; }
+}
+
+/* Menos movimento: único movimento permitido, um fade de opacidade de 120 ms. */
+@keyframes fa-reduced-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/*
+ * Classes utilitárias de motion (revisão Stitch 12/2026). Sempre com os tokens de duração/curva;
+ * a classe só escolhe o momento e o keyframe, nunca uma duração solta.
+ */
+@layer components {
+  .fa-score-digit-up {
+    animation: fa-score-digit-up var(--duration-base) var(--ease-enter) both;
+  }
+  .fa-score-digit-down {
+    animation: fa-score-digit-down var(--duration-base) var(--ease-enter) both;
+  }
+  .fa-team-flash {
+    animation: fa-team-flash var(--duration-slow) var(--ease-standard) both;
+  }
+  .fa-cascade-item {
+    animation: fa-cascade-in var(--duration-base) var(--ease-emphasis) both;
+  }
+  .fa-cascade-item:nth-child(2) {
+    animation-delay: calc(var(--duration-stagger) * 1);
+  }
+  .fa-cascade-item:nth-child(3) {
+    animation-delay: calc(var(--duration-stagger) * 2);
+  }
+  /* Teto da Súmula: 100 ms de atraso + 200 ms de animação = 300 ms. */
+  .fa-cascade-item:nth-child(n + 4) {
+    animation-delay: calc(var(--duration-stagger) * 2.5);
+  }
+  .fa-shake {
+    animation: fa-field-shake var(--duration-exit) var(--ease-standard) both;
+  }
+  .fa-skeleton {
+    border-radius: var(--radius-sm);
+    background-color: var(--ink-800);
+    background-image: linear-gradient(90deg, transparent 0%, var(--ink-700) 50%, transparent 100%);
+    background-repeat: no-repeat;
+    background-size: 200% 100%;
+    animation: fa-shimmer var(--duration-shimmer) linear infinite;
+  }
+  .fa-stadium-light {
+    opacity: var(--stadium-light-opacity);
+    animation: fa-stadium-light var(--duration-ambient) ease-in-out infinite;
+  }
+  .fa-verify-dot {
+    animation: fa-verify-dot var(--duration-ambient) ease-in-out infinite;
+  }
+  .fa-toast-in {
+    animation: fa-toast-in var(--duration-base) var(--ease-enter) both;
+  }
+  .fa-toast-out {
+    animation: fa-toast-out var(--duration-exit) var(--ease-exit) both;
+  }
+  .fa-menu-in {
+    transform-origin: top right;
+    animation: fa-menu-in var(--duration-fast) var(--ease-enter) both;
+  }
+  .fa-celebrate {
+    animation: fa-celebrate-pop var(--duration-celebrate) var(--ease-emphasis) both;
+  }
+  .fa-celebrate-ring {
+    animation: fa-celebrate-ring var(--duration-celebrate) var(--ease-emphasis) both;
+  }
+  .fa-stage-in {
+    animation: fa-stage-in var(--duration-slow) var(--ease-emphasis) both;
+  }
+  .fa-promote-glow {
+    animation: fa-promote-glow var(--duration-slow) var(--ease-emphasis) both;
+  }
+  .fa-row-move {
+    animation: fa-row-move var(--duration-base) var(--ease-enter) both;
+  }
+  .fa-pop-bump {
+    animation: fa-pop-bump var(--duration-base) var(--ease-emphasis) both;
+  }
+}
+
 /*
  * Menos movimento (obrigatório). Preserva o bloco anterior (mais completo que o do plano) e o amplia:
  * sem deslocamento, pulso, cascata ou escala; estado e feedback (texto, cor, ícone) continuam visíveis.
  */
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    /* Luz do estádio permanece fixa em 0,28; sem respiração. */
+    --stadium-light-opacity: 0.28;
+  }
   *,
   *::before,
   *::after {
@@ -213,5 +393,39 @@ body {
   }
   .press:active:not(:disabled) {
     transform: none;
+  }
+
+  /*
+   * Todos os momentos de assinatura viram um fade de 120 ms (`duration/fast`), sem deslocamento,
+   * escala, pulso, brilho ou cascata. A regra de classe vence a duração global acima.
+   */
+  .fa-score-digit-up,
+  .fa-score-digit-down,
+  .fa-team-flash,
+  .fa-cascade-item,
+  .fa-shake,
+  .fa-toast-in,
+  .fa-toast-out,
+  .fa-menu-in,
+  .fa-celebrate,
+  .fa-celebrate-ring,
+  .fa-stage-in,
+  .fa-promote-glow,
+  .fa-row-move,
+  .fa-pop-bump {
+    animation: fa-reduced-fade var(--duration-fast) var(--ease-standard) both !important;
+    animation-delay: 0ms !important;
+    transform: none;
+  }
+
+  /* Loops param: skeleton estático e luz do estádio fixa (sem varredura, sem respiração). */
+  .fa-skeleton,
+  .fa-stadium-light,
+  .fa-verify-dot {
+    animation: none !important;
+    transform: none;
+  }
+  .fa-stadium-light {
+    opacity: var(--stadium-light-opacity);
   }
 }

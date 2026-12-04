@@ -141,6 +141,9 @@ const config: Config = {
         slow: v("duration-slow"),
         exit: v("duration-exit"),
         celebrate: v("duration-celebrate"),
+        ambient: v("duration-ambient"),
+        shimmer: v("duration-shimmer"),
+        stagger: v("duration-stagger"),
       },
       transitionTimingFunction: {
         standard: v("ease-standard"),
