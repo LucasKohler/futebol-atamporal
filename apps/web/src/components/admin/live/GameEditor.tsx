@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { focusRing, inputClass, primaryButton, secondaryButton } from "@/components/admin/ui";
+import { inputClass } from "@/components/admin/ui";
+import { Icon } from "@/components/icons/Icon";
+import { Button } from "@/components/ui";
 import type { LiveDay } from "@/lib/api";
 import { clampSaves, draftIssues, goalkeepersForGame, newGoalId, scoreFromGoals, teamLookup, type GameDraft } from "@/lib/live";
 import { playerDisplayName } from "@/lib/playerDisplayName";
@@ -43,12 +45,16 @@ export function GameEditor({
   const set = (patch: Partial<GameDraft>) => setDraft((d) => ({ ...d, ...patch }));
 
   return (
-    <fieldset ref={rootRef} tabIndex={-1} className={`flex flex-col gap-md rounded-xl border-2 border-pitch-green-container bg-surface-container-lowest p-md ${focusRing}`}>
-      <legend className="px-1 text-body-lg font-semibold">{title}</legend>
+    <fieldset
+      ref={rootRef}
+      tabIndex={-1}
+      className="flex flex-col gap-4 rounded-card border border-line-control bg-card p-4 shadow-elevation-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+    >
+      <legend className="px-1 text-title text-fg">{title}</legend>
 
-      <div className="grid grid-cols-2 gap-sm">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {(["homeTeamId", "awayTeamId"] as const).map((side) => (
-          <label key={side} className="flex flex-col gap-1 text-label-md">
+          <label key={side} className="flex flex-col gap-1 text-label text-fg-secondary">
             {side === "homeTeamId" ? "Cor 1" : "Cor 2"}
             <select className={inputClass} value={draft[side]} onChange={(e) => set({ [side]: e.target.value } as Partial<GameDraft>)}>
               {day.teams.map((t) => (
@@ -61,19 +67,21 @@ export function GameEditor({
         ))}
       </div>
 
-      <p className="text-headline-md" aria-live="polite">
-        Placar: {colorOf(draft.homeTeamId)} {home} x {away} {colorOf(draft.awayTeamId)}
-      </p>
-      <p className="-mt-sm text-label-md text-on-surface-variant">O placar sai dos gols lançados abaixo.</p>
+      <div className="rounded-control bg-subtle p-3">
+        <p className="font-display text-display-card text-fg" aria-live="polite">
+          Placar: {colorOf(draft.homeTeamId)} {home} × {away} {colorOf(draft.awayTeamId)}
+        </p>
+        <p className="text-caption text-fg-muted">O placar sai dos gols lançados abaixo.</p>
+      </div>
 
-      <div className="flex flex-col gap-1">
-        <p className="text-label-md">Gols ({draft.goals.length})</p>
+      <div className="flex flex-col gap-2">
+        <p className="text-label uppercase text-fg-muted">Gols ({draft.goals.length})</p>
         {draft.goals.map((g, i) => (
-          <div key={g.goalId} className="flex flex-wrap items-center gap-2">
-            <label className="text-label-md">
+          <div key={g.goalId} className="flex flex-wrap items-center gap-2 rounded-control border border-line-subtle bg-subtle p-2">
+            <label className="min-w-0 flex-1 text-label text-fg-secondary">
               <span className="sr-only">Autor do gol {i + 1}</span>
               <select
-                className={inputClass}
+                className={`${inputClass} w-full`}
                 value={g.playerProfileId}
                 onChange={(e) => set({ goals: draft.goals.map((x, j) => (j === i ? { ...x, playerProfileId: e.target.value } : x)) })}
               >
@@ -85,44 +93,48 @@ export function GameEditor({
                 ))}
               </select>
             </label>
-            <label className="flex min-h-11 items-center gap-1 text-label-md">
+            <label className="flex min-h-touch items-center gap-2 text-label text-fg-secondary">
               <input
                 type="checkbox"
-                className="h-5 w-5"
+                className="h-5 w-5 accent-action"
                 checked={g.ownGoal}
                 onChange={(e) => set({ goals: draft.goals.map((x, j) => (j === i ? { ...x, ownGoal: e.target.checked } : x)) })}
               />
               gol contra
             </label>
-            <button
-              type="button"
-              className={`min-h-11 px-2 text-label-md text-error underline ${focusRing}`}
-              aria-label={`Remover gol ${i + 1}`}
-              onClick={() => set({ goals: draft.goals.filter((_, j) => j !== i) })}
-            >
+            <Button variant="ghost" aria-label={`Remover gol ${i + 1}`} onClick={() => set({ goals: draft.goals.filter((_, j) => j !== i) })}>
               Remover
-            </button>
+            </Button>
           </div>
         ))}
-        <button
-          type="button"
-          className={`${secondaryButton} self-start`}
+        <Button
+          variant="secondary"
+          className="self-start"
           onClick={() => set({ goals: [...draft.goals, { goalId: newGoalId(), playerProfileId: "", ownGoal: false }] })}
         >
           Adicionar gol
-        </button>
+        </Button>
       </div>
 
       {tied ? (
-        <fieldset className="rounded-lg border border-amber-700 bg-amber-50 p-sm">
-          <legend className="px-1 text-label-md font-semibold">Empate: quem ganhou nos pênaltis alternados?</legend>
+        <fieldset className="rounded-control border border-warning/40 bg-warning-bg p-3">
+          <legend className="px-1 text-label text-warning">Empate: quem ganhou nos pênaltis alternados?</legend>
           <div className="flex flex-wrap gap-2">
-            {[draft.homeTeamId, draft.awayTeamId].map((id) => (
-              <label key={id} className="flex min-h-11 items-center gap-2 rounded-full border border-outline-variant bg-surface-container-lowest px-3 text-body-md">
-                <input type="radio" name="pen-editor" checked={draft.penaltyWinnerTeamId === id} onChange={() => set({ penaltyWinnerTeamId: id })} />
-                {colorOf(id)}
-              </label>
-            ))}
+            {[draft.homeTeamId, draft.awayTeamId].map((id) => {
+              const checked = draft.penaltyWinnerTeamId === id;
+              return (
+                <label
+                  key={id}
+                  className={`flex min-h-touch cursor-pointer items-center gap-2 rounded-full border px-3 text-body focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus ${
+                    checked ? "border-action bg-selected text-fg-brand" : "border-line-control bg-subtle text-fg"
+                  }`}
+                >
+                  <input type="radio" name="pen-editor" className="sr-only" checked={checked} onChange={() => set({ penaltyWinnerTeamId: id })} />
+                  {checked ? <Icon name="check" size={16} /> : null}
+                  {colorOf(id)}
+                </label>
+              );
+            })}
           </div>
         </fieldset>
       ) : null}
@@ -130,7 +142,7 @@ export function GameEditor({
       <SavesCounter keepers={keepers} saves={draft.saves} onChange={(update) => setDraft((d) => ({ ...d, saves: update(d.saves) }))} colorOf={colorOf} clamp={clampSaves} />
 
       {issues.length > 0 ? (
-        <ul role="alert" className="rounded-lg bg-error-container p-2 text-label-md text-on-error-container">
+        <ul role="alert" className="flex flex-col gap-1 rounded-control bg-danger-bg p-3 text-label text-danger">
           {issues.map((m) => (
             <li key={m}>! {m}</li>
           ))}
@@ -138,12 +150,12 @@ export function GameEditor({
       ) : null}
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={busy || issues.length > 0} className={primaryButton} onClick={() => onSave(draft)}>
+        <Button disabled={busy || issues.length > 0} onClick={() => onSave(draft)}>
           {saveLabel}
-        </button>
-        <button type="button" className={secondaryButton} onClick={onCancel}>
+        </Button>
+        <Button variant="secondary" onClick={onCancel}>
           Cancelar
-        </button>
+        </Button>
       </div>
     </fieldset>
   );
