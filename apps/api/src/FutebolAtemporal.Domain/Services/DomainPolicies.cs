@@ -13,6 +13,12 @@ public sealed class GroupSettings
     public decimal DefaultMatchDayFee { get; set; } = 25m;
     public int PixExpirationMinutes { get; set; } = 60;
 
+    /// <summary>registration-openings: com true (padrão) o 1º da fila entra ao abrir vaga; com false a vaga fica livre.</summary>
+    public bool AutoPromoteWaitlist { get; set; } = true;
+
+    /// <summary>registration-openings: agenda semanal de aberturas (null = nunca configurada).</summary>
+    public RegistrationScheduleSettings? RegistrationSchedule { get; set; }
+
     public string ToJson() => JsonSerializer.Serialize(this);
 
     public static GroupSettings Parse(string? json)

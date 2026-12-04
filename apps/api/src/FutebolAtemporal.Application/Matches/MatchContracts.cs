@@ -99,3 +99,34 @@ public interface IRegistrationService
     Task<MatchDetailDto> LeaveAsync(Guid userId, Guid matchId, CancellationToken ct = default);
     Task<MatchDetailDto> AdminRemoveAsync(Guid userId, Guid matchId, Guid playerProfileId, CancellationToken ct = default);
 }
+
+// ---------- registration-openings: agenda semanal de aberturas ----------
+
+/// <summary>Dias como DayOfWeek (0 = domingo); horários "HH:mm" no fuso do grupo. Next* = próxima ocorrência calculada.</summary>
+public sealed record RegistrationScheduleDto(
+    bool Enabled, int MatchDay, string MatchTime, string Location, string? Title, int PlayerLimit,
+    int MonthlyOpenDay, string MonthlyOpenTime, int CasualOpenDay, string CasualOpenTime,
+    bool AutoPromoteWaitlist, string GroupTimeZoneId,
+    DateTimeOffset? NextStartsAt, DateTimeOffset? NextMonthlyOpensAt, DateTimeOffset? NextCasualOpensAt);
+
+public sealed record UpdateRegistrationScheduleRequest(
+    bool Enabled, int MatchDay, string MatchTime, string Location, string? Title, int PlayerLimit,
+    int MonthlyOpenDay, string MonthlyOpenTime, int CasualOpenDay, string CasualOpenTime,
+    bool AutoPromoteWaitlist);
+
+public sealed record OpenNowRequest(string? Reason, int? ExpectedVersion);
+
+public interface IRegistrationScheduleService
+{
+    Task<RegistrationScheduleDto> GetAsync(Guid userId, Guid groupId, CancellationToken ct = default);
+    Task<RegistrationScheduleDto> UpdateAsync(Guid userId, Guid groupId, UpdateRegistrationScheduleRequest request, CancellationToken ct = default);
+
+    /// <summary>Com a agenda ativa e nenhuma partida em andamento ou futura, cria a próxima (idempotente). Retorna o id criado, se houver.</summary>
+    Task<Guid?> EnsureNextMatchAsync(Guid groupId, CancellationToken ct = default);
+
+    /// <summary>Envia uma única vez o aviso "Lista da pelada liberada" das janelas que já abriram. Retorna quantas janelas avisou.</summary>
+    Task<int> NotifyDueOpeningsAsync(CancellationToken ct = default);
+
+    /// <summary>Admin: antecipa as duas janelas da partida para agora (com motivo auditado).</summary>
+    Task<MatchDetailDto> OpenNowAsync(Guid userId, Guid matchId, OpenNowRequest request, CancellationToken ct = default);
+}
