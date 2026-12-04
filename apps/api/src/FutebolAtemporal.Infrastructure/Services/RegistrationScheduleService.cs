@@ -53,8 +53,16 @@ public sealed class RegistrationScheduleService(
 
         var group = await db.FootballGroups.FirstAsync(g => g.Id == groupId, ct);
         var settings = GroupSettings.Parse(group.SettingsJson);
+        var fine = new CancellationFineSettings
+        {
+            Enabled = request.CancellationFineEnabled,
+            DeadlineTime = request.CancellationFineDeadline?.Trim() ?? settings.CancellationFine.DeadlineTime,
+            Amount = request.CancellationFineAmount ?? settings.CancellationFine.Amount,
+        };
+        CancellationFinePolicy.Validate(fine);
         settings.RegistrationSchedule = schedule;
         settings.AutoPromoteWaitlist = request.AutoPromoteWaitlist;
+        settings.CancellationFine = fine;
         group.SettingsJson = settings.ToJson();
         await db.SaveChangesAsync(ct);
         return ToDto(group, settings);
@@ -203,7 +211,8 @@ public sealed class RegistrationScheduleService(
             s.Enabled, (int)s.MatchDay, s.MatchTime, s.Location, s.Title, s.PlayerLimit,
             (int)s.MonthlyOpenDay, s.MonthlyOpenTime, (int)s.CasualOpenDay, s.CasualOpenTime,
             settings.AutoPromoteWaitlist, group.TimeZoneId,
-            next?.StartsAt, next?.MonthlyOpensAt, next?.CasualOpensAt);
+            next?.StartsAt, next?.MonthlyOpensAt, next?.CasualOpensAt,
+            settings.CancellationFine.Enabled, settings.CancellationFine.DeadlineTime, settings.CancellationFine.Amount);
     }
 
     private static TimeZoneInfo TimeZoneOf(FootballGroup group)

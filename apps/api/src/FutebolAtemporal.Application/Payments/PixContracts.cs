@@ -78,7 +78,19 @@ public sealed record MyPaymentsDto(
     bool IsMonthlyMember,
     PlayerPeriodDto CurrentPeriod,
     IReadOnlyList<PlayerMembershipPaymentDto> Memberships,
-    IReadOnlyList<PlayerMatchFeeDto> MatchDays);
+    IReadOnlyList<PlayerMatchFeeDto> MatchDays,
+    IReadOnlyList<PlayerFineDto>? Fines = null);
+
+/// <summary>cancellation-fine: multa do jogador. Status: Pending, Overdue, Paid ou Exempt (dispensada).</summary>
+public sealed record PlayerFineDto(
+    Guid FineId, Guid MatchId, string? MatchTitle, DateTimeOffset MatchStartsAt, decimal Amount, string Status,
+    DateTimeOffset DueAt, DateTimeOffset? PaidAt, PixChargeSummaryDto? LatestPix);
+
+public sealed record AdminFineDto(
+    Guid FineId, Guid MatchId, Guid PlayerProfileId, string PlayerName, decimal Amount, string Status,
+    DateTimeOffset DueAt, DateTimeOffset? PaidAt, string? WaiverReason, PixChargeSummaryDto? LatestPix);
+
+public sealed record WaiveFineRequest(string? Reason);
 
 public sealed record CreateMatchDayPixRequest(Guid? PlayerProfileId = null, decimal? Amount = null);
 
@@ -182,6 +194,11 @@ public interface IPixPaymentService
     Task<PixChargeDto> GetPixChargeAsync(Guid userId, Guid pixChargeId, CancellationToken ct = default);
     Task<PixVerifyResultDto> VerifyPixChargeAsync(Guid userId, Guid pixChargeId, CancellationToken ct = default);
     Task<PixVerifyResultDto> SimulateApproveAsync(Guid userId, Guid pixChargeId, CancellationToken ct = default);
+    /// <summary>cancellation-fine: Pix da multa (só o próprio jogador ou admin).</summary>
+    Task<PixChargeDto> CreateOrReuseFinePixAsync(Guid userId, Guid fineId, CancellationToken ct = default);
+    Task<IReadOnlyList<AdminFineDto>> ListMatchFinesAsync(Guid userId, Guid groupId, Guid matchId, CancellationToken ct = default);
+    /// <summary>Admin dispensa a multa com motivo auditado; ela deixa de cobrar.</summary>
+    Task<AdminFineDto> WaiveFineAsync(Guid userId, Guid groupId, Guid fineId, WaiveFineRequest request, CancellationToken ct = default);
     /// <summary>Só no modo simulador: expira agora uma cobrança pendente (dono ou admin). Fora dele: 404.</summary>
     Task<PixVerifyResultDto> SimulateExpireAsync(Guid userId, Guid pixChargeId, CancellationToken ct = default);
     Task<bool> ProcessWebhookAsync(string? topic, string? dataId, string? xSignature, string? xRequestId, CancellationToken ct = default);

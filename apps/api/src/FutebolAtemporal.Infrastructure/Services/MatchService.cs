@@ -175,8 +175,9 @@ public sealed class MatchService : IMatchService
 
         var profile = await _db.PlayerProfiles.AsNoTracking().FirstAsync(p => p.UserId == userId, ct);
         var mine = regs.FirstOrDefault(r => r.PlayerProfileId == profile.Id);
-        var groupTimeZoneId = await _db.FootballGroups.AsNoTracking().Where(g => g.Id == match.GroupId)
-            .Select(g => g.TimeZoneId).SingleAsync(ct);
+        var group = await _db.FootballGroups.AsNoTracking().Where(g => g.Id == match.GroupId)
+            .Select(g => new { g.TimeZoneId, g.SettingsJson }).SingleAsync(ct);
+        var groupTimeZoneId = group.TimeZoneId;
         var now = _clock.GetUtcNow();
         var monthly = await RegistrationEligibility.IsMonthlyAsync(_db, match.GroupId, profile.Id, now, ct);
         var opensAt = RegistrationWindowPolicy.OpensAt(match, monthly);
@@ -197,7 +198,19 @@ public sealed class MatchService : IMatchService
             waitlist,
             match.Version,
             groupTimeZoneId,
-            windows);
+            windows,
+            LeaveFinePreview(match, mine, group.SettingsJson, groupTimeZoneId, now));
+    }
+
+    /// <summary>cancellation-fine: quanto o jogador logado pagaria de multa se saísse agora.</summary>
+    private static decimal? LeaveFinePreview(Match match, MatchRegistration? mine, string settingsJson, string timeZoneId, DateTimeOffset now)
+    {
+        if (mine is null) return null;
+        TimeZoneInfo tz;
+        try { tz = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId); }
+        catch (TimeZoneNotFoundException) { tz = TimeZoneInfo.Utc; }
+        return CancellationFinePolicy.FineFor(GroupSettings.Parse(settingsJson).CancellationFine, tz, match.StartsAt, match.Status,
+            mine.Status, selfLeave: true, now);
     }
 
     private async Task<MatchDto> ToDtoAsync(Match match, CancellationToken ct)

@@ -19,6 +19,9 @@ public sealed class GroupSettings
     /// <summary>registration-openings: agenda semanal de aberturas (null = nunca configurada).</summary>
     public RegistrationScheduleSettings? RegistrationSchedule { get; set; }
 
+    /// <summary>cancellation-fine: multa por saída depois do horário-limite do dia do jogo (inativa por padrão).</summary>
+    public CancellationFineSettings CancellationFine { get; set; } = new();
+
     public string ToJson() => JsonSerializer.Serialize(this);
 
     public static GroupSettings Parse(string? json)

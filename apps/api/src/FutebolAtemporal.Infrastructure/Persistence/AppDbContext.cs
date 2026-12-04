@@ -22,6 +22,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
     public DbSet<MembershipBillingPeriod> MembershipBillingPeriods => Set<MembershipBillingPeriod>();
     public DbSet<MembershipPayment> MembershipPayments => Set<MembershipPayment>();
     public DbSet<MatchFeePayment> MatchFeePayments => Set<MatchFeePayment>();
+    public DbSet<CancellationFine> CancellationFines => Set<CancellationFine>();
     public DbSet<PixCharge> PixCharges => Set<PixCharge>();
     public DbSet<TeamDraw> TeamDraws => Set<TeamDraw>();
     public DbSet<MatchTeam> MatchTeams => Set<MatchTeam>();
@@ -219,6 +220,22 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
             e.Property(x => x.PayloadJson).HasColumnType("text");
         });
 
+        builder.Entity<CancellationFine>(e =>
+        {
+            e.HasKey(x => x.Id);
+            // Uma multa por jogador e partida (sair, voltar e sair de novo não gera outra).
+            e.HasIndex(x => new { x.MatchId, x.PlayerProfileId }).IsUnique();
+            e.HasIndex(x => new { x.GroupId, x.Status });
+            e.Property(x => x.UpdatedAt).IsConcurrencyToken();
+            e.Property(x => x.Amount).HasPrecision(10, 2);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+            e.Property(x => x.PaymentSource).HasConversion<string>().HasMaxLength(32);
+            e.Property(x => x.WaiverReason).HasMaxLength(500);
+            e.HasOne(x => x.Group).WithMany().HasForeignKey(x => x.GroupId);
+            e.HasOne(x => x.Match).WithMany().HasForeignKey(x => x.MatchId);
+            e.HasOne(x => x.PlayerProfile).WithMany().HasForeignKey(x => x.PlayerProfileId);
+        });
+
         builder.Entity<MatchFeePayment>(e =>
         {
             e.HasKey(x => x.Id);
@@ -255,6 +272,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
             e.HasOne(x => x.PlayerProfile).WithMany().HasForeignKey(x => x.PlayerProfileId);
             e.HasOne(x => x.MembershipPayment).WithMany().HasForeignKey(x => x.MembershipPaymentId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(x => x.MatchFeePayment).WithMany().HasForeignKey(x => x.MatchFeePaymentId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.CancellationFine).WithMany().HasForeignKey(x => x.CancellationFineId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(x => new { x.CancellationFineId, x.Status });
             e.HasOne(x => x.Match).WithMany().HasForeignKey(x => x.MatchId).OnDelete(DeleteBehavior.SetNull);
         });
 

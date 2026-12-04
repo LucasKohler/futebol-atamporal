@@ -55,8 +55,8 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 
 ## 9. Multa por cancelamento (API + web)
 
-- [ ] 9.1 [codex] Escrever contrato (configuração da multa no grupo, `leaveFine` no detalhe da partida, `POST api/payments/multas/{id}/pix`, dispensa pelo admin) e testes de `CancellationFinePolicy` (antes/depois do limite, outro dia, fila, remoção pelo admin, partida cancelada, inativa, mensalista) e do fluxo Pix. Verificar: testes falham antes da implementação.
-- [ ] 9.2 [codex] Implementar entidade `CancellationFine`, migração, lançamento na saída, prévia no detalhe da partida, Pix e dispensa auditada. Verificar: testes de 9.1 passam.
+- [x] 9.1 [codex] Escrever contrato (configuração da multa no grupo, `leaveFine` no detalhe da partida, `POST api/payments/multas/{id}/pix`, dispensa pelo admin) e testes de `CancellationFinePolicy` (antes/depois do limite, outro dia, fila, remoção pelo admin, partida cancelada, inativa, mensalista) e do fluxo Pix. Verificar: testes falham antes da implementação.
+- [x] 9.2 [codex] Implementar entidade `CancellationFine`, migração, lançamento na saída, prévia no detalhe da partida, Pix e dispensa auditada. Verificar: testes de 9.1 passam.
 - [ ] 9.3 [claude] Exibir multas em Pagamentos do jogador, no diálogo de saída e no financeiro do admin (rótulo "Multa", dispensar com motivo). Verificar: testes de componente e E2E saindo após o limite em ambiente de teste.
 - [ ] 9.4 [claude] Documentar a regra da multa em `docs/DOMAIN_RULES.md` e `docs/PRD.md`. Verificar: doc cita limite, valor, exceções e dispensa.
 

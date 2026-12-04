@@ -293,6 +293,35 @@ public sealed class RegistrationService : IRegistrationService
     private sealed record AuditPayload(
         int SchemaVersion, string Reason, int Version, JsonElement Before, JsonElement After, JsonElement Details);
 
+    /// <summary>cancellation-fine: saída própria da lista confirmada depois do limite do dia do jogo lança a multa (uma por partida).</summary>
+    private async Task LaunchFineIfDueAsync(Match match, MatchRegistration reg, DateTimeOffset now, CancellationToken ct)
+    {
+        var group = await _db.FootballGroups.AsNoTracking().FirstAsync(g => g.Id == match.GroupId, ct);
+        var tz = GroupTimeZone(group.TimeZoneId);
+        var settings = GroupSettings.Parse(group.SettingsJson).CancellationFine;
+        var amount = CancellationFinePolicy.FineFor(settings, tz, match.StartsAt, match.Status, reg.Status, selfLeave: true, now);
+        if (amount is null) return;
+        if (await _db.CancellationFines.AnyAsync(f => f.MatchId == match.Id && f.PlayerProfileId == reg.PlayerProfileId, ct)) return;
+        _db.CancellationFines.Add(new CancellationFine
+        {
+            Id = Guid.NewGuid(),
+            GroupId = match.GroupId,
+            MatchId = match.Id,
+            PlayerProfileId = reg.PlayerProfileId,
+            Amount = amount.Value,
+            LeftAt = now,
+            DueAt = CancellationFinePolicy.DueAt(tz, match.StartsAt),
+            CreatedAt = now,
+            UpdatedAt = now,
+        });
+    }
+
+    private static TimeZoneInfo GroupTimeZone(string id)
+    {
+        try { return TimeZoneInfo.FindSystemTimeZoneById(id); }
+        catch (TimeZoneNotFoundException) { return TimeZoneInfo.Utc; }
+    }
+
     /// <summary>registration-openings: com a promoção automática desligada, a vaga fica livre e o admin promove à mão.</summary>
     private async Task<bool> AutoPromoteAsync(Guid groupId, CancellationToken ct)
     {
@@ -313,6 +342,7 @@ public sealed class RegistrationService : IRegistrationService
 
             var now = _clock.GetUtcNow();
             var releasedSpot = reg.Status == RegistrationStatus.Confirmed;
+            await LaunchFineIfDueAsync(match, reg, now, ct);
             reg.Status = RegistrationStatus.Withdrawn;
             reg.WaitlistPosition = null;
             reg.WithdrawnAt = now;

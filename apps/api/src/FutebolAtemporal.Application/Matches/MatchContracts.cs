@@ -49,7 +49,9 @@ public sealed record MatchDetailDto(
     IReadOnlyList<RegistrationPlayerDto> Waitlist,
     int Version,
     string GroupTimeZoneId,
-    RegistrationWindowsDto RegistrationWindows);
+    RegistrationWindowsDto RegistrationWindows,
+    /// <summary>cancellation-fine: valor da multa se o jogador logado sair agora; null = sem multa.</summary>
+    decimal? LeaveFineAmount = null);
 
 public sealed record RegistrationWindowsDto(
     bool IsConfigured,
@@ -107,12 +109,14 @@ public sealed record RegistrationScheduleDto(
     bool Enabled, int MatchDay, string MatchTime, string Location, string? Title, int PlayerLimit,
     int MonthlyOpenDay, string MonthlyOpenTime, int CasualOpenDay, string CasualOpenTime,
     bool AutoPromoteWaitlist, string GroupTimeZoneId,
-    DateTimeOffset? NextStartsAt, DateTimeOffset? NextMonthlyOpensAt, DateTimeOffset? NextCasualOpensAt);
+    DateTimeOffset? NextStartsAt, DateTimeOffset? NextMonthlyOpensAt, DateTimeOffset? NextCasualOpensAt,
+    bool CancellationFineEnabled = false, string CancellationFineDeadline = "17:00", decimal CancellationFineAmount = 15m);
 
 public sealed record UpdateRegistrationScheduleRequest(
     bool Enabled, int MatchDay, string MatchTime, string Location, string? Title, int PlayerLimit,
     int MonthlyOpenDay, string MonthlyOpenTime, int CasualOpenDay, string CasualOpenTime,
-    bool AutoPromoteWaitlist);
+    bool AutoPromoteWaitlist,
+    bool CancellationFineEnabled = false, string? CancellationFineDeadline = null, decimal? CancellationFineAmount = null);
 
 public sealed record OpenNowRequest(string? Reason, int? ExpectedVersion);
 
