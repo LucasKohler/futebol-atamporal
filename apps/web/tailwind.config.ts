@@ -18,6 +18,7 @@ const config: Config = {
         card: v("surface"),
         subtle: v("surface-subtle"),
         selected: v("surface-selected"),
+        raised: v("surface-raised"),
         fg: {
           DEFAULT: v("text-primary"),
           secondary: v("text-secondary"),
@@ -25,6 +26,7 @@ const config: Config = {
           placeholder: v("text-placeholder"),
           brand: v("text-brand"),
           "on-brand": v("text-on-brand"),
+          "on-color": v("text-on-color"),
         },
         line: { subtle: v("border-subtle"), control: v("border-control") },
         focus: v("focus-ring"),
@@ -33,7 +35,15 @@ const config: Config = {
         warning: { DEFAULT: v("warning-text"), strong: v("warning-text-strong"), bg: v("warning-bg"), subtle: v("warning-subtle") },
         danger: { DEFAULT: v("danger-text"), strong: v("danger-text-strong"), bg: v("danger-bg") },
         info: { DEFAULT: v("info-text"), bg: v("info-bg") },
-        team: { red: v("team-red"), black: v("team-black"), green: v("team-green"), "green-text": v("team-green-text") },
+        team: {
+          red: v("team-red"),
+          orange: v("team-orange"),
+          "orange-text": v("team-orange-text"),
+          black: v("team-black"),
+          green: v("team-green"),
+          "green-text": v("team-green-text"),
+        },
+        podium: { gold: v("podium-gold"), silver: v("podium-silver"), bronze: v("podium-bronze") },
         scrim: v("scrim"),
 
         // Aliases Material 3 (compatibilidade) → tokens do DS
@@ -101,6 +111,9 @@ const config: Config = {
         "elevation-sheet": v("elevation-sheet"),
         "elevation-bar": v("elevation-bar"),
         "elevation-bar-top": v("elevation-bar-top"),
+        "glow-primary": v("glow-primary"),
+        "glow-active": v("glow-active"),
+        "glow-brand-ring": v("glow-brand-ring"),
       },
       transitionDuration: {
         instant: v("duration-instant"),
