@@ -14,10 +14,15 @@ export default defineConfig({
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
+  // Mobile first (375 px) e menos movimento: a jornada tem de funcionar nos dois (ui-motion).
   projects: [
     {
-      name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      name: 'mobile-375',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 375, height: 812 }, hasTouch: true },
+    },
+    {
+      name: 'mobile-375-reduced-motion',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 375, height: 812 }, hasTouch: true, reducedMotion: 'reduce' },
     },
   ],
   webServer: process.env.E2E_BASE_URL
