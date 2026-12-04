@@ -56,6 +56,12 @@ public class Match
     public int Version { get; set; }
     public DateTimeOffset? MonthlyRegistrationOpensAt { get; set; }
     public DateTimeOffset? CasualRegistrationOpensAt { get; set; }
+    /// <summary>registration-openings: data local ("yyyy-MM-dd") da ocorrência da agenda que criou a partida; null se criada à mão.</summary>
+    public string? ScheduleLocalDate { get; set; }
+    /// <summary>Quando o aviso "Lista da pelada liberada" da janela de mensalistas foi enfileirado.</summary>
+    public DateTimeOffset? MonthlyOpenNotifiedAt { get; set; }
+    /// <summary>Quando o aviso da janela de avulsos foi enfileirado.</summary>
+    public DateTimeOffset? CasualOpenNotifiedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? UpdatedAt { get; set; }
 

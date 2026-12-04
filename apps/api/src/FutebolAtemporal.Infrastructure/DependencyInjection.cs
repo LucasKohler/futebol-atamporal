@@ -110,6 +110,8 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<Application.Matches.IMatchService, MatchService>();
         services.AddScoped<Application.Matches.IRegistrationService, RegistrationService>();
+        services.AddScoped<Application.Matches.IRegistrationScheduleService, RegistrationScheduleService>();
+        services.AddHostedService<RegistrationScheduleWorker>();
         services.AddScoped<Application.Memberships.IMembershipService, MembershipService>();
         services.AddScoped<Application.Draws.IDrawService, DrawService>();
         services.AddScoped<Application.Results.IResultService, ResultService>();

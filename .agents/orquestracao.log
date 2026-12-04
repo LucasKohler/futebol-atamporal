@@ -10,3 +10,5 @@
 2026-12-04 | redesign-stitch-dark-gold 1.6 docs DESIGN.md e audit | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold 8.1 contrato e testes da agenda de aberturas | assumida (testes primeiro) | 1 | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold 2.2 tokens/keyframes/helpers de motion | aceita (commit feito pelo orquestrador: shell do worker sem git commit) | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 8.2 agenda de aberturas (serviço, migração, verificador, aviso) | assumida (arquitetura/integridade) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 8.3 promoção automática configurável | assumida (era opencode; worker sem validador da API) | 1 | Orca (orquestrador: Claude Opus 5.5)

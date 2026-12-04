@@ -218,6 +218,23 @@ public sealed class ResultsController : ControllerBase
 
 [ApiController]
 [Authorize]
+public sealed class RegistrationScheduleController(IRegistrationScheduleService schedule) : ControllerBase
+{
+    [HttpGet("api/groups/{groupId:guid}/registration-schedule")]
+    public async Task<ActionResult<RegistrationScheduleDto>> Get(Guid groupId, CancellationToken ct)
+        => Ok(await schedule.GetAsync(User.GetUserId(), groupId, ct));
+
+    [HttpPut("api/groups/{groupId:guid}/registration-schedule")]
+    public async Task<ActionResult<RegistrationScheduleDto>> Put(Guid groupId, [FromBody] UpdateRegistrationScheduleRequest request, CancellationToken ct)
+        => Ok(await schedule.UpdateAsync(User.GetUserId(), groupId, request, ct));
+
+    [HttpPost("api/matches/{matchId:guid}/open-now")]
+    public async Task<ActionResult<MatchDetailDto>> OpenNow(Guid matchId, [FromBody] OpenNowRequest? request, CancellationToken ct)
+        => Ok(await schedule.OpenNowAsync(User.GetUserId(), matchId, request ?? new OpenNowRequest(null, null), ct));
+}
+
+[ApiController]
+[Authorize]
 [Route("api/groups/{groupId:guid}/season")]
 public sealed class SeasonController : ControllerBase
 {

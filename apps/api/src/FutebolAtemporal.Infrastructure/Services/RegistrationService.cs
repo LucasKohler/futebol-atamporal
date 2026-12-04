@@ -293,6 +293,13 @@ public sealed class RegistrationService : IRegistrationService
     private sealed record AuditPayload(
         int SchemaVersion, string Reason, int Version, JsonElement Before, JsonElement After, JsonElement Details);
 
+    /// <summary>registration-openings: com a promoção automática desligada, a vaga fica livre e o admin promove à mão.</summary>
+    private async Task<bool> AutoPromoteAsync(Guid groupId, CancellationToken ct)
+    {
+        var json = await _db.FootballGroups.AsNoTracking().Where(g => g.Id == groupId).Select(g => g.SettingsJson).FirstOrDefaultAsync(ct);
+        return GroupSettings.Parse(json).AutoPromoteWaitlist;
+    }
+
     public Task<MatchDetailDto> LeaveAsync(Guid userId, Guid matchId, CancellationToken ct = default)
         => MutateListAsync(userId, matchId, async (match, regs) =>
         {
@@ -310,7 +317,7 @@ public sealed class RegistrationService : IRegistrationService
             reg.WaitlistPosition = null;
             reg.WithdrawnAt = now;
             reg.UpdatedAt = now;
-            if (releasedSpot)
+            if (releasedSpot && await AutoPromoteAsync(match.GroupId, ct))
                 WaitlistLogic.Rebalance(regs, match.PlayerLimit, now);
             else
                 WaitlistLogic.Renumber(WaitlistLogic.QueueOrder(regs), now);
@@ -333,7 +340,7 @@ public sealed class RegistrationService : IRegistrationService
             reg.Status = RegistrationStatus.Removed;
             reg.WaitlistPosition = null;
             reg.UpdatedAt = now;
-            if (releasedSpot)
+            if (releasedSpot && await AutoPromoteAsync(match.GroupId, ct))
                 WaitlistLogic.Rebalance(regs, match.PlayerLimit, now);
             else
                 WaitlistLogic.Renumber(WaitlistLogic.QueueOrder(regs), now);

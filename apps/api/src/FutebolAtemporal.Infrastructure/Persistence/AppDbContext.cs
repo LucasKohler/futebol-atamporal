@@ -86,6 +86,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
         {
             e.HasKey(x => x.Id);
             e.HasIndex(x => new { x.GroupId, x.StartsAt });
+            // Materialização idempotente da agenda: uma partida por grupo e data local.
+            e.HasIndex(x => new { x.GroupId, x.ScheduleLocalDate }).IsUnique().HasFilter("\"ScheduleLocalDate\" IS NOT NULL");
+            e.Property(x => x.ScheduleLocalDate).HasMaxLength(10);
             e.Property(x => x.Title).HasMaxLength(160);
             e.Property(x => x.Location).HasMaxLength(200).IsRequired();
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);

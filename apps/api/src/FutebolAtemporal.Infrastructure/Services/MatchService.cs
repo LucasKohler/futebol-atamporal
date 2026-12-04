@@ -15,12 +15,14 @@ public sealed class MatchService : IMatchService
     private readonly INotificationTriggerService? _notifications;
 
     private readonly TimeProvider _clock;
+    private readonly IRegistrationScheduleService? _schedule;
 
-    public MatchService(AppDbContext db, TimeProvider clock, INotificationTriggerService? notifications = null)
+    public MatchService(AppDbContext db, TimeProvider clock, INotificationTriggerService? notifications = null, IRegistrationScheduleService? schedule = null)
     {
         _db = db;
         _clock = clock;
         _notifications = notifications;
+        _schedule = schedule;
     }
 
     public async Task<MatchDto> CreateAsync(Guid userId, CreateMatchRequest request, CancellationToken ct = default)
@@ -116,6 +118,8 @@ public sealed class MatchService : IMatchService
     public async Task<MatchDetailDto?> GetUpcomingAsync(Guid userId, Guid groupId, CancellationToken ct = default)
     {
         await AccessHelper.RequireMemberAsync(_db, userId, groupId, ct);
+        // registration-openings: com a agenda ativa, a próxima partida nasce na primeira leitura (idempotente).
+        if (_schedule is not null) await _schedule.EnsureNextMatchAsync(groupId, ct);
         var now = _clock.GetUtcNow();
         var candidates = await _db.Matches.AsNoTracking()
             .Where(m => m.GroupId == groupId && m.Status != MatchStatus.Cancelled && m.Status != MatchStatus.Completed)

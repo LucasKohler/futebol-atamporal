@@ -1,5 +1,3 @@
-using FutebolAtemporal.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -7,8 +5,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
 {
     /// <summary>team-colors: o time "Vermelho" passa a se chamar "Laranja". Só dados; o modelo não muda.</summary>
-    [DbContext(typeof(AppDbContext))]
-    [Migration("20261204120000_RenameRedTeamToOrange")]
     public partial class RenameRedTeamToOrange : Migration
     {
         /// <inheritdoc />

@@ -138,6 +138,9 @@ namespace FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("CasualOpenNotifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("CasualRegistrationOpensAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -152,6 +155,9 @@ namespace FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<DateTimeOffset?>("MonthlyOpenNotifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("MonthlyRegistrationOpensAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -161,6 +167,10 @@ namespace FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations
 
                     b.Property<int>("PlayerLimit")
                         .HasColumnType("integer");
+
+                    b.Property<string>("ScheduleLocalDate")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
 
                     b.Property<DateTimeOffset>("StartsAt")
                         .HasColumnType("timestamp with time zone");
@@ -182,6 +192,10 @@ namespace FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GroupId", "ScheduleLocalDate")
+                        .IsUnique()
+                        .HasFilter("\"ScheduleLocalDate\" IS NOT NULL");
 
                     b.HasIndex("GroupId", "StartsAt");
 

@@ -133,6 +133,9 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTimeOffset?>("CasualOpenNotifiedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset?>("CasualRegistrationOpensAt")
                         .HasColumnType("TEXT");
 
@@ -147,6 +150,9 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTimeOffset?>("MonthlyOpenNotifiedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset?>("MonthlyRegistrationOpensAt")
                         .HasColumnType("TEXT");
 
@@ -156,6 +162,10 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("PlayerLimit")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("ScheduleLocalDate")
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTimeOffset>("StartsAt")
                         .HasColumnType("TEXT");
@@ -177,6 +187,10 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GroupId", "ScheduleLocalDate")
+                        .IsUnique()
+                        .HasFilter("\"ScheduleLocalDate\" IS NOT NULL");
 
                     b.HasIndex("GroupId", "StartsAt");
 
