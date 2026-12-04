@@ -74,6 +74,7 @@ const campaigns = {
       id: "campaign-2",
       source: "AdminBroadcast",
       category: "AdminBroadcast",
+      audience: "PaymentPending",
       title: "Comunicado do admin",
       createdAt: "2026-11-28T18:05:00",
       recipientCount: 12,
@@ -118,7 +119,7 @@ describe("Notificações do admin", () => {
     expect(within(last).getByText("05:32")).toBeTruthy();
   });
 
-  it("tem lembretes de presença e pagamento com público e Ver alcance", async () => {
+  it("tem lembretes de presença, pagamento e partida disponível com Ver alcance", async () => {
     render(<AdminNotificacoesPage />);
 
     const presence = await screen.findByRole("article", { name: "Lembrete de presença" });
@@ -131,6 +132,26 @@ describe("Notificações do admin", () => {
     const payment = screen.getByRole("article", { name: "Lembrete de pagamento" });
     expect(within(payment).getByText("Vai só para quem tem mensalidade ou diária pendente. Não mostra valores.")).toBeTruthy();
     expect(within(payment).getByRole("button", { name: "Ver alcance" })).toBeTruthy();
+
+    const match = screen.getByRole("article", { name: "Partida disponível" });
+    expect(within(match).getByText("Avisa todos os membros ativos que há partida para entrar.")).toBeTruthy();
+    expect(within(match).getByRole("button", { name: "Ver alcance" })).toBeTruthy();
+  });
+
+  it("restaurou o lembrete Partida disponível e calcula o alcance", async () => {
+    render(<AdminNotificacoesPage />);
+    const match = await screen.findByRole("article", { name: "Partida disponível" });
+
+    fireEvent.click(within(match).getByRole("button", { name: "Ver alcance" }));
+
+    await waitFor(() =>
+      expect(apiMock.adminNotificationPreview).toHaveBeenCalledWith(
+        "group-1",
+        expect.objectContaining({ quick: "MatchAvailable" }),
+      ),
+    );
+    expect(await within(match).findByText(/pessoa\(s\) recebem no app/)).toBeTruthy();
+    expect(within(match).getByRole("button", { name: "Enviar para 9" })).toBeTruthy();
   });
 
   it("Ver alcance mostra app e celular antes de confirmar o envio do lembrete", async () => {
@@ -197,6 +218,7 @@ describe("Notificações do admin", () => {
     const audience = within(broadcast).getByLabelText("Para quem");
     expect(within(audience).getByRole("option", { name: "Todos os membros ativos" })).toBeTruthy();
     expect(within(audience).getByRole("option", { name: "Confirmados na rodada" })).toBeTruthy();
+    expect(within(audience).getByRole("option", { name: "Com pagamento pendente" })).toBeTruthy();
 
     fireEvent.change(within(broadcast).getByLabelText("Título"), { target: { value: "Jogo confirmado" } });
     fireEvent.change(within(broadcast).getByLabelText("Mensagem"), { target: { value: "Leve camisa branca." } });
@@ -226,15 +248,36 @@ describe("Notificações do admin", () => {
     );
   });
 
+  it("mantém o público Com pagamento pendente no comunicado", async () => {
+    render(<AdminNotificacoesPage />);
+    const broadcast = await screen.findByRole("region", { name: "Comunicado personalizado" });
+
+    const audience = within(broadcast).getByLabelText("Para quem");
+    fireEvent.change(audience, { target: { value: "PaymentPending" } });
+    expect((audience as HTMLSelectElement).value).toBe("PaymentPending");
+
+    fireEvent.change(within(broadcast).getByLabelText("Título"), { target: { value: "Mensalidade em aberto" } });
+    fireEvent.change(within(broadcast).getByLabelText("Mensagem"), { target: { value: "Acerta a mensalidade pelo app." } });
+    fireEvent.click(within(broadcast).getByRole("button", { name: "Pré-visualizar alcance" }));
+
+    await waitFor(() => expect(apiMock.adminNotificationPreview).toHaveBeenCalledWith("group-1", { audience: "PaymentPending" }));
+
+    fireEvent.click(within(broadcast).getByRole("button", { name: "Enviar comunicado" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Confirmar o envio?" });
+    expect(within(dialog).getByText("Com pagamento pendente")).toBeTruthy();
+  });
+
   it("histórico mostra o selo Automático ou Manual e as entregas no app e no celular", async () => {
     render(<AdminNotificacoesPage />);
 
     const automatic = (await screen.findByText("Lista da pelada liberada")).closest("li")!;
     expect(within(automatic).getByText("Automático")).toBeTruthy();
     expect(within(automatic).getByText("29/11/2026, 05:32 · 15 no app · 0 no celular")).toBeTruthy();
+    expect(within(automatic).getByText("Todos os membros ativos")).toBeTruthy();
 
     const manual = screen.getByText("Comunicado do admin").closest("li")!;
     expect(within(manual).getByText("Manual")).toBeTruthy();
     expect(within(manual).getByText("28/11/2026, 18:05 · 12 no app · 3 no celular")).toBeTruthy();
+    expect(within(manual).getByText("Com pagamento pendente")).toBeTruthy();
   });
 });

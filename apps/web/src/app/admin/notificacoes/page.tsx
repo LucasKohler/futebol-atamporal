@@ -16,6 +16,7 @@ import {
 } from "@/lib/api";
 import {
   ACTION_URLS,
+  AUDIENCE_LABEL,
   BODY_MAX,
   broadcastIssues,
   cooldownText,
@@ -33,7 +34,6 @@ type QuickReminderConfig = {
   text: string;
 };
 
-/** Só os lembretes do redesign: presença e pagamento. */
 const QUICK: QuickReminderConfig[] = [
   {
     kind: "RegistrationReminder",
@@ -47,11 +47,18 @@ const QUICK: QuickReminderConfig[] = [
     title: "Lembrete de pagamento",
     text: "Vai só para quem tem mensalidade ou diária pendente. Não mostra valores.",
   },
+  {
+    kind: "MatchAvailable",
+    icon: "sports_soccer",
+    title: "Partida disponível",
+    text: "Avisa todos os membros ativos que há partida para entrar.",
+  },
 ];
 
 const BROADCAST_AUDIENCES: { value: BroadcastAudience; label: string }[] = [
   { value: "AllMembers", label: "Todos os membros ativos" },
   { value: "MatchConfirmed", label: "Confirmados na rodada" },
+  { value: "PaymentPending", label: "Com pagamento pendente" },
 ];
 
 function errorText(e: unknown): string {
@@ -245,6 +252,9 @@ export default function AdminNotificacoesPage() {
                       </div>
                       <p className="text-caption tabular-nums text-fg-muted">
                         {dateTime(c.createdAt)} · {c.recipientCount} no app · {c.pushDeviceCount} no celular
+                      </p>
+                      <p className="text-caption text-fg-muted">
+                        <span className="text-fg-secondary">Público:</span> {AUDIENCE_LABEL[c.audience] ?? c.audience}
                       </p>
                     </Card>
                   ))}
