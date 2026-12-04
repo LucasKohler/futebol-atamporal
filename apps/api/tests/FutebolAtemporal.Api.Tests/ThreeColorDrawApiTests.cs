@@ -100,7 +100,7 @@ public class ThreeColorDrawApiTests : IClassFixture<WebApplicationFactory<Progra
         var draw = await DrawAsync(s, "rodada-1");
 
         var teams = draw.GetProperty("teams").EnumerateArray().ToList();
-        Assert.Equal(["Vermelho", "Preto", "Verde"], teams.Select(t => t.GetProperty("color").GetString()));
+        Assert.Equal(["Laranja", "Preto", "Verde"], teams.Select(t => t.GetProperty("color").GetString()));
         Assert.All(teams, t => Assert.Single(t.GetProperty("members").EnumerateArray(), m => m.GetProperty("role").GetString() == "Goalkeeper"));
         Assert.All(teams, t => Assert.Equal(3, t.GetProperty("members").GetArrayLength()));
         Assert.Equal("3cores-v1", draw.GetProperty("algorithmVersion").GetString());

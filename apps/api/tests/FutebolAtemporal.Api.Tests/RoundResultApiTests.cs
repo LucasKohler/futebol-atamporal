@@ -71,7 +71,7 @@ public class RoundResultApiTests : IClassFixture<WebApplicationFactory<Program>>
         return new Round(admin, player!, groupId, matchId, teams, names);
     }
 
-    /// <summary>Vermelho 2x1 Preto · Preto 0x0 Verde · Verde 1x0 Vermelho (gol contra de um vermelho).</summary>
+    /// <summary>Laranja 2x1 Preto · Preto 0x0 Verde · Verde 1x0 Laranja (gol contra de um laranja).</summary>
     private static object Sheet(Round r, Guid? bestPlayer = null, Guid? bestKeeper = null, string? reason = null, Guid? scorerOverride = null)
     {
         var (red, black, green) = (r.Teams[0], r.Teams[1], r.Teams[2]);
@@ -113,11 +113,11 @@ public class RoundResultApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.False(round.GetProperty("isLegacy").GetBoolean());
         Assert.Equal(1, round.GetProperty("revision").GetInt32());
         var teams = round.GetProperty("teams").EnumerateArray().ToDictionary(t => t.GetProperty("color").GetString()!);
-        Assert.Equal((1, 0, 1, 1), (teams["Vermelho"].GetProperty("wins").GetInt32(), teams["Vermelho"].GetProperty("draws").GetInt32(),
-            teams["Vermelho"].GetProperty("losses").GetInt32(), teams["Vermelho"].GetProperty("points").GetInt32()));
+        Assert.Equal((1, 0, 1, 1), (teams["Laranja"].GetProperty("wins").GetInt32(), teams["Laranja"].GetProperty("draws").GetInt32(),
+            teams["Laranja"].GetProperty("losses").GetInt32(), teams["Laranja"].GetProperty("points").GetInt32()));
         Assert.Equal(2, teams["Verde"].GetProperty("points").GetInt32()); // 1 vitória normal + 1 nos pênaltis (Opção A)
         Assert.True(teams["Verde"].GetProperty("isRoundWinner").GetBoolean());
-        Assert.False(teams["Vermelho"].GetProperty("isRoundWinner").GetBoolean());
+        Assert.False(teams["Laranja"].GetProperty("isRoundWinner").GetBoolean());
 
         var participants = round.GetProperty("participants").EnumerateArray().ToDictionary(p => p.GetProperty("playerProfileId").GetGuid());
         Assert.Equal(2, participants[red.Line[0]].GetProperty("goals").GetInt32());
@@ -193,7 +193,7 @@ public class RoundResultApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.BadRequest, noReason.StatusCode);
         Assert.Contains("motivo", (await Json(noReason)).GetProperty("detail").GetString());
 
-        // Corrige: os 2 gols do 1º jogo eram de outro vermelho; Melhor Jogador muda.
+        // Corrige: os 2 gols do 1º jogo eram de outro laranja; Melhor Jogador muda.
         var fix = await r.Admin.PutAsJsonAsync($"/api/matches/{r.MatchId}/result/round",
             Sheet(r, black.Line[0], reason: "Autor dos gols lançado errado", scorerOverride: red.Line[1]));
         Assert.Equal(HttpStatusCode.OK, fix.StatusCode);
@@ -254,7 +254,7 @@ public class RoundResultApiTests : IClassFixture<WebApplicationFactory<Program>>
             Assert.True(s.GetProperty("isLeader").GetBoolean());
         });
         Assert.Equal("2026-11-30", nov.GetProperty("rounds")[0].GetProperty("localDate").GetString());
-        Assert.Single(nov.GetProperty("rounds")[0].GetProperty("winnerColors").EnumerateArray()); // Vermelho venceu nos pênaltis
+        Assert.Single(nov.GetProperty("rounds")[0].GetProperty("winnerColors").EnumerateArray()); // Laranja venceu nos pênaltis
 
         var dec = await Season(r.Player, r.GroupId, 2026, 12);
         Assert.Empty(dec.GetProperty("monthScorers").EnumerateArray());

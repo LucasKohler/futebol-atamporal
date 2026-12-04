@@ -22,12 +22,12 @@ Uma migração SHALL converter toda ocorrência da cor "Vermelho" em "Laranja" e
 - **WHEN** a migração roda duas vezes
 - **THEN** o resultado é igual ao de uma execução
 
-### Requirement: Compatibilidade de entrada
-A API SHALL aceitar "Vermelho" em requisições durante a transição, tratando-o como "Laranja", e SHALL responder sempre "Laranja".
+### Requirement: Compatibilidade de leitura
+A API SHALL responder sempre "Laranja" como cor de um time salvo com o nome legado "Vermelho", mesmo que a migração ainda não tenha rodado. Nenhuma requisição recebe cor por nome (jogos referenciam times por id).
 
-#### Scenario: Cliente antigo envia Vermelho
-- **WHEN** uma requisição de edição de jogo usa a cor "Vermelho"
-- **THEN** o jogo é salvo com "Laranja"
+#### Scenario: Linha legada não migrada
+- **WHEN** um time está salvo com o nome "Vermelho"
+- **THEN** o sorteio, a súmula e a temporada retornam a cor "Laranja" para ele
 
 ### Requirement: Apresentação das cores
 O app SHALL desenhar Laranja `#FF6A13` (texto `#FFA94D`), Preto `#0A0A0A` como círculo com contorno claro e Verde `#22C55E` (texto `#4ADE80`), sempre com o nome escrito ao lado. Sorteios antigos sem cor (Time A/B) SHALL usar estilo neutro com o nome original.

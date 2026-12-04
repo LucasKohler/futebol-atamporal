@@ -271,7 +271,7 @@ public sealed class DrawService : IDrawService
         {
             var entity = entities[i];
             var m = balance.Teams[i];
-            var color = ThreeColorDraw.Colors.Contains(entity.Name) ? entity.Name : null;
+            var color = ThreeColorDraw.ColorOf(entity.Name);
             return new DrawTeamDto(
                 entity.Id, entity.Name, color, entity.SortOrder, m.LineCount,
                 isAdmin ? m.LineSum : null,

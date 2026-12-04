@@ -12,7 +12,7 @@ public class RoundSheetTests
 
     private static Guid P(int i) => new($"00000000-0000-0000-0000-{i:D12}");
 
-    // Vermelho: P1 (gol), P2, P3 · Preto: P4 (gol), P5, P6 · Verde: P7, P8, P9 (P9 ausente)
+    // Laranja: P1 (gol), P2, P3 · Preto: P4 (gol), P5, P6 · Verde: P7, P8, P9 (P9 ausente)
     private static List<RoundParticipant> Lineup() =>
     [
         new(P(1), Red, true, true), new(P(2), Red, true, false), new(P(3), Red, true, false),
@@ -26,7 +26,7 @@ public class RoundSheetTests
     [Fact]
     public void Valid_round_derives_standings_and_shared_winner_from_scores()
     {
-        // Vermelho 2x1 Preto (P2, P3 / P5); Preto 1x0 Verde (P6); Verde 1x1 Vermelho (gol contra de P2 para o Verde; P3 para o Vermelho)
+        // Laranja 2x1 Preto (P2, P3 / P5); Preto 1x0 Verde (P6); Verde 1x1 Laranja (gol contra de P2 para o Verde; P3 para o Laranja)
         var sheet = Sheet(
             [new(1, Red, Black, 2, 1), new(2, Black, Green, 1, 0), new(3, Green, Red, 1, 1)],
             [new(1, P(2), false), new(1, P(3), false), new(1, P(5), false),
@@ -93,7 +93,7 @@ public class RoundSheetTests
     [Fact]
     public void Own_goal_closes_the_opponent_side()
     {
-        // Vermelho 0x1 Preto, gol contra de P1 (Vermelho)
+        // Laranja 0x1 Preto, gol contra de P1 (Laranja)
         var sheet = Sheet([new(1, Red, Black, 0, 1)], [new(1, P(1), true)]);
         RoundRules.Validate(sheet, Teams);
         Assert.True(RoundRules.Standings(sheet, Teams).Single(s => s.TeamId == Black).IsRoundWinner);
@@ -126,7 +126,7 @@ public class RoundSheetTests
     [Fact]
     public void V2_option_a_counts_penalty_wins_breaks_ties_by_regular_wins_and_tracks_penalty_saves()
     {
-        // Jogo 1: Vermelho 1x1 Preto (Vermelho vence nos pênaltis; P1 defende 2 pênaltis)
+        // Jogo 1: Laranja 1x1 Preto (Laranja vence nos pênaltis; P1 defende 2 pênaltis)
         // Jogo 2: Preto 2x0 Verde (Preto vence no tempo normal)
         // Ambos ficam com 1 vitória; Preto ganha no desempate de vitórias no tempo normal (1 vs 0).
         var sheet = new RoundSheet(
