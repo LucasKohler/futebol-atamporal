@@ -41,3 +41,4 @@ coverage/
 apps/api/src/FutebolAtemporal.Api/.data/
 .env.*
 !.env.example
+!.agents/orquestracao.log
