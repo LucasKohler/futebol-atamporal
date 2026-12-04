@@ -1,0 +1,23 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Worker DeepSeek do plano v10 (gerado pela skill novo-projeto)
+  "model": "opencode-go/deepseek-v4.1-flash",
+  // OpenCode 2.x: lista de regras {action, resource, effect}; a última regra que casa vence
+  "permissions": [
+    { "action": "edit", "resource": "*", "effect": "allow" },
+    { "action": "read", "resource": "*.env", "effect": "deny" },
+    { "action": "read", "resource": "**/*.env", "effect": "deny" },
+    { "action": "read", "resource": "**/.env.*", "effect": "deny" },
+    { "action": "shell", "resource": "*", "effect": "deny" },
+    { "action": "shell", "resource": "npm --prefix apps/web*", "effect": "allow" },
+    { "action": "shell", "resource": "git diff*", "effect": "allow" },
+    { "action": "shell", "resource": "git status*", "effect": "allow" },
+    { "action": "webfetch", "resource": "*", "effect": "deny" },
+    { "action": "websearch", "resource": "*", "effect": "deny" }
+  ],
+  "mcp": {
+    "servers": {
+      "hindsight": { "type": "remote", "url": "http://127.0.0.1:8888/mcp/eng-futebolatemporal/" }
+    }
+  }
+}

@@ -39,3 +39,5 @@ coverage/
 
 # Chave VAPID de desenvolvimento gerada pela API (ContentRoot/.data/vapid.dev.json)
 apps/api/src/FutebolAtemporal.Api/.data/
+.env.*
+!.env.example
