@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AdminEmpty, AdminError, AdminLoading, StatusBadge } from "@/components/admin/AdminCard";
-import { AdminDrawer } from "@/components/admin/AdminDrawer";
-import { AdminFilterChips, AdminSearch } from "@/components/admin/AdminSearch";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { PlayerEditor } from "@/components/admin/PlayerEditor";
+import { focusRing } from "@/components/admin/ui";
+import { Icon } from "@/components/icons/Icon";
+import { Button, Card, Chip, ChipGroup, EmptyState, ScreenTitle, SkeletonCard, StatusBadge } from "@/components/ui";
 import { countPlayers, filterPlayers, PLAYER_FILTERS, type PlayerFilter } from "@/lib/adminFilters";
 import { api, GroupPlayer, MonthlyMember } from "@/lib/api";
 import { playerDisplayName } from "@/lib/playerDisplayName";
@@ -37,85 +37,163 @@ export default function ElencoPage() {
 
   const visible = useMemo(() => (players ? filterPlayers(players, query, filter) : []), [players, query, filter]);
   const counts = useMemo(() => (players ? countPlayers(players) : undefined), [players]);
+  const trimmedQuery = query.trim();
+
+  function clearFilters() {
+    setQuery("");
+    setFilter("all");
+  }
 
   return (
-    <AdminShell moduleId="elenco" title="Elenco & Notas" description="Busque um jogador e abra a edição só dele: apelido, notas de linha e goleiro e vínculo.">
-      {error ? <AdminError onRetry={() => load().catch(() => undefined)}>{error}</AdminError> : null}
-      {players === null ? (
-        error ? null : <AdminLoading label="Carregando elenco…" />
-      ) : (
-        <div className="flex flex-col gap-md">
-          <div className="flex flex-col gap-sm">
-            <AdminSearch
-              label="Buscar jogador"
-              placeholder="Nome, apelido ou celular"
-              value={query}
-              onChange={setQuery}
-              resultCount={visible.length}
-            />
-            <AdminFilterChips label="Filtrar elenco" options={PLAYER_FILTERS} value={filter} onChange={setFilter} counts={counts} />
-          </div>
+    // O AdminShell cuida da trilha e dos módulos; o título da tela segue o design system abaixo.
+    <AdminShell moduleId="elenco" title="">
+      <div className="flex flex-col gap-4">
+        <header className="flex flex-col gap-2">
+          <ScreenTitle title="ELENCO & NOTAS" />
+          <p className="max-w-2xl text-body text-fg-muted">Busque um jogador para editar apelido, notas de linha e goleiro e vínculo.</p>
+        </header>
 
-          {players.length === 0 ? (
-            <AdminEmpty>Nenhum jogador no grupo ainda. Jogadores aparecem aqui depois do primeiro cadastro.</AdminEmpty>
-          ) : visible.length === 0 ? (
-            <AdminEmpty
-              action={
-                <button type="button" className="min-h-11 text-label-md underline" onClick={() => { setQuery(""); setFilter("all"); }}>
-                  Limpar busca e filtros
-                </button>
-              }
-            >
-              Nenhum jogador encontrado com esses critérios.
-            </AdminEmpty>
-          ) : (
-            <ul className="flex flex-col gap-sm">
-              {visible.map((p) => {
-                const name = playerDisplayName(p.registeredName, p.nickname);
-                const open = editingId === p.playerProfileId;
-                return (
-                  <li key={p.playerProfileId}>
-                    <AdminDrawer
-                      open={open}
-                      onToggle={() => setEditingId(open ? null : p.playerProfileId)}
-                      toggleLabel={{ open: "Fechar", closed: "Editar" }}
-                      summary={
-                        <div className="min-w-0">
-                          <p className="truncate text-body-lg font-semibold">{name}</p>
-                          <p className="truncate text-label-md text-on-surface-variant">
-                            {p.nickname ? `${p.registeredName} · ` : ""}
-                            {p.phone}
-                          </p>
-                          <div className="mt-1 flex flex-wrap gap-1">
-                            <StatusBadge tone="info">Linha {formatRating(p.lineRating)}</StatusBadge>
-                            {p.canPlayGoalkeeper ? (
+        {error ? (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-danger/40 bg-danger-bg p-3 text-danger">
+            <p className="flex items-center gap-2 text-body">
+              <Icon name="warning" />
+              {error}
+            </p>
+            <Button variant="ghost" onClick={() => load().catch(() => undefined)}>
+              Tentar de novo
+            </Button>
+          </div>
+        ) : null}
+
+        {players === null ? (
+          error ? null : <SkeletonCard lines={5} label="Carregando elenco" />
+        ) : (
+          <>
+            <section aria-label="Buscar e filtrar elenco" className="flex flex-col gap-3">
+              <div className="relative">
+                <label htmlFor="busca-elenco" className="sr-only">
+                  Buscar jogador
+                </label>
+                <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
+                <input
+                  id="busca-elenco"
+                  type="search"
+                  autoComplete="off"
+                  placeholder="Nome, apelido ou celular"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  className={`min-h-touch w-full rounded-full border border-line-subtle bg-card py-2 pl-10 pr-24 text-body text-fg placeholder:text-fg-placeholder focus:border-action ${focusRing}`}
+                />
+                {query ? (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    className={`absolute right-1 top-1/2 min-h-touch -translate-y-1/2 rounded-full px-3 text-label text-fg-secondary underline hover:text-fg ${focusRing}`}
+                  >
+                    Limpar
+                  </button>
+                ) : null}
+              </div>
+
+              <ChipGroup label="Filtrar elenco">
+                {PLAYER_FILTERS.map((option) => (
+                  <Chip
+                    key={option.id}
+                    active={filter === option.id}
+                    count={counts?.[option.id]}
+                    aria-label={counts ? `${option.label} (${counts[option.id]})` : option.label}
+                    onClick={() => setFilter(option.id)}
+                  >
+                    {option.label}
+                  </Chip>
+                ))}
+              </ChipGroup>
+            </section>
+
+            {players.length === 0 ? (
+              <EmptyState icon="group" title="Elenco vazio">
+                Nenhum jogador no grupo ainda. Jogadores aparecem aqui depois do primeiro cadastro.
+              </EmptyState>
+            ) : visible.length === 0 ? (
+              <EmptyState
+                icon="search"
+                title={trimmedQuery ? `Nenhum jogador encontrado para “${trimmedQuery}”` : "Nenhum jogador com esses filtros"}
+              >
+                <div className="flex flex-col items-center gap-2">
+                  <p>
+                    {trimmedQuery
+                      ? `Não encontramos ninguém com “${trimmedQuery}”. Tente outro nome, apelido ou celular.`
+                      : "Nenhum jogador corresponde ao filtro escolhido."}
+                  </p>
+                  <Button variant="ghost" onClick={clearFilters}>
+                    Limpar busca e filtros
+                  </Button>
+                </div>
+              </EmptyState>
+            ) : (
+              <ul className="flex flex-col gap-3">
+                {visible.map((p) => {
+                  const name = playerDisplayName(p.registeredName, p.nickname);
+                  const open = editingId === p.playerProfileId;
+                  const nameId = `jogador-${p.playerProfileId}`;
+                  const panelId = `editor-${p.playerProfileId}`;
+                  return (
+                    <Card as="li" key={p.playerProfileId} aria-labelledby={nameId} className="flex flex-col gap-3">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                          <div className="flex flex-col">
+                            <h2 id={nameId} className="break-words text-body-strong text-fg">
+                              {name}
+                            </h2>
+                            <p className="text-caption tabular-nums text-fg-muted">
+                              {p.nickname ? `${p.registeredName} · ` : ""}
+                              {p.phone}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            <StatusBadge tone="brand">Linha {formatRating(p.lineRating)}</StatusBadge>
+                            {p.goalkeeperRating !== null ? (
                               <StatusBadge tone="success">Gol {formatRating(p.goalkeeperRating)}</StatusBadge>
                             ) : (
-                              <StatusBadge>Sem gol</StatusBadge>
+                              <StatusBadge tone="info">Sem gol</StatusBadge>
                             )}
-                            <StatusBadge tone={p.isMonthlyMember ? "success" : "neutral"}>{p.isMonthlyMember ? "Mensalista" : "Avulso"}</StatusBadge>
+                            <StatusBadge tone={p.isMonthlyMember ? "success" : "info"}>{p.isMonthlyMember ? "Mensalista" : "Avulso"}</StatusBadge>
                           </div>
                         </div>
-                      }
-                    >
-                      <PlayerEditor
-                        groupId={group!.id}
-                        player={p}
-                        membership={members.find((m) => m.playerProfileId === p.playerProfileId)}
-                        onPlayerSaved={(updated) =>
-                          setPlayers((list) => (list ?? []).map((row) => (row.playerProfileId === updated.playerProfileId ? updated : row)))
-                        }
-                        onMembershipChanged={load}
-                        onClose={() => setEditingId(null)}
-                      />
-                    </AdminDrawer>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      )}
+                        <Button
+                          variant="secondary"
+                          className="shrink-0"
+                          aria-expanded={open}
+                          aria-controls={panelId}
+                          trailingIcon="expand_more"
+                          onClick={() => setEditingId(open ? null : p.playerProfileId)}
+                        >
+                          {open ? "Fechar" : "Editar"}
+                        </Button>
+                      </div>
+
+                      {open ? (
+                        <div id={panelId} className="border-t border-line-subtle pt-4">
+                          <PlayerEditor
+                            groupId={group!.id}
+                            player={p}
+                            membership={members.find((m) => m.playerProfileId === p.playerProfileId)}
+                            onPlayerSaved={(updated) =>
+                              setPlayers((list) => (list ?? []).map((row) => (row.playerProfileId === updated.playerProfileId ? updated : row)))
+                            }
+                            onMembershipChanged={load}
+                            onClose={() => setEditingId(null)}
+                          />
+                        </div>
+                      ) : null}
+                    </Card>
+                  );
+                })}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
     </AdminShell>
   );
 }
