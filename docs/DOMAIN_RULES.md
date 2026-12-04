@@ -58,9 +58,26 @@ Transições válidas são validadas no domínio (ex.: não sortear sem lista fe
 ## 5. Fila e promoção
 
 - Fila ordenada por `WaitlistPosition` crescente.
-- Ao liberar vaga (`Withdrawn`/`Removed` de um `Confirmed`): promover o primeiro elegível da fila atomicamente.
+- Ao liberar vaga (`Withdrawn`/`Removed` de um `Confirmed`): promover o primeiro elegível da fila atomicamente — **só com a promoção automática ligada** (`GroupSettings.AutoPromoteWaitlist`, padrão ligada). Desligada, a vaga fica livre e o admin promove à mão.
 - Elegibilidade na promoção: membro ativo do grupo; respeitar regras de inadimplência se aplicáveis.
 - Nunca exceder `PlayerLimit`.
+
+### 5.1 Agenda de aberturas (registration-openings, 12/2026)
+
+- O grupo guarda em `GroupSettings.RegistrationSchedule`: ativa/inativa, dia/hora da partida, local, título, limite de jogadores, dia/hora de abertura para **mensalistas** e para **avulsos** (no fuso do grupo).
+- Cada abertura é a última ocorrência do seu dia/horário antes do início da partida; mensalistas abrem estritamente antes dos avulsos (`invalid_registration_windows` caso contrário).
+- Com a agenda ativa e nenhuma partida em andamento ou futura, a próxima partida nasce com status `RegistrationOpen` e as janelas calculadas. A criação é idempotente: índice único (grupo + `ScheduleLocalDate`).
+- A materialização acontece na leitura de `GET /api/matches/upcoming` e no verificador periódico (`RegistrationScheduleWorker`, 1 min). O mesmo verificador envia **uma vez** o aviso "Lista da pelada liberada" de cada janela (mensalistas na 1ª, demais na 2ª), marcado em `MonthlyOpenNotifiedAt`/`CasualOpenNotifiedAt`.
+- **Abrir agora** (`POST /api/matches/{id}/open-now`, admin): antecipa as duas janelas para o instante atual, com motivo auditado.
+- Limitação conhecida: no Cloud Run escalado a zero, o aviso pode atrasar até a próxima requisição/instância.
+
+### 5.2 Multa por cancelamento (cancellation-fine, 12/2026)
+
+- Configuração em `GroupSettings.CancellationFine`: ativa/inativa (padrão inativa), horário-limite sem multa no dia da partida e valor em reais (≥ 0, duas casas).
+- Quem **sai por conta própria** da lista **confirmada** no **dia da partida**, a partir do horário-limite, recebe uma multa (`CancellationFine`) com vencimento às 23:59:59 do dia, no fuso do grupo. Mensalistas também.
+- Não há multa ao sair da fila, em remoção pelo admin, em partida cancelada/encerrada ou com a multa desligada. Uma multa por jogador e partida.
+- O detalhe da partida traz `leaveFineAmount` para o app avisar antes da confirmação de saída.
+- A multa é paga por Pix como a diária (`POST /api/payments/multas/{id}/pix`) e pode ser **dispensada** pelo admin com motivo (`CancellationFineWaived` na auditoria).
 
 ## 6. Mensalista ≠ pagamento
 

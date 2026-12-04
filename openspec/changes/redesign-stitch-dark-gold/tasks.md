@@ -51,14 +51,14 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 - [x] 8.2 [codex] Implementar `RegistrationScheduleService` (agenda no `GroupSettings`), colunas `ScheduleLocalDate`/`MonthlyOpenNotifiedAt`/`CasualOpenNotifiedAt` em `Match` com índice único (grupo + data local), migração, materialização (em `matches/upcoming` e via `BackgroundService` com `PeriodicTimer`, o que cobre a rodada concluída) e aviso por janela. Verificar: testes de 8.1 passam.
 - [x] 8.3 [codex] (era [opencode]; assumida: o shell do worker não roda o validador da API) Implementar a promoção condicional (`AutoPromoteWaitlist`) em `RegistrationService.LeaveAsync`/`AdminRemoveAsync` conforme os testes de 8.1. REF: contrato de 8.1. TESTES: `RegistrationScheduleApiTests.Leaving_confirmed_player_promotes_queue_only_when_auto_promotion_is_on`. ALVOS: `RegistrationService.cs`. VALIDADOR: API.
 - [x] 8.4 [claude] Criar a tela "Aberturas da lista" (abertura automática, mensalistas e avulsos, próxima abertura, Abrir agora com confirmação, vagas −/+, multa, promoção automática, "Salvar configuração"). REF: `nova_configurar_aberturas_da_lista`. Verificar: testes de componente e E2E salvando e reabrindo a agenda.
-- [ ] 8.5 [claude] Documentar agenda, materialização e limitação do Cloud Run em `docs/DOMAIN_RULES.md`, `docs/API.md` e `docs/ARCHITECTURE.md`. Verificar: rotas documentadas batem com o controller.
+- [x] 8.5 [claude] Documentar agenda, materialização e limitação do Cloud Run em `docs/DOMAIN_RULES.md`, `docs/API.md` e `docs/ARCHITECTURE.md`. Verificar: rotas documentadas batem com o controller.
 
 ## 9. Multa por cancelamento (API + web)
 
 - [x] 9.1 [codex] Escrever contrato (configuração da multa no grupo, `leaveFine` no detalhe da partida, `POST api/payments/multas/{id}/pix`, dispensa pelo admin) e testes de `CancellationFinePolicy` (antes/depois do limite, outro dia, fila, remoção pelo admin, partida cancelada, inativa, mensalista) e do fluxo Pix. Verificar: testes falham antes da implementação.
 - [x] 9.2 [codex] Implementar entidade `CancellationFine`, migração, lançamento na saída, prévia no detalhe da partida, Pix e dispensa auditada. Verificar: testes de 9.1 passam.
 - [ ] 9.3 [claude] Exibir multas em Pagamentos do jogador, no diálogo de saída e no financeiro do admin (rótulo "Multa", dispensar com motivo). Verificar: testes de componente e E2E saindo após o limite em ambiente de teste.
-- [ ] 9.4 [claude] Documentar a regra da multa em `docs/DOMAIN_RULES.md` e `docs/PRD.md`. Verificar: doc cita limite, valor, exceções e dispensa.
+- [x] 9.4 [claude] Documentar a regra da multa em `docs/DOMAIN_RULES.md` e `docs/PRD.md`. Verificar: doc cita limite, valor, exceções e dispensa.
 
 ## 10. Dia de jogo do admin
 

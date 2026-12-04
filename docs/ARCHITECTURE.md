@@ -71,6 +71,11 @@ Regras de negócio críticas vivem no Domain/Application — não em React, cont
 - A coleta de diagnóstico por `EventListener`, EventPipe ou ETW acontece fora do filtro do Serilog e pode incluir o caminho da URL em eventos `System.Net.Http`. A API não configura os coletores externos. Em produção, exclua essa fonte da captura ou descarte seus eventos antes de exportá-los ou gravá-los. Instrumentação que capture requisições deve excluir o cliente Web Push, incluindo caminho, query e cabeçalho `Authorization`. [Diagnóstico HTTP no .NET 10](https://raw.githubusercontent.com/dotnet/runtime/v10.0.0/src/libraries/System.Net.Http/src/System/Net/Http/HttpTelemetry.cs) · [Coleta de EventSource](https://learn.microsoft.com/en-us/dotnet/core/diagnostics/eventsource-collect-and-view-traces)
 - O socket conecta ao IP filtrado após o DNS, com HTTPS na porta 443 e nomes de provedores permitidos. IPv4 mapeado em IPv6 passa pelo filtro IPv4. IPv6 aceita unicast global em `2000::/3` fora dos prefixos especiais bloqueados para Web Push, como documentação e transição. [Registro de endereços especiais IPv6 da IANA](https://www.iana.org/assignments/iana-ipv6-special-registry)
 
+## Tarefas periódicas
+
+- `NotificationDispatcher`: entrega das notificações enfileiradas.
+- `RegistrationScheduleWorker` (`PeriodicTimer` de 1 min, desligável com `RegistrationSchedule:WorkerEnabled=false`): materializa a próxima partida dos grupos com agenda ativa e envia os avisos de janelas abertas. Como o Cloud Run pode escalar a zero, a leitura de `matches/upcoming` também materializa; o aviso pode atrasar até haver instância ativa (opção futura: Cloud Scheduler chamando um endpoint interno).
+
 ## Princípios
 
 - Modular, testável, sem microsserviços prematuros
