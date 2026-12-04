@@ -1052,10 +1052,12 @@ export const api = {
       body: JSON.stringify(body),
     }).then((r) => parseJson<RoundResult>(r));
   },
-  season(groupId: string, year?: number, month?: number | null) {
+  season(groupId: string, year?: number, month?: number | null, all = false) {
     const qs = new URLSearchParams();
     if (year) qs.set("year", String(year));
     if (month) qs.set("month", String(month));
+    // all=true devolve todo o histórico (rodadas, jogadores e gols) para os totais e a tabela geral.
+    if (all) qs.set("all", "true");
     return fetch(url(`/api/groups/${groupId}/season?${qs}`), { credentials: "include" }).then((r) => parseJson<SeasonStats>(r));
   },
   rankings(groupId: string, sortBy = "wins") {
