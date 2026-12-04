@@ -1,0 +1,292 @@
+// @vitest-environment jsdom
+import type { ReactNode } from "react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MatchDetail } from "@/lib/api";
+import PartidaPage from "@/app/partida/page";
+import { RegistrationControls } from "./RegistrationControls";
+
+const h = vi.hoisted(() => ({
+  session: { current: null as unknown },
+  api: {
+    upcomingMatch: vi.fn(),
+    getMatch: vi.fn(),
+    getDraw: vi.fn(),
+    getLive: vi.fn(),
+    listMatches: vi.fn(),
+    joinMatch: vi.fn(),
+    leaveMatch: vi.fn(),
+    removeRegistration: vi.fn(),
+    createMatch: vi.fn(),
+    listPlayers: vi.fn(),
+    adminEnroll: vi.fn(),
+    adjustRegistrationStatus: vi.fn(),
+    updateRegistrationWindows: vi.fn(),
+    moveWaitlist: vi.fn(),
+    waitlistAudit: vi.fn(),
+  },
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  usePathname: () => "/partida",
+}));
+
+vi.mock("@/components/AppShell", () => ({
+  AppShell: ({ children }: { children: ReactNode }) => <div data-testid="app-shell">{children}</div>,
+}));
+
+vi.mock("@/lib/useSession", () => ({
+  useSession: () => h.session.current,
+  matchStatusLabel: (status: string) => {
+    const map: Record<string, string> = {
+      RegistrationOpen: "Inscrições abertas",
+      RegistrationClosed: "Inscrições encerradas",
+      Drawn: "Times sorteados",
+      InProgress: "Em andamento",
+      AwaitingClose: "Aguardando fechamento",
+      Completed: "Concluída",
+      Cancelled: "Cancelada",
+    };
+    return map[status] ?? status;
+  },
+}));
+
+vi.mock("@/lib/api", () => ({
+  ApiError: class ApiError extends Error {},
+  api: h.api,
+}));
+
+beforeAll(() => {
+  // jsdom não implementa o modal nativo do <dialog>.
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.removeAttribute("open");
+  };
+});
+
+beforeEach(() => {
+  window.history.replaceState({}, "", "/partida");
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+const windows = {
+  isConfigured: true,
+  monthlyOpensAt: "2026-11-25T20:00:00Z",
+  casualOpensAt: "2026-11-26T20:00:00Z",
+  serverNowUtc: "2026-11-26T21:00:00Z",
+  myEligibility: "Monthly" as const,
+  isAdminEarlyBypass: false,
+  canJoinNow: true,
+  myOpensAt: null,
+  reasonCode: null,
+};
+
+const detail: MatchDetail = {
+  match: {
+    id: "m1",
+    groupId: "g1",
+    title: "Pelada de quinta",
+    startsAt: "2026-11-26T23:00:00Z",
+    location: "Arena Pombal",
+    playerLimit: 3,
+    status: "RegistrationOpen",
+    confirmedCount: 3,
+    waitlistCount: 2,
+    spotsRemaining: 0,
+  },
+  myStatus: "Confirmed",
+  myWaitlistPosition: null,
+  confirmed: [
+    { registrationId: "r1", playerProfileId: "p1", displayName: "Lucas 7", status: "Confirmed", priorityClass: "Monthly", waitlistPosition: null, skillRating: 6 },
+    { registrationId: "r2", playerProfileId: "p2", displayName: "Bruno G", status: "Confirmed", priorityClass: "Casual", waitlistPosition: null, skillRating: null },
+    { registrationId: "r3", playerProfileId: "p3", displayName: "Muralha", status: "Confirmed", priorityClass: "Monthly", waitlistPosition: null, skillRating: 7 },
+  ],
+  waitlist: [
+    { registrationId: "r4", playerProfileId: "p4", displayName: "Nando", status: "Waitlisted", priorityClass: "Casual", waitlistPosition: 1, skillRating: null },
+    { registrationId: "r5", playerProfileId: "p5", displayName: "Otávio", status: "Waitlisted", priorityClass: "Casual", waitlistPosition: 2, skillRating: null },
+  ],
+  version: 7,
+  groupTimeZoneId: "America/Sao_Paulo",
+  registrationWindows: windows,
+};
+
+const user = {
+  id: "u1",
+  phone: "11988880000",
+  registeredName: "Lucas Silva",
+  nickname: "Lucas 7",
+  displayName: "Lucas 7",
+  playerProfileId: "p1",
+  memberships: [{ groupId: "g1", groupName: "Pelada", groupSlug: "pelada", role: "Admin", status: "Active" }],
+};
+
+const group = { id: "g1", name: "Pelada", slug: "pelada", timeZoneId: "America/Sao_Paulo", role: "Admin" };
+
+const eligible = {
+  playerProfileId: "p9",
+  registeredName: "Caio",
+  nickname: null,
+  displayName: "Caio",
+  phone: "11999990000",
+  isMonthlyMember: false,
+  lineRating: 6,
+  canPlayGoalkeeper: false,
+  goalkeeperRating: null,
+};
+
+function setup(pageDetail: MatchDetail = detail) {
+  h.session.current = { user, group, loading: false, error: null, isAdmin: true, refresh: vi.fn(), applyUser: vi.fn() };
+  h.api.upcomingMatch.mockResolvedValue(pageDetail);
+  h.api.getMatch.mockResolvedValue(pageDetail);
+  h.api.getDraw.mockResolvedValue(null);
+  h.api.getLive.mockResolvedValue(null);
+  h.api.listMatches.mockResolvedValue([pageDetail.match]);
+  h.api.listPlayers.mockResolvedValue([eligible]);
+  h.api.adminEnroll.mockResolvedValue(pageDetail);
+  h.api.adjustRegistrationStatus.mockResolvedValue(pageDetail);
+  h.api.removeRegistration.mockResolvedValue(pageDetail);
+  h.api.updateRegistrationWindows.mockResolvedValue(pageDetail);
+  h.api.moveWaitlist.mockResolvedValue(pageDetail);
+  h.api.waitlistAudit.mockResolvedValue([]);
+}
+
+async function renderAdmin(pageDetail: MatchDetail = detail) {
+  setup(pageDetail);
+  render(<PartidaPage />);
+  await screen.findByText("Pelada de quinta");
+}
+
+describe("Partida do admin", () => {
+  it("mostra etapa, vagas, título, contadores, CTA de sorteio e atalhos", async () => {
+    await renderAdmin();
+
+    expect(screen.getByText("ETAPA 1 DE 4 · LISTA E FILA")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("GERENCIAR LISTA");
+    expect(screen.getByText("3/3 vagas")).toBeTruthy();
+    expect(screen.getByText(/26 de nov\., 20:00 · Arena Pombal/)).toBeTruthy();
+
+    const confirmedStat = screen.getByText("CONFIRMADOS").parentElement!;
+    const freeStat = screen.getByText("LIVRES").parentElement!;
+    const queueStat = screen.getByText("NA FILA").parentElement!;
+    expect(confirmedStat.textContent).toContain("3");
+    expect(freeStat.textContent).toContain("0");
+    expect(queueStat.textContent).toContain("2");
+
+    expect(screen.getByRole("link", { name: "Sortear 3 cores" }).getAttribute("href")).toBe("/admin/sorteio");
+    expect(screen.getByRole("link", { name: "Aberturas" }).getAttribute("href")).toBe("/admin/aberturas");
+    expect(screen.getByRole("link", { name: "Reordenar fila" }).getAttribute("href")).toBe("/admin/fila");
+    expect(screen.getByLabelText("Buscar na lista e na fila")).toBeTruthy();
+  });
+
+  it("numera os confirmados com função e vínculo e a fila com posição ordinal", async () => {
+    await renderAdmin();
+
+    const confirmed = screen.getByRole("region", { name: "Confirmados (3)" });
+    const rows = within(confirmed).getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(rows[0].textContent).toContain("1.");
+    expect(rows[0].textContent).toContain("Lucas 7");
+    expect(rows[0].textContent).toContain("Linha 6 · Mensalista");
+    expect(rows[1].textContent).toContain("2.");
+    expect(rows[1].textContent).toContain("Bruno G");
+    expect(rows[1].textContent).toContain("Avulso");
+    expect(rows[2].textContent).toContain("3.");
+
+    const waitlist = screen.getByRole("region", { name: "Fila de espera (2)" });
+    const queueRows = within(waitlist).getAllByRole("listitem");
+    expect(queueRows[0].textContent).toContain("1º");
+    expect(queueRows[0].textContent).toContain("Nando");
+    expect(queueRows[1].textContent).toContain("2º");
+  });
+
+  it("desabilita o sorteio e mostra o motivo quando falta gente", async () => {
+    const few: MatchDetail = {
+      ...detail,
+      match: { ...detail.match, playerLimit: 14, confirmedCount: 2, spotsRemaining: 12 },
+      confirmed: detail.confirmed.slice(0, 2),
+    };
+    await renderAdmin(few);
+
+    const draw = screen.getByRole("button", { name: "Sortear 3 cores" });
+    expect(draw).toHaveProperty("disabled", true);
+    expect(screen.getByText(/Falta 1 confirmado para o sorteio/)).toBeTruthy();
+  });
+
+  it("move um confirmado para a fila pelo menu, com confirmação e versão esperada", async () => {
+    await renderAdmin();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ações para Lucas 7" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mover para a fila" }));
+
+    const dialog = await screen.findByRole("alertdialog", { name: "Mover Lucas 7 para a fila?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mover para a fila" }));
+
+    await waitFor(() => expect(h.api.adjustRegistrationStatus).toHaveBeenCalledTimes(1));
+    expect(h.api.adjustRegistrationStatus).toHaveBeenCalledWith("m1", "p1", {
+      reason: "Movido para a fila pelo admin na lista da partida.",
+      expectedVersion: 7,
+      targetStatus: "Waitlisted",
+      promoteNext: true,
+    });
+  });
+
+  it("remove um confirmado pelo menu depois da confirmação", async () => {
+    await renderAdmin();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ações para Bruno G" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remover" }));
+
+    const dialog = await screen.findByRole("alertdialog", { name: "Remover Bruno G?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remover" }));
+
+    await waitFor(() => expect(h.api.removeRegistration).toHaveBeenCalledWith("m1", "p2"));
+  });
+});
+
+describe("Inscrever exceção", () => {
+  it("pede quem será rebaixado quando a lista está cheia antes de enviar", async () => {
+    const onChanged = vi.fn();
+    render(<RegistrationControls detail={detail} locked={false} onChanged={onChanged} enrollOnly />);
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Inscrever exceção" }));
+    expect(await screen.findByText("Inscrever outro membro por exceção")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Membro do grupo"), { target: { value: "p9" } });
+    fireEvent.change(screen.getByLabelText("Colocação"), { target: { value: "Confirmed" } });
+
+    const demote = screen.getByLabelText("Confirmado que irá para a fila");
+    fireEvent.change(demote, { target: { value: "p1" } });
+    fireEvent.change(screen.getByLabelText(/Motivo/), { target: { value: "Liberação pedida pelo grupo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+
+    await waitFor(() => expect(h.api.adminEnroll).toHaveBeenCalledTimes(1));
+    expect(h.api.adminEnroll).toHaveBeenCalledWith("m1", {
+      reason: "Liberação pedida pelo grupo",
+      expectedVersion: 7,
+      playerProfileId: "p9",
+      placement: "Confirmed",
+      targetWaitlistPosition: undefined,
+      demotePlayerProfileId: "p1",
+    });
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith(detail));
+  });
+
+  it("abre direto na fila quando a URL tem ?inscrever=fila", async () => {
+    window.history.replaceState({}, "", "/partida?inscrever=fila");
+    setup();
+    render(<PartidaPage />);
+    await screen.findByText("Pelada de quinta");
+
+    expect(await screen.findByText("Inscrever outro membro por exceção")).toBeTruthy();
+    expect((screen.getByLabelText("Colocação") as HTMLSelectElement).value).toBe("Waitlist");
+    expect(screen.getByLabelText("Posição na fila (vazio: fim)")).toBeTruthy();
+    expect(h.api.listPlayers).toHaveBeenCalledWith("g1");
+  });
+});

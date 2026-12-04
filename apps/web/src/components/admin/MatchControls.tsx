@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { MatchSummary } from "@/lib/api";
 import { isLineupFrozen } from "@/lib/teams";
 import { AdminConfirmButton } from "./AdminDrawer";
-import { focusRing, inputClass, primaryButton, secondaryButton } from "./ui";
+import { focusRing, inputClass, secondaryButton } from "./ui";
 
 function toLocalInput(iso: string) {
   const d = new Date(iso);
@@ -84,8 +84,8 @@ function EditMatchDetails({
   const [notes, setNotes] = useState(match.notes ?? "");
 
   return (
-    <details className="rounded-lg border border-line-subtle bg-card">
-      <summary className={`flex min-h-11 cursor-pointer items-center px-md text-label-md ${focusRing}`}>Editar dados da partida</summary>
+    <details className="rounded-card border border-line-subtle bg-card">
+      <summary className={`flex min-h-touch cursor-pointer items-center px-md text-label text-fg-secondary ${focusRing}`}>Editar dados da partida</summary>
       <form
         className="flex flex-col gap-md px-md pb-md"
         onSubmit={(e) => {
@@ -93,16 +93,16 @@ function EditMatchDetails({
           onSave({ title: title.trim() || null, startsAt: new Date(when).toISOString(), location: location.trim(), playerLimit: limit, notes: notes.trim() || null });
         }}
       >
-        <label className="flex flex-col gap-1 text-label-md">
+        <label className="flex flex-col gap-1 text-label text-fg-secondary">
           Título
           <input className={inputClass} value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
         </label>
         <div className="grid gap-md sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-label-md">
+          <label className="flex flex-col gap-1 text-label text-fg-secondary">
             Data/hora
             <input type="datetime-local" required className={inputClass} value={when} onChange={(e) => setWhen(e.target.value)} />
           </label>
-          <label className="flex flex-col gap-1 text-label-md">
+          <label className="flex flex-col gap-1 text-label text-fg-secondary">
             Limite de jogadores
             <input
               type="number"
@@ -114,18 +114,18 @@ function EditMatchDetails({
               value={limit}
               onChange={(e) => setLimit(Number(e.target.value))}
             />
-            {frozen ? <span className="font-normal text-on-surface-variant">Partida iniciada: o limite não muda mais.</span> : null}
+            {frozen ? <span className="font-normal text-fg-muted">Partida iniciada: o limite não muda mais.</span> : null}
           </label>
         </div>
-        <label className="flex flex-col gap-1 text-label-md">
+        <label className="flex flex-col gap-1 text-label text-fg-secondary">
           Local
           <input required className={inputClass} value={location} maxLength={200} onChange={(e) => setLocation(e.target.value)} />
         </label>
-        <label className="flex flex-col gap-1 text-label-md">
+        <label className="flex flex-col gap-1 text-label text-fg-secondary">
           Observações
           <textarea className={inputClass} rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
-        <button type="submit" disabled={busy} className={`${primaryButton} self-start`}>
+        <button type="submit" disabled={busy} className={`${secondaryButton} self-start`}>
           Salvar dados
         </button>
       </form>
