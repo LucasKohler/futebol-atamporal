@@ -168,7 +168,6 @@ export const PENDING_MIGRATION = new Set<string>([
   "app/admin/page.tsx",
   "app/admin/registro/page.tsx",
   "app/admin/sorteio/page.tsx",
-  "app/partida/page.tsx",
   "app/rankings/page.tsx",
   "components/TabRail.tsx",
   "components/WhatsAppSummary.tsx",
@@ -179,13 +178,9 @@ export const PENDING_MIGRATION = new Set<string>([
   "components/admin/RoundStepper.tsx",
   "components/admin/ScoreStepper.tsx",
   "components/admin/live/CloseDayTab.tsx",
-  "components/admin/live/DayCheckTab.tsx",
-  "components/admin/live/GameEditor.tsx",
   "components/admin/live/LiveTab.tsx",
   "components/admin/live/SavesCounter.tsx",
   "components/admin/pix/PixAdmin.tsx",
-  "components/live/DayBoard.tsx",
-  "components/live/PublicLiveDay.tsx",
   "components/pix/PaymentsLink.tsx",
 ]);
 

@@ -31,3 +31,5 @@
 2026-12-04 | redesign-stitch-dark-gold 14.3 notificações do admin | aceita na 2ª tentativa (1ª removia lembrete e público existentes) | 2 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold 7.3 reordenar fila (/admin/fila) | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold 8.4 aberturas da lista (/admin/aberturas) | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 7.1 partida do jogador | aceita | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 10.3 checagem do dia | aceita | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
