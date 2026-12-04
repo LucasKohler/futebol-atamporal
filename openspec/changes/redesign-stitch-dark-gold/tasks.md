@@ -42,7 +42,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 ## 7. Lista e fila
 
 - [x] 7.1 [opencode] Refazer a Partida do jogador (`04s`): card da pelada, "Atualizar lista", confirmados, fila, times da rodada e tabela ao vivo com coluna fixa. REF: `04s_partida_do_jogador_refinada`. TESTES: escrever antes os cenários de `match-registration-ui` (elenco congelado, fila vazia, atualizar). ALVOS: `src/app/partida/page.tsx`, `components/live/*`. VALIDADOR: web.
-- [ ] 7.2 [claude] Refazer a Partida do admin (`04a`) com contadores, busca, menu "⋯" com confirmação, "+ Inscrever exceção" com rebaixamento quando cheia. Verificar: testes de componente dos cenários e E2E de inscrição de exceção.
+- [ ] 7.2 [opencode] (era [claude]; reskin com lógica existente) Refazer a Partida do admin (`04a`) com contadores, busca, menu "⋯" com confirmação, "+ Inscrever exceção" com rebaixamento quando cheia. Verificar: testes de componente dos cenários e E2E de inscrição de exceção.
 - [x] 7.3 [claude] Criar a tela "Reordenar fila" (setas, salvar ordem com versão esperada, conflito, convidado na fila, animação `row-move`). REF: `nova_reordenar_fila_e_ajustes`. Verificar: testes de reordenação/conflito e E2E salvando nova ordem.
 
 ## 8. Aberturas da lista (API + web)
@@ -62,7 +62,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 
 ## 10. Dia de jogo do admin
 
-- [ ] 10.1 [claude] Refazer Sorteio 3 cores (`15`): equilíbrio, troca por dois toques, cancelar, refazer, copiar lista, semente e revelação em cascata. Verificar: testes de troca/recalculo de médias e da cascata (atrasos 0/40/80 ms).
+- [ ] 10.1 [opencode] (era [claude]; reskin com lógica existente) Refazer Sorteio 3 cores (`15`): equilíbrio, troca por dois toques, cancelar, refazer, copiar lista, semente e revelação em cascata. Verificar: testes de troca/recalculo de médias e da cascata (atrasos 0/40/80 ms).
 - [ ] 10.2 [claude] Refazer Súmula ao vivo (`16b`): placar eletrônico, alvos de 56 px, flash na cor do time, gol contra, desfazer com toast, rollback em falha, painel de pênaltis e defesas. Verificar: testes de `AnimatedScore`/`LiveTab` (teto 300 ms, rollback) e E2E lançando e desfazendo gol.
 - [x] 10.3 [opencode] Refazer Checagem do dia (`17`) no visual novo. REF: `17_checagem_do_dia_refinada`. TESTES: escrever antes o cenário de edição recalculando a tabela. ALVOS: `components/admin/live/DayCheckTab.tsx`, `GameEditor.tsx`. VALIDADOR: web.
 - [ ] 10.4 [claude] Refazer Fim e melhores (`18b`) com presença, prêmios com "Sem prêmio", resumo de diárias, diálogo "Concluir a pelada?" e celebração. Verificar: testes do resumo (avulsos x mensalistas) e E2E concluindo o dia.
@@ -85,7 +85,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 
 ## 14. Central do admin, Elenco e Notificações
 
-- [ ] 14.1 [claude] Refazer a Central do admin (`08`) com stepper, primário por etapa, indicadores, modo simulador e módulos. Verificar: testes de `deriveRoundStep` para o primário por etapa.
+- [ ] 14.1 [opencode] (era [claude]; reskin com lógica existente) Refazer a Central do admin (`08`) com stepper, primário por etapa, indicadores, modo simulador e módulos. Verificar: testes de `deriveRoundStep` para o primário por etapa.
 - [x] 14.2 [opencode] Refazer Elenco & notas (`09`) com busca, chips com contagem e linhas. REF: `09_elenco_e_notas_refinada`. TESTES: escrever antes filtro de goleiros e busca vazia. ALVOS: `src/app/admin/elenco/page.tsx`, `PlayerEditor.tsx`, `lib/adminFilters.ts`. VALIDADOR: web.
 - [x] 14.3 [opencode] Refazer Notificações do admin (`14`) com alcance, lembretes, comunicado com contadores e histórico. REF: `14_notifica_es_admin_refinada`. TESTES: escrever antes limite de 120/500 e pré-visualização. ALVOS: `src/app/admin/notificacoes/page.tsx`. VALIDADOR: web.
 
