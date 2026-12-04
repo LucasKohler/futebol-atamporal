@@ -2,32 +2,40 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
-import { Sheet } from "@/components/Sheet";
-import { AdminEmpty, AdminError, AdminLoading, StatusBadge, type BadgeTone } from "@/components/admin/AdminCard";
-import { focusRing, primaryButton } from "@/components/admin/ui";
+import { focusRing } from "@/components/admin/ui";
+import { Icon } from "@/components/icons/Icon";
 import { PixCheckout } from "@/components/pix/PixCheckout";
 import { usePixFocusReturn } from "@/components/pix/usePixFocusReturn";
+import { Button, EmptyState, ScreenTitle, Sheet, SkeletonCard, StatusBadge, type StatusTone } from "@/components/ui";
 import { formatMoney } from "@/lib/adminFilters";
-import { api, MyMatchDayPayment, MyPayments, PixCharge, type PaymentSource } from "@/lib/api";
-import { dueAtText, isLaunchedOpenFee, isSettled, matchFeeBadge } from "@/lib/pix";
+import { api, type MyMatchDayPayment, type MyPayments, type PixCharge, type PaymentSource, type PlayerFine } from "@/lib/api";
+import { dueAtText, isLaunchedOpenFee, isSettled, matchFeeBadge, primaryPaymentKey } from "@/lib/pix";
 import { createCheckoutSessions, type CheckoutMeta, type CheckoutOpen } from "@/lib/pixCheckoutSession";
 import { monthName } from "@/lib/season";
 import { useSession } from "@/lib/useSession";
 
-const OBLIGATION: Record<string, { label: string; tone: BadgeTone }> = {
+const OBLIGATION: Record<string, { label: string; tone: StatusTone }> = {
   Pending: { label: "Pendente", tone: "warning" },
   Overdue: { label: "Atrasada", tone: "danger" },
   Paid: { label: "Paga", tone: "success" },
   Exempt: { label: "Isenta", tone: "info" },
-  Cancelled: { label: "Cancelada", tone: "neutral" },
+  Cancelled: { label: "Cancelada", tone: "info" },
 };
+
+const FINE_STATUS: Record<string, { label: string; tone: StatusTone }> = {
+  Pending: { label: "Pendente", tone: "warning" },
+  Overdue: { label: "Atrasada", tone: "danger" },
+  Paid: { label: "Multa paga", tone: "success" },
+  Exempt: { label: "Dispensada", tone: "info" },
+};
+
+const toneOf = (t: string): StatusTone => (t === "neutral" ? "info" : (t as StatusTone));
 
 function sourceText(source: PaymentSource, paidAt: string | null) {
   const when = paidAt ? ` em ${new Date(paidAt).toLocaleDateString("pt-BR")}` : "";
   return source === "Pix" ? `Pago via Pix${when}` : source === "Manual" ? `Baixa registrada pelo admin${when}` : "";
 }
 
-/** Atrasadas primeiro, depois as lançadas do dia; o resto mantém a ordem da API. */
 function feeRank(d: MyMatchDayPayment) {
   if (d.status === "Overdue") return 0;
   if (isLaunchedOpenFee(d)) return 1;
@@ -40,12 +48,12 @@ function feeNote(d: MyMatchDayPayment, timeZone: string | undefined): string | n
   if (d.status === "RefundPending") return "Sua presença foi corrigida para ausente. O admin vai devolver o valor pago.";
   if (d.status === "Refunded") return "Valor devolvido pelo admin.";
   if (d.status === "Cancelled") return "Cobrança removida pelo admin.";
-  if (d.status === "Pending" && d.dueAt) return `Pague ${dueAtText(d.dueAt, timeZone)}.`;
-  if (d.status === "Pending" || d.status === "NotCharged") return "A cobrança é lançada quando o admin fecha a rodada.";
+  if (d.status === "Pending" && d.dueAt) return `Vence ${dueAtText(d.dueAt, timeZone).replace("até", "às")}.`;
+  if (d.status === "Pending" || d.status === "NotCharged") return "A diária é lançada quando o admin fecha a rodada.";
   return null;
 }
 
-/** Pagamentos do jogador: mensalidade da competência e diárias, com checkout Pix em folha (07d). */
+/** payments-pix-ui (telas 07 e 07d): mensalidade, diárias e multas, com o Pix em folha inferior. */
 export default function PagamentosPage() {
   const { group, loading } = useSession();
   const [data, setData] = useState<MyPayments | null>(null);
@@ -101,11 +109,25 @@ export default function PagamentosPage() {
     }
   }, [data, group?.timeZoneId, start]);
 
-  if (loading) return <div className="flex min-h-dvh items-center justify-center">Carregando…</div>;
+  if (loading) {
+    return (
+      <AppShell>
+        <SkeletonCard lines={3} label="Carregando" />
+      </AppShell>
+    );
+  }
 
   const pixOff = data && (!data.gateway.isConfigured || data.gateway.mode === "Unconfigured");
-  const nothing = data && data.memberships.length === 0 && data.matchDays.length === 0;
+  const fines: PlayerFine[] = data?.fines ?? [];
+  const nothing = data && data.memberships.length === 0 && data.matchDays.length === 0 && fines.length === 0;
   const matchDays = data ? [...data.matchDays].sort((a, b) => feeRank(a) - feeRank(b)) : [];
+  const primaryKey = data
+    ? primaryPaymentKey([
+        ...data.memberships.map((m) => ({ key: `m:${m.paymentId}`, status: m.status, startsAt: `${m.year}-${String(m.month).padStart(2, "0")}-01T00:00:00Z` })),
+        ...matchDays.filter(isLaunchedOpenFee).map((d) => ({ key: `d:${d.matchId}`, status: d.status, startsAt: d.startsAt })),
+        ...fines.map((f) => ({ key: `f:${f.fineId}`, status: f.status, startsAt: f.matchStartsAt })),
+      ])
+    : null;
 
   function closeCheckout() {
     if (!open) return;
@@ -113,75 +135,99 @@ export default function PagamentosPage() {
     sessions.current?.close(); // "Gerar novo código" ainda pendente não reabre a folha
     setOpen(null);
     restore(key);
-    // Atualiza status e o Pix ativo (o botão passa a "Continuar pagamento Pix").
     load().catch(() => undefined);
   }
 
+  function payButton(key: string, label: string, hasActive: boolean, onClick: () => void) {
+    return (
+      <Button
+        variant={key === primaryKey ? "primary" : "secondary"}
+        fullWidth
+        icon="qr_code_2"
+        className="mt-4"
+        loading={busyKey === key}
+        data-pix-trigger={key}
+        onClick={onClick}
+      >
+        {busyKey === key ? "Gerando Pix…" : hasActive ? "Continuar pagamento Pix" : label}
+      </Button>
+    );
+  }
+
+  const itemClass = (danger: boolean) => `rounded-card border bg-card p-4 shadow-elevation-1 ${danger ? "border-danger/50" : "border-line-subtle"} ${focusRing}`;
+
   return (
     <AppShell>
-      <div className="flex flex-col gap-lg">
+      <div className="flex flex-col gap-5">
         <div>
-          <p className="text-label-sm uppercase text-on-surface-variant">Pagamentos & Pix</p>
-          <h1 className="text-headline-lg">Meus pagamentos</h1>
-          <p className="mt-1 text-body-md text-on-surface-variant">Mensalidade e diárias da pelada. Pague com Pix e a confirmação aparece aqui sozinha.</p>
+          <ScreenTitle overline="PAGAMENTOS & PIX" title="MEUS" highlight="PAGAMENTOS" />
+          <p className="mt-2 text-body text-fg-secondary">Mensalidade e diárias da pelada. Pague com Pix e a confirmação aparece sozinha.</p>
         </div>
 
-        {error ? <AdminError onRetry={() => load().catch(() => undefined)}>{error}</AdminError> : null}
-        {actionError ? <AdminError>{actionError}</AdminError> : null}
+        {error ? (
+          <div role="alert" className="flex flex-col gap-2 rounded-card bg-danger-bg p-4 text-body text-danger">
+            {error}
+            <Button variant="secondary" onClick={() => load().catch(() => undefined)} className="self-start">
+              Tentar de novo
+            </Button>
+          </div>
+        ) : null}
+        {actionError ? (
+          <p role="alert" className="rounded-control bg-danger-bg p-3 text-body text-danger">
+            {actionError}
+          </p>
+        ) : null}
         {pixOff ? (
-          <p role="status" className="rounded-lg border border-warning bg-warning-subtle p-3 text-body-md text-warning-strong">
+          <p role="status" className="rounded-control bg-warning-bg p-3 text-body text-warning">
             O pagamento por Pix está indisponível no momento. Fale com o admin para pagar de outra forma.
           </p>
         ) : null}
         {data?.gateway.isSimulated ? (
-          <p className="rounded-lg border border-warning bg-warning-subtle p-2 text-label-md text-warning-strong">Ambiente de teste: os Pix gerados aqui são simulados.</p>
+          <p className="flex items-center gap-2 rounded-control bg-warning-bg p-3 text-label text-warning">
+            <Icon name="science" size={16} />
+            Ambiente de teste: os Pix gerados aqui são simulados.
+          </p>
         ) : null}
 
         {!data ? (
-          error ? null : <AdminLoading label="Carregando seus pagamentos…" />
+          error ? null : <SkeletonCard lines={3} label="Carregando seus pagamentos" />
         ) : nothing ? (
-          <AdminEmpty>Nada a pagar agora. Mensalidades e diárias aparecem aqui quando forem lançadas.</AdminEmpty>
+          <EmptyState icon="payments" title="Nada a pagar agora">
+            Mensalidades, diárias e multas aparecem aqui quando forem lançadas.
+          </EmptyState>
         ) : (
           <>
             {data.memberships.length > 0 ? (
-              <section aria-labelledby="mensalidades-titulo" className="flex flex-col gap-sm">
-                <h2 id="mensalidades-titulo" className="text-headline-md">
+              <section aria-labelledby="mensalidades-titulo" className="flex flex-col gap-3">
+                <h2 id="mensalidades-titulo" className="text-subtitle text-fg">
                   Mensalidade
                 </h2>
-                <ul className="flex flex-col gap-sm">
+                <ul className="flex flex-col gap-3">
                   {data.memberships.map((m) => {
                     const key = `m:${m.paymentId}`;
-                    const ob = OBLIGATION[m.status] ?? { label: m.status, tone: "neutral" as BadgeTone };
+                    const ob = OBLIGATION[m.status] ?? { label: m.status, tone: "info" as StatusTone };
                     const settled = isSettled(m.status);
                     const hasActive = !!m.activePix && m.activePix.status === "Pending";
                     return (
-                      <li key={key} data-pix-item={key} tabIndex={-1} className={`rounded-xl border border-outline-variant bg-surface-container-lowest p-md shadow-elevation-1 ${focusRing}`}>
+                      <li key={key} data-pix-item={key} tabIndex={-1} className={itemClass(m.status === "Overdue")}>
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div>
-                            <p className="text-body-lg font-semibold">
+                            <p className="text-body-strong text-fg">
                               {monthName(m.month)} de {m.year}
                             </p>
-                            <p className="text-headline-md">{formatMoney(m.amount)}</p>
-                            {settled ? <p className="text-label-md text-on-surface-variant">{sourceText(m.paymentSource, m.paidAt)}</p> : null}
+                            <p className="font-display text-display-stat text-fg">{formatMoney(m.amount)}</p>
+                            {settled ? <p className="text-caption text-fg-muted">{sourceText(m.paymentSource, m.paidAt)}</p> : null}
                           </div>
                           <StatusBadge tone={ob.tone}>{m.status === "Paid" ? "Mensalidade paga" : ob.label}</StatusBadge>
                         </div>
-                        {!settled && !pixOff ? (
-                          <button
-                            type="button"
-                            disabled={busyKey === key}
-                            className={`${primaryButton} mt-md w-full sm:w-auto`}
-                            data-pix-trigger={key}
-                            onClick={() =>
+                        {!settled && !pixOff
+                          ? payButton(key, `Pagar ${formatMoney(m.amount)} com Pix`, hasActive, () =>
                               void start(key, () => api.createMembershipPix(m.paymentId), m.activePix, {
                                 title: "Pagar com Pix",
                                 subtitle: `${monthName(m.month)} de ${m.year}`,
-                              })
-                            }
-                          >
-                            {busyKey === key ? "Gerando Pix…" : hasActive ? "Continuar pagamento Pix" : `Pagar ${formatMoney(m.amount)} com Pix`}
-                          </button>
-                        ) : null}
+                              }),
+                            )
+                          : null}
                       </li>
                     );
                   })}
@@ -190,31 +236,25 @@ export default function PagamentosPage() {
             ) : null}
 
             {matchDays.length > 0 ? (
-              <section aria-labelledby="diarias-titulo" className="flex flex-col gap-sm">
-                <h2 id="diarias-titulo" className="text-headline-md">
+              <section aria-labelledby="diarias-titulo" className="flex flex-col gap-3">
+                <h2 id="diarias-titulo" className="text-subtitle text-fg">
                   Diárias
                 </h2>
-                <ul className="flex flex-col gap-sm">
+                <ul className="flex flex-col gap-3">
                   {matchDays.map((d) => {
                     const key = `d:${d.matchId}`;
                     const ob = matchFeeBadge(d.status, d.dueAt);
                     const note = feeNote(d, group?.timeZoneId);
-                    // Decisão do Lucas: diária só existe depois que o admin fecha a rodada/dia (dueAt). Sem dueAt, sem Pix.
+                    // Diária só existe depois que o admin fecha a rodada/dia (dueAt). Sem dueAt, sem Pix.
                     const payable = isLaunchedOpenFee(d);
                     const notLaunched = d.status === "NotCharged" || (d.status === "Pending" && !d.dueAt);
                     const hasActive = !!d.activePix && d.activePix.status === "Pending";
                     return (
-                      <li
-                        key={key}
-                        data-pix-item={key}
-                        tabIndex={-1}
-                        // 07c: cards de diária em elevation-1; Atrasada mantém a borda vermelha (estado) e ganha a sombra.
-                        className={`rounded-xl border bg-surface-container-lowest p-md shadow-elevation-1 ${d.status === "Overdue" ? "border-danger" : "border-outline-variant"} ${focusRing}`}
-                      >
+                      <li key={key} data-pix-item={key} tabIndex={-1} className={itemClass(d.status === "Overdue")}>
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="text-body-lg font-semibold">{d.matchTitle || "Pelada"}</p>
-                            <p className="text-label-md text-on-surface-variant">
+                            <p className="text-body-strong text-fg">{d.matchTitle || "Pelada"}</p>
+                            <p className="text-caption text-fg-muted">
                               {new Date(d.startsAt).toLocaleString("pt-BR", {
                                 weekday: "short",
                                 day: "2-digit",
@@ -225,32 +265,57 @@ export default function PagamentosPage() {
                               })}{" "}
                               · {d.location}
                             </p>
-                            {notLaunched ? null : <p className="text-headline-md">{formatMoney(d.amount)}</p>}
-                            {d.status === "Paid" ? <p className="text-label-md text-on-surface-variant">{sourceText(d.paymentSource, d.paidAt)}</p> : null}
-                            {note ? <p className={`text-body-md ${d.status === "Overdue" ? "text-danger-strong" : "text-fg-secondary"}`}>{note}</p> : null}
+                            {notLaunched ? null : <p className="font-display text-display-stat text-fg">{formatMoney(d.amount)}</p>}
+                            {d.status === "Paid" ? <p className="text-caption text-fg-muted">{sourceText(d.paymentSource, d.paidAt)}</p> : null}
+                            {note ? <p className={`text-body ${d.status === "Overdue" ? "text-danger" : "text-fg-secondary"}`}>{note}</p> : null}
                           </div>
-                          <StatusBadge tone={ob.tone}>{d.status === "Paid" ? "Diária paga" : ob.label}</StatusBadge>
+                          <StatusBadge tone={toneOf(ob.tone)}>{d.status === "Paid" ? "Diária paga" : ob.label}</StatusBadge>
                         </div>
-                        {payable && !pixOff ? (
-                          <button
-                            type="button"
-                            disabled={busyKey === key}
-                            className={`${primaryButton} mt-md w-full sm:w-auto`}
-                            data-pix-trigger={key}
-                            onClick={() =>
+                        {payable && !pixOff
+                          ? payButton(key, `Pagar ${formatMoney(d.amount)} com Pix`, hasActive, () =>
                               void start(key, () => api.createMatchDayPix(d.matchId), d.activePix, {
                                 title: "Pagar com Pix",
                                 subtitle: [d.matchTitle || "Diária da pelada", note].filter(Boolean).join(" · "),
-                              })
-                            }
-                          >
-                            {busyKey === key
-                              ? "Gerando Pix…"
-                              : hasActive
-                                ? "Continuar pagamento Pix"
-                                : `Pagar ${formatMoney(d.amount)} com Pix`}
-                          </button>
-                        ) : null}
+                              }),
+                            )
+                          : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ) : null}
+
+            {fines.length > 0 ? (
+              <section aria-labelledby="multas-titulo" className="flex flex-col gap-3">
+                <h2 id="multas-titulo" className="text-subtitle text-fg">
+                  Multas
+                </h2>
+                <ul className="flex flex-col gap-3">
+                  {fines.map((f) => {
+                    const key = `f:${f.fineId}`;
+                    const st = FINE_STATUS[f.status] ?? { label: f.status, tone: "info" as StatusTone };
+                    const open = f.status === "Pending" || f.status === "Overdue";
+                    const hasActive = f.latestPix?.status === "Pending";
+                    return (
+                      <li key={key} data-pix-item={key} tabIndex={-1} className={itemClass(f.status === "Overdue")}>
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-body-strong text-fg">Multa de cancelamento · {f.matchTitle || "Pelada"}</p>
+                            <p className="text-caption text-fg-muted">
+                              {new Date(f.matchStartsAt).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", timeZone: group?.timeZoneId })} · saída depois do
+                              horário-limite
+                            </p>
+                            <p className="font-display text-display-stat text-fg">{formatMoney(f.amount)}</p>
+                            {open ? <p className="text-body text-fg-secondary">Vence {dueAtText(f.dueAt, group?.timeZoneId).replace("até", "às")}.</p> : null}
+                          </div>
+                          <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
+                        </div>
+                        {open && !pixOff
+                          ? payButton(key, `Pagar multa de ${formatMoney(f.amount)} com Pix`, hasActive, () =>
+                              void start(key, () => api.createFinePix(f.fineId), null, { title: "Pagar com Pix", subtitle: "Multa de cancelamento" }),
+                            )
+                          : null}
                       </li>
                     );
                   })}
@@ -259,7 +324,6 @@ export default function PagamentosPage() {
             ) : null}
           </>
         )}
-
       </div>
       {open ? (
         <Sheet title="Pagar com Pix" subtitle={open.subtitle} onClose={closeCheckout}>
@@ -268,6 +332,7 @@ export default function PagamentosPage() {
             initialCharge={open.charge}
             onRegenerate={open.regenerate}
             onSettled={() => load().catch(() => undefined)}
+            onDone={closeCheckout}
             autoFocus={false}
             embedded
           />

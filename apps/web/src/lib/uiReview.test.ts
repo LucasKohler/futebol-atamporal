@@ -89,7 +89,7 @@ describe("Pix (07d/07e)", () => {
   it("Cancelado mantém 'Gerar novo código Pix' e 'Verificar' (decisão do Lucas)", () => {
     const pix = src("components/pix/PixCheckout.tsx");
     const block = pix.slice(pix.indexOf("data-phase={phase}"));
-    expect(block).toContain("Gerar novo código Pix");
+    expect(block).toContain("Gerar novo Pix");
     expect(block).toContain("Já paguei / Verificar");
     expect(block).not.toMatch(/phase === "expired" \?[^:]*Gerar/); // não condiciona as ações à expiração
   });

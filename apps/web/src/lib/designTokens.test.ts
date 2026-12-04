@@ -169,7 +169,6 @@ export const PENDING_MIGRATION = new Set<string>([
   "app/admin/page.tsx",
   "app/admin/registro/page.tsx",
   "app/admin/sorteio/page.tsx",
-  "app/pagamentos/page.tsx",
   "app/partida/page.tsx",
   "app/rankings/page.tsx",
   "components/TabRail.tsx",
@@ -189,7 +188,6 @@ export const PENDING_MIGRATION = new Set<string>([
   "components/live/DayBoard.tsx",
   "components/live/PublicLiveDay.tsx",
   "components/pix/PaymentsLink.tsx",
-  "components/pix/PixCheckout.tsx",
 ]);
 
 function offenders(): Map<string, string[]> {

@@ -229,6 +229,21 @@ export type MyPayments = {
   currentPeriod: { year: number; month: number; label: string };
   memberships: MyMembershipPayment[];
   matchDays: MyMatchDayPayment[];
+  /** cancellation-fine: multas do jogador (ausente em APIs antigas). */
+  fines?: PlayerFine[];
+};
+
+/** cancellation-fine: Status = Pending | Overdue | Paid | Exempt (dispensada). */
+export type PlayerFine = {
+  fineId: string;
+  matchId: string;
+  matchTitle: string | null;
+  matchStartsAt: string;
+  amount: number;
+  status: string;
+  dueAt: string;
+  paidAt: string | null;
+  latestPix: { id: string; status: string; expiresAt: string } | null;
 };
 
 export type PixVerifyResult = { charge: PixCharge; obligationStatus: string; wasUpdated: boolean; message: string };
@@ -1052,6 +1067,16 @@ export const api = {
     return fetch(url(`/api/payments/pix/${pixChargeId}/simulate-approve`), { method: "POST", credentials: "include" }).then((r) =>
       parseJson<PixVerifyResult>(r),
     );
+  },
+  /** Só no modo simulador (404 fora dele): expira na hora uma cobrança pendente do próprio jogador. */
+  simulateExpirePix(pixChargeId: string) {
+    return fetch(url(`/api/payments/pix/${pixChargeId}/simulate-expire`), { method: "POST", credentials: "include" }).then((r) =>
+      parseJson<PixVerifyResult>(r),
+    );
+  },
+  /** cancellation-fine: gera (ou reaproveita) o Pix da multa. */
+  createFinePix(fineId: string) {
+    return fetch(url(`/api/payments/multas/${fineId}/pix`), { method: "POST", credentials: "include" }).then((r) => parseJson<PixCharge>(r));
   },
   paymentSettings(groupId: string) {
     return fetch(url(`/api/groups/${groupId}/payments/settings`), { credentials: "include" }).then((r) => parseJson<GatewayStatus>(r));

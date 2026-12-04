@@ -80,7 +80,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 ## 13. Pagamentos e Pix
 
 - [x] 13.1 [codex] Implementar `POST api/payments/pix/{id}/simulate-expire` com a mesma guarda do `simulate-approve` e testes (modo simulado expira; fora dele 404). Verificar: `dotnet test` verde.
-- [ ] 13.2 [claude] Refazer Meus pagamentos (`07`) e a folha do Pix (`07d`) com estados verificando/confirmado/expirado, foco preso e retorno, timer só mudando de cor e "Simular expiração" em modo teste. Verificar: testes de `PixCheckout` para cada estado e E2E pagando e expirando em modo simulado.
+- [x] 13.2 [claude] Refazer Meus pagamentos (`07`) e a folha do Pix (`07d`) com estados verificando/confirmado/expirado, foco preso e retorno, timer só mudando de cor e "Simular expiração" em modo teste. Verificar: testes de `PixCheckout` para cada estado e E2E pagando e expirando em modo simulado.
 - [ ] 13.3 [opencode] Refazer o financeiro do admin (`10`, `11`, `12`): competência, cobrar pendentes, diárias com devolução e multas, transações e valores do grupo. REF: `10_mensalidades_admin_refinada`, `11_di_rias_da_rodada_refinada`, `12_transa_es_pix_refinada`. TESTES: escrever antes os cenários de `payments-pix-ui` (admin). ALVOS: `src/app/admin/mensalistas/page.tsx`, `components/admin/pix/PixAdmin.tsx`. VALIDADOR: web.
 
 ## 14. Central do admin, Elenco e Notificações
