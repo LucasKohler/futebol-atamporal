@@ -8,6 +8,7 @@ import { useSession } from "@/lib/useSession";
 import { AdminLoading } from "./AdminCard";
 import { Icon } from "@/components/icons/Icon";
 import { focusRing } from "./ui";
+import { ScreenTitle } from "@/components/ui/Card";
 
 /**
  * Moldura de toda tela administrativa: verifica se a pessoa é admin do grupo ativo, mostra trilha
@@ -42,10 +43,10 @@ export function AdminShell({
   if (!isAdmin) {
     return (
       <AppShell>
-        <div role="alert" className="rounded-xl border border-outline-variant bg-surface-container-low p-lg">
-          <h1 className="text-headline-md">Área restrita</h1>
-          <p className="mt-1 text-body-md text-on-surface-variant">Só administradores do grupo acessam o painel de admin.</p>
-          <Link href="/" className={`mt-md inline-flex min-h-11 items-center text-label-md underline ${focusRing}`}>
+        <div role="alert" className="rounded-card border border-line-subtle bg-card p-4">
+          <h1 className="text-title text-fg">Área restrita</h1>
+          <p className="mt-1 text-body text-fg-secondary">Só administradores do grupo acessam o painel de admin.</p>
+          <Link href="/" className={`mt-md inline-flex min-h-touch items-center text-button text-fg-brand underline ${focusRing}`}>
             Voltar ao início
           </Link>
         </div>
@@ -58,15 +59,15 @@ export function AdminShell({
       <div className="flex flex-col gap-lg">
         <header className="flex flex-col gap-sm">
           <nav aria-label="Trilha">
-            <ol className="flex items-center gap-1 text-label-md text-on-surface-variant">
+            <ol className="flex items-center gap-1 text-label text-fg-muted">
               <li>
                 {current ? (
-                  <Link href="/admin" className={`inline-flex min-h-11 items-center gap-1 underline ${focusRing}`}>
+                  <Link href="/admin" className={`inline-flex min-h-touch items-center gap-1 text-fg-brand ${focusRing}`}>
                     <Icon name="verified_user" className="h-4 w-4" />
                     Admin
                   </Link>
                 ) : (
-                  <span aria-current="page" className="inline-flex min-h-11 items-center gap-1">
+                  <span aria-current="page" className="inline-flex min-h-touch items-center gap-1 text-fg-brand">
                     <Icon name="verified_user" className="h-4 w-4" />
                     Admin
                   </span>
@@ -75,15 +76,15 @@ export function AdminShell({
               {current ? (
                 <>
                   <li aria-hidden="true">›</li>
-                  <li aria-current="page">{current.title}</li>
+                  <li aria-current="page" className="text-fg-secondary">{current.title}</li>
                 </>
               ) : null}
             </ol>
           </nav>
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div className="min-w-0">
-              <h1 className="text-headline-lg">{title}</h1>
-              {description ? <p className="mt-1 max-w-2xl text-body-md text-on-surface-variant">{description}</p> : null}
+              {title ? <ScreenTitle title={title.toUpperCase()} /> : null}
+              {description ? <p className="mt-1 max-w-2xl text-body text-fg-secondary">{description}</p> : null}
             </div>
             {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
           </div>
@@ -105,8 +106,8 @@ export function AdminModuleNav({ currentId }: { currentId?: string }) {
           <Link
             href="/admin"
             aria-current={!currentId ? "page" : undefined}
-            className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3 text-label-md ${
-              !currentId ? "border-pitch-green-container bg-pitch-green-container text-on-primary" : "border-outline-variant bg-surface-container-lowest"
+            className={`press inline-flex min-h-touch shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-label transition-colors duration-fast ease-standard ${
+              !currentId ? "border-action bg-action text-fg-on-brand shadow-glow-active" : "border-line-control text-fg-secondary hover:text-fg"
             } ${focusRing}`}
           >
             <Icon name="verified_user" className="h-4 w-4" />
@@ -120,8 +121,8 @@ export function AdminModuleNav({ currentId }: { currentId?: string }) {
               <Link
                 href={m.href}
                 aria-current={active ? "page" : undefined}
-                className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3 text-label-md ${
-                  active ? "border-pitch-green-container bg-pitch-green-container text-on-primary" : "border-outline-variant bg-surface-container-lowest"
+                className={`press inline-flex min-h-touch shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-label transition-colors duration-fast ease-standard ${
+                  active ? "border-action bg-action text-fg-on-brand shadow-glow-active" : "border-line-control text-fg-secondary hover:text-fg"
                 } ${focusRing}`}
               >
                 <Icon name={m.icon} className="h-4 w-4" />

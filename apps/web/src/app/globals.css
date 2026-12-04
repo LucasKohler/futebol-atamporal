@@ -429,3 +429,23 @@ body {
     opacity: var(--stadium-light-opacity);
   }
 }
+
+/* app-navigation / ui-motion: faixa offline desliza do topo; cápsula da barra inferior desliza entre as abas. */
+@keyframes fa-offline-in {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(0); }
+}
+.fa-offline-in {
+  animation: fa-offline-in var(--duration-base) var(--ease-enter) both;
+}
+.fa-nav-capsule {
+  transition: transform var(--duration-base) var(--ease-standard);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fa-offline-in {
+    animation: fa-reduced-fade var(--duration-fast) var(--ease-standard) both;
+  }
+  .fa-nav-capsule {
+    transition: opacity var(--duration-fast) var(--ease-standard);
+  }
+}

@@ -15,11 +15,11 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 
 - [x] 2.1 [claude] Escrever testes de `lib/motion.ts`: teto de 300 ms na súmula, `staggerDelayMs` com 40 ms, `emphasis` só ≥ 200 ms, seleção da versão reduzida. Verificar: testes falham antes da implementação.
 - [x] 2.2 [opencode] Adicionar tokens `ambient`, `shimmer`, `stagger` e os keyframes/classes da referência (`score-digit-up/down`, `team-flash-*`, `cascade-item`, `celebrate-pop/ring`, `field-shake`, `stadium-light`, `shimmer`, `verify-dot`, `menu-in`, `toast-in/out`, `row-move`) com o bloco `prefers-reduced-motion` trocando tudo por fade de 120 ms. REF: `anima_es_movimento_revis_o.md` §5. TESTES: 2.1. ALVOS: `globals.css`, `tailwind.config.ts`, `lib/motion.ts`. VALIDADOR: web.
-- [ ] 2.3 [claude] Implementar `useReducedMotion`, feedback de toque/hover global, Toast único por tela, faixa offline e Skeleton/EmptyState animados. Verificar: testes de componente com `matchMedia` mockado (reduzido e normal) e E2E disparando `offline`.
+- [x] 2.3 [claude] Implementar `useReducedMotion`, feedback de toque/hover global, Toast único por tela, faixa offline e Skeleton/EmptyState animados. Verificar: testes de componente com `matchMedia` mockado (reduzido e normal) e E2E disparando `offline`.
 
 ## 3. Navegação e shell
 
-- [ ] 3.1 [claude] Reescrever `AppShell` com cabeçalho (avatar com anel, logotipo, sino com contador e rótulo acessível) e barra inferior com cápsula deslizante e `safe-area`; `AdminShell` vira trilha "Admin › módulo" + abas dentro do mesmo shell; remover `AdminDrawer`. Verificar: testes de `aria-current` por rota (incluindo `/admin/sorteio` → Partida) e E2E de navegação.
+- [x] 3.1 [claude] Reescrever `AppShell` com cabeçalho (avatar com anel, logotipo, sino com contador e rótulo acessível) e barra inferior com cápsula deslizante e `safe-area`; `AdminShell` vira trilha "Admin › módulo" + abas dentro do mesmo shell; remover `AdminDrawer` (o `AdminConfirmButton` que ele exporta sai na 15.1, quando as telas que o usam já tiverem migrado para `ConfirmDialog`). Verificar: testes de `aria-current` por rota (incluindo `/admin/sorteio` → Partida) e E2E de navegação.
 - [ ] 3.2 [claude] Criar a rota `/avisos` (Central de avisos) com agrupamento por período, tempo relativo, "Marcar lidas", navegação ao destino e card de push. Verificar: testes de agrupamento/tempo relativo e E2E marcando todos como lidos.
 
 ## 4. Autenticação
