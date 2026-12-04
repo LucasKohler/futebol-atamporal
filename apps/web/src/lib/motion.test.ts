@@ -8,8 +8,8 @@ const tw = readFileSync(join(__dirname, "../../tailwind.config.ts"), "utf8");
 
 describe("tokens da revisão 27/11", () => {
   it.each([
-    ["--scrim", "rgba(11, 28, 48, 0.48)"],
-    ["--elevation-0", "none"],
+    ["--scrim", "#000000a3"],
+    ["--elevation-0", "inset 0 1px 0 #ffffff0a"],
     ["--duration-instant", "80ms"],
     ["--duration-fast", "120ms"],
     ["--duration-base", "200ms"],

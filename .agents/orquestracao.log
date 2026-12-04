@@ -3,3 +3,4 @@
 2026-12-04 | redesign-stitch-dark-gold 5.1 testes de cores de time | assumida (tarefa do orquestrador) | 1 | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold 5.2 Laranja no domínio + migração | assumida (integridade de dados) | 1 | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold 13.1 simulate-expire | assumida (dinheiro/Pix) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 1.2 tokens do tema escuro | aceita | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
