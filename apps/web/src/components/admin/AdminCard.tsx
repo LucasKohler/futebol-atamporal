@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AdminIcon } from "./AdminIcon";
+import { Icon } from "@/components/icons/Icon";
 
 /** Cartão-base das seções do admin: título opcional, ações à direita e conteúdo. */
 export function AdminCard({
@@ -107,7 +107,7 @@ export function AdminError({ children, onRetry }: { children: ReactNode; onRetry
   return (
     <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-danger-bg p-3 text-danger-strong">
       <p className="flex items-center gap-2">
-        <AdminIcon name="alert" className="h-5 w-5 shrink-0" />
+        <Icon name="warning" className="h-5 w-5 shrink-0" />
         {children}
       </p>
       {onRetry ? (
@@ -123,7 +123,7 @@ export function AdminError({ children, onRetry }: { children: ReactNode; onRetry
 export function AdminNotice({ children }: { children: ReactNode }) {
   return (
     <p role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg bg-success-bg p-3 text-body-md text-success">
-      {children ? <AdminIcon name="check" className="h-5 w-5 shrink-0" /> : null}
+      {children ? <Icon name="check" className="h-5 w-5 shrink-0" /> : null}
       {children}
     </p>
   );

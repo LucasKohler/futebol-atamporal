@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AdminCard, AdminError, AdminKpiStrip, AdminLoading, AdminNotice, type Kpi } from "@/components/admin/AdminCard";
-import { AdminIcon } from "@/components/admin/AdminIcon";
+import { Icon } from "@/components/icons/Icon";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { MatchControls } from "@/components/admin/MatchControls";
 import { RoundStepper } from "@/components/admin/RoundStepper";
@@ -218,7 +218,7 @@ function ModuleGrid() {
                   className={`flex h-full min-h-11 items-start gap-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-md hover:border-pitch-green-container ${focusRing}`}
                 >
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-container text-pitch-green-container">
-                    <AdminIcon name={m.icon} />
+                    <Icon name={m.icon} />
                   </span>
                   <span className="min-w-0">
                     <span className="block text-body-lg font-semibold">

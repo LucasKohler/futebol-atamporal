@@ -1,3 +1,4 @@
+import type { IconName } from "@/components/icons/iconPaths";
 /**
  * Catálogo declarativo do Painel de Admin.
  *
@@ -9,7 +10,7 @@
 
 export type AdminModuleGroup = "rodada" | "pessoas" | "financeiro" | "grupo";
 
-export type AdminModuleIcon = "list" | "shuffle" | "scoreboard" | "people" | "wallet" | "settings" | "bell";
+export type AdminModuleIcon = Extract<IconName, "format_list_bulleted" | "shuffle" | "scoreboard" | "group" | "account_balance_wallet" | "settings" | "notifications">;
 
 export type AdminModule = {
   id: string;
@@ -40,7 +41,7 @@ export const ADMIN_MODULES: AdminModule[] = [
     title: "Lista & Presença",
     description: "Abrir e encerrar inscrições, confirmados e fila.",
     href: "/partida",
-    icon: "list",
+    icon: "format_list_bulleted",
     order: 1,
     group: "rodada",
     roundStep: 1,
@@ -70,7 +71,7 @@ export const ADMIN_MODULES: AdminModule[] = [
     title: "Elenco & Notas",
     description: "Apelidos, notas de linha e de goleiro, um jogador por vez.",
     href: "/admin/elenco",
-    icon: "people",
+    icon: "group",
     order: 1,
     group: "pessoas",
   },
@@ -79,7 +80,7 @@ export const ADMIN_MODULES: AdminModule[] = [
     title: "Mensalidades & Pix",
     description: "Mensalidades, diárias dos avulsos, transações Pix do Mercado Pago e vínculos.",
     href: "/admin/mensalistas",
-    icon: "wallet",
+    icon: "account_balance_wallet",
     order: 1,
     group: "financeiro",
   },
@@ -88,7 +89,7 @@ export const ADMIN_MODULES: AdminModule[] = [
     title: "Notificações",
     description: "Lembretes rápidos, comunicados e avisos enviados ao celular e ao sininho do app.",
     href: "/admin/notificacoes",
-    icon: "bell",
+    icon: "notifications",
     order: 1,
     group: "grupo",
   },

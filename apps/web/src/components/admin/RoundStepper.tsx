@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { RoundStepView } from "@/lib/roundStep";
-import { AdminIcon } from "./AdminIcon";
+import { Icon } from "@/components/icons/Icon";
 import { primaryButton } from "./ui";
 
 /**
@@ -42,7 +42,7 @@ export function RoundStepper({
                       : "border-outline-variant text-on-surface-variant"
                 }`}
               >
-                {done ? <AdminIcon name="check" className="h-4 w-4" /> : s.step}
+                {done ? <Icon name="check" className="h-4 w-4" /> : s.step}
               </span>
               <span className={`w-full text-label-sm uppercase sm:text-label-md sm:normal-case ${current ? "text-on-surface" : "text-on-surface-variant"}`}>
                 <span className="sm:hidden">{s.short}</span>
@@ -59,7 +59,7 @@ export function RoundStepper({
             <p className="text-body-md font-semibold">{state.headline}</p>
             {state.blocker ? (
               <p className="mt-1 flex items-start gap-1 text-body-md text-on-error-container">
-                <AdminIcon name="alert" className="mt-0.5 h-4 w-4 shrink-0" />
+                <Icon name="warning" className="mt-0.5 h-4 w-4 shrink-0" />
                 {state.blocker}
               </p>
             ) : null}
@@ -68,12 +68,12 @@ export function RoundStepper({
             cta.kind === "transition" && onTransition ? (
               <button type="button" disabled={busy} onClick={() => onTransition(cta.to)} className={primaryButton}>
                 {cta.label}
-                <AdminIcon name="arrow" className="h-4 w-4" />
+                <Icon name="arrow_forward" className="h-4 w-4" />
               </button>
             ) : (
               <Link href={cta.href} className={primaryButton}>
                 {cta.label}
-                <AdminIcon name="arrow" className="h-4 w-4" />
+                <Icon name="arrow_forward" className="h-4 w-4" />
               </Link>
             )
           ) : null}

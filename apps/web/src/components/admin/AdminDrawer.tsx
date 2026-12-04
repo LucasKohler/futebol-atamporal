@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { shouldRestoreFocus } from "@/lib/focus";
-import { AdminIcon } from "./AdminIcon";
+import { Icon } from "@/components/icons/Icon";
 import { dangerButton, focusRing, secondaryButton } from "./ui";
 
 /**
@@ -46,7 +46,7 @@ export function AdminDrawer({
         <div className="min-w-0 flex-1">{summary}</div>
         <button ref={triggerRef} type="button" aria-expanded={open} aria-controls={id} onClick={onToggle} className={secondaryButton}>
           {open ? toggleLabel.open : toggleLabel.closed}
-          <AdminIcon name="chevron" className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
+          <Icon name="expand_more" className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
         </button>
       </div>
       {open ? (

@@ -14,7 +14,7 @@ import { AdminSearch } from "@/components/admin/AdminSearch";
 import { focusRing, inputClass, primaryButton, secondaryButton } from "@/components/admin/ui";
 import { filterRegistrations } from "@/lib/adminFilters";
 import { api, Draw, MatchDetail, MatchSummary } from "@/lib/api";
-import { AdminIcon } from "@/components/admin/AdminIcon";
+import { Icon } from "@/components/icons/Icon";
 import { playerDisplayName } from "@/lib/playerDisplayName";
 import { formatRating } from "@/lib/ratings";
 import { deriveRoundStep } from "@/lib/roundStep";
@@ -563,7 +563,7 @@ function AdminRoundBar({ match, draw }: { match: MatchSummary; draw: Draw | null
         ) : null}
         <Link href="/admin" className={primaryButton}>
           Gerenciar rodada
-          <AdminIcon name="arrow" className="h-4 w-4" />
+          <Icon name="arrow_forward" className="h-4 w-4" />
         </Link>
       </div>
     </nav>

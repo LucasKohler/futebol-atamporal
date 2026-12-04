@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { AdminIcon } from "./AdminIcon";
+import { Icon } from "@/components/icons/Icon";
 import { focusRing } from "./ui";
 
 /** Campo de busca com rótulo visível e botão de limpar. */
@@ -26,7 +26,7 @@ export function AdminSearch({
         {label}
       </label>
       <div className="relative">
-        <AdminIcon name="search" className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-on-surface-variant" />
+        <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-on-surface-variant" />
         <input
           id={id}
           type="search"

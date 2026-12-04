@@ -6,7 +6,7 @@ import { AppShell } from "@/components/AppShell";
 import { ADMIN_MODULES, getAdminModule, sortAdminModules } from "@/lib/adminModules";
 import { useSession } from "@/lib/useSession";
 import { AdminLoading } from "./AdminCard";
-import { AdminIcon } from "./AdminIcon";
+import { Icon } from "@/components/icons/Icon";
 import { focusRing } from "./ui";
 
 /**
@@ -62,12 +62,12 @@ export function AdminShell({
               <li>
                 {current ? (
                   <Link href="/admin" className={`inline-flex min-h-11 items-center gap-1 underline ${focusRing}`}>
-                    <AdminIcon name="admin" className="h-4 w-4" />
+                    <Icon name="verified_user" className="h-4 w-4" />
                     Admin
                   </Link>
                 ) : (
                   <span aria-current="page" className="inline-flex min-h-11 items-center gap-1">
-                    <AdminIcon name="admin" className="h-4 w-4" />
+                    <Icon name="verified_user" className="h-4 w-4" />
                     Admin
                   </span>
                 )}
@@ -109,7 +109,7 @@ export function AdminModuleNav({ currentId }: { currentId?: string }) {
               !currentId ? "border-pitch-green-container bg-pitch-green-container text-on-primary" : "border-outline-variant bg-surface-container-lowest"
             } ${focusRing}`}
           >
-            <AdminIcon name="admin" className="h-4 w-4" />
+            <Icon name="verified_user" className="h-4 w-4" />
             Central
           </Link>
         </li>
@@ -124,7 +124,7 @@ export function AdminModuleNav({ currentId }: { currentId?: string }) {
                   active ? "border-pitch-green-container bg-pitch-green-container text-on-primary" : "border-outline-variant bg-surface-container-lowest"
                 } ${focusRing}`}
               >
-                <AdminIcon name={m.icon} className="h-4 w-4" />
+                <Icon name={m.icon} className="h-4 w-4" />
                 {m.title}
               </Link>
             </li>

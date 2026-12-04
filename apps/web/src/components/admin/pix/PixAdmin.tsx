@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminCard, AdminEmpty, AdminError, AdminKpiStrip, AdminLoading, AdminNotice, StatusBadge, type BadgeTone } from "@/components/admin/AdminCard";
 import { AdminConfirmButton } from "@/components/admin/AdminDrawer";
-import { AdminIcon } from "@/components/admin/AdminIcon";
+import { Icon } from "@/components/icons/Icon";
 import { RowMenu } from "@/components/admin/RowMenu";
 import { AdminFilterChips } from "@/components/admin/AdminSearch";
 import { inputClass, primaryButton, secondaryButton } from "@/components/admin/ui";
@@ -106,7 +106,7 @@ export function GatewaySettingsCard({ groupId, gateway, onSaved }: { groupId: st
               </p>
             ) : (
               <div role="alert" className="flex items-start gap-2 rounded-lg border border-danger bg-danger-bg p-3 text-body-md text-danger-strong">
-                <AdminIcon name="alert" className="mt-0.5 h-5 w-5 shrink-0" />
+                <Icon name="warning" className="mt-0.5 h-5 w-5 shrink-0" />
                 <p>
                   <strong>Segredo do webhook não configurado.</strong> Os Pix pagos não serão confirmados automaticamente: a API recusa
                   avisos do Mercado Pago sem assinatura válida. Configure o segredo no servidor antes de cobrar.
