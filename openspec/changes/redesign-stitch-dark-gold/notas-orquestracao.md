@@ -15,9 +15,17 @@ Próxima tarefa: nenhuma (48/48). Falta o fechamento do change (passo F.3).
 ## Pendências (passo F.3)
 1. `dotnet test` da API com o SDK 10.
 2. Resumo das delegações a partir de `.agents/orquestracao.log`.
-3. Revisão do diff pelo Codex (skill `tarefa`, passo 6).
+3. Revisão do Codex FEITA (ctx_eb9791eeecac). Achados abertos abaixo: corrigir, ou o Lucas decidir quais ficam.
 4. 1 retain no Hindsight (bank eng-futebolatemporal, até 2.500 caracteres).
 5. PR com as capturas anexadas.
 
 ## Workers em andamento
 - Nenhum. Run sem mensagens.
+
+## Achados da revisão do Codex (nenhum corrigido ainda; API não roda aqui, SDK 9)
+- P1 RegistrationService.cs:59-63 e :350-353: com promoção automática desligada, a saída deixa vaga e um novo inscrito entra confirmado à frente da fila.
+- P2 PixPaymentService.cs:900-909: KPIs gerais ignoram CancellationFines pagas/pendentes.
+- P2 PixPaymentService.cs:449-463: simulate-expire deixa o dono da cobrança agir; simulate-approve exige admin (design pede a mesma guarda). O teste atual aceita o acesso do membro.
+- P2 RegistrationSchedulePolicy.cs:42-50: LastBefore remapeia abertura posterior ao jogo para a semana anterior; jogo quinta 20h com mensalistas sexta 10h/avulsos sábado 10h é aceito, mas o cenário exige rejeição.
+- P2 web/admin/fila/page.tsx:56-78: Salvar ordem faz vários POSTs sequenciais; conflito no 2º persiste o 1º e recarrega ordem parcial.
+- Não revisado: estilo fino, execução da API, PostgreSQL real, Pix externo, cada um dos 263 arquivos.

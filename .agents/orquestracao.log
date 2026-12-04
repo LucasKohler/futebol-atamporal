@@ -47,3 +47,4 @@
 2026-12-04 | redesign-stitch-dark-gold 15.1 lista de exceções zerada, aliases Material 3 e AdminDrawer removidos | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold CHECKPOINT: pausado a pedido; 47/48 tarefas; pendente 15.3 + revisão Codex + PR | - | - | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | 15.3 | assumida (ajuste de UI, Claude) | 1 | Orca | Claude
+2026-12-04 | revisao do diff (Codex) | concluida: 1 P1 + 4 P2 abertos | 1 | Orca ctx_eb9791eeecac | Claude
