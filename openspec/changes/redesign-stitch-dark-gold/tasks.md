@@ -36,7 +36,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 
 ## 6. Home do jogador
 
-- [ ] 6.1 [claude] Escrever testes de `homePlan()` para P1–P4, prioridade dos cards, saudação por horário/dia de jogo e estatísticas do Hero (linha e goleiro, mês sem dados). Verificar: testes falham antes da implementação.
+- [x] 6.1 [claude] Escrever testes de `homePlan()` para P1–P4, prioridade dos cards, saudação por horário/dia de jogo e estatísticas do Hero (linha e goleiro, mês sem dados). Verificar: testes falham antes da implementação.
 - [ ] 6.2 [claude] Implementar Hero (com luz do estádio e entrada só na 1ª abertura da sessão), cards por etapa, diálogo de saída com prévia de multa e feedback de inscrição/promoção. REF: `03_p1..p4`. Verificar: testes de 6.1 e E2E da jornada principal atualizados passam.
 
 ## 7. Lista e fila
