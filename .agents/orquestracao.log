@@ -43,3 +43,4 @@
 2026-12-04 | redesign-stitch-dark-gold 15.2 E2E da jornada em 6 etapas (375 px e menos movimento) + rolagem horizontal 320 px | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold 14.1 central do admin | aceita | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold 10.1 sorteio 3 cores | aceita | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 7.2 partida do admin | aceita na 2ª tentativa (1ª removia ações do admin como jogador) | 2 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)

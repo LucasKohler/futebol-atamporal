@@ -42,7 +42,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 ## 7. Lista e fila
 
 - [x] 7.1 [opencode] Refazer a Partida do jogador (`04s`): card da pelada, "Atualizar lista", confirmados, fila, times da rodada e tabela ao vivo com coluna fixa. REF: `04s_partida_do_jogador_refinada`. TESTES: escrever antes os cenários de `match-registration-ui` (elenco congelado, fila vazia, atualizar). ALVOS: `src/app/partida/page.tsx`, `components/live/*`. VALIDADOR: web.
-- [ ] 7.2 [opencode] (era [claude]; reskin com lógica existente) Refazer a Partida do admin (`04a`) com contadores, busca, menu "⋯" com confirmação, "+ Inscrever exceção" com rebaixamento quando cheia. Verificar: testes de componente dos cenários e E2E de inscrição de exceção.
+- [x] 7.2 [opencode] (era [claude]; reskin com lógica existente) Refazer a Partida do admin (`04a`) com contadores, busca, menu "⋯" com confirmação, "+ Inscrever exceção" com rebaixamento quando cheia. Verificar: testes de componente dos cenários e E2E de inscrição de exceção.
 - [x] 7.3 [claude] Criar a tela "Reordenar fila" (setas, salvar ordem com versão esperada, conflito, convidado na fila, animação `row-move`). REF: `nova_reordenar_fila_e_ajustes`. Verificar: testes de reordenação/conflito e E2E salvando nova ordem.
 
 ## 8. Aberturas da lista (API + web)

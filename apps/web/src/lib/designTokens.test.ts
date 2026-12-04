@@ -165,8 +165,6 @@ const TEAM_RED = /team-red/;
  */
 export const PENDING_MIGRATION = new Set<string>([
   "components/admin/AdminDrawer.tsx",
-  "components/admin/AdminSearch.tsx",
-  "components/admin/MatchControls.tsx",
 ]);
 
 function offenders(): Map<string, string[]> {
