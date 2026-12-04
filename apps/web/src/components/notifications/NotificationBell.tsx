@@ -53,7 +53,7 @@ export function NotificationBell({ groupId }: { groupId: string }) {
   }, [load]);
 
   return (
-    <Link href="/avisos" aria-label={bellLabel(unread)} className={`relative grid h-11 w-11 place-items-center rounded-full text-fg hover:bg-raised ${focusRing}`}>
+    <Link href="/avisos" aria-label={bellLabel(unread)} className={`relative grid h-11 w-11 place-items-center rounded-full border border-line-subtle bg-card text-fg hover:bg-raised ${focusRing}`}>
       <Icon name="notifications" size={24} />
       {unread > 0 ? (
         <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 min-w-5 rounded-full bg-action-danger px-1 text-center text-label leading-5 text-fg-on-color">

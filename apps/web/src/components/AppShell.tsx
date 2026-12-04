@@ -47,14 +47,14 @@ export function AppShell({
       <div className="min-h-dvh bg-page text-fg">
         <OfflineBanner />
         <header
-          className={`sticky top-0 z-30 bg-page/85 pt-[env(safe-area-inset-top)] backdrop-blur-[20px] transition-shadow duration-base ease-standard ${edges.scrolled ? "shadow-elevation-bar-top" : ""}`}
+          className={`sticky top-0 z-30 border-b border-line-subtle bg-page/85 pt-[env(safe-area-inset-top)] backdrop-blur-[20px] transition-shadow duration-base ease-standard ${edges.scrolled ? "shadow-elevation-bar-top" : ""}`}
         >
           <div className="mx-auto flex max-w-lg items-center justify-between gap-3 px-page-mobile py-3">
             {user ? (
               <Link
                 href="/perfil"
                 aria-label={`Perfil de ${user.displayName}`}
-                className={`grid h-10 w-10 shrink-0 place-items-center rounded-full bg-action font-display text-display-card italic text-fg-on-brand shadow-glow-brand-ring ${focusRing}`}
+                className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 border-fg-brand bg-card font-display text-label italic text-fg-brand ${focusRing}`}
               >
                 {initials(user.displayName)}
               </Link>

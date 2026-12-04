@@ -93,10 +93,10 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 
 - [x] 15.1 [claude] Zerar a lista de exceções do teste de tokens (1.1) e remover aliases Material 3 do `tailwind.config.ts`. Verificar: teste de tokens passa sem exceções.
 - [x] 15.2 [claude] Atualizar `e2e/jornada-principal.spec.ts` para as 6 etapas da jornada (acesso, lista e fila, dia de jogo, fechamento, pagamento, pós-jogo) e rodar em 375 px e com `reducedMotion: 'reduce'`. Verificar: `npx playwright test` verde nos dois modos.
-- [ ] 15.3 [claude] Revisão visual lado a lado de cada rota com a tela de referência em 375 px e checagem de rolagem horizontal em 320 px. Verificar: capturas anexadas ao PR e nenhum `scrollWidth` maior que a janela.
+- [x] 15.3 [claude] Revisão visual lado a lado de cada rota com a tela de referência em 375 px e checagem de rolagem horizontal em 320 px. Verificar: capturas anexadas ao PR e nenhum `scrollWidth` maior que a janela.
 
 ## Checkpoint (04/12/2026, pausado a pedido)
-- Concluídas 47 de 48 tarefas. Pendente: 15.3 (revisão visual lado a lado). As capturas em 375 px já são geradas por `CAPTURE_DIR=<pasta> npx playwright test` (teste "capturas das telas do jogador e das referências"); falta comparar com o Stitch, ajustar desvios e anexar ao PR.
+- Concluídas 48 de 48 tarefas. 15.3 feita na sessão 3 (ver notas).
 - Depois da 15.3: revisão do diff pelo Codex (Revisor), retain no Hindsight e abertura do PR.
 
 ## Workflow follow-up
