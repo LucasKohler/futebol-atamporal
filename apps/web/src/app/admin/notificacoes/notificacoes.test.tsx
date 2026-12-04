@@ -1,0 +1,240 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AdminNotificationSummary, NotificationCampaign } from "@/lib/api";
+
+const apiMock = vi.hoisted(() => ({
+  adminNotificationSummary: vi.fn(),
+  adminCampaigns: vi.fn(),
+  adminNotificationPreview: vi.fn(),
+  adminQuickReminder: vi.fn(),
+  adminBroadcast: vi.fn(),
+}));
+
+const sessionMock = vi.hoisted(() => ({
+  group: { id: "group-1", name: "Futebol Atemporal", slug: "futebol-atemporal", timeZoneId: "America/Sao_Paulo", role: "Admin" },
+  user: null,
+  loading: false,
+  error: null,
+  isAdmin: true,
+  refresh: vi.fn(),
+  applyUser: vi.fn(),
+}));
+
+vi.mock("@/lib/api", () => ({
+  api: apiMock,
+  ApiError: class ApiError extends Error {
+    code: string | null = null;
+    retryAfterSeconds: number | null = null;
+  },
+}));
+vi.mock("@/lib/useSession", () => ({ useSession: () => sessionMock }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  usePathname: () => "/admin/notificacoes",
+}));
+vi.mock("@/components/admin/AdminShell", () => ({
+  AdminShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+
+import AdminNotificacoesPage from "./page";
+
+const summary: AdminNotificationSummary = {
+  membersActive: 16,
+  membersWithPush: 4,
+  activeDevices: 7,
+  sentLast30d: 58,
+  pushMode: "Live",
+  lastCampaignAt: "2026-11-29T05:32:00",
+};
+
+function campaign(partial: Partial<NotificationCampaign>): NotificationCampaign {
+  return {
+    id: "campaign-1",
+    source: "Automatic",
+    category: "MatchOpen",
+    audience: "AllMembers",
+    title: "Lista da pelada liberada",
+    actionUrl: "/partida",
+    createdAt: "2026-11-29T05:32:00",
+    createdByName: null,
+    recipientCount: 15,
+    pushDeviceCount: 0,
+    pushSentCount: 0,
+    pushFailedCount: 0,
+    ...partial,
+  };
+}
+
+const campaigns = {
+  items: [
+    campaign({}),
+    campaign({
+      id: "campaign-2",
+      source: "AdminBroadcast",
+      category: "AdminBroadcast",
+      title: "Comunicado do admin",
+      createdAt: "2026-11-28T18:05:00",
+      recipientCount: 12,
+      pushDeviceCount: 3,
+    }),
+  ],
+  total: 2,
+};
+
+beforeEach(() => {
+  apiMock.adminNotificationSummary.mockResolvedValue(summary);
+  apiMock.adminCampaigns.mockResolvedValue(campaigns);
+  apiMock.adminNotificationPreview.mockResolvedValue({ recipients: 9, pushDevices: 2, matchId: null });
+  apiMock.adminQuickReminder.mockResolvedValue(campaign({ id: "quick-1", source: "AdminQuick", category: "RegistrationReminder", recipientCount: 9, pushDeviceCount: 2 }));
+  apiMock.adminBroadcast.mockResolvedValue(campaign({ id: "broadcast-1", source: "AdminBroadcast", category: "AdminBroadcast", recipientCount: 12, pushDeviceCount: 5 }));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("Notificações do admin", () => {
+  it("mostra o título, a explicação do push e o alcance em StatCards", async () => {
+    render(<AdminNotificacoesPage />);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "NOTIFICAÇÕES" })).toBeTruthy();
+    expect(screen.getByText("Avisos chegam no sininho do app; no celular, só para quem ativou o push.")).toBeTruthy();
+
+    const members = (await screen.findByText("Membros ativos")).closest("div")!;
+    expect(within(members).getByText("16")).toBeTruthy();
+
+    const push = screen.getByText("Com push ativo").closest("div")!;
+    expect(within(push).getByText("4")).toBeTruthy();
+    expect(within(push).getByText("7 aparelho(s)")).toBeTruthy();
+
+    const notices = screen.getByText("Avisos em 30 dias").closest("div")!;
+    expect(within(notices).getByText("58")).toBeTruthy();
+
+    const last = screen.getByText("Último envio").closest("div")!;
+    expect(within(last).getByText("29/11/2026")).toBeTruthy();
+    expect(within(last).getByText("05:32")).toBeTruthy();
+  });
+
+  it("tem lembretes de presença e pagamento com público e Ver alcance", async () => {
+    render(<AdminNotificacoesPage />);
+
+    const presence = await screen.findByRole("article", { name: "Lembrete de presença" });
+    expect(within(presence).getByText("Pede para confirmar ou desistir da lista da partida aberta.")).toBeTruthy();
+    const audience = within(presence).getByRole("combobox");
+    expect(within(audience).getByRole("option", { name: "Quem ainda não respondeu" })).toBeTruthy();
+    expect(within(audience).getByRole("option", { name: "Todos os membros ativos" })).toBeTruthy();
+    expect(within(presence).getByRole("button", { name: "Ver alcance" })).toBeTruthy();
+
+    const payment = screen.getByRole("article", { name: "Lembrete de pagamento" });
+    expect(within(payment).getByText("Vai só para quem tem mensalidade ou diária pendente. Não mostra valores.")).toBeTruthy();
+    expect(within(payment).getByRole("button", { name: "Ver alcance" })).toBeTruthy();
+  });
+
+  it("Ver alcance mostra app e celular antes de confirmar o envio do lembrete", async () => {
+    render(<AdminNotificacoesPage />);
+    const presence = await screen.findByRole("article", { name: "Lembrete de presença" });
+
+    fireEvent.click(within(presence).getByRole("button", { name: "Ver alcance" }));
+
+    await waitFor(() =>
+      expect(apiMock.adminNotificationPreview).toHaveBeenCalledWith("group-1", {
+        quick: "RegistrationReminder",
+        audience: "NotResponded",
+      }),
+    );
+    expect(await within(presence).findByText(/pessoa\(s\) recebem no app/)).toBeTruthy();
+    expect(within(presence).getByText("9")).toBeTruthy();
+    expect(within(presence).getByText("2")).toBeTruthy();
+
+    fireEvent.click(within(presence).getByRole("button", { name: "Enviar para 9" }));
+    const dialog = await screen.findByRole("alertdialog", { name: 'Enviar "Lembrete de presença"?' });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Enviar agora" }));
+
+    await waitFor(() =>
+      expect(apiMock.adminQuickReminder).toHaveBeenCalledWith(
+        "group-1",
+        { kind: "RegistrationReminder", audience: "NotResponded" },
+        expect.any(String),
+      ),
+    );
+  });
+
+  it("contadores de título (120) e mensagem (500) ficam em erro e bloqueiam o envio", async () => {
+    render(<AdminNotificacoesPage />);
+    await screen.findByText("Membros ativos");
+
+    expect(screen.getByText("0 / 120")).toBeTruthy();
+    expect(screen.getByText("0 / 500")).toBeTruthy();
+
+    const title = screen.getByLabelText("Título") as HTMLInputElement;
+    fireEvent.change(title, { target: { value: "a".repeat(121) } });
+    const titleCounter = screen.getByText("121 / 120");
+    expect(titleCounter.className).toContain("text-danger");
+    expect(title.getAttribute("aria-invalid")).toBe("true");
+    expect((screen.getByRole("button", { name: "Pré-visualizar alcance" }) as HTMLButtonElement).disabled).toBe(true);
+
+    const message = screen.getByLabelText("Mensagem") as HTMLTextAreaElement;
+    fireEvent.change(message, { target: { value: "b".repeat(501) } });
+    const messageCounter = screen.getByText("501 / 500");
+    expect(messageCounter.className).toContain("text-danger");
+    expect(message.getAttribute("aria-invalid")).toBe("true");
+    expect((screen.getByRole("button", { name: "Pré-visualizar alcance" }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.change(title, { target: { value: "Jogo confirmado" } });
+    fireEvent.change(message, { target: { value: "Leve camisa branca." } });
+    expect(screen.getByText("15 / 120")).toBeTruthy();
+    expect(screen.getByText("19 / 500")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Pré-visualizar alcance" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("pré-visualiza o comunicado, mostra as contagens e envia após a confirmação", async () => {
+    render(<AdminNotificacoesPage />);
+    const broadcast = await screen.findByRole("region", { name: "Comunicado personalizado" });
+
+    const audience = within(broadcast).getByLabelText("Para quem");
+    expect(within(audience).getByRole("option", { name: "Todos os membros ativos" })).toBeTruthy();
+    expect(within(audience).getByRole("option", { name: "Confirmados na rodada" })).toBeTruthy();
+
+    fireEvent.change(within(broadcast).getByLabelText("Título"), { target: { value: "Jogo confirmado" } });
+    fireEvent.change(within(broadcast).getByLabelText("Mensagem"), { target: { value: "Leve camisa branca." } });
+    fireEvent.click(within(broadcast).getByRole("button", { name: "Pré-visualizar alcance" }));
+
+    await waitFor(() => expect(apiMock.adminNotificationPreview).toHaveBeenCalledWith("group-1", { audience: "AllMembers" }));
+    expect(await within(broadcast).findByText(/pessoa\(s\) recebem no app/)).toBeTruthy();
+    expect(within(broadcast).getByText("9")).toBeTruthy();
+    expect(within(broadcast).getByText("2")).toBeTruthy();
+
+    fireEvent.click(within(broadcast).getByRole("button", { name: "Enviar comunicado" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Confirmar o envio?" });
+    expect(within(dialog).getByText(/Todos os membros ativos/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Enviar comunicado" }));
+
+    await waitFor(() =>
+      expect(apiMock.adminBroadcast).toHaveBeenCalledWith(
+        "group-1",
+        {
+          audience: "AllMembers",
+          title: "Jogo confirmado",
+          body: "Leve camisa branca.",
+          actionUrl: "/partida",
+        },
+        expect.any(String),
+      ),
+    );
+  });
+
+  it("histórico mostra o selo Automático ou Manual e as entregas no app e no celular", async () => {
+    render(<AdminNotificacoesPage />);
+
+    const automatic = (await screen.findByText("Lista da pelada liberada")).closest("li")!;
+    expect(within(automatic).getByText("Automático")).toBeTruthy();
+    expect(within(automatic).getByText("29/11/2026, 05:32 · 15 no app · 0 no celular")).toBeTruthy();
+
+    const manual = screen.getByText("Comunicado do admin").closest("li")!;
+    expect(within(manual).getByText("Manual")).toBeTruthy();
+    expect(within(manual).getByText("28/11/2026, 18:05 · 12 no app · 3 no celular")).toBeTruthy();
+  });
+});
