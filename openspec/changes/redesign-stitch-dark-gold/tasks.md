@@ -87,7 +87,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 
 - [ ] 14.1 [claude] Refazer a Central do admin (`08`) com stepper, primário por etapa, indicadores, modo simulador e módulos. Verificar: testes de `deriveRoundStep` para o primário por etapa.
 - [x] 14.2 [opencode] Refazer Elenco & notas (`09`) com busca, chips com contagem e linhas. REF: `09_elenco_e_notas_refinada`. TESTES: escrever antes filtro de goleiros e busca vazia. ALVOS: `src/app/admin/elenco/page.tsx`, `PlayerEditor.tsx`, `lib/adminFilters.ts`. VALIDADOR: web.
-- [ ] 14.3 [opencode] Refazer Notificações do admin (`14`) com alcance, lembretes, comunicado com contadores e histórico. REF: `14_notifica_es_admin_refinada`. TESTES: escrever antes limite de 120/500 e pré-visualização. ALVOS: `src/app/admin/notificacoes/page.tsx`. VALIDADOR: web.
+- [x] 14.3 [opencode] Refazer Notificações do admin (`14`) com alcance, lembretes, comunicado com contadores e histórico. REF: `14_notifica_es_admin_refinada`. TESTES: escrever antes limite de 120/500 e pré-visualização. ALVOS: `src/app/admin/notificacoes/page.tsx`. VALIDADOR: web.
 
 ## 15. Integração
 

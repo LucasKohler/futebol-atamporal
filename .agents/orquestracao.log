@@ -28,3 +28,4 @@
 2026-12-04 | redesign-stitch-dark-gold 6.1 testes do Hero (saudação, estatísticas, etapa) | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold 6.2 Home com Hero, etapas P1-P4 e saída com prévia de multa | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold 13.2 meus pagamentos, multas e folha do Pix (verificando/confirmado/expirado, simular expiração) | assumida (dinheiro) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 14.3 notificações do admin | aceita na 2ª tentativa (1ª removia lembrete e público existentes) | 2 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)

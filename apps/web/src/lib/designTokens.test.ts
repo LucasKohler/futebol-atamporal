@@ -165,7 +165,6 @@ const TEAM_RED = /team-red/;
  */
 export const PENDING_MIGRATION = new Set<string>([
   "app/admin/mensalistas/page.tsx",
-  "app/admin/notificacoes/page.tsx",
   "app/admin/page.tsx",
   "app/admin/registro/page.tsx",
   "app/admin/sorteio/page.tsx",
