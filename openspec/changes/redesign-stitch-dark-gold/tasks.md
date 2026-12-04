@@ -24,7 +24,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 
 ## 4. Autenticação
 
-- [ ] 4.1 [opencode] Refazer `/login` e `/cadastro` no visual novo com validação inline, checklist de senha em tempo real e texto de sessão de 28 dias. REF: `01_login_refinada`, `02_cadastro_refinada`. TESTES: escrever antes em `login.test.tsx`/`cadastro.test.tsx` os cenários de `auth-experience` (envio vazio, erro da API, checklist, botão bloqueado). ALVOS: `src/app/login/page.tsx`, `src/app/cadastro/page.tsx`, `PasswordField.tsx`. VALIDADOR: web.
+- [x] 4.1 [opencode] Refazer `/login` e `/cadastro` no visual novo com validação inline, checklist de senha em tempo real e texto de sessão de 28 dias. REF: `01_login_refinada`, `02_cadastro_refinada`. TESTES: escrever antes em `login.test.tsx`/`cadastro.test.tsx` os cenários de `auth-experience` (envio vazio, erro da API, checklist, botão bloqueado). ALVOS: `src/app/login/page.tsx`, `src/app/cadastro/page.tsx`, `PasswordField.tsx`. VALIDADOR: web.
 - [x] 4.2 [opencode] Refazer `/configuracao-inicial` com abas "Primeiro acesso" e "Esqueci a senha" preservando o celular entre abas. REF: `24_config_inicial_admin_refinada`, `24b_esqueci_a_senha_refinada`. TESTES: escrever antes os cenários de troca de aba e código inválido. ALVOS: `src/app/configuracao-inicial/page.tsx`. VALIDADOR: web.
 
 ## 5. Cores de time (API + web)
@@ -75,7 +75,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 
 ## 12. Perfil
 
-- [ ] 12.1 [opencode] Refazer o Perfil (`06`): identidade, atalhos, instalação por plataforma (oculto em standalone), push com estados, estatísticas, histórico e "Sair da conta". REF: `06_perfil_refinada`. TESTES: escrever antes os cenários de `player-profile-ui`. ALVOS: `src/app/perfil/page.tsx`, `PushToggle.tsx`, `InstallAppBanner.tsx`. VALIDADOR: web.
+- [x] 12.1 [opencode] Refazer o Perfil (`06`): identidade, atalhos, instalação por plataforma (oculto em standalone), push com estados, estatísticas, histórico e "Sair da conta". REF: `06_perfil_refinada`. TESTES: escrever antes os cenários de `player-profile-ui`. ALVOS: `src/app/perfil/page.tsx`, `PushToggle.tsx`, `InstallAppBanner.tsx`. VALIDADOR: web.
 
 ## 13. Pagamentos e Pix
 
