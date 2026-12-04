@@ -1,3 +1,6 @@
+import { mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
@@ -213,6 +216,39 @@ test.describe('Jornada semanal em 6 etapas (API simulada)', () => {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow, `rolagem horizontal em ${path}`).toBeLessThanOrEqual(0);
       s.authenticated = true;
+    }
+  });
+
+  /**
+   * 15.3: capturas lado a lado (app × referência do Stitch) em 375 px. Só roda com CAPTURE_DIR definido;
+   * as imagens vão para o PR, não para o repositório.
+   */
+  test('capturas das telas do jogador e das referências', async ({ page }, info) => {
+    const dir = process.env.CAPTURE_DIR;
+    test.skip(!dir || info.project.name !== 'mobile-375', 'defina CAPTURE_DIR para gerar as capturas');
+    mkdirSync(dir!, { recursive: true });
+    const s = createState();
+    s.authenticated = true;
+    await mockApi(page, s);
+    const ref = (name: string) => pathToFileURL(resolve(__dirname, '../../../references/stitch-export-2026-12', name, 'code.html')).href;
+    const pairs: [string, string, () => void][] = [
+      ['01-login', '01_login_refinada', () => (s.authenticated = false)],
+      ['03-home', '03_p1_home_inscri_o_aberta_refinada', () => (s.authenticated = true)],
+      ['04s-partida', '04s_partida_do_jogador_refinada', () => undefined],
+      ['05-rankings', '05_rankings_artilharia_refinada', () => undefined],
+      ['06-perfil', '06_perfil_refinada', () => undefined],
+      ['07-pagamentos', '07_pagamentos_do_jogador_refinada', () => undefined],
+      ['20-avisos', '20_central_de_avisos_refinada', () => undefined],
+    ];
+    const routes: Record<string, string> = { '01-login': '/login', '03-home': '/', '04s-partida': '/partida', '05-rankings': '/rankings', '06-perfil': '/perfil', '07-pagamentos': '/pagamentos', '20-avisos': '/avisos' };
+    for (const [name, refDir, setup] of pairs) {
+      setup();
+      await page.goto(routes[name]);
+      await page.waitForLoadState('networkidle');
+      await page.screenshot({ path: join(dir!, `${name}-app.png`), fullPage: true });
+      await page.goto(ref(refDir));
+      await page.waitForLoadState('networkidle').catch(() => undefined);
+      await page.screenshot({ path: join(dir!, `${name}-stitch.png`), fullPage: true });
     }
   });
 });
