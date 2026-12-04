@@ -13,7 +13,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 
 ## 2. Motion
 
-- [ ] 2.1 [claude] Escrever testes de `lib/motion.ts`: teto de 300 ms na súmula, `staggerDelayMs` com 40 ms, `emphasis` só ≥ 200 ms, seleção da versão reduzida. Verificar: testes falham antes da implementação.
+- [x] 2.1 [claude] Escrever testes de `lib/motion.ts`: teto de 300 ms na súmula, `staggerDelayMs` com 40 ms, `emphasis` só ≥ 200 ms, seleção da versão reduzida. Verificar: testes falham antes da implementação.
 - [ ] 2.2 [opencode] Adicionar tokens `ambient`, `shimmer`, `stagger` e os keyframes/classes da referência (`score-digit-up/down`, `team-flash-*`, `cascade-item`, `celebrate-pop/ring`, `field-shake`, `stadium-light`, `shimmer`, `verify-dot`, `menu-in`, `toast-in/out`, `row-move`) com o bloco `prefers-reduced-motion` trocando tudo por fade de 120 ms. REF: `anima_es_movimento_revis_o.md` §5. TESTES: 2.1. ALVOS: `globals.css`, `tailwind.config.ts`, `lib/motion.ts`. VALIDADOR: web.
 - [ ] 2.3 [claude] Implementar `useReducedMotion`, feedback de toque/hover global, Toast único por tela, faixa offline e Skeleton/EmptyState animados. Verificar: testes de componente com `matchMedia` mockado (reduzido e normal) e E2E disparando `offline`.
 
@@ -29,8 +29,8 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 
 ## 5. Cores de time (API + web)
 
-- [ ] 5.1 [codex] Escrever testes de domínio e de migração: sorteio novo gera Laranja/Preto/Verde; banco semeado com "Vermelho" (colunas e JSON) migra para "Laranja"; migração idempotente; entrada "Vermelho" é normalizada. Verificar: testes falham antes da implementação.
-- [ ] 5.2 [codex] Implementar `ThreeColorDraw.Colors = ["Laranja","Preto","Verde"]`, normalização de entrada e migração EF Core (SQLite e PostgreSQL). Verificar: testes de 5.1 passam e `dotnet test` verde.
+- [ ] 5.1 [codex] Escrever testes de domínio e de migração: sorteio novo gera Laranja/Preto/Verde; banco semeado com "Vermelho" em `MatchTeams` migra para "Laranja" sem tocar nomes sem cor; leitura de "Vermelho" sai "Laranja". Verificar: testes falham antes da implementação.
+- [ ] 5.2 [codex] Implementar `ThreeColorDraw.Colors = ["Laranja","Preto","Verde"]`, normalização na leitura (`ColorOf`) e migração EF Core (SQLite e PostgreSQL). Verificar: testes de 5.1 passam e `dotnet test` verde.
 - [ ] 5.3 [opencode] Atualizar `lib/teams.ts` para Laranja/Preto/Verde sem emoji (marcador com contorno no Preto, neutro para legado) e todos os usos de `team-red`. REF: spec `team-colors`. TESTES: `teams.test.ts` com os cenários de apresentação. ALVOS: `src/lib/teams.ts`, componentes que usam `teamStyle`. VALIDADOR: web.
 - [ ] 5.4 [claude] Atualizar `docs/DOMAIN_RULES.md` e `docs/API.md` (cores). Verificar: `grep -ri vermelho docs apps/web/src` só retorna a nota de compatibilidade.
 
