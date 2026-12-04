@@ -51,11 +51,11 @@ export function WhatsAppSummary({
   }
 
   return (
-    <section aria-labelledby="resumo-titulo" className="rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
-      <h2 id="resumo-titulo" className="text-headline-md">
+    <section aria-labelledby="resumo-titulo" className="rounded-xl border border-line-subtle bg-card p-md">
+      <h2 id="resumo-titulo" className="text-title">
         {title}
       </h2>
-      <p className="mt-1 text-body-md text-on-surface-variant">{description}</p>
+      <p className="mt-1 text-body text-fg-secondary">{description}</p>
       <div className="mt-md flex flex-col gap-2 sm:flex-row">
         <button type="button" onClick={copy} className={primaryButton}>
           {teams ? "Copiar resumo e escalação" : "Copiar resumo"}
@@ -73,7 +73,7 @@ export function WhatsAppSummary({
           {showText ? "Ocultar texto" : "Ver texto"}
         </button>
       </div>
-      <p aria-live="polite" className="mt-2 text-label-md text-on-surface-variant">
+      <p aria-live="polite" className="mt-2 text-label text-fg-secondary">
         {copied ?? ""}
       </p>
       {showText ? (
@@ -84,7 +84,7 @@ export function WhatsAppSummary({
           value={text}
           rows={Math.min(24, text.split("\n").length + 1)}
           onFocus={(e) => e.currentTarget.select()}
-          className={`mt-2 w-full rounded-lg border border-outline-variant bg-surface-container-low p-3 font-mono text-label-md ${focusRing}`}
+          className={`mt-2 w-full rounded-lg border border-line-subtle bg-subtle p-3 font-mono text-label ${focusRing}`}
         />
       ) : null}
     </section>

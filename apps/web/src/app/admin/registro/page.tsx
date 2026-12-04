@@ -193,7 +193,7 @@ export default function RegistroPage() {
       {matches === null ? (
         <AdminLoading label="Carregando dias de pelada…" />
       ) : (
-        <label className="flex flex-col gap-1 text-label-md">
+        <label className="flex flex-col gap-1 text-label">
           Dia da pelada
           <select className={`${inputClass} w-full max-w-md`} value={matchId} onChange={(e) => setMatchId(e.target.value)}>
             {matches.length === 0 ? <option value="">Nenhum dia com sorteio</option> : null}
@@ -214,16 +214,16 @@ export default function RegistroPage() {
       ) : loadingDay && !day ? (
         <AdminLoading label="Carregando a súmula do dia…" />
       ) : round?.isLegacy ? (
-        <section className="rounded-xl bg-surface-container-low p-md">
-          <h2 className="text-headline-md">Rodada antiga (Time A/B)</h2>
-          <p className="mt-1 text-body-md">
+        <section className="rounded-xl bg-subtle p-md">
+          <h2 className="text-title">Rodada antiga (Time A/B)</h2>
+          <p className="mt-1 text-body">
             Placar {round.legacyHomeScore} x {round.legacyAwayScore}. Cores, goleiros e gols não eram registrados e ficam como indisponíveis.
           </p>
-          {round.bestPlayerName ? <p className="text-body-md">Craque: {playerDisplayName(round.bestPlayerName)}</p> : null}
+          {round.bestPlayerName ? <p className="text-body">Craque: {playerDisplayName(round.bestPlayerName)}</p> : null}
         </section>
       ) : !day ? (
         dayError ? (
-          <AdminEmpty action={<button type="button" className="min-h-11 text-label-md underline" onClick={() => load(matchId)}>Tentar de novo</button>}>
+          <AdminEmpty action={<button type="button" className="min-h-11 text-label underline" onClick={() => load(matchId)}>Tentar de novo</button>}>
             {dayError}
           </AdminEmpty>
         ) : null
@@ -249,13 +249,13 @@ export default function RegistroPage() {
       )}
 
       {round && !round.isLegacy && round.revisions.length > 0 ? (
-        <details className="rounded-lg border border-outline-variant bg-surface-container-lowest">
-          <summary className="flex min-h-11 cursor-pointer items-center px-md text-label-md">Histórico de revisões ({round.revisions.length})</summary>
-          <ol className="flex flex-col gap-1 px-md pb-md text-body-md">
+        <details className="rounded-lg border border-line-subtle bg-card">
+          <summary className="flex min-h-11 cursor-pointer items-center px-md text-label">Histórico de revisões ({round.revisions.length})</summary>
+          <ol className="flex flex-col gap-1 px-md pb-md text-body">
             {[...round.revisions]
               .sort((a, b) => b.revision - a.revision)
               .map((r) => (
-                <li key={r.revision} className="border-b border-outline-variant py-2 last:border-0">
+                <li key={r.revision} className="border-b border-line-subtle py-2 last:border-0">
                   <strong>Revisão {r.revision}</strong>
                   {r.isCurrent ? " (vigente)" : ""} · {new Date(r.createdAt).toLocaleString("pt-BR")} · {r.reason ? `Motivo: ${r.reason}` : "Fechamento original"}
                 </li>
