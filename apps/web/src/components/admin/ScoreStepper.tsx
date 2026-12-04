@@ -12,9 +12,9 @@ export function ScoreStepper({
   onChange,
   disabled,
 }: {
-  /** Rótulo visível (ex.: "Vermelho"). */
+  /** Rótulo visível (ex.: "Laranja"). */
   label: string;
-  /** Contexto para leitor de tela (ex.: "jogo 1, gols do Vermelho"). */
+  /** Contexto para leitor de tela (ex.: "jogo 1, gols do Laranja"). */
   ariaContext: string;
   value: number;
   onChange: (value: number) => void;

@@ -123,7 +123,7 @@ export default function SorteioPage() {
     <AdminShell
       moduleId="sorteio"
       title="Sorteio 3 Cores"
-      description="Vermelho, Preto e Verde. Primeiro equilibra a linha; depois, os goleiros. Goleiro forte não compensa linha fraca."
+      description="Laranja, Preto e Verde. Primeiro equilibra a linha; depois, os goleiros. Goleiro forte não compensa linha fraca."
     >
       {!loaded ? (
         <AdminLoading label="Carregando sorteio…" />

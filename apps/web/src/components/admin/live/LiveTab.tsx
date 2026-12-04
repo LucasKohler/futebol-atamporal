@@ -70,7 +70,7 @@ export function LiveTab({ day, busy, mutate, onGoToCheck }: { day: LiveDay; busy
   if (!LIVE_STATUSES.includes(day.matchStatus)) {
     return (
       <AdminEmpty action={<Link href="/admin/sorteio" className={primaryButton}>Ir para o sorteio</Link>}>
-        Confirme o sorteio de Vermelho, Preto e Verde para começar as partidas do dia.
+        Confirme o sorteio de Laranja, Preto e Verde para começar as partidas do dia.
       </AdminEmpty>
     );
   }

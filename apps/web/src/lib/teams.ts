@@ -4,24 +4,42 @@ import { playerDisplayName } from "./playerDisplayName";
 export type TeamStyle = {
   /** Rótulo sempre em texto: a cor nunca é a única pista. */
   label: string;
+  /** Só para conteúdo (resumo do WhatsApp); nunca como ícone de interface. */
   emoji: string;
-  /** Classes literais para o Tailwind detectar. */
+  /** Classes literais para o Tailwind detectar. O Preto leva contorno claro para aparecer no fundo escuro. */
   swatch: string;
   border: string;
-  /** Cor do time como variável CSS (pulso da borda no gol). */
+  /** Texto na cor do time com contraste AA sobre `surface`. */
+  text: string;
+  /** Cor do time como variável CSS (flash do card no gol). */
   cssColor: string;
 };
 
-/** Tokens do DS `team-*` (mesmos valores de antes). */
+/** team-colors: Laranja, Preto e Verde (tokens `team-*` do design system). */
+const ORANGE: TeamStyle = { label: "Laranja", emoji: "🟠", swatch: "bg-team-orange", border: "border-team-orange", text: "text-team-orange-text", cssColor: "var(--team-orange)" };
 const STYLES: Record<string, TeamStyle> = {
-  Vermelho: { label: "Vermelho", emoji: "🔴", swatch: "bg-team-red", border: "border-team-red", cssColor: "var(--team-red)" },
-  Preto: { label: "Preto", emoji: "⚫", swatch: "bg-team-black", border: "border-team-black", cssColor: "var(--team-black)" },
-  Verde: { label: "Verde", emoji: "🟢", swatch: "bg-team-green", border: "border-team-green", cssColor: "var(--team-green)" },
+  Laranja: ORANGE,
+  // Nome legado (antes de 12/2026): lido como Laranja até a migração rodar.
+  Vermelho: ORANGE,
+  Preto: { label: "Preto", emoji: "⚫", swatch: "bg-team-black ring-1 ring-fg-secondary", border: "border-fg-secondary", text: "text-fg", cssColor: "var(--team-black)" },
+  Verde: { label: "Verde", emoji: "🟢", swatch: "bg-team-green", border: "border-team-green", text: "text-team-green-text", cssColor: "var(--team-green)" },
 };
+
+/** Ordem fixa das cores no app. */
+export const TEAM_COLORS = ["Laranja", "Preto", "Verde"] as const;
 
 /** Estilo do time; sorteios antigos (Time A/B, sem cor) usam estilo neutro com o nome original. */
 export function teamStyle(team: Pick<DrawTeam, "color" | "name">): TeamStyle {
-  return (team.color && STYLES[team.color]) || { label: team.name, emoji: "⚪", swatch: "bg-outline", border: "border-outline", cssColor: "var(--border-control)" };
+  return (
+    (team.color && STYLES[team.color]) || {
+      label: team.name,
+      emoji: "⚪",
+      swatch: "bg-raised ring-1 ring-line-control",
+      border: "border-line-control",
+      text: "text-fg-secondary",
+      cssColor: "var(--border-control)",
+    }
+  );
 }
 
 /** Espelha RegistrationPolicy.IsLineupFrozen da API: partida iniciada ou aguardando fechamento. */
@@ -88,7 +106,7 @@ export function nextSwapSelection(
 export type SwapPreview = {
   playerA: string;
   playerB: string;
-  /** Frases do que muda, ex.: "Ana sai do Vermelho (linha) e vai para o Preto (gol)". */
+  /** Frases do que muda, ex.: "Ana sai do Laranja (linha) e vai para o Preto (gol)". */
   moves: string[];
   /** Escalação confirmada volta a prévia e precisa de nova confirmação. */
   invalidatesConfirmation: boolean;

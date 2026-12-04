@@ -31,8 +31,8 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 
 - [x] 5.1 [codex] Escrever testes de domínio e de migração: sorteio novo gera Laranja/Preto/Verde; banco semeado com "Vermelho" em `MatchTeams` migra para "Laranja" sem tocar nomes sem cor; leitura de "Vermelho" sai "Laranja". Verificar: testes falham antes da implementação.
 - [x] 5.2 [codex] Implementar `ThreeColorDraw.Colors = ["Laranja","Preto","Verde"]`, normalização na leitura (`ColorOf`) e migração EF Core (SQLite e PostgreSQL). Verificar: testes de 5.1 passam e `dotnet test` verde.
-- [ ] 5.3 [opencode] Atualizar `lib/teams.ts` para Laranja/Preto/Verde sem emoji (marcador com contorno no Preto, neutro para legado) e todos os usos de `team-red`. REF: spec `team-colors`. TESTES: `teams.test.ts` com os cenários de apresentação. ALVOS: `src/lib/teams.ts`, componentes que usam `teamStyle`. VALIDADOR: web.
-- [ ] 5.4 [claude] Atualizar `docs/DOMAIN_RULES.md` e `docs/API.md` (cores). Verificar: `grep -ri vermelho docs apps/web/src` só retorna a nota de compatibilidade.
+- [x] 5.3 [claude] (era [opencode]; assumida: lib compartilhada por várias telas) Atualizar `lib/teams.ts` para Laranja/Preto/Verde sem emoji (marcador com contorno no Preto, neutro para legado) e todos os usos de `team-red`. REF: spec `team-colors`. TESTES: `teams.test.ts` com os cenários de apresentação. ALVOS: `src/lib/teams.ts`, componentes que usam `teamStyle`. VALIDADOR: web.
+- [x] 5.4 [claude] Atualizar `docs/DOMAIN_RULES.md` e `docs/API.md` (cores). Verificar: `grep -ri vermelho docs apps/web/src` só retorna a nota de compatibilidade.
 
 ## 6. Home do jogador
 

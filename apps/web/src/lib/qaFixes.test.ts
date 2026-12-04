@@ -25,8 +25,8 @@ describe("troca no sorteio exige prévia e confirmação", () => {
     expect(second.swap).toEqual(["r2", "b2"]);
     const preview = swapPreview(draw("Draft"), "r2", "b2");
     expect(preview?.moves).toEqual([
-      "Beto sai do Vermelho (linha) e vai para o Preto (linha)",
-      "Duda sai do Preto (linha) e vai para o Vermelho (linha)",
+      "Beto sai do Laranja (linha) e vai para o Preto (linha)",
+      "Duda sai do Preto (linha) e vai para o Laranja (linha)",
     ]);
     expect(preview?.invalidatesConfirmation).toBe(false);
   });
@@ -34,7 +34,7 @@ describe("troca no sorteio exige prévia e confirmação", () => {
   it("em sorteio confirmado avisa que a confirmação será desfeita", () => {
     expect(swapPreview(draw("Confirmed"), "r1", "r2")).toMatchObject({
       invalidatesConfirmation: true,
-      moves: ["Ana sai do Vermelho (gol) e vai para o Vermelho (linha)", "Beto sai do Vermelho (linha) e vai para o Vermelho (gol)"],
+      moves: ["Ana sai do Laranja (gol) e vai para o Laranja (linha)", "Beto sai do Laranja (linha) e vai para o Laranja (gol)"],
     });
   });
 

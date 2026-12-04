@@ -75,6 +75,13 @@ Transições válidas são validadas no domínio (ex.: não sortear sem lista fe
 - **[H]** Sorteio: embaralhamento seeded + partição em N times minimizando diferença de soma de skills (busca local / greedy com random restarts). Persistido em `TeamDraw` com `Seed`.
 - Refazer gera novo seed e novo registro (ou versão); reload da página não regenera.
 
+### 7.1 Cores de time (team-colors, 12/2026)
+
+- O sorteio de 3 times usa **Laranja, Preto e Verde**, nessa ordem (`ThreeColorDraw.Colors`). Não existe time Vermelho.
+- A cor fica em `MatchTeam.Name`; súmulas referenciam times por id. A migração `RenameRedTeamToOrange` converte o histórico "Vermelho" → "Laranja".
+- Compatibilidade: `ThreeColorDraw.ColorOf` lê o nome legado "Vermelho" como "Laranja"; a API sempre responde "Laranja".
+- Cor de time é dado, nunca status. Sorteios antigos sem cor (Time A/B) mantêm o nome original e estilo neutro.
+
 ## 8. Pós-jogo e estatísticas
 
 - Fechamento único (`CloseMatch` use case) aplica presença, resultado, craque e ratings em transação.

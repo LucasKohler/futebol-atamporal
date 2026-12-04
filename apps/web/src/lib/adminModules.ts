@@ -49,7 +49,7 @@ export const ADMIN_MODULES: AdminModule[] = [
   {
     id: "sorteio",
     title: "Sorteio 3 Cores",
-    description: "Vermelho, Preto e Verde equilibrados, trocas e escalação para o WhatsApp.",
+    description: "Laranja, Preto e Verde equilibrados, trocas e escalação para o WhatsApp.",
     href: "/admin/sorteio",
     icon: "shuffle",
     order: 2,

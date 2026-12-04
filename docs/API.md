@@ -61,6 +61,8 @@ Rate limit: não aplicável neste tamanho de grupo.
 | GET/POST | `/api/matches/{id}/draw` |
 | POST | `/api/matches/{id}/draw/{drawId}/confirm` |
 | POST | `/api/matches/{id}/draw/{drawId}/swap` |
+
+Times do sorteio de 3 cores: `color` = `"Laranja"`, `"Preto"` ou `"Verde"` (`null` em sorteios antigos A/B).
 | GET | `/api/matches/{id}/result` |
 | POST | `/api/matches/{id}/result/close` |
 

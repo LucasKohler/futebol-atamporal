@@ -11,4 +11,5 @@ export { StickyTable, type Column } from "./StickyTable";
 export { ConfirmDialog } from "./Dialog";
 export { ToastProvider, useToast, type ToastTone } from "./Toast";
 export { EmptyState, Skeleton, SkeletonCard } from "./States";
+export { TeamDot } from "./TeamDot";
 export { Sheet } from "@/components/Sheet";

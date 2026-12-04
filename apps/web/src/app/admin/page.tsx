@@ -174,7 +174,7 @@ function kpis(data: HubData): Kpi[] {
       label: "Sorteio",
       value: m ? drawLabel : "—",
       tone: data.draw?.rosterChanged ? "warning" : undefined,
-      hint: data.draw && !data.draw.isLegacy ? "Vermelho, Preto e Verde" : undefined,
+      hint: data.draw && !data.draw.isLegacy ? "Laranja, Preto e Verde" : undefined,
     },
     {
       label: `Mensalidades (${competence})`,

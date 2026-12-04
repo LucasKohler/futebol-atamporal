@@ -58,8 +58,21 @@ const draw: Draw = {
 
 describe("teamStyle", () => {
   it("labels colors by text and falls back for legacy teams", () => {
-    expect(teamStyle({ color: "Vermelho", name: "Vermelho" })).toMatchObject({ label: "Vermelho", swatch: "bg-team-red", border: "border-team-red" });
-    expect(teamStyle({ color: null, name: "Time A" })).toMatchObject({ label: "Time A", emoji: "⚪" });
+    expect(teamStyle({ color: "Laranja", name: "Laranja" })).toMatchObject({ label: "Laranja", swatch: "bg-team-orange", text: "text-team-orange-text" });
+    expect(teamStyle({ color: null, name: "Time A" })).toMatchObject({ label: "Time A", swatch: "bg-raised ring-1 ring-line-control" });
+  });
+
+  it("nome legado Vermelho aparece como Laranja", () => {
+    expect(teamStyle({ color: "Vermelho", name: "Vermelho" }).label).toBe("Laranja");
+  });
+
+  it("Preto tem contorno claro para aparecer no fundo escuro", () => {
+    expect(teamStyle({ color: "Preto", name: "Preto" }).swatch).toContain("ring-fg-secondary");
+  });
+
+  it("nenhum estilo usa o token removido team-red", () => {
+    for (const c of ["Laranja", "Vermelho", "Preto", "Verde", null])
+      expect(JSON.stringify(teamStyle({ color: c, name: "X" }))).not.toContain("team-red");
   });
 });
 
@@ -72,7 +85,7 @@ describe("orderedMembers", () => {
 describe("buildTeamsSummary", () => {
   it("lists confirmed teams in color order without ratings or warnings", () => {
     expect(buildTeamsSummary(draw)).toBe(
-      ["", "🎽 Times", "🔴 Vermelho: Paulo (gol), Ana", "⚫ Preto: Gui (gol), Beto", "🟢 Verde: Caio, Duda · gol em rodízio"].join("\n"),
+      ["", "🎽 Times", "🟠 Laranja: Paulo (gol), Ana", "⚫ Preto: Gui (gol), Beto", "🟢 Verde: Caio, Duda · gol em rodízio"].join("\n"),
     );
     const text = buildTeamsSummary(draw)!;
     expect(text).not.toMatch(/7,5|7\.5|9|sem goleiro apto/);
