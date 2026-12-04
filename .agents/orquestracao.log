@@ -24,3 +24,4 @@
 2026-12-04 | redesign-stitch-dark-gold 11.2 testes de rankings (lib/rankings) | assumida (testes primeiro) | 1 | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold 2.3 useReducedMotion, faixa offline, toast no shell | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
 2026-12-04 | redesign-stitch-dark-gold 3.1 AppShell/AdminShell com cápsula dourada | assumida (shell compartilhado) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 3.2 central de avisos /avisos e sino-link | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)

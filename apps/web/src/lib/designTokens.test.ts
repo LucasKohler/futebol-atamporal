@@ -188,7 +188,6 @@ export const PENDING_MIGRATION = new Set<string>([
   "components/admin/pix/PixAdmin.tsx",
   "components/live/DayBoard.tsx",
   "components/live/PublicLiveDay.tsx",
-  "components/notifications/NotificationBell.tsx",
   "components/pix/PaymentsLink.tsx",
   "components/pix/PixCheckout.tsx",
 ]);

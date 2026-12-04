@@ -1,3 +1,4 @@
+import type { IconName } from "@/components/icons/iconPaths";
 import type { NotificationActionUrl } from "./api";
 
 /** Destinos permitidos (D8): comparação exata, depois de tirar espaços. */
@@ -258,3 +259,33 @@ export function revocationMessage(r: PushRevocation, context: "toggle" | "logout
   }
   return "Avisos no celular desativados neste aparelho. Eles continuam no sininho do app.";
 }
+
+/** app-navigation (Central de avisos): ícone de linha por categoria (emoji não é ícone de interface). */
+export const CATEGORY_SYMBOL: Record<string, IconName> = {
+  MatchOpen: "sports_soccer",
+  WaitlistPromoted: "arrow_upward",
+  DrawPublished: "shuffle",
+  MatchCompleted: "emoji_events",
+  RegistrationReminder: "event",
+  PaymentReminder: "payments",
+  AdminBroadcast: "campaign",
+};
+
+/** Título sem o emoji inicial que o servidor coloca (o ícone de linha já identifica a categoria). */
+export function plainTitle(title: string): string {
+  return title.replace(/^\s*(?:\p{Extended_Pictographic}️?\s*)+/u, "").trim();
+}
+
+/** Agrupa avisos em "Últimas 24 horas" e "Anteriores", mantendo a ordem recebida. */
+export function groupByPeriod<T extends { createdAt: string }>(items: T[], now: number): { label: string; items: T[] }[] {
+  const DAY = 24 * 60 * 60 * 1000;
+  const recent = items.filter((n) => now - Date.parse(n.createdAt) < DAY);
+  const older = items.filter((n) => !(now - Date.parse(n.createdAt) < DAY));
+  return [
+    { label: "Últimas 24 horas", items: recent },
+    { label: "Anteriores", items: older },
+  ].filter((g) => g.items.length > 0);
+}
+
+/** Evento de janela disparado quando a Central muda o estado de leitura (o sino recarrega o contador). */
+export const NOTIFICATIONS_CHANGED_EVENT = "fa-notifications-changed";

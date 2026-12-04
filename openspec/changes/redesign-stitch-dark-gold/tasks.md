@@ -20,7 +20,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 ## 3. Navegação e shell
 
 - [x] 3.1 [claude] Reescrever `AppShell` com cabeçalho (avatar com anel, logotipo, sino com contador e rótulo acessível) e barra inferior com cápsula deslizante e `safe-area`; `AdminShell` vira trilha "Admin › módulo" + abas dentro do mesmo shell; remover `AdminDrawer` (o `AdminConfirmButton` que ele exporta sai na 15.1, quando as telas que o usam já tiverem migrado para `ConfirmDialog`). Verificar: testes de `aria-current` por rota (incluindo `/admin/sorteio` → Partida) e E2E de navegação.
-- [ ] 3.2 [claude] Criar a rota `/avisos` (Central de avisos) com agrupamento por período, tempo relativo, "Marcar lidas", navegação ao destino e card de push. Verificar: testes de agrupamento/tempo relativo e E2E marcando todos como lidos.
+- [x] 3.2 [claude] Criar a rota `/avisos` (Central de avisos) com agrupamento por período, tempo relativo, "Marcar lidas", navegação ao destino e card de push. Verificar: testes de agrupamento/tempo relativo e E2E marcando todos como lidos.
 
 ## 4. Autenticação
 
