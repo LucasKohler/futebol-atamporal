@@ -63,7 +63,7 @@ Validador web: `cd apps/web && npm run lint && npm run typecheck && npm test && 
 ## 10. Dia de jogo do admin
 
 - [ ] 10.1 [opencode] (era [claude]; reskin com lógica existente) Refazer Sorteio 3 cores (`15`): equilíbrio, troca por dois toques, cancelar, refazer, copiar lista, semente e revelação em cascata. Verificar: testes de troca/recalculo de médias e da cascata (atrasos 0/40/80 ms).
-- [ ] 10.2 [claude] Refazer Súmula ao vivo (`16b`): placar eletrônico, alvos de 56 px, flash na cor do time, gol contra, desfazer com toast, rollback em falha, painel de pênaltis e defesas. Verificar: testes de `AnimatedScore`/`LiveTab` (teto 300 ms, rollback) e E2E lançando e desfazendo gol.
+- [x] 10.2 [claude] Refazer Súmula ao vivo (`16b`): placar eletrônico, alvos de 56 px, flash na cor do time, gol contra, desfazer com toast, rollback em falha, painel de pênaltis e defesas. Verificar: testes de `AnimatedScore`/`LiveTab` (teto 300 ms, rollback) e E2E lançando e desfazendo gol.
 - [x] 10.3 [opencode] Refazer Checagem do dia (`17`) no visual novo. REF: `17_checagem_do_dia_refinada`. TESTES: escrever antes o cenário de edição recalculando a tabela. ALVOS: `components/admin/live/DayCheckTab.tsx`, `GameEditor.tsx`. VALIDADOR: web.
 - [ ] 10.4 [claude] Refazer Fim e melhores (`18b`) com presença, prêmios com "Sem prêmio", resumo de diárias, diálogo "Concluir a pelada?" e celebração. Verificar: testes do resumo (avulsos x mensalistas) e E2E concluindo o dia.
 

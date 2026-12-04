@@ -77,13 +77,13 @@ export function TabRail<T extends string>({
       ref={ref}
       role="tablist"
       aria-label={label}
-      className="relative flex items-stretch gap-1 overflow-x-auto rounded-full bg-surface-container p-1 [scrollbar-width:none]"
+      className="relative flex items-stretch gap-1 overflow-x-auto rounded-full border border-line-subtle bg-subtle p-1 [scrollbar-width:none]"
       style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
     >
       {indicator ? (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute rounded-full bg-card shadow-elevation-1 transition-[left,width,top,height] duration-base ease-standard"
+          className="pointer-events-none absolute rounded-full bg-action shadow-glow-active transition-[left,width,top,height] duration-base ease-standard"
           style={indicator}
         />
       ) : null}
@@ -103,9 +103,9 @@ export function TabRail<T extends string>({
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(t.id)}
             onKeyDown={(e) => onKeyDown(e, i)}
-            className={`relative z-10 flex min-h-11 min-w-[6.5rem] flex-1 shrink-0 basis-0 items-center justify-center rounded-full px-3 py-1 text-center text-label-md leading-tight transition-colors duration-base ease-standard ${
-              active ? "text-on-surface" : "text-on-surface-variant"
-            } ${indicator ? "" : active ? "bg-card shadow-elevation-1" : ""} ${focusRing}`}
+            className={`relative z-10 flex min-h-11 min-w-[6.5rem] flex-1 shrink-0 basis-0 items-center justify-center rounded-full px-3 py-1 text-center text-label leading-tight transition-colors duration-base ease-standard ${
+              active ? "text-fg-on-brand" : "text-fg-secondary hover:text-fg"
+            } ${indicator ? "" : active ? "bg-action shadow-glow-active" : ""} ${focusRing}`}
           >
             <span>
               {t.label}

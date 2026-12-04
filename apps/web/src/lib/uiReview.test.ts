@@ -52,7 +52,7 @@ describe("Súmula: cor do time em cada botão", () => {
 
   it("cada botão de gol tem o ponto de 10 px da cor do time", () => {
     const live = src("components/admin/live/LiveTab.tsx");
-    expect(live).toContain('className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${style?.swatch ?? "bg-outline"}`}');
+    expect(live).toContain('className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${style?.swatch ?? "bg-raised"}`}');
   });
 });
 
