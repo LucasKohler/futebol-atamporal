@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FutebolAtemporal.Application.Payments;
+using FutebolAtemporal.Domain.Entities;
+using FutebolAtemporal.Domain.Enums;
 using FutebolAtemporal.Domain.Services;
 using FutebolAtemporal.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -281,6 +283,59 @@ public class PixMercadoPagoApiTests : IClassFixture<WebApplicationFactory<Progra
             Assert.Equal(JsonValueKind.Null, c.GetProperty("qrCode").ValueKind);
             Assert.Equal(JsonValueKind.Null, c.GetProperty("qrCodeBase64").ValueKind);
         });
+    }
+
+    [Fact]
+    public async Task Admin_pix_kpis_include_paid_and_pending_fines_but_not_waived()
+    {
+        var admin = CreateClient();
+        var (paidProfileId, groupId) = await RegisterAsync(CreateClient(), "11977770031", "Multa Paga");
+        var (pendingProfileId, _) = await RegisterAsync(CreateClient(), "11977770032", "Multa Pendente");
+        var (waivedProfileId, _) = await RegisterAsync(CreateClient(), "11977770033", "Multa Dispensada");
+        await LoginAdminAsync(admin);
+
+        var createMatch = await admin.PostAsJsonAsync("/api/matches", new
+        {
+            groupId,
+            title = "Pelada Multas",
+            startsAt = DateTimeOffset.UtcNow.AddDays(2),
+            location = "Arena Central",
+            playerLimit = 14
+        });
+        Assert.Equal(HttpStatusCode.OK, createMatch.StatusCode);
+        var matchId = (await createMatch.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var now = DateTimeOffset.UtcNow;
+            db.CancellationFines.AddRange(
+                new CancellationFine
+                {
+                    Id = Guid.NewGuid(), GroupId = groupId, MatchId = matchId, PlayerProfileId = paidProfileId,
+                    Amount = 15m, Status = PaymentStatus.Paid, PaymentSource = PaymentSource.Pix,
+                    LeftAt = now, DueAt = now.AddDays(1), PaidAt = now, CreatedAt = now, UpdatedAt = now
+                },
+                new CancellationFine
+                {
+                    Id = Guid.NewGuid(), GroupId = groupId, MatchId = matchId, PlayerProfileId = pendingProfileId,
+                    Amount = 20m, LeftAt = now, DueAt = now.AddDays(1), CreatedAt = now, UpdatedAt = now
+                },
+                new CancellationFine
+                {
+                    Id = Guid.NewGuid(), GroupId = groupId, MatchId = matchId, PlayerProfileId = waivedProfileId,
+                    Amount = 25m, Status = PaymentStatus.Exempt,
+                    LeftAt = now, DueAt = now.AddDays(1), CreatedAt = now, UpdatedAt = now
+                });
+            await db.SaveChangesAsync();
+        }
+
+        var overview = await (await admin.GetAsync($"/api/groups/{groupId}/payments/pix")).Content.ReadFromJsonAsync<JsonElement>();
+        var kpis = overview.GetProperty("kpis");
+        Assert.Equal(15m, kpis.GetProperty("receivedPix").GetDecimal());
+        Assert.Equal(1, kpis.GetProperty("paidByPixCount").GetInt32());
+        Assert.Equal(20m, kpis.GetProperty("pendingAmount").GetDecimal());
+        Assert.Equal(0, kpis.GetProperty("exemptCount").GetInt32());
     }
 
     [Fact]

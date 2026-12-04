@@ -446,9 +446,9 @@ public sealed class PixPaymentService : IPixPaymentService
         var charge = await _db.PixCharges.FirstOrDefaultAsync(c => c.Id == pixChargeId, ct)
             ?? throw new NotFoundException("Cobrança Pix não encontrada.");
 
-        var (actorMembership, actorProfile) = await AccessHelper.RequireMemberAsync(_db, userId, charge.GroupId, ct);
-        if (actorMembership.Role != GroupRole.Admin && actorProfile.Id != charge.PlayerProfileId)
-            throw new ForbiddenException("Você não tem permissão para alterar esta cobrança Pix.");
+        // Mesma guarda do simulate-approve: só admin pode alterar o estado da cobrança.
+        await AccessHelper.RequireMemberAsync(_db, userId, charge.GroupId, ct, adminOnly: true);
+
         if (!charge.IsSimulated)
             throw new NotFoundException("Cobrança Pix não encontrada no simulador.", "simulator_only");
 
@@ -885,6 +885,10 @@ public sealed class PixPaymentService : IPixPaymentService
         if (matchId is not null) feeQuery = feeQuery.Where(f => f.MatchId == matchId);
         var feePayments = await feeQuery.ToListAsync(ct);
 
+        var fineQuery = _db.CancellationFines.AsNoTracking().Where(f => f.GroupId == groupId);
+        if (matchId is not null) fineQuery = fineQuery.Where(f => f.MatchId == matchId);
+        var finePayments = await fineQuery.ToListAsync(ct);
+
         int effPending = 0, effApproved = 0, effExpired = 0, effCancelled = 0, effActive = 0;
         foreach (var c in allGroupCharges)
         {
@@ -899,6 +903,10 @@ public sealed class PixPaymentService : IPixPaymentService
 
         var allObligations = memPayments.Select(p => (p.Status, p.PaymentSource, p.Amount))
             .Concat(feePayments.Select(f => (f.Status, f.PaymentSource, f.Amount)))
+            // Multas pagas contam no recebido e pendentes/vencidas no aberto; dispensadas e canceladas ficam de fora.
+            .Concat(finePayments
+                .Select(f => (Status: FineStatus(f, now), f.PaymentSource, f.Amount))
+                .Where(f => f.Status is PaymentStatus.Paid or PaymentStatus.Pending or PaymentStatus.Overdue))
             .ToList();
 
         var paidByPixCount = allObligations.Count(o => o.Status == PaymentStatus.Paid && o.PaymentSource == PaymentSource.Pix);

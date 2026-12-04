@@ -53,14 +53,16 @@ public class PixSimulateExpireApiTests : IClassFixture<WebApplicationFactory<Pro
     }
 
     [Fact]
-    public async Task Owner_expires_pending_charge_in_simulator_and_can_generate_a_new_one()
+    public async Task Admin_expires_pending_charge_in_simulator_and_member_sees_it_expired()
     {
         var f = Factory(simulated: true);
-        var (_, member, outsider, chargeId) = await PendingChargeAsync(f);
+        var (admin, member, outsider, chargeId) = await PendingChargeAsync(f);
 
+        // Mesma guarda do simulate-approve: dono e demais membros comuns recebem proibido.
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PostAsync($"/api/payments/pix/{chargeId}/simulate-expire", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await outsider.PostAsync($"/api/payments/pix/{chargeId}/simulate-expire", null)).StatusCode);
 
-        var resp = await member.PostAsync($"/api/payments/pix/{chargeId}/simulate-expire", null);
+        var resp = await admin.PostAsync($"/api/payments/pix/{chargeId}/simulate-expire", null);
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
         var result = await resp.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Expired", result.GetProperty("charge").GetProperty("status").GetString());
@@ -68,6 +70,19 @@ public class PixSimulateExpireApiTests : IClassFixture<WebApplicationFactory<Pro
         var polled = await (await member.GetAsync($"/api/payments/pix/{chargeId}")).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Expired", polled.GetProperty("status").GetString());
         Assert.NotEqual("Paid", polled.GetProperty("obligationStatus").GetString());
+    }
+
+    [Fact]
+    public async Task Common_member_cannot_expire_own_charge()
+    {
+        var f = Factory(simulated: true);
+        var (_, member, _, chargeId) = await PendingChargeAsync(f);
+
+        var resp = await member.PostAsync($"/api/payments/pix/{chargeId}/simulate-expire", null);
+        Assert.Equal(HttpStatusCode.Forbidden, resp.StatusCode);
+
+        var polled = await (await member.GetAsync($"/api/payments/pix/{chargeId}")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Pending", polled.GetProperty("status").GetString());
     }
 
     [Fact]
