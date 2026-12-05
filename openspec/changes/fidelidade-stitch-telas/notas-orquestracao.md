@@ -1,7 +1,7 @@
 # Notas de orquestração: fidelidade-stitch-telas
 Sessão 1 | Claude (Opus 5.5) | 2026-12-05 | ADE: Orca run_c805f3df981b | branch: LucasKohler/feat/review-design
 Lote 1 fechado (1.1, 1.2, 1.3, 1.4 aceitas; 3/3 de código vindas de worker, 1ª tentativa).
-Próxima tarefa: conferir 5.2, 6.2 (em andamento, últimas de código); depois 7.1 (orquestrador) e revisão cruzada.
+Próxima tarefa: conferir 6.2 (última de código, ctx_f241788451b2); depois 7.1 (orquestrador) e revisão cruzada.
 
 ## Decisões (com o porquê)
 - Workers só têm shell `npm --prefix apps/web*` e git: playwright via `npm --prefix apps/web exec -- playwright ...`.
@@ -25,6 +25,7 @@ Próxima tarefa: conferir 5.2, 6.2 (em andamento, últimas de código); depois 7
 - 4.3: filtros Mês/Ano aparecem em Cores e Prêmios (spec exige, Stitch 21/22 não mostra); 05b com valores fora de ordem por causa da simulação.
 - 6.3: E2E de integração (admin, registration, payments) trocaram switch por button+aria-pressed; rodar a suíte integrada na 7.1. Dias abreviados no Select.
 - 4.4: card Avisos do Perfil ainda usa o PushToggle antigo (texto e botão primário); 07d mantém aviso de modo de teste.
+- 5.2: AdminShell mostra todos os chips de módulos acima do segmentado financeiro; Notificações mantém extras (3º lembrete, aviso iOS, 30 min, 'Ao tocar, abrir').
 - 2.3: linha da seção com rótulo à esquerda e contador à direita (Stitch invertido); seção "Anteriores" extra.
 - Recall no Hindsight da sessão 1 foi interrompido (sem resultado).
 
@@ -32,6 +33,6 @@ Próxima tarefa: conferir 5.2, 6.2 (em andamento, últimas de código); depois 7
 - (5.3 aceita)
 - ctx_f241788451b2: 6.2 (task_a736af5b3485), fst-6-2-sumula
 - (6.1 aceita)
-- ctx_bebc2449a887: 5.2 (task_52225fad0f04), fst-5-2-elenco-fin
+- (5.2 aceita; celular compacto no Elenco corrigido por mim, 8d0af50)
 - Briefings em %TEMP%/fst (common.md + tNN.md)
 - 3.1: ScreenTitle com `highlightBrand` opt-in; novos RankList, RoleBadge, ButtonPair, Button secondary-compact. 3.2: Select, TimeField, ToggleBadge, formatPhone em lib/phone.ts.
