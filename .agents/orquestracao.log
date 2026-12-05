@@ -126,3 +126,5 @@
 2026-12-05 | revisão web-src r1: implementação (multa pt-BR, voltar interno, QR indisponível, Pix confirmado) | aceita | ok (web 719, integração 74/74, 31 pares, jornada) | - | 1 | ctx_d3ebd05b78c9 | Claude
 2026-12-05 | revisão web-src r1: ponto decimal na multa ("15.50") | assumida | ok (web 719) | correção pequena | 1 | - | Claude
 2026-12-05 | revisão cruzada rodada 2 (acd4503..bf30538) | revisão | - | - | 2 | ctx_906f42bebf56 | Claude
+2026-12-05 | revisão r2: milhar malformado na multa e PNG antigo de par abortado | assumida | ok (web 722, stitch:pairs 31) | correção pequena | 1 | - | Claude
+2026-12-05 | revisão r2: Voltar após sair do app na mesma aba; data de aprovação na simulação | pendente | - | registrados no PR #10 para decisão do Lucas (limite de 2 rodadas) | 2 | ctx_906f42bebf56 | Claude
