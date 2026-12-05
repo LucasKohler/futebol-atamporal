@@ -99,3 +99,5 @@
 2026-12-05 | 2.2 AdminShell padrão Stitch | aceita | ok (npm lint/typecheck/test/build) | script worker:done fora dos ALVOS descartado no aceite | 1 | ctx_65c0560233c6 | Claude
 2026-12-05 | 2.1 AppShell e navegação | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_15fea03f4aeb | Claude
 2026-12-05 | 3.1 componentes base | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_0a7ecfec82bc | Claude
+2026-12-05 | 3.2 controles do tema | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_810c3978d35b | Claude
+2026-12-05 | 6.5 Reordenar fila subpágina | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_742da45a40f1 | Claude
