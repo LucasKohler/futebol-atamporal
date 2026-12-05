@@ -101,3 +101,4 @@
 2026-12-05 | 3.1 componentes base | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_0a7ecfec82bc | Claude
 2026-12-05 | 3.2 controles do tema | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_810c3978d35b | Claude
 2026-12-05 | 6.5 Reordenar fila subpágina | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_742da45a40f1 | Claude
+2026-12-05 | 2.3 Central de avisos subpágina | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_b8e739354678 | Claude
