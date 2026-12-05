@@ -2,19 +2,27 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { AdminShell } from "@/components/admin/AdminShell";
+import { AppShell } from "@/components/AppShell";
 import { focusRing } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
-import { Button, buttonClass, Card, EmptyState, Overline, SkeletonCard, StatusBadge, useToast } from "@/components/ui";
+import { Button, buttonClass, EmptyState, SkeletonCard, StatusBadge, useToast } from "@/components/ui";
 import { api, ApiError, type MatchDetail, type RegistrationPlayer } from "@/lib/api";
 import { moveItem, reorderMoves } from "@/lib/queueReorder";
 import { useSession } from "@/lib/useSession";
 
 const REASON = "Ajuste da ordem da fila pelo admin";
 
-/** match-registration-ui (tela nova "Reordenar fila"): setas para ajustar a prioridade e um único "Salvar". */
+/** Horário de entrada no fuso do grupo (HH:mm); `enteredAt` chega em ISO UTC e é opcional. */
+function enteredAtTime(instant: string | undefined, timeZone: string): string | null {
+  if (!instant) return null;
+  const date = new Date(instant);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone });
+}
+
+/** match-registration-ui (tela "Reordenar fila"): subpágina com setas para ajustar a prioridade e um único "Salvar". */
 export default function ReordenarFilaPage() {
-  const { group } = useSession();
+  const { group, user, loading, isAdmin } = useSession();
   const groupId = group?.id;
   const toast = useToast();
   const [detail, setDetail] = useState<MatchDetail | null>(null);
@@ -93,71 +101,110 @@ export default function ReordenarFilaPage() {
     }
   }
 
-  return (
-    <AdminShell moduleId="lista" title="Reordenar fila" description="Use as setas para ajustar a prioridade de entrada. Se abrir vaga, o 1º da fila é promovido.">
-      <div className="flex flex-col gap-4">
-        {error ? (
-          <p role="alert" className="rounded-control bg-danger-bg p-3 text-body text-danger">
-            {error}
-          </p>
-        ) : null}
-        {!loaded ? (
-          <SkeletonCard lines={4} label="Carregando a fila" />
-        ) : !detail ? (
-          <EmptyState icon="event" title="Nenhuma partida aberta">
-            Abra a lista da próxima pelada para gerenciar a fila.
-          </EmptyState>
-        ) : (
-          <Card>
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <Overline>Ordem atual da fila</Overline>
-                <p className="mt-1 text-body-strong text-fg">{detail.match.title || "Pelada de quinta"}</p>
-              </div>
-              <StatusBadge tone="warning">{order.length} na fila</StatusBadge>
+  const shell = (children: React.ReactNode, right?: React.ReactNode) => (
+    <AppShell variant="subpage" title="Reordenar fila" backHref="/partida" right={right}>
+      {children}
+    </AppShell>
+  );
+
+  // AdminShell replica esta checagem: sem sessão ainda carregando, só o esqueleto; sem admin, área restrita.
+  if (loading || !user) {
+    return shell(<SkeletonCard lines={4} label="Carregando a fila" />);
+  }
+  if (!isAdmin) {
+    return shell(
+      <div role="alert" className="rounded-card border border-line-subtle bg-card p-4">
+        <h1 className="text-title text-fg">Área restrita</h1>
+        <p className="mt-1 text-body text-fg-secondary">Só administradores do grupo acessam o painel de admin.</p>
+        <Link href="/" className={`mt-md inline-flex min-h-touch items-center text-button text-fg-brand underline ${focusRing}`}>
+          Voltar ao início
+        </Link>
+      </div>,
+    );
+  }
+
+  const timeZone = detail?.groupTimeZoneId ?? group?.timeZoneId ?? "UTC";
+
+  return shell(
+    <div className="flex min-h-[calc(100dvh-7rem)] flex-col gap-4 pb-2">
+      {error ? (
+        <p role="alert" className="rounded-control bg-danger-bg p-3 text-body text-danger">
+          {error}
+        </p>
+      ) : null}
+      {!loaded ? (
+        <SkeletonCard lines={4} label="Carregando a fila" />
+      ) : !detail ? (
+        <EmptyState icon="event" title="Nenhuma partida aberta">
+          Abra a lista da próxima pelada para gerenciar a fila.
+        </EmptyState>
+      ) : (
+        <>
+          <div className="flex items-start gap-2 rounded-control border border-line-subtle bg-subtle p-3">
+            <Icon name="swap_vert" className="text-fg-brand" />
+            <p className="text-pretty text-body text-fg-secondary">
+              Use as setas para ajustar a prioridade de entrada. Se abrir vaga, o 1º da fila é promovido.
+            </p>
+          </div>
+
+          <section className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-subtitle text-fg">Ordem atual da fila</h2>
+              <span className="truncate text-caption text-fg-muted">{detail.match.title || "Pelada de quinta"}</span>
             </div>
             {order.length === 0 ? (
-              <div className="mt-4">
-                <EmptyState icon="swap_vert" title="Fila vazia" />
-              </div>
+              <EmptyState icon="swap_vert" title="Fila vazia" />
             ) : (
-              <ol className="mt-4 flex flex-col gap-2">
-                {order.map((p, i) => (
-                  <li
-                    key={p.playerProfileId}
-                    className={`flex items-center gap-3 rounded-control bg-subtle px-3 py-2 ${moved === p.playerProfileId ? "fa-row-move" : ""}`}
-                  >
-                    <span className="w-8 shrink-0 font-display text-display-card text-fg-brand">{i + 1}º</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block break-words text-body-strong text-fg">{p.displayName}</span>
-                      <span className="text-caption text-fg-muted">{p.priorityClass === "Monthly" ? "Mensalista" : "Avulso"}</span>
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={`Subir ${p.displayName}`}
-                      disabled={i === 0 || saving}
-                      onClick={() => step(i, -1)}
-                      className={`press grid h-11 w-11 place-items-center rounded-full border border-line-control text-fg disabled:opacity-40 ${focusRing}`}
+              <ol className="divide-y divide-line-subtle/60 overflow-hidden rounded-card border border-line-subtle bg-card">
+                {order.map((p, i) => {
+                  const entered = enteredAtTime(p.enteredAt, timeZone);
+                  return (
+                    <li
+                      key={p.playerProfileId}
+                      className={`flex min-h-16 items-center justify-between gap-2 px-4 py-3 ${moved === p.playerProfileId ? "fa-row-move" : ""}`}
                     >
-                      <Icon name="arrow_upward" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Descer ${p.displayName}`}
-                      disabled={i === order.length - 1 || saving}
-                      onClick={() => step(i, 1)}
-                      className={`press grid h-11 w-11 place-items-center rounded-full border border-line-control text-fg disabled:opacity-40 ${focusRing}`}
-                    >
-                      <Icon name="arrow_downward" />
-                    </button>
-                  </li>
-                ))}
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          className={`w-6 shrink-0 font-display text-display-card italic tabular-nums ${i === 0 ? "text-fg-brand" : "text-fg-muted"}`}
+                        >
+                          {i + 1}º
+                        </span>
+                        <div className="min-w-0">
+                          <p className="break-words text-body-strong text-fg">{p.displayName}</p>
+                          <p className="text-caption text-fg-muted">
+                            {p.priorityClass === "Monthly" ? "Mensalista" : "Avulso"}
+                            {entered ? ` · entrou às ${entered}` : ""}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label={`Subir ${p.displayName}`}
+                          disabled={i === 0 || saving}
+                          onClick={() => step(i, -1)}
+                          className={`press grid h-11 w-11 place-items-center rounded-full border border-line-subtle bg-subtle text-fg transition-colors duration-instant ease-standard hover:bg-raised disabled:opacity-40 ${focusRing}`}
+                        >
+                          <Icon name="arrow_upward" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Descer ${p.displayName}`}
+                          disabled={i === order.length - 1 || saving}
+                          onClick={() => step(i, 1)}
+                          className={`press grid h-11 w-11 place-items-center rounded-full border border-line-subtle bg-subtle text-fg transition-colors duration-instant ease-standard hover:bg-raised disabled:opacity-40 ${focusRing}`}
+                        >
+                          <Icon name="arrow_downward" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ol>
             )}
-          </Card>
-        )}
-        {detail ? (
-          <>
+          </section>
+
+          <div className="sticky bottom-0 z-20 -mx-page-mobile mt-auto flex flex-col gap-2 bg-page px-page-mobile pb-1 pt-3">
             <Button fullWidth icon="check" onClick={save} disabled={!dirty} loading={saving}>
               Salvar ordem da fila
             </Button>
@@ -165,9 +212,14 @@ export default function ReordenarFilaPage() {
               <Icon name="person_add" />
               Adicionar convidado na fila
             </Link>
-          </>
-        ) : null}
-      </div>
-    </AdminShell>
+          </div>
+        </>
+      )}
+    </div>,
+    detail ? (
+      <StatusBadge tone="info" className="border border-line-subtle">
+        {order.length} na fila
+      </StatusBadge>
+    ) : null,
   );
 }

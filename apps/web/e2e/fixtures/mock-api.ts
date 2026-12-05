@@ -242,6 +242,7 @@ export function createState(options: MockOptions = {}): MockState {
     status: "Confirmed",
     priorityClass: i < 10 ? "Monthly" : "Casual",
     skillRating: null,
+    enteredAt: new Date(Date.UTC(2026, 11, 3, 12, i)).toISOString(),
   }));
 
   const match: MatchDetail = {
@@ -269,6 +270,7 @@ export function createState(options: MockOptions = {}): MockState {
       priorityClass: "Casual",
       waitlistPosition: i + 1,
       skillRating: null,
+      enteredAt: i === 0 ? "2026-12-04T15:08:00Z" : "2026-12-04T15:14:00Z",
     })),
     version: 1,
     groupTimeZoneId: TIME_ZONE,

@@ -23,8 +23,22 @@ vi.mock("@/lib/api", () => ({ api, ApiError }));
 
 import ReordenarFilaPage from "./page";
 
-const p = (id: string, name: string, cls = "Casual") => ({ registrationId: `r${id}`, playerProfileId: id, displayName: name, status: "Waitlisted", priorityClass: cls, skillRating: null });
-const detail = (wait: ReturnType<typeof p>[], version = 5) => ({ match: { id: "m1", title: "Pelada de quinta" }, version, waitlist: wait, confirmed: [] });
+const p = (id: string, name: string, cls = "Casual", enteredAt?: string) => ({
+  registrationId: `r${id}`,
+  playerProfileId: id,
+  displayName: name,
+  status: "Waitlisted",
+  priorityClass: cls,
+  skillRating: null,
+  enteredAt,
+});
+const detail = (wait: ReturnType<typeof p>[], version = 5, groupTimeZoneId?: string) => ({
+  match: { id: "m1", title: "Pelada de quinta" },
+  version,
+  waitlist: wait,
+  confirmed: [],
+  groupTimeZoneId,
+});
 
 beforeEach(() => {
   api.upcomingMatch.mockResolvedValue(detail([p("b", "Bruno"), p("r", "Rafael", "Monthly"), p("t", "Thiago")]));
@@ -38,8 +52,26 @@ describe("Reordenar fila", () => {
     render(<ReordenarFilaPage />);
     expect(await screen.findByText("Bruno")).toBeTruthy();
     expect(screen.getByText("Mensalista")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Reordenar fila" })).toBeTruthy();
+    expect(screen.getByText("3 na fila")).toBeTruthy();
+    expect(screen.getByText(/Use as setas para ajustar a prioridade de entrada/)).toBeTruthy();
     expect((screen.getByRole("button", { name: "Subir Bruno" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Descer Thiago" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("mostra o horário de entrada no fuso do grupo", async () => {
+    api.upcomingMatch.mockResolvedValue(
+      detail([p("b", "Bruno", "Casual", "2026-12-04T15:08:00Z")], 5, "America/Sao_Paulo"),
+    );
+    render(<ReordenarFilaPage />);
+    expect(await screen.findByText("Avulso · entrou às 12:08")).toBeTruthy();
+  });
+
+  it("sem enteredAt mostra só o vínculo", async () => {
+    render(<ReordenarFilaPage />);
+    await screen.findByText("Bruno");
+    expect(screen.getAllByText("Avulso")).toHaveLength(2);
+    expect(screen.queryByText(/entrou às/)).toBeNull();
   });
 
   it("salvar envia os movimentos com a versão esperada e mostra a nova ordem", async () => {
