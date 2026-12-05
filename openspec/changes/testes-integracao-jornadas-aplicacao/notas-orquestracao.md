@@ -1,6 +1,6 @@
 ﻿# Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Estado: 3.1 aceita com 2/2 no filtro sorteio. Próxima: 3.2 dia de jogo e fechamento.
+Estado: 3.2 aceita com 63/63. Próxima: 3.3 rankings e histórico.
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
@@ -24,12 +24,14 @@ Estado: 3.1 aceita com 2/2 no filtro sorteio. Próxima: 3.2 dia de jogo e fecham
 - 2.1 tentativa 1: executor fora dos alvos e reutilização da senha anterior. Tentativa 2: 22/22, mas recuperação ativa ausente. Lucas autorizou ampliar o escopo do executor para a tentativa 3.
 
 ## Pendências e dúvidas abertas
+- 3.2 acrescenta uma rodada concluída e uma mensalista. Em 3.3 medir deltas em relação ao baseline de temporada e isolar o estado vazio por período sem dados. O painel de pênaltis já aparece no empate, divergência registrada; falha de rede e animações continuam lacunas da matriz.
 - Home: PLAYER-HOME-01/-02 dependem de dados de temporada e seguem planejados para rankings/histórico. -06 tem divergência de apresentação de time/placar; -08 exige controle de tempo da API para gerar atraso. A rodada concluída da Home permanece no SQLite, use baseline ao testar rankings.
 - DOM-02: o documento de domínio (seção 4, item 5) prevê prioridade ao mensalista na promoção. Spec de aberturas e código promovem pela posição publicada. A matriz preserva a divergência, e a 5.2 deve reportá-la. A entrega de Web Push real e a paridade PostgreSQL seguem fora da evidência da suíte.
 - `dotnet` local é 9.0.101; Docker 29.9.3 está disponível. Usar container SDK 10 para validações da API.
 - PLAYER-PROFILE-UI-02 segue pendente para 4.2 (ativação com push simulado e API real).
 
 ## Workers em andamento (dispatch: tarefa)
+- 3.2 aceita na primeira tentativa (ctx_8f748e28f5f4). O checklist do worker não foi importado; o gate marcou 3.2 após verificar 63/63 e typecheck.
 - 2.1 aceita na terceira tentativa (ctx_8b6ff6048165). 24/24 integrados, em dois bancos isolados. Correção pequena no executor preserva filtro por arquivo, revalidado com 6/6.
 - 2.3 aceita na segunda tentativa (ctx_190537104b28). 31/31 confirmados. O cleanup restaura a agenda e cancela as novas partidas ativas; agenda originalmente sem local volta desativada com local fictício exigido pela API. Na 5.2, alterar a ordem mantendo isolados os cenários que alteram configurações do mesmo grupo. A matriz preserva as lacunas de materialização e aviso da agenda, redução de limite e promoção.
 
