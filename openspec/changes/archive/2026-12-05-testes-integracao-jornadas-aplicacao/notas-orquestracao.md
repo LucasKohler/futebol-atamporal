@@ -1,6 +1,6 @@
 # Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Estado: 17/17 tarefas aceitas. 5.1 comprovada em d5fc697: PR pulou a integração e despacho explícito executou 74 + 2 testes. Correção dos scanners revisada localmente; aguarda CI do PR #8.
+Estado: 17/17 tarefas aceitas. 5.1 comprovada em d5fc697: PR pulou a integração e despacho explícito executou 74 + 2 testes. Correção dos scanners publicada em 85ed72e. CI do PR #8 (47506915506) passou com zero achados nos três scanners e ci-required verde. Revisão Gemini ctx_69bdec6800e2 concluída sem achados no intervalo d5fc697..85ed72e.
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
