@@ -1,6 +1,6 @@
 ﻿# Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Estado: 2.4 aceita após gate de 40/40. Próxima: 2.5 Home e navegação.
+Estado: 2.5 aceita após 59/59 testes sem skips. Próxima: 3.1 sorteio.
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
@@ -18,10 +18,13 @@ Estado: 2.4 aceita após gate de 40/40. Próxima: 2.5 Home e navegação.
 - Pediu pull da `main`; feito por fast-forward até `e90ced6` antes da aplicação.
 
 ## Tentativas rejeitadas (tarefa: motivo)
+- 2.5 tentativa 2: worker reportou 59/59 e confirmou promoção pela Home. O cenário sem partida alterava uma partida alheia e o Hero sem dados exigia rodar antes de qualquer fechamento. Terceira tentativa inclui exclusivamente a limpeza na origem em fixtures.spec.ts e remove a suposição de zero rodadas.
+- 2.5 tentativa 1: 18/18 no filtro confirmados pelo orquestrador. Na suíte total INT-HOME-01 é ignorado devido a outra spec, e o caminho de atualização da Home para promoção precisa ser verificado.
 - 2.3 tentativa 1: agenda ativa e partidas remanescentes no grupo compartilhado podem alterar a próxima partida dos outros cenários. Corrigir isolamento antes do aceite.
 - 2.1 tentativa 1: executor fora dos alvos e reutilização da senha anterior. Tentativa 2: 22/22, mas recuperação ativa ausente. Lucas autorizou ampliar o escopo do executor para a tentativa 3.
 
 ## Pendências e dúvidas abertas
+- Home: PLAYER-HOME-01/-02 dependem de dados de temporada e seguem planejados para rankings/histórico. -06 tem divergência de apresentação de time/placar; -08 exige controle de tempo da API para gerar atraso. A rodada concluída da Home permanece no SQLite, use baseline ao testar rankings.
 - DOM-02: o documento de domínio (seção 4, item 5) prevê prioridade ao mensalista na promoção. Spec de aberturas e código promovem pela posição publicada. A matriz preserva a divergência, e a 5.2 deve reportá-la. A entrega de Web Push real e a paridade PostgreSQL seguem fora da evidência da suíte.
 - `dotnet` local é 9.0.101; Docker 29.9.3 está disponível. Usar container SDK 10 para validações da API.
 - PLAYER-PROFILE-UI-02 segue pendente para 4.2 (ativação com push simulado e API real).

@@ -4,8 +4,9 @@ import { adminClient, adminPhone, createMatch, loginInBrowser, newApiClient, pla
 test('INT-FIXTURE-01 dados criados pela API sobrevivem à recarga e a uma nova sessão', async ({ page }) => {
   const admin = await adminClient();
   const player = await playerClient();
-  const match = await createMatch(admin, { title: 'Pelada fixture persistente' });
+  let match: Awaited<ReturnType<typeof createMatch>> | null = null;
   try {
+    match = await createMatch(admin, { title: 'Pelada fixture persistente' });
     await loginInBrowser(page, player.phone);
     await expect(page).not.toHaveURL(/\/login$/);
     await page.reload();
@@ -35,7 +36,25 @@ test('INT-FIXTURE-01 dados criados pela API sobrevivem à recarga e a uma nova s
       await fresh.dispose();
     }
   } finally {
-    await player.client.dispose();
-    await admin.dispose();
+    try {
+      // Limpeza na origem: só a partida criada por este cenário, com status conferido
+      // antes e depois. As demais specs não herdam uma partida ativa da fixture.
+      if (match) {
+        const detail = await admin.get(`/api/matches/${match.id}`);
+        expect(detail.ok(), 'partida da fixture consultada para limpeza').toBe(true);
+        const status = (await detail.json()).match.status as string;
+        if (status !== 'Cancelled' && status !== 'Completed') {
+          expect(status, 'status da partida da fixture antes de cancelar').toBe('RegistrationOpen');
+          const cancelled = await admin.post(`/api/matches/${match.id}/transition`, { data: { status: 'Cancelled' } });
+          expect(cancelled.ok(), 'cancelar somente a partida criada pela fixture').toBe(true);
+          const after = await admin.get(`/api/matches/${match.id}`);
+          expect(after.ok()).toBe(true);
+          expect((await after.json()).match.status).toBe('Cancelled');
+        }
+      }
+    } finally {
+      await player.client.dispose();
+      await admin.dispose();
+    }
   }
 });

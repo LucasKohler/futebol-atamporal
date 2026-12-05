@@ -70,3 +70,6 @@
 2026-12-05 | 2.3 abertura e inscrição | rejeitada | ok (npm --prefix apps/web run test:integration, 31/31) | estado compartilhado da agenda e partidas sem limpeza | 1 | ctx_de88142c6eda | Codex
 2026-12-05 | 2.3 abertura e inscrição | aceita | ok (npm --prefix apps/web run test:integration, 31/31) | - | 2 | ctx_190537104b28 | Codex
 2026-12-05 | 2.4 fila e promoção | aceita | ok (npm --prefix apps/web run test:integration, 40/40) | - | 1 | ctx_a2dcec0462e3 | Codex
+2026-12-05 | 2.5 Home e navegação | rejeitada | ok (filtro Home e navegação, 18/18) | dependência de ordem na suíte completa e promoção na Home não exercitada | 1 | ctx_ad3b436fa34a | Codex
+2026-12-05 | 2.5 Home e navegação | rejeitada | não rodou (gate de revisão de isolamento) | cenário altera fixture alheia e Hero depende da ordem | 2 | ctx_4ae92719b76c | Codex
+2026-12-05 | 2.5 Home e navegação | aceita | ok (npm --prefix apps/web run test:integration, 59/59 sem skips; typecheck) | - | 3 | ctx_f35cc1a538e2 | Codex
