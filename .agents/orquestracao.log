@@ -123,3 +123,6 @@
 2026-12-05 | revisão web-src r1: 4 achados + cobertura | pendente | - | delegados (testes ctx_6b8fcd0b63b3, depois implementação) | 1 | ctx_1c84ad94f5f1 | Claude
 2026-12-05 | revisão web-src r1: testes de reprodução | aceita | ok (lint/typecheck; 6 falhas esperadas + cobertura do Desfazer) | - | 1 | ctx_6b8fcd0b63b3 | Claude
 2026-12-05 | revisão e2e r1: 5 correções (relógio fixo, espera por dado, Pix persistido, pares abortam sem CDN, Voltar) | aceita | ok (lint/typecheck; worker: 708 testes, 31 pares, integração home-navigation+notifications 23/23) | - | 1 | ctx_894d78e3361f | Claude
+2026-12-05 | revisão web-src r1: implementação (multa pt-BR, voltar interno, QR indisponível, Pix confirmado) | aceita | ok (web 719, integração 74/74, 31 pares, jornada) | - | 1 | ctx_d3ebd05b78c9 | Claude
+2026-12-05 | revisão web-src r1: ponto decimal na multa ("15.50") | assumida | ok (web 719) | correção pequena | 1 | - | Claude
+2026-12-05 | revisão cruzada rodada 2 (acd4503..bf30538) | revisão | - | - | 2 | ctx_906f42bebf56 | Claude

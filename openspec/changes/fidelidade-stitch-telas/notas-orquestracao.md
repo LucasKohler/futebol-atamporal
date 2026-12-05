@@ -1,7 +1,7 @@
 # Notas de orquestração: fidelidade-stitch-telas
 Sessão 1 | Claude (Opus 5.5) | 2026-12-05 | ADE: Orca run_c805f3df981b | branch: LucasKohler/feat/review-design
 Todas as tarefas aceitas, 7.1 verde (integração 74/74 após 7.1a).
-Próxima tarefa: tratar achados da revisão cruzada (Codex, 1ª rodada, commit revisado acd4503, intervalo main...acd4503).
+Próxima tarefa: tratar achados da revisão rodada 2 (Codex ctx_906f42bebf56, intervalo acd4503..bf30538). Rodada 1 resolvida.
 
 ## Estado da 7.1
 - ok: 31 pares, 320 px, jornada, web (708), API, integração 74/74. 7.1a: selo Expirado/Cancelado restaurado na folha Pix; vencimento com data e horário real.
@@ -37,7 +37,9 @@ Próxima tarefa: tratar achados da revisão cruzada (Codex, 1ª rodada, commit r
 - web-e2e (ctx_2b1946dda874): 5 achados procedentes, delegados (ctx_894d78e3361f, fst-rev-e2e).
 - web-src (ctx_1c84ad94f5f1): 4 achados procedentes (ALTA: multa 1.250,50 vira 0 ao salvar em Aberturas; Voltar com histórico externo; ícone como QR sem qrCodeBase64; dados do estado confirmado do Pix) + cobertura do Desfazer. Área sensível: testes (task_25dac1245bbf, ctx_6b8fcd0b63b3) e depois implementação (task_0636ae7d4c9d, iniciar após aceitar os testes).
 
+- Rodada 1 resolvida: web-src implementado (530f518) + ponto decimal na multa por mim; e2e (3ad487b); api (teste). Validação: web 719, integração 74/74, 31 pares, jornada.
+- Ressalva conhecida: a marca de navegação interna (sessionStorage) vale para a aba inteira; sair do app e voltar por link direto na mesma aba ainda usa router.back().
+
 ## Workers em andamento (dispatch: tarefa)
-- ctx_d3ebd05b78c9: implementação dos achados web-src (task_0636ae7d4c9d); testes aceitos (branch local fica com 6 testes vermelhos até aceitar; não fazer push antes)
-- (correções e2e r1 aceitas, 3ad487b)
+- ctx_906f42bebf56: revisão Codex rodada 2 (só leitura), commit revisado bf30538
 - PR em rascunho: #10. Pares antes/depois a anexar manualmente.
