@@ -113,3 +113,4 @@
 2026-12-05 | 5.3 Gerenciar lista | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_dca348b701ea | Claude
 2026-12-05 | 5.2 Elenco Financeiro Notificações admin | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_bebc2449a887 | Claude
 2026-12-05 | 5.2 ajuste celular do Elenco (formato compacto do spec) | assumida | ok (npm lint/typecheck/test/build) | correção pequena | 1 | - | Claude
+2026-12-05 | 6.2 Súmula Checagem Fim | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_f241788451b2 | Claude

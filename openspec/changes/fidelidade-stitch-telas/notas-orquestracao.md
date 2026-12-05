@@ -1,7 +1,7 @@
 # Notas de orquestração: fidelidade-stitch-telas
 Sessão 1 | Claude (Opus 5.5) | 2026-12-05 | ADE: Orca run_c805f3df981b | branch: LucasKohler/feat/review-design
 Lote 1 fechado (1.1, 1.2, 1.3, 1.4 aceitas; 3/3 de código vindas de worker, 1ª tentativa).
-Próxima tarefa: conferir 6.2 (última de código, ctx_f241788451b2); depois 7.1 (orquestrador) e revisão cruzada.
+Próxima tarefa: 7.1 verificação final (orquestrador); depois revisão cruzada.
 
 ## Decisões (com o porquê)
 - Workers só têm shell `npm --prefix apps/web*` e git: playwright via `npm --prefix apps/web exec -- playwright ...`.
@@ -26,12 +26,13 @@ Próxima tarefa: conferir 6.2 (última de código, ctx_f241788451b2); depois 7.1
 - 6.3: E2E de integração (admin, registration, payments) trocaram switch por button+aria-pressed; rodar a suíte integrada na 7.1. Dias abreviados no Select.
 - 4.4: card Avisos do Perfil ainda usa o PushToggle antigo (texto e botão primário); 07d mantém aviso de modo de teste.
 - 5.2: AdminShell mostra todos os chips de módulos acima do segmentado financeiro; Notificações mantém extras (3º lembrete, aviso iOS, 30 min, 'Ao tocar, abrir').
+- 6.2: Desfazer da Súmula agora remove o último gol da partida (antes: o último do lado); seletor Dia da pelada extra. E2E integração matchday alterado.
 - 2.3: linha da seção com rótulo à esquerda e contador à direita (Stitch invertido); seção "Anteriores" extra.
 - Recall no Hindsight da sessão 1 foi interrompido (sem resultado).
 
 ## Workers em andamento (dispatch: tarefa)
 - (5.3 aceita)
-- ctx_f241788451b2: 6.2 (task_a736af5b3485), fst-6-2-sumula
+- (6.2 aceita) — todas as tarefas de código aceitas
 - (6.1 aceita)
 - (5.2 aceita; celular compacto no Elenco corrigido por mim, 8d0af50)
 - Briefings em %TEMP%/fst (common.md + tNN.md)
