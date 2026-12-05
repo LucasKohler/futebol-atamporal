@@ -110,3 +110,4 @@
 2026-12-05 | 4.4 Perfil e Pagamentos | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_e13bf677ab4a | Claude
 2026-12-05 | 5.1 Central do admin | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_e5466493bf19 | Claude
 2026-12-05 | 6.1 Sorteio | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_9fc161b3e850 | Claude
+2026-12-05 | 5.3 Gerenciar lista | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_dca348b701ea | Claude

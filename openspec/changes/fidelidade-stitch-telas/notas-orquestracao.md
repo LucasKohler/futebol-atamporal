@@ -1,7 +1,7 @@
 # Notas de orquestração: fidelidade-stitch-telas
 Sessão 1 | Claude (Opus 5.5) | 2026-12-05 | ADE: Orca run_c805f3df981b | branch: LucasKohler/feat/review-design
 Lote 1 fechado (1.1, 1.2, 1.3, 1.4 aceitas; 3/3 de código vindas de worker, 1ª tentativa).
-Próxima tarefa: conferir 5.2, 5.3, 6.2 (em andamento, últimas de código); depois 7.1 (orquestrador) e revisão cruzada.
+Próxima tarefa: conferir 5.2, 6.2 (em andamento, últimas de código); depois 7.1 (orquestrador) e revisão cruzada.
 
 ## Decisões (com o porquê)
 - Workers só têm shell `npm --prefix apps/web*` e git: playwright via `npm --prefix apps/web exec -- playwright ...`.
@@ -29,7 +29,7 @@ Próxima tarefa: conferir 5.2, 5.3, 6.2 (em andamento, últimas de código); dep
 - Recall no Hindsight da sessão 1 foi interrompido (sem resultado).
 
 ## Workers em andamento (dispatch: tarefa)
-- ctx_dca348b701ea: 5.3 (task_d99eb1e39fdf), fst-5-3-gerenciar
+- (5.3 aceita)
 - ctx_f241788451b2: 6.2 (task_a736af5b3485), fst-6-2-sumula
 - (6.1 aceita)
 - ctx_bebc2449a887: 5.2 (task_52225fad0f04), fst-5-2-elenco-fin
