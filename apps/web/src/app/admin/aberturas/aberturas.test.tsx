@@ -188,6 +188,44 @@ describe("Aberturas da lista", () => {
     expect(api.saveRegistrationSchedule).not.toHaveBeenCalled();
   });
 
+  it.each(["0.500", "0.150", "0.500,00"])("milhar com zero à esquerda %s não salva", async (typed) => {
+    render(<AberturasPage />);
+    const input = (await screen.findByLabelText("Multa (R$)")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: typed } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
+    expect(await screen.findByText(/Informe um valor de multa válido/)).toBeTruthy();
+    expect(api.saveRegistrationSchedule).not.toHaveBeenCalled();
+  });
+
+  it.each(["-15,00", "-5.50"])("multa negativa %s não salva nem chama a API", async (typed) => {
+    render(<AberturasPage />);
+    const input = (await screen.findByLabelText("Multa (R$)")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: typed } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
+    expect(await screen.findByText(/Informe um valor de multa válido/)).toBeTruthy();
+    expect(api.saveRegistrationSchedule).not.toHaveBeenCalled();
+  });
+
+  it("multa inválida marca o campo com aria-invalid e descreve o erro; digitar de novo limpa o erro", async () => {
+    render(<AberturasPage />);
+    const input = (await screen.findByLabelText("Multa (R$)")) as HTMLInputElement;
+    expect(input.getAttribute("aria-invalid")).not.toBe("true");
+
+    fireEvent.change(input, { target: { value: "abc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
+
+    await waitFor(() => expect(input.getAttribute("aria-invalid")).toBe("true"));
+    const describedBy = input.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    const error = document.getElementById(describedBy!);
+    expect(error).not.toBeNull();
+    expect(error!.textContent).toMatch(/Informe um valor de multa válido/);
+
+    fireEvent.change(input, { target: { value: "15,00" } });
+    await waitFor(() => expect(input.getAttribute("aria-invalid")).not.toBe("true"));
+    expect(screen.queryByText(/Informe um valor de multa válido/)).toBeNull();
+  });
+
   it("multa inválida não salva e mostra erro de validação em vez de enviar zero", async () => {
     render(<AberturasPage />);
     const input = (await screen.findByLabelText("Multa (R$)")) as HTMLInputElement;

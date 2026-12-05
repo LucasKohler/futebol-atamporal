@@ -188,6 +188,56 @@ describe("AppShell modo subpage (app-navigation)", () => {
     expect(router.replace).not.toHaveBeenCalled();
   });
 
+  it("Voltar após link externo direto e recarga da subpágina cai na rota pai", async () => {
+    setHistoryLength(6);
+    pathname = "/";
+    render(<AppShell>x</AppShell>).unmount();
+    // Home → site externo → link direto para Aberturas: carga nova vinda de fora do app.
+    resetInternalNavigation();
+    const entries = vi.spyOn(performance, "getEntriesByType");
+    entries.mockReturnValue([{ type: "navigate" }] as unknown as PerformanceEntryList);
+    vi.spyOn(document, "referrer", "get").mockReturnValue("https://www.google.com/");
+    pathname = "/admin/aberturas";
+    render(<AppShell variant="subpage" title="Aberturas da lista" backHref="/partida">x</AppShell>).unmount();
+    // Recarga da subpágina: nova carga, mas a entrada anterior do histórico continua sendo o site externo.
+    resetInternalNavigation();
+    entries.mockReturnValue([{ type: "reload" }] as unknown as PerformanceEntryList);
+    render(<AppShell variant="subpage" title="Aberturas da lista" backHref="/partida">x</AppShell>);
+    await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(router.replace).toHaveBeenCalledWith("/partida");
+    expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it("Voltar com referrer de outra origem na mesma máquina (porta parecida) cai na rota pai", async () => {
+    setHistoryLength(4);
+    pathname = "/";
+    render(<AppShell>x</AppShell>).unmount();
+    // A marca da aba vem da Home; esta carga nova veio de outro site cuja URL só começa igual.
+    resetInternalNavigation();
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "navigate" }] as unknown as PerformanceEntryList);
+    vi.spyOn(document, "referrer", "get").mockReturnValue(`${window.location.origin}1/`);
+    pathname = "/admin/aberturas";
+    render(<AppShell variant="subpage" title="Aberturas da lista" backHref="/partida">x</AppShell>);
+    await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(router.replace).toHaveBeenCalledWith("/partida");
+    expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it("Voltar com referrer de domínio que só compartilha o prefixo cai na rota pai", async () => {
+    setHistoryLength(4);
+    pathname = "/";
+    render(<AppShell>x</AppShell>).unmount();
+    // A marca da aba vem da Home; o referrer tem a origem do app como prefixo, mas é outro domínio.
+    resetInternalNavigation();
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "navigate" }] as unknown as PerformanceEntryList);
+    vi.spyOn(document, "referrer", "get").mockReturnValue(`${window.location.origin}.evil.com/`);
+    pathname = "/admin/aberturas";
+    render(<AppShell variant="subpage" title="Aberturas da lista" backHref="/partida">x</AppShell>);
+    await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(router.replace).toHaveBeenCalledWith("/partida");
+    expect(router.back).not.toHaveBeenCalled();
+  });
+
   it("mantém o banner offline no modo subpage", () => {
     Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
     render(<AppShell variant="subpage" title="Avisos">x</AppShell>);
