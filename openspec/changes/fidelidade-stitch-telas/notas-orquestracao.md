@@ -35,9 +35,9 @@ Próxima tarefa: tratar achados da revisão cruzada (Codex, 1ª rodada, commit r
 ## Revisão cruzada (rodada 1, commit revisado acd4503)
 - api (ctx_61673a607e62): sem defeito. Achado 1 (move não coberto) corrigido por mim no teste. Achado 2 (nome da coluna no Up do Postgres) justificado: migração gerada pelo EF e teste compara modelo × snapshot nos dois provedores.
 - web-e2e (ctx_2b1946dda874): 5 achados procedentes, delegados (ctx_894d78e3361f, fst-rev-e2e).
-- web-src (ctx_1c84ad94f5f1): aguardando.
+- web-src (ctx_1c84ad94f5f1): 4 achados procedentes (ALTA: multa 1.250,50 vira 0 ao salvar em Aberturas; Voltar com histórico externo; ícone como QR sem qrCodeBase64; dados do estado confirmado do Pix) + cobertura do Desfazer. Área sensível: testes (task_25dac1245bbf, ctx_6b8fcd0b63b3) e depois implementação (task_0636ae7d4c9d, iniciar após aceitar os testes).
 
 ## Workers em andamento (dispatch: tarefa)
-- ctx_1c84ad94f5f1: revisão Codex web-src (só leitura)
+- ctx_6b8fcd0b63b3: testes dos achados web-src (task_25dac1245bbf)
 - ctx_894d78e3361f: correções e2e/scripts da revisão r1
 - PR em rascunho: #10. Pares antes/depois a anexar manualmente.
