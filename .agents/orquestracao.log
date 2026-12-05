@@ -57,3 +57,36 @@
 2026-12-04 | 3a revisao Codex (2045624, 5e07702) | ok (cobertura baixa anotada) | 1 | Orca ctx_97fc001f6e1a | Claude
 2026-12-04 | revisao Codex commits de CI (c1bc3e0, d2f5575) | 1 medio + 2 baixos abertos | 1 | Orca ctx_98a717136b8a | Claude
 2026-12-04 | correcoes da revisao de CI (allowlist por valor, exclude exato, /node_modules/) | assumida (CI) | 1 | Orca | Claude
+2026-12-04 | 1.1 matriz de cobertura | assumida | ok (contagem 132 cenários das specs em 14 capacidades; 136 linhas na matriz; git diff --check) | contrato/testes | 0 | - | Codex
+2026-12-04 | 1.2 executor web API SQLite | assumida | ok (npm --prefix apps/web run test:integration duas vezes; timeout forçado exit 1; npm --prefix apps/web run typecheck) | arquitetura | 0 | - | Codex
+2026-12-04 | 1.3 fixtures deterministicas | assumida | ok (npm --prefix apps/web run test:integration 3/3; npm --prefix apps/web run typecheck) | arquitetura | 0 | - | Codex
+2026-12-04 | 1.4 separar suite integrada | assumida | ok (npm --prefix apps/web run test:integration 3/3; timeout forçado exit 1; npm --prefix apps/web run typecheck) | arquitetura | 0 | - | Codex
+2026-12-04 | 2.2 grupo e perfil | aceita | ok (npm --prefix apps/web run test:integration -- group-profile.spec.ts, 6/6) | - | 1 | ctx_ec998015fa45 | Codex
+2026-12-04 | 2.1 acesso e sessão | rejeitada | não rodou (gate de escopo reprovado) | alteração fora dos alvos e recuperação sem troca de senha | 1 | ctx_befcd4dfde39 | Codex
+2026-12-05 | 2.1 acesso e sessão | pendente | ok (npm --prefix apps/web run test:integration, 22/22) | recuperação ativa pela web pendente, executor autorizado após o gate | 2 | ctx_b808495a0028 | Codex
+2026-12-05 | config delegação padrão OpenSpec | aceita | ok (openspec validate --strict, comparação com modelo e git diff --check) | - | 1 | ctx_2ee05235b7ea | Codex
+2026-12-05 | 2.1 filtro por arquivo no executor | assumida | ok (test:integration -- group-profile.spec.ts, 6/6) | correção pequena | 0 | - | Codex
+2026-12-05 | 2.1 acesso e sessão | aceita | ok (npm --prefix apps/web run test:integration, 24/24; typecheck) | - | 3 | ctx_8b6ff6048165 | Codex
+2026-12-05 | 2.3 abertura e inscrição | rejeitada | ok (npm --prefix apps/web run test:integration, 31/31) | estado compartilhado da agenda e partidas sem limpeza | 1 | ctx_de88142c6eda | Codex
+2026-12-05 | 2.3 abertura e inscrição | aceita | ok (npm --prefix apps/web run test:integration, 31/31) | - | 2 | ctx_190537104b28 | Codex
+2026-12-05 | 2.4 fila e promoção | aceita | ok (npm --prefix apps/web run test:integration, 40/40) | - | 1 | ctx_a2dcec0462e3 | Codex
+2026-12-05 | 2.5 Home e navegação | rejeitada | ok (filtro Home e navegação, 18/18) | dependência de ordem na suíte completa e promoção na Home não exercitada | 1 | ctx_ad3b436fa34a | Codex
+2026-12-05 | 2.5 Home e navegação | rejeitada | não rodou (gate de revisão de isolamento) | cenário altera fixture alheia e Hero depende da ordem | 2 | ctx_4ae92719b76c | Codex
+2026-12-05 | 2.5 Home e navegação | aceita | ok (npm --prefix apps/web run test:integration, 59/59 sem skips; typecheck) | - | 3 | ctx_f35cc1a538e2 | Codex
+2026-12-05 | 3.1 sorteio | aceita | ok (npm --prefix apps/web run test:integration -- --grep sorteio, 2/2) | - | 1 | ctx_4602c59e3b9f | Codex
+2026-12-05 | 3.2 dia de jogo e fechamento | aceita | ok (npm --prefix apps/web run test:integration, 63/63; typecheck) | - | 1 | ctx_8f748e28f5f4 | Codex
+2026-12-05 | 3.3 rankings e histórico | aceita | ok (test:integration -- --grep rankings ou histórico, 3/3; worker reportou 65/65 na suíte completa) | - | 1 | ctx_4081fd5b8ad7 | Codex
+2026-12-05 | 4.1 pagamentos e Pix | rejeitada | ok (test:integration -- --grep INT-PAYMENTS, 3/3) | limpeza sem verificação e evidência de auditoria insuficiente | 1 | ctx_d6dc614f8f43 | Codex
+2026-12-05 | 4.1 pagamentos e Pix | aceita | ok (test:integration -- --grep INT-PAYMENTS, 3/3; worker reportou 68/68 na suíte completa) | - | 2 | ctx_6b8922d30715 | Codex
+2026-12-05 | 4.2 avisos e inscrição push | aceita | ok (test:integration -- --grep INT-NOTIFICATIONS, 4/4; worker reportou 72/72 na suíte completa) | - | 1 | ctx_098a87c53320 | Codex
+2026-12-05 | 4.3 central administrativa | aceita | ok (test:integration -- --grep admin, 15/15; worker reportou 76/76 na suíte completa) | - | 1 | ctx_f608a99ab9f5 | Codex
+2026-12-05 | 5.1 integração no CI | rejeitada | não rodou (CI do PR pendente; defeito reproduzível no resumo) | caminho do relatório incorreto e dois arquivos fora do alvo | 1 | ctx_35f71564bd79 | Codex
+2026-12-05 | 5.1 integração no CI | pendente | não rodou (CI do PR pendente) | workflow revisado; falta evidência remota | 2 | ctx_c245a1413112 | Codex
+2026-12-05 | 5.2 correção de INT-PAYMENTS-02 | aceita | ok (cenário na suíte canônica confirmado; worker reportou shard 2/2 com 30/30 em duas execuções) | - | 1 | ctx_0029fb318e6b | Codex
+2026-12-05 | revisão cruzada Gemini | revisão | ok (d4c4414; 6 achados com evidência) | ajustes delegados, segunda rodada após correção | 1 | ctx_2fbdd3509338 | Codex
+2026-12-05 | correções da revisão Gemini | pendente | ok (node --check; Playwright apresentação --list, 6; resumo CI com fixtures; worker reportou INT-PAYMENTS 3/3 e provas de cancelamento) | suite final e revisão de correções pendentes | 2 | ctx_5f947597c2f6 | Codex
+2026-12-05 | revisão cruzada Gemini | revisão | ok (499541d; seis achados resolvidos e uma ressalva baixa) | filtro de apresentação ancorado em e2e/integration | 2 | ctx_ba2fc88a4640 | Codex
+2026-12-05 | ajuste do filtro de apresentação | assumida | ok (Playwright --list, 6; caminhos Windows e POSIX com ancestral integration) | correção pequena | 1 | - | Codex
+2026-12-05 | 5.2 aceitação local | aceita | ok (76/76 canônica e 76/76 em ordem diferente; lint, typecheck, 642 Vitest, build, 373 .NET) | - | 1 | - | Codex
+2026-12-05 | 5.1 integração sob demanda | pendente | ok (YAML e três combinações de gatilho) | aguardam CI do PR atualizado e despacho manual explícito | 1 | ctx_ab487db154b3 | Codex
+2026-12-05 | 5.1 integração sob demanda | aceita | ok (PR run 47504757554 skipped; despacho 47505604831 com 74+2 aprovados) | - | 1 | ctx_ab487db154b3 | Codex
