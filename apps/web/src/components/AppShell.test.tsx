@@ -36,7 +36,21 @@ beforeEach(() => {
 afterEach(() => {
   delete (window.history as unknown as Record<string, unknown>).length;
   window.history.replaceState(null, "", "/");
+  window.sessionStorage.clear();
   cleanup();
+});
+
+describe("AppShell voltar em carregamento novo (app-navigation)", () => {
+  // Primeiro AppShell montado nesta suíte: equivale a abrir a subpágina direto por link externo ou
+  // push, sem nenhuma navegação interna anterior — o histórico do navegador pode ter outras páginas.
+  it("Voltar vindo de fora do app com histórico do navegador cai na rota pai, sem sair do app", async () => {
+    setHistoryLength(4);
+    pathname = "/admin/aberturas";
+    render(<AppShell variant="subpage" title="Aberturas da lista" backHref="/partida">x</AppShell>);
+    await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(router.replace).toHaveBeenCalledWith("/partida");
+    expect(router.back).not.toHaveBeenCalled();
+  });
 });
 
 describe("AppShell (app-navigation)", () => {
@@ -121,20 +135,25 @@ describe("AppShell modo subpage (app-navigation)", () => {
     expect(screen.getByText("conteúdo")).toBeTruthy();
   });
 
-  it("Voltar da subpágina usa o histórico do app quando existe", async () => {
-    setHistoryLength(2);
-    render(<AppShell variant="subpage" title="Reordenar fila" backHref="/admin/fila">x</AppShell>);
-    await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
-    expect(router.back).toHaveBeenCalledTimes(1);
-    expect(router.replace).not.toHaveBeenCalled();
-  });
-
   it("Voltar da subpágina cai na rota pai sem histórico (link direto ou push)", async () => {
     setHistoryLength(1);
     render(<AppShell variant="subpage" title="Reordenar fila" backHref="/admin/fila">x</AppShell>);
     await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
     expect(router.replace).toHaveBeenCalledWith("/admin/fila");
     expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it("Voltar da subpágina usa o histórico do app quando houve navegação interna", async () => {
+    setHistoryLength(4);
+    pathname = "/";
+    const view = render(<AppShell>x</AppShell>);
+    // Navegação interna anterior (ex.: Início → Reordenar fila) mantém uma entrada do app para voltar.
+    pathname = "/admin/fila";
+    view.rerender(<AppShell>x</AppShell>);
+    view.rerender(<AppShell variant="subpage" title="Reordenar fila" backHref="/admin/fila">x</AppShell>);
+    await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(router.replace).not.toHaveBeenCalled();
   });
 
   it("mantém o banner offline no modo subpage", () => {

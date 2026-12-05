@@ -125,6 +125,31 @@ describe("Súmula ao vivo (16b)", () => {
     expect(api.addLiveGoal.mock.calls[0][2].goalId).toBe(api.addLiveGoal.mock.calls[1][2].goalId);
   });
 
+  it("Desfazer remove o gol mais recente da partida, de qualquer time", async () => {
+    api.removeLiveGoal.mockResolvedValue(day());
+    const mutate = vi.fn<Mutate>(async (fn) => {
+      await fn(7, day());
+      return true;
+    });
+    setup(
+      mutate,
+      day(
+        game({
+          goals: [
+            { id: "g-joao-1", playerProfileId: "joao", displayName: "João", ownGoal: false, teamCreditedId: "V" },
+            { id: "g-joao-2", playerProfileId: "joao", displayName: "João", ownGoal: false, teamCreditedId: "V" },
+            { id: "g-fabio-ultimo", playerProfileId: "fabio", displayName: "Fábio", ownGoal: false, teamCreditedId: "P" },
+          ],
+        }),
+      ),
+    );
+    const undo = screen.getByRole("button", { name: "Desfazer o último gol de Fábio" });
+    await act(async () => {
+      fireEvent.click(undo);
+    });
+    expect(api.removeLiveGoal).toHaveBeenCalledWith("m1", "g3", "g-fabio-ultimo", 7);
+  });
+
   it("desfazer avisa Gol desfeito", async () => {
     setup(vi.fn(() => Promise.resolve(true)));
     await act(async () => {

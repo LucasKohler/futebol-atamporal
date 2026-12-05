@@ -39,14 +39,28 @@ afterEach(() => {
 
 describe("Folha do Pix (07d)", () => {
   it("pendente: valor, Expira em, QR, código em mono, copiar como primário e verificação automática", () => {
-    render(<PixCheckout initialCharge={base()} />);
+    render(<PixCheckout initialCharge={base({ qrCodeBase64: "aGVsbG8=" })} />);
     expect(screen.getByText("R$ 25,00")).toBeTruthy();
     expect(screen.getByText(/Expira em/)).toBeTruthy();
+    expect(screen.getByAltText("QR Code Pix para escanear com o app do banco")).toBeTruthy();
     expect(screen.getByText("QR Code Pix gerado pelo Mercado Pago")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copiar código Pix" }).getAttribute("data-variant")).toBe("primary");
     expect(screen.getByRole("button", { name: /Já paguei \/ Verificar agora/ })).toBeTruthy();
     expect(screen.getByText("Consulta automática a cada 5 s.")).toBeTruthy();
     expect(screen.getByLabelText("Código Pix Copia e Cola").className).toContain("font-mono");
+  });
+
+  it("pendente sem QR gerado: nada de ícone no lugar do QR e aviso de QR indisponível, com copia e cola", () => {
+    const charge = base({ qrCodeBase64: null, qrCode: "00020126580014br.gov.bcb.pix0136sim" });
+    const { container } = render(<PixCheckout initialCharge={charge} />);
+    // Sem imagem do QR, um ícone grande no lugar finge um código escaneável (achado da revisão).
+    expect(container.querySelector('[data-icon="qr_code_2"]')).toBeNull();
+    expect(screen.queryByText("QR Code Pix gerado pelo Mercado Pago")).toBeNull();
+    expect(screen.getByText(/QR Code.*(indisponível|não (?:está )?disponível)/i)).toBeTruthy();
+    // O copia e cola continua disponível e copiável.
+    const code = screen.getByLabelText("Código Pix Copia e Cola") as HTMLTextAreaElement;
+    expect(code.value).toBe(charge.qrCode);
+    expect((screen.getByRole("button", { name: "Copiar código Pix" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("timer só muda de cor no fim", () => {
@@ -96,5 +110,23 @@ describe("Folha do Pix (07d)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Voltar para Meus Pagamentos" }));
     expect(done).toHaveBeenCalled();
     expect(settled).toHaveBeenCalledTimes(1);
+  });
+
+  it("confirmado mostra valor pago, descrição e data/hora de aprovação quando a API fornece", () => {
+    render(
+      <PixCheckout
+        initialCharge={base({
+          status: "Approved",
+          obligationStatus: "Paid",
+          approvedAt: "2026-11-29T14:05:00",
+          description: "Pelada de quinta · Diária",
+        })}
+      />,
+    );
+    const sheet = screen.getByRole("status");
+    expect(sheet.textContent).toContain("R$ 25,00");
+    expect(sheet.textContent).toContain("Pelada de quinta · Diária");
+    expect(sheet.textContent).toMatch(/29\/11\/2026/);
+    expect(sheet.textContent).toMatch(/14:05/);
   });
 });

@@ -143,6 +143,39 @@ describe("Aberturas da lista", () => {
     );
   });
 
+  it("multa salva de 1250,5 aparece como 1.250,50 e volta intacta ao salvar sem tocar no campo", async () => {
+    api.registrationSchedule.mockResolvedValue({ ...schedule, cancellationFineAmount: 1250.5 });
+    render(<AberturasPage />);
+    const input = (await screen.findByLabelText("Multa (R$)")) as HTMLInputElement;
+    expect(input.value).toBe("1.250,50");
+    fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
+    await waitFor(() =>
+      expect(api.saveRegistrationSchedule).toHaveBeenCalledWith("g1", expect.objectContaining({ cancellationFineAmount: 1250.5 })),
+    );
+  });
+
+  it.each(["1.250,50", "1250,50"])("digitar %s no campo de multa envia 1250.5", async (typed) => {
+    render(<AberturasPage />);
+    const input = (await screen.findByLabelText("Multa (R$)")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: typed } });
+    expect(input.value).toBe(typed);
+    fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
+    await waitFor(() =>
+      expect(api.saveRegistrationSchedule).toHaveBeenCalledWith("g1", expect.objectContaining({ cancellationFineAmount: 1250.5 })),
+    );
+  });
+
+  it("multa inválida não salva e mostra erro de validação em vez de enviar zero", async () => {
+    render(<AberturasPage />);
+    const input = (await screen.findByLabelText("Multa (R$)")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "abc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
+    await waitFor(() => expect(api.saveRegistrationSchedule).not.toHaveBeenCalled());
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/multa/i);
+    expect(alert.textContent).toMatch(/válid/i);
+  });
+
   it("jogador sem papel de admin vê a área restrita", async () => {
     session.current = { ...session.admin, isAdmin: false };
     render(<AberturasPage />);
