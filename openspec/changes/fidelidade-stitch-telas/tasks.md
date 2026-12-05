@@ -41,7 +41,7 @@ Validador web: `npm --prefix apps/web ci` (worktree novo) e depois `cd apps/web 
 
   TESTES: cenários do spec `rankings-ui` ("Link direto" continua passando). ALVOS: `app/rankings/page.tsx`. VALIDADOR: web + pares.
 - [ ] 4.4 [opencode] Perfil (`06`) e Pagamentos (`07`, `07d`): StatCard e selo de papel; card da diária com o selo no canto superior direito e o valor na mesma linha do vencimento; folha Pix igual a `07d`; textos fixos do Stitch. ALVOS: `app/perfil/page.tsx`, `app/pagamentos/page.tsx`, `components/pix/*`. VALIDADOR: web + pares.
-- [ ] 4.5 [opencode] Login, Cadastro, Configuração inicial e Esqueci a senha (`01`, `02`, `24`, `24b`): espaçamentos, subtítulo do grupo com local, "ADMIN" sem destaque e textos fixos. Mantém "28 dias". ALVOS: `app/login`, `app/cadastro`, `app/configuracao-inicial`. VALIDADOR: web + pares.
+- [x] 4.5 [opencode] Login, Cadastro, Configuração inicial e Esqueci a senha (`01`, `02`, `24`, `24b`): espaçamentos, subtítulo do grupo com local, "ADMIN" sem destaque e textos fixos. Mantém "28 dias". ALVOS: `app/login`, `app/cadastro`, `app/configuracao-inicial`. VALIDADOR: web + pares.
 
 ## 5. Lote 5: telas do admin (gestão)
 

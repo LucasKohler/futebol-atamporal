@@ -1,7 +1,7 @@
 # Notas de orquestração: fidelidade-stitch-telas
 Sessão 1 | Claude (Opus 5.5) | 2026-12-05 | ADE: Orca run_c805f3df981b | branch: LucasKohler/feat/review-design
 Lote 1 fechado (1.1, 1.2, 1.3, 1.4 aceitas; 3/3 de código vindas de worker, 1ª tentativa).
-Próxima tarefa: conferir 4.4, 4.5, 5.1, 5.3 (em andamento). Fila: 5.2, 6.1, 6.2; depois 7.1.
+Próxima tarefa: conferir 4.4, 5.1, 5.3, 6.1 (em andamento). Fila: 5.2, 6.2; depois 7.1.
 
 ## Decisões (com o porquê)
 - Workers só têm shell `npm --prefix apps/web*` e git: playwright via `npm --prefix apps/web exec -- playwright ...`.
@@ -30,7 +30,7 @@ Próxima tarefa: conferir 4.4, 4.5, 5.1, 5.3 (em andamento). Fila: 5.2, 6.1, 6.2
 ## Workers em andamento (dispatch: tarefa)
 - ctx_dca348b701ea: 5.3 (task_d99eb1e39fdf), fst-5-3-gerenciar
 - ctx_e13bf677ab4a: 4.4 (task_cb594db545f3), fst-4-4-perfil-pagamentos
-- ctx_113fae24a4ef: 4.5 (task_7cebccd67412), fst-4-5-acesso
+- ctx_9fc161b3e850: 6.1 (task_fb1b24a7ad90), fst-6-1-sorteio
 - ctx_e5466493bf19: 5.1 (task_d415bffc986d), fst-5-1-central
 - Briefings em %TEMP%/fst (common.md + tNN.md)
 - 3.1: ScreenTitle com `highlightBrand` opt-in; novos RankList, RoleBadge, ButtonPair, Button secondary-compact. 3.2: Select, TimeField, ToggleBadge, formatPhone em lib/phone.ts.
