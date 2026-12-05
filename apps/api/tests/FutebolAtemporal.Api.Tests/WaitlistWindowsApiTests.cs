@@ -329,6 +329,14 @@ public class WaitlistWindowsApiTests : IClassFixture<WebApplicationFactory<Progr
         var requeued = await ReadAsync(await admin.GetAsync(route));
         Assert.Equal(new[] { dId, cId }, Ids(requeued, "waitlist"));
         Assert.Equal(new[] { t0.AddMinutes(3), t0.AddMinutes(5) }, EnteredAt(requeued, "waitlist"));
+
+        // Reordenar pelo admin não reinicia o horário de entrada de ninguém.
+        _clock.Now = t0.AddMinutes(6);
+        var moved = await ReadAsync(await admin.PostAsJsonAsync($"{route}/waitlist/move",
+            new { playerProfileId = cId, targetPosition = 1, expectedVersion = Version(requeued), reason = Reason }));
+        Assert.Equal(new[] { cId, dId }, Ids(moved, "waitlist"));
+        Assert.Equal(new[] { t0.AddMinutes(5), t0.AddMinutes(3) }, EnteredAt(moved, "waitlist"));
+        Assert.All(EnteredAt(moved, "waitlist"), at => Assert.Equal(TimeSpan.Zero, at.Offset));
     }
 
     private static DateTimeOffset[] EnteredAt(JsonElement detail, string list)
