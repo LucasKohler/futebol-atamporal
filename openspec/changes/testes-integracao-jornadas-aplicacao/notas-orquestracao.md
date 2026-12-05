@@ -1,6 +1,6 @@
 # Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Estado: 5.1 workflow revisado, pendente de CI do PR. 5.2 revelou falha de sincronização em Pagamentos na execução alternativa.
+Estado: 5.1 aguardando CI do PR. Correção de INT-PAYMENTS-02 revisada; rodadas finais da 5.2 em andamento.
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
@@ -26,6 +26,8 @@ Estado: 5.1 workflow revisado, pendente de CI do PR. 5.2 revelou falha de sincro
 - 2.1 tentativa 1: executor fora dos alvos e reutilização da senha anterior. Tentativa 2: 22/22, mas recuperação ativa ausente. Lucas autorizou ampliar o escopo do executor para a tentativa 3.
 
 ## Pendências e dúvidas abertas
+- Gate web em 71baaef: lint, typecheck, 642 testes e build aprovados. API com SDK 10 via Docker: 226 testes de domínio e 147 da API aprovados. A matriz registra os casos de agenda comprovados em nível de API e os limites das jornadas web.
+- Rodadas finais 5.2: logs em %TEMP%/fa-52-final-730fb685ec3c42e1a90947b6a585feaf. Publicação do PR aguarda aval do Lucas conforme REVIEW.md.
 - 5.2 em bac1296: execução canônica 74 + 2 verdes. Ordem alternativa começou pelo shard 2 (29/30, INT-PAYMENTS-02 falhou aguardando a linha da diária após troca de rodada); shard 1 passou 44 + 2. Logs em %TEMP%/fa-52-bac1296-f18fac267be24c3c88130f009dcff0e4.
 - 4.1: modo sem simulador, auditoria da dispensa, lembrete, devolução, atualização de Pix e casos negativos da multa seguem com cobertura parcial ou planejada na matriz. Pagamentos simulados deixam registros no SQLite descartável.
 - 3.3: liderança isolada e empate em prêmios seguem sem cenário integrado, assim como as estatísticas específicas do Hero PLAYER-HOME-01/-02. Cor sem rodada aparece com zero; a mensagem vazia aparece em Últimas rodadas.
@@ -36,6 +38,7 @@ Estado: 5.1 workflow revisado, pendente de CI do PR. 5.2 revelou falha de sincro
 - 4.2 cobre PLAYER-PROFILE-UI-02 com inscrição e desativação pela API real, navegador e transporte simulados. Aviso da janela agendada REGISTRATION-OPENINGS-07 permanece planejado.
 
 ## Workers em andamento (dispatch: tarefa)
+- Correção de INT-PAYMENTS-02 (ctx_0029fb318e6b): worker validou 30/30 em duas execuções do shard 2 e 1/1 no filtro. Orquestrador confirmou o cenário na suíte canônica em andamento. A corrida de respostas no produto segue registrada na matriz.
 - 5.1 segunda tentativa (ctx_c245a1413112, ddb1327) trouxe só o workflow, com fases e relatórios separados. O aceite depende do CI do PR; checklist segue aberto.
 - 4.3 aceita no despacho ctx_f608a99ab9f5. 15/15 no filtro admin confirmados pelo orquestrador, incluindo os quatro novos cenários. Worker reportou 76/76 na suíte completa. A matriz registra o feedback ausente em Aberturas e a auditoria sem leitura pública.
 - 4.2 aceita no despacho ctx_098a87c53320. 4/4 no filtro confirmados pelo orquestrador; worker reportou 72/72 na suíte completa, sem skips.

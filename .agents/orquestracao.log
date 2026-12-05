@@ -82,3 +82,4 @@
 2026-12-05 | 4.3 central administrativa | aceita | ok (test:integration -- --grep admin, 15/15; worker reportou 76/76 na suíte completa) | - | 1 | ctx_f608a99ab9f5 | Codex
 2026-12-05 | 5.1 integração no CI | rejeitada | não rodou (CI do PR pendente; defeito reproduzível no resumo) | caminho do relatório incorreto e dois arquivos fora do alvo | 1 | ctx_35f71564bd79 | Codex
 2026-12-05 | 5.1 integração no CI | pendente | não rodou (CI do PR pendente) | workflow revisado; falta evidência remota | 2 | ctx_c245a1413112 | Codex
+2026-12-05 | 5.2 correção de INT-PAYMENTS-02 | aceita | ok (cenário na suíte canônica confirmado; worker reportou shard 2/2 com 30/30 em duas execuções) | - | 1 | ctx_0029fb318e6b | Codex

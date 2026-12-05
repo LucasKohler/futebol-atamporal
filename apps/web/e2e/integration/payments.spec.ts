@@ -650,11 +650,49 @@ test.describe('Pagamentos e Pix', () => {
 
       await page.context().clearCookies();
       await login(page, adminPhone);
+      const groupId = group.id;
       await page.goto('/admin/mensalistas');
+      // A aba monta a rodada padrão e dispara fees/fines dela; trocar antes dessa carga terminar
+      // deixa a resposta antiga repor o estado e a rodada nova nunca aparece (corrida do painel).
+      const initialFeesResponse = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'GET' && /^\/api\/groups\/[^/]+\/matches\/[^/]+\/fees$/.test(new URL(response.url()).pathname),
+      );
+      const initialFinesResponse = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'GET' && /^\/api\/groups\/[^/]+\/matches\/[^/]+\/fines$/.test(new URL(response.url()).pathname),
+      );
       await page.getByRole('tab', { name: 'Diárias' }).click();
       const roundSelect = page.locator('#rodada');
       await expect(roundSelect).toBeVisible();
-      await roundSelect.selectOption(match.id);
+      await expect(roundSelect).not.toHaveValue('');
+      const [initialFees, initialFines] = await Promise.all([initialFeesResponse, initialFinesResponse]);
+      const initialRound = await roundSelect.inputValue();
+      expect(initialFees.status()).toBe(200);
+      expect(initialFines.status()).toBe(200);
+      expect(new URL(initialFees.url()).pathname).toBe(`/api/groups/${groupId}/matches/${initialRound}/fees`);
+      expect(new URL(initialFines.url()).pathname).toBe(`/api/groups/${groupId}/matches/${initialRound}/fines`);
+      // O skeleton só some quando fees e fines da rodada inicial já estão aplicados no estado.
+      const loading = page.getByRole('status', { name: 'Carregando diárias da rodada' });
+      await expect(loading).toHaveCount(0);
+      if (initialRound !== match.id) {
+        const targetFeesResponse = page.waitForResponse(
+          (response) =>
+            response.request().method() === 'GET' &&
+            new URL(response.url()).pathname === `/api/groups/${groupId}/matches/${match.id}/fees`,
+        );
+        const targetFinesResponse = page.waitForResponse(
+          (response) =>
+            response.request().method() === 'GET' &&
+            new URL(response.url()).pathname === `/api/groups/${groupId}/matches/${match.id}/fines`,
+        );
+        await roundSelect.selectOption(match.id);
+        const [targetFees, targetFines] = await Promise.all([targetFeesResponse, targetFinesResponse]);
+        expect(targetFees.status()).toBe(200);
+        expect(targetFines.status()).toBe(200);
+        await expect(loading).toHaveCount(0);
+      }
+      await expect(roundSelect).toHaveValue(match.id);
       const adminFeeRow = page.locator(`[data-pix-item="d:${me.playerProfileId}"]`);
       await expect(adminFeeRow).toBeVisible();
       await adminFeeRow.getByRole('button', { name: `Mais ações da diária de ${player.name}` }).click();
