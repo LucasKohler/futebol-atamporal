@@ -1406,14 +1406,14 @@ export async function mockApi(page: Page, s: MockState): Promise<void> {
       if (action === "/simulate-approve" && method === "POST") {
         charge.status = "Approved";
         charge.obligationStatus = "Paid";
-        charge.approvedAt = new Date().toISOString();
+        charge.approvedAt = new Date(nowMs()).toISOString();
         charge.mpPaymentId = "mp-simulator-1";
         return json(route, { charge, obligationStatus: "Paid", wasUpdated: true, message: "Pix aprovado no simulador." } satisfies PixVerifyResult);
       }
       if (action === "/simulate-expire" && method === "POST") {
         charge.status = "Expired";
         charge.obligationStatus = "Overdue";
-        charge.expiresAt = new Date().toISOString();
+        charge.expiresAt = new Date(nowMs()).toISOString();
         return json(route, { charge, obligationStatus: "Overdue", wasUpdated: true, message: "Pix expirado no simulador." } satisfies PixVerifyResult);
       }
       return json(route, { message: "Ação Pix não simulada" }, 404);

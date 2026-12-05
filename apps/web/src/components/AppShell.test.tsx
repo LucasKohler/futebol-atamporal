@@ -19,7 +19,7 @@ vi.mock("@/components/pwa/InstallAppBanner", () => ({ InstallAppBanner: () => nu
 vi.mock("@/lib/api", () => ({ api: { readNotification: vi.fn(() => Promise.resolve()) } }));
 
 import { api } from "@/lib/api";
-import { AppShell } from "./AppShell";
+import { AppShell, resetInternalNavigation } from "./AppShell";
 
 /** Testa o voltar com e sem histórico do app (jsdom começa com length 1). */
 function setHistoryLength(length: number) {
@@ -36,7 +36,9 @@ beforeEach(() => {
 afterEach(() => {
   delete (window.history as unknown as Record<string, unknown>).length;
   window.history.replaceState(null, "", "/");
+  resetInternalNavigation();
   window.sessionStorage.clear();
+  vi.restoreAllMocks();
   cleanup();
 });
 
@@ -151,6 +153,36 @@ describe("AppShell modo subpage (app-navigation)", () => {
     pathname = "/admin/fila";
     view.rerender(<AppShell>x</AppShell>);
     view.rerender(<AppShell variant="subpage" title="Reordenar fila" backHref="/admin/fila">x</AppShell>);
+    await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("Voltar após sair do app e voltar por link direto na mesma aba cai na rota pai", async () => {
+    setHistoryLength(5);
+    pathname = "/";
+    const view = render(<AppShell>x</AppShell>);
+    view.unmount();
+    // Home → site externo → link direto para /avisos: carregamento novo vindo de fora do app.
+    resetInternalNavigation();
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "navigate" }] as unknown as PerformanceEntryList);
+    vi.spyOn(document, "referrer", "get").mockReturnValue("https://www.google.com/");
+    pathname = "/avisos";
+    render(<AppShell variant="subpage" title="Avisos" backHref="/">x</AppShell>);
+    await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(router.replace).toHaveBeenCalledWith("/");
+    expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it("Voltar após recarregar a subpágina continua voltando pelo histórico do app", async () => {
+    setHistoryLength(4);
+    pathname = "/admin";
+    render(<AppShell>x</AppShell>).unmount();
+    // Central → Aberturas → recarga (puxar para atualizar): a marca da aba continua valendo.
+    resetInternalNavigation();
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "reload" }] as unknown as PerformanceEntryList);
+    pathname = "/admin/aberturas";
+    render(<AppShell variant="subpage" title="Aberturas da lista" backHref="/partida">x</AppShell>);
     await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
     expect(router.back).toHaveBeenCalledTimes(1);
     expect(router.replace).not.toHaveBeenCalled();

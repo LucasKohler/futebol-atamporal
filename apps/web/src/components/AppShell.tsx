@@ -35,18 +35,33 @@ type AppShellProps = {
 };
 
 /**
- * Marca, por sessão do navegador, que a pessoa já navegou dentro do app. Uma subpágina aberta
- * direto (link externo, push, favorito) não tem essa marca e o voltar cai na rota pai em vez de
- * sair do app para o histórico externo do navegador.
+ * Marca que a pessoa já navegou dentro do app. Fica em memória e também na aba (sessionStorage).
+ * Num carregamento novo da página, a marca da aba só vale se for recarga/voltar do navegador ou se a
+ * página anterior era do próprio app; quem chega por link externo, push ou favorito começa sem marca,
+ * e o voltar da subpágina cai na rota pai em vez de sair do app.
  */
 const INTERNAL_NAV_KEY = "fa:internal-nav";
+let internalNavigation: boolean | null = null;
 
-function hasInternalNavigation(): boolean {
+function markFromPageLoad(): boolean {
   try {
-    return window.sessionStorage.getItem(INTERNAL_NAV_KEY) === "1";
+    if (window.sessionStorage.getItem(INTERNAL_NAV_KEY) !== "1") return false;
+    const entry = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
+    if (entry?.type === "reload" || entry?.type === "back_forward") return true;
+    return document.referrer.startsWith(window.location.origin);
   } catch {
     return false;
   }
+}
+
+function hasInternalNavigation(): boolean {
+  if (internalNavigation === null) internalNavigation = markFromPageLoad();
+  return internalNavigation;
+}
+
+/** Só para testes: simula um carregamento novo da página. */
+export function resetInternalNavigation() {
+  internalNavigation = null;
 }
 
 /**
@@ -82,10 +97,11 @@ export function AppShell({
   // então quem chega nela direto (link externo, push, favorito) ainda não tem para onde voltar dentro do app.
   useEffect(() => {
     if (isSubpage) return;
+    internalNavigation = true;
     try {
       window.sessionStorage.setItem(INTERNAL_NAV_KEY, "1");
     } catch {
-      // sessionStorage indisponível (modo privado): o voltar cai na rota pai.
+      // sessionStorage indisponível (modo privado): vale só a marca em memória.
     }
   }, [isSubpage, pathname]);
 
