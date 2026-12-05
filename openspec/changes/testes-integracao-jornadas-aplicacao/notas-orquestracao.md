@@ -4,8 +4,8 @@ Estado: implementação pausada a pedido do Lucas após aceitar a tarefa 2.2. Ao
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
-- Orquestração no Orca com workers DeepSeek em worktrees filhos. Cinco tarefas delegáveis: 2.2, 2.5, 3.1, 3.3, 4.3. As demais ficam com Codex pelo contrato, arquitetura, autenticação, concorrência, dinheiro ou integração espalhada.
-- Executor e fixtures prontos; iniciar workers um por vez porque todos editam `coverage.md`.
+- Delegar por padrão conforme a skill de eng-home (B, D.4 e E). Reclassificadas para [opencode]: 2.1, 2.3, 2.4, 3.2, 4.1, 4.2 e 5.1. Só 5.2 fica [codex] entre as pendentes. As tarefas aceitas 1.1–1.4 preservam o histórico anterior à mudança.
+- Um worker por vez por causa da matriz compartilhada e da API. Gate 3 com diff inteiro para 2.1 e 4.1. Rejeição volta ao worker com evidência e briefing mais preciso, até 3 tentativas. Exceções para o orquestrador escrever código: 3ª falha, correção pequena (até ~10 linhas) ou sem acesso.
 - A suíte integrada usa web + API reais e SQLite exclusivo; Pix/push nos simuladores. `page.route('**/api/**')` fica apenas na suíte de apresentação.
 - 1.1 aceita: matriz com 132 cenários das 14 specs e 4 invariantes de domínio, mais mapa de rotas, controllers e testes de API. As linhas começam como Planejado/Apresentação; só mudam para Validado após execução real.
 - 1.2 aceita: executor sobe API .NET 10 em Docker (SDK local 9), web Next e SQLite temporário, espera `/health/ready`, encerra processos/container e apaga diretório temporário. Dois smoke tests web+API passaram em duas execuções; timeout forçado retornou exit 1 e não deixou container.
@@ -27,5 +27,7 @@ Estado: implementação pausada a pedido do Lucas após aceitar a tarefa 2.2. Ao
 ## Workers em andamento (dispatch: tarefa)
 - Nenhum.
 
-## Tarefas criadas no Run (a iniciar após 1.2–1.4)
+## Tarefas registradas no Run
 - 2.2: task_e7dfc7f3ecfe; 2.5: task_4c6098a73534; 3.1: task_de0bf4dda5fe; 3.3: task_753ed1fbd8b4; 4.3: task_4083f8ea0e5c.
+- Novas tarefas prontas, com despacho suspenso durante a pausa: 2.1: task_da0f6593b585; 2.3: task_8c0a9976ea32; 2.4: task_18b891d57933; 3.2: task_0fc9da5f6c61; 4.1: task_2476bb3f6ce0; 4.2: task_d65135090ce7; 5.1: task_2dc483723a96; config: task_4504df71eacb.
+- O ajuste de openspec/config.yaml é uma tarefa auxiliar do Run e não altera a contagem do OpenSpec. Se o ajuste ultrapassar o briefing, aplicar a exceção solicitada pelo Lucas e registrar como correção pequena.
