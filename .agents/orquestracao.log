@@ -107,3 +107,4 @@
 2026-12-05 | 6.3 Aberturas subpágina | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_b2de87fba681 | Claude
 2026-12-05 | 4.2 Partida do jogador | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_95c3533ce382 | Claude
 2026-12-05 | 4.5 Login Cadastro Config Esqueci | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_113fae24a4ef | Claude
+2026-12-05 | 4.4 Perfil e Pagamentos | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_e13bf677ab4a | Claude
