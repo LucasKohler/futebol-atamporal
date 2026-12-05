@@ -341,7 +341,7 @@ jobs:
           set +e
           docker run --rm -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
             -v "$PWD:/src:ro" -v "$PWD/ci-reports/security:/reports" \
-            ghcr.io/gitleaks/gitleaks:v8.30.1 git /src --config=/src/.gitleaks.toml --redact=100 \
+            ghcr.io/gitleaks/gitleaks:v8.30.1 git /src --config=/src/.gitleaks.toml --gitleaks-ignore-path /src/.gitleaksignore --redact=100 \
             --report-format json --report-path /reports/gitleaks.json --exit-code 1
           echo "gitleaks=$?" >> ci-reports/security/status.env
           docker run --rm -v "$PWD:/src:ro" -v "$PWD/ci-reports/security:/reports" \

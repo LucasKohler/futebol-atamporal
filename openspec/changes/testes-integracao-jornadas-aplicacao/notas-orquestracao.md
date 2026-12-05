@@ -1,6 +1,6 @@
 # Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Estado: 16/17 tarefas aceitas. 5.2 aceita e revisão cruzada concluída. 5.1 com mudança sob demanda preparada para o PR #8. Aguardam confirmação do CI no PR atualizado e primeiro despacho manual explícito.
+Estado: 17/17 tarefas aceitas. 5.1 comprovada em d5fc697: PR pulou a integração e despacho explícito executou 74 + 2 testes. Correção dos scanners revisada localmente; aguarda CI do PR #8.
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
@@ -40,6 +40,8 @@ Estado: 16/17 tarefas aceitas. 5.2 aceita e revisão cruzada concluída. 5.1 com
 - 4.2 cobre PLAYER-PROFILE-UI-02 com inscrição e desativação pela API real, navegador e transporte simulados. Aviso da janela agendada REGISTRATION-OPENINGS-07 validado na API isolada, sem jornada web.
 
 ## Workers em andamento (dispatch: tarefa)
+- Correções Gitleaks e Semgrep entregues em ctx_07f3eda83488. Worker validou filtros INT-ACCESS-09 e INT-MATCHDAY-01, lint e typecheck. Exceção de Gitleaks limitada à ocorrência histórica da fixture. Aceite depende do CI.
+- Revisão Gemini ctx_f9b297161874 no intervalo 6bf2221..d5fc697: nenhum achado. Job integrado pulado na execução 47504757554, com o gate de scanners preservado.
 - 5.1 integração manual opcional entregue em ctx_ab487db154b3. Gate local confirmou PR = skip, manual padrão = skip, manual com run_integration = execução. A etapa depende apenas de detect e o ci-required continua exigindo segurança, web e API. Primeira execução do PR #8 (47503053453): integração passou; security-scanners e ci-required falharam por um achado Gitleaks e um Semgrep. Trivy com zero achados.
 - Revisão Gemini 2 (ctx_ba2fc88a4640, d4c4414..499541d): seis achados originais resolvidos. Ajuste de uma linha restringiu o filtro de apresentação a e2e/integration; validado com ancestral integration em caminhos Windows e POSIX e Playwright --list.
 - Correções da revisão integradas do despacho ctx_5f947597c2f6. Worker testou INT-PAYMENTS 3/3, sinais repetidos no Windows e fluxo POSIX no WSL com Docker descartável, inclusive limpeza de 25,9 s. CI real Ubuntu e execução real do SDK 10 nativo seguem pendentes.

@@ -1,0 +1,2 @@
+# Fixture Playwright: a senha do admin é fictícia e o SQLite desta fase é descartável.
+4fa0ae52d594d5951344893f2e98bf32ad3d4c5e:apps/web/e2e/integration/access.spec.ts:generic-api-key:151

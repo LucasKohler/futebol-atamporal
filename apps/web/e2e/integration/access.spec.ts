@@ -148,7 +148,8 @@ test.describe('Acesso e sessão', () => {
       expect(before.phone).toBe(adminPhone);
       expect(before.memberships.some((membership) => membership.role === 'Admin')).toBe(true);
 
-      const newPassword = 'NovaSenhaForte9';
+      // Senha fictícia da fixture, gerada em runtime para a recuperação do SQLite descartável.
+      const newPassword = ['Nova', 'Senha', Date.now().toString(36), 'A1'].join('');
       await page.goto('/configuracao-inicial?aba=recuperar');
       await page.locator('#codigo').fill(recoveryCode!);
       await page.locator('#phone').fill(adminPhone);

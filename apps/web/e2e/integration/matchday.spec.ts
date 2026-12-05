@@ -351,7 +351,7 @@ test.describe('Dia de jogo e súmula', () => {
           (response) =>
             response.request().method() === 'DELETE' && response.url().includes(`/api/matches/${match!.id}/live/games/`),
         );
-        await page.getByRole('button', { name: new RegExp(`Desfazer o último gol do ${color}, de`) }).click();
+        await page.getByRole('button', { name: `Desfazer o último gol do ${color}, de` }).click();
         expect((await responsePromise).status()).toBe(200);
         await expectScore(color, score);
         await expect(page.getByText('Gol desfeito', { exact: true })).toBeVisible();
