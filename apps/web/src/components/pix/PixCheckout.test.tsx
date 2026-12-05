@@ -17,6 +17,7 @@ const base = (o: Partial<PixCharge> = {}): PixCharge =>
   ({
     id: "c1",
     amount: 25,
+    kind: "MatchDay",
     description: "Pelada de quinta · Diária 29/11/2026",
     status: "Pending",
     obligationStatus: "Pending",
@@ -37,9 +38,11 @@ afterEach(() => {
 });
 
 describe("Folha do Pix (07d)", () => {
-  it("pendente: valor, Expira em, código em mono, copiar como primário e verificação automática", () => {
+  it("pendente: valor, Expira em, QR, código em mono, copiar como primário e verificação automática", () => {
     render(<PixCheckout initialCharge={base()} />);
+    expect(screen.getByText("R$ 25,00")).toBeTruthy();
     expect(screen.getByText(/Expira em/)).toBeTruthy();
+    expect(screen.getByText("QR Code Pix gerado pelo Mercado Pago")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copiar código Pix" }).getAttribute("data-variant")).toBe("primary");
     expect(screen.getByRole("button", { name: /Já paguei \/ Verificar agora/ })).toBeTruthy();
     expect(screen.getByText("Consulta automática a cada 5 s.")).toBeTruthy();
@@ -74,7 +77,8 @@ describe("Folha do Pix (07d)", () => {
     const settled = vi.fn();
     render(<PixCheckout initialCharge={base({ status: "Approved", obligationStatus: "Paid" })} onDone={done} onSettled={settled} />);
     expect(screen.getByText("Pagamento confirmado")).toBeTruthy();
-    expect(screen.getByText("Pagamento quitado!")).toBeTruthy();
+    expect(screen.getByText("Diária quitada!")).toBeTruthy();
+    expect(screen.getByText("Recibo registrado na sua conta. Bom descanso até quinta!")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Voltar para Meus Pagamentos" }));
     expect(done).toHaveBeenCalled();
     expect(settled).toHaveBeenCalledTimes(1);

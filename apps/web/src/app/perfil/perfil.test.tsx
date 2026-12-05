@@ -204,9 +204,12 @@ describe("Perfil", () => {
 
     const title = screen.getByRole("heading", { level: 1 });
     expect(title.textContent).toBe("Lucas 7");
-    for (const cls of ["font-display", "text-display-hero", "italic", "uppercase"]) expect(title.className).toContain(cls);
+    for (const cls of ["font-display", "text-display-screen", "italic", "uppercase"]) expect(title.className).toContain(cls);
     expect(screen.getByText("(11) 98888-0000")).toBeTruthy();
-    expect(screen.getByText("Jogador · Linha")).toBeTruthy();
+    const role = screen.getByText("Jogador · Linha");
+    expect(role.className).toContain("border");
+    expect(role.className).toContain("text-fg-brand");
+    expect(role.querySelector("span")?.getAttribute("aria-hidden")).toBe("true");
 
     const payments = screen.getByRole("link", { name: /Pagamentos & Pix/ });
     expect(payments.getAttribute("href")).toBe("/pagamentos");
@@ -223,12 +226,12 @@ describe("Perfil", () => {
     expect(statText("ÚLTIMA NOTA")).toContain("7,5");
 
     expect(screen.getByText("Novembro de 2026 · fuso America/Sao_Paulo")).toBeTruthy();
-    expect(statText("Gols em Novembro")).toContain("3");
-    expect(statText("Gols em 2026")).toContain("9");
-    expect(statText("Melhor jogador (mês)")).toContain("1");
-    expect(statText("Melhor goleiro (mês)")).toContain("0");
-    expect(statText("Pênaltis defendidos")).toContain("4");
-    expect(statText("Vitórias nos pênaltis")).toContain("2");
+    expect(statText("GOLS EM NOVEMBRO")).toContain("3");
+    expect(statText("GOLS EM 2026")).toContain("9");
+    expect(statText("MELHOR JOGADOR (MÊS)")).toContain("1");
+    expect(statText("MELHOR GOLEIRO (MÊS)")).toContain("0");
+    expect(statText("PÊNALTIS DEFENDIDOS")).toContain("4");
+    expect(statText("VITÓRIAS PÊNALTIS")).toContain("2");
 
     expect(screen.getAllByText("Pelada de quinta")).toHaveLength(2);
     expect(screen.getAllByText(/29\/11\/2026 · Participou/).length).toBeGreaterThan(0);

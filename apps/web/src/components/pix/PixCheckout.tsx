@@ -192,21 +192,23 @@ export function PixCheckout({
 
   if (phase === "paid") {
     return (
-      <div ref={setRoot} tabIndex={-1} role="status" aria-live="polite" className={`flex flex-col items-center gap-3 py-4 text-center ${focusRing}`}>
+      <div ref={setRoot} tabIndex={-1} role="status" aria-live="polite" className={`flex flex-col items-center gap-4 py-4 text-center ${focusRing}`}>
         {/* Celebração (480 ms): anel expande e o ícone encaixa. Fica aberto até a pessoa agir (decisão 27/11). */}
         <span className="relative grid h-20 w-20 place-items-center">
-          <span aria-hidden="true" className="fa-celebrate-ring absolute inset-0 rounded-full border-4 border-success" />
-          <span className="fa-celebrate grid h-16 w-16 place-items-center rounded-full bg-success-bg text-success">
-            <Icon name="check_circle" filled size={40} />
+          <span aria-hidden="true" className="fa-celebrate-ring absolute inset-0 rounded-full border-2 border-success" />
+          <span className="fa-celebrate grid h-16 w-16 place-items-center rounded-full border border-success/40 bg-success-bg text-success">
+            <Icon name="check_circle" filled size={36} />
           </span>
         </span>
-        <StatusBadge tone="success">Pagamento confirmado</StatusBadge>
-        <p className="font-display text-display-card uppercase italic text-fg">Pagamento quitado!</p>
-        <p className="text-body text-fg-secondary">
-          {formatMoney(charge.amount)} · {charge.description}
-          {charge.approvedAt ? ` · ${new Date(charge.approvedAt).toLocaleString("pt-BR")}` : ""}
-        </p>
-        <p className="text-caption text-fg-muted">Recibo registrado na sua conta.</p>
+        <div className="flex flex-col gap-1">
+          <StatusBadge tone="success" className="mx-auto">
+            Pagamento confirmado
+          </StatusBadge>
+          <p className="mt-1 text-title text-fg">{charge.kind === "MatchDay" ? "Diária quitada!" : "Pagamento quitado!"}</p>
+          <p className="text-body text-fg-secondary">
+            {charge.kind === "MatchDay" ? "Recibo registrado na sua conta. Bom descanso até quinta!" : "Recibo registrado na sua conta."}
+          </p>
+        </div>
         {onDone ? (
           <Button variant="primary" fullWidth onClick={onDone}>
             Voltar para Meus Pagamentos
@@ -226,54 +228,65 @@ export function PixCheckout({
       data-phase={phase}
       className={embedded ? `flex flex-col gap-4 ${focusRing}` : `flex flex-col gap-4 rounded-card border border-line-subtle bg-card p-4 ${focusRing}`}
     >
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <p className="font-display text-display-score leading-none text-fg">{formatMoney(charge.amount)}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-display text-display-screen leading-none tabular-nums text-fg">{formatMoney(charge.amount)}</p>
         {phase === "pending" ? (
           <p
             aria-live="off"
             data-tone={tone}
-            className={`flex items-center gap-1 font-mono text-code tabular-nums ${tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : "text-fg-secondary"}`}
+            className={`inline-flex items-center gap-1 text-label tabular-nums ${tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : "text-fg-secondary"}`}
           >
-            <Icon name="timer" size={18} />
+            <Icon name="timer" size={16} />
             Expira em {formatCountdown(left)}
           </p>
         ) : (
-          <StatusBadge tone={phase === "cancelled" ? "info" : "danger"}>{phase === "cancelled" ? "Cancelado" : "Expirado"}</StatusBadge>
+          <p className={`inline-flex items-center gap-1 text-label tabular-nums ${phase === "cancelled" ? "text-fg-muted" : "text-danger"}`}>
+            <Icon name={phase === "cancelled" ? "cancel" : "error"} size={16} />
+            {phase === "cancelled" ? "Pix cancelado" : "Pix expirado"}
+          </p>
         )}
       </div>
-      <p className="text-body text-fg-muted">{charge.description}</p>
+      <p className="text-caption text-fg-muted">{charge.description}</p>
       {charge.isSimulated ? (
-        <p className="flex items-center gap-2 rounded-control bg-warning-bg p-2 text-label text-warning">
-          <Icon name="science" size={16} />
+        <p className="flex items-start gap-2 rounded-control border border-warning/40 bg-warning-bg p-2 text-caption text-warning">
+          <Icon name="science" size={18} />
           Modo de teste: este Pix é simulado e não cobra dinheiro.
         </p>
       ) : null}
 
       {expired ? (
-        <div role="alert" className="flex items-start gap-2 rounded-control bg-danger-bg p-3 text-body text-danger">
-          <Icon name="error" />
+        <div role="alert" className="flex items-start gap-2 rounded-control border border-danger/30 bg-danger-bg px-3 py-2 text-caption text-danger">
+          <Icon name="error" size={18} />
           <span>
-            {phase === "cancelled" ? "Este código Pix foi cancelado." : "Este código Pix expirou."} Gere um novo código para concluir o pagamento. Se você já
-            pagou, toque em verificar.
+            {phase === "cancelled"
+              ? "Este código Pix foi cancelado. Gere um novo código para concluir o pagamento."
+              : "Este código Pix expirou. Gere um novo código para concluir o pagamento."}
           </span>
         </div>
       ) : null}
 
-      <div className={`flex flex-col gap-3 transition-opacity duration-base ease-standard ${expired ? "opacity-40" : ""}`} aria-hidden={expired || undefined}>
+      <div className={`flex flex-col gap-4 transition-opacity duration-base ease-standard ${expired ? "opacity-40" : ""}`} aria-hidden={expired || undefined}>
         {charge.qrCodeBase64 ? (
-          <div className="flex flex-col items-center gap-1">
+          <div className="mx-auto flex flex-col items-center gap-1 rounded-control bg-fg p-3">
             {/* eslint-disable-next-line @next/next/no-img-element -- imagem data: gerada pela API, sem otimização remota */}
             <img
               src={`data:image/png;base64,${charge.qrCodeBase64}`}
               alt="QR Code Pix para escanear com o app do banco"
               width={200}
               height={200}
-              className="h-48 w-48 rounded-control bg-fg p-2 [image-rendering:pixelated]"
+              className="h-40 w-40 [image-rendering:pixelated]"
             />
-            <p className="text-caption text-fg-muted">QR Code Pix gerado pelo Mercado Pago</p>
+            <p className="text-caption text-fg-on-brand">QR Code Pix gerado pelo Mercado Pago</p>
           </div>
-        ) : null}
-        <label className="flex flex-col gap-1 text-label text-fg-secondary">
+        ) : (
+          <div className="mx-auto rounded-control bg-fg p-3">
+            <div className="flex h-40 w-40 flex-col items-center justify-center gap-1 rounded-badge border-2 border-dashed border-fg-muted/40 p-2 text-center text-fg-on-brand">
+              <Icon name="qr_code_2" size={40} />
+              <span className="text-caption">QR Code Pix gerado pelo Mercado Pago</span>
+            </div>
+          </div>
+        )}
+        <label className="flex flex-col gap-2 text-label text-fg-secondary">
           Código Pix Copia e Cola
           <textarea
             ref={codeRef}
@@ -282,7 +295,7 @@ export function PixCheckout({
             tabIndex={expired ? -1 : undefined}
             value={charge.qrCode ?? ""}
             onFocus={(e) => e.currentTarget.select()}
-            className={`w-full break-all rounded-control border border-line-control bg-subtle p-2 font-mono text-code text-fg ${focusRing}`}
+            className={`min-h-[72px] w-full resize-none break-all rounded-control border border-line-subtle bg-subtle px-3 py-2 font-mono text-code text-fg-secondary ${focusRing}`}
           />
         </label>
       </div>
@@ -295,27 +308,29 @@ export function PixCheckout({
           <p aria-live="polite" className="min-h-5 text-label text-success">
             {copied ?? ""}
           </p>
-          <Button variant="secondary" fullWidth icon="sync" onClick={verify} disabled={busy || verifyLocked} loading={busy}>
-            {verifyLocked ? "Verificando… aguarde alguns segundos" : "Já paguei / Verificar agora"}
-          </Button>
-          <p className="flex items-center justify-center gap-2 text-caption text-fg-muted">
-            <StatusBadge tone="warning" dot>
-              Verificando
-            </StatusBadge>
-            Consulta automática a cada {PIX_POLL_MS / 1000} s.
-          </p>
-          {charge.isSimulated ? (
-            <div className="flex flex-wrap justify-center gap-2">
-              {allowSimulate ? (
-                <Button variant="ghost" onClick={simulate} disabled={busy}>
-                  Simular aprovação (teste)
-                </Button>
+          <div className="flex flex-col gap-2 border-t border-line-subtle/60 pt-2">
+            <Button variant="secondary" fullWidth icon="sync" onClick={verify} disabled={busy || verifyLocked} loading={busy}>
+              {verifyLocked ? "Verificando… aguarde alguns segundos" : "Já paguei / Verificar agora"}
+            </Button>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-pretty text-caption text-fg-muted">Consulta automática a cada {PIX_POLL_MS / 1000} s.</p>
+              {charge.isSimulated ? (
+                <button
+                  type="button"
+                  onClick={simulateExpire}
+                  disabled={busy}
+                  className="shrink-0 text-caption text-danger hover:underline disabled:opacity-50"
+                >
+                  Simular expiração
+                </button>
               ) : null}
-              <Button variant="ghost" onClick={simulateExpire} disabled={busy}>
-                Simular expiração
-              </Button>
             </div>
-          ) : null}
+            {charge.isSimulated && allowSimulate ? (
+              <Button variant="ghost" onClick={simulate} disabled={busy}>
+                Simular aprovação (teste)
+              </Button>
+            ) : null}
+          </div>
         </>
       ) : (
         <div className="flex flex-col gap-2">

@@ -159,7 +159,19 @@ const SCREENS: Screen[] = [
   },
 
   // ---------- Perfil e pagamentos ----------
-  { folder: "06_perfil_refinada", route: "/perfil", state: { authenticated: true }, ready: "Gols e prêmios" },
+  {
+    folder: "06_perfil_refinada",
+    route: "/perfil",
+    state: { authenticated: true },
+    // Chromium headless informa a permissão como "denied"; com "granted" e sem inscrição o card
+    // fica no estado "Desativado"/"Ativar notificações" da referência.
+    init: async (page) => {
+      await page.addInitScript(() => {
+        Object.defineProperty(Notification, "permission", { configurable: true, get: () => "granted" });
+      });
+    },
+    ready: "Gols e prêmios",
+  },
   {
     folder: "07_pagamentos_do_jogador_refinada",
     route: "/pagamentos",

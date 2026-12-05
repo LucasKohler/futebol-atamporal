@@ -553,7 +553,7 @@ test.describe('Pagamentos e Pix', () => {
       expect(approval.ok()).toBe(true);
       const approvalBody = (await approval.json()) as { obligationStatus: string; message: string };
       expect(approvalBody.obligationStatus).toBe('Paid');
-      await expect(dialog.getByText('Pagamento quitado!')).toBeVisible({ timeout: 15_000 });
+      await expect(dialog.getByText('Diária quitada!')).toBeVisible({ timeout: 15_000 });
       await expect(dialog.getByText('Pagamento confirmado')).toBeVisible();
 
       await dialog.getByRole('button', { name: 'Voltar para Meus Pagamentos' }).click();
@@ -719,7 +719,7 @@ test.describe('Pagamentos e Pix', () => {
       );
       await page.getByRole('button', { name: 'Simular aprovação (teste)' }).click();
       expect((await approveResponse).status()).toBe(200);
-      await expect(page.getByText('Pagamento quitado!')).toBeVisible();
+      await expect(page.getByText('Diária quitada!')).toBeVisible();
       await page.getByRole('button', { name: 'Fechar Pix' }).click();
       await expect(adminFeeRow.getByText('Pago', { exact: true })).toBeVisible();
       await expect(adminFeeRow.getByText(/Aprovado via Mercado Pago #sim-.* \(simulado\)/)).toBeVisible();
