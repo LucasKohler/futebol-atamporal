@@ -775,10 +775,10 @@ test.describe('Pagamentos e Pix', () => {
       // CANCELLATION-FINE-01 pela web: valor negativo é recusado e não altera a configuração.
       await login(page, adminPhone);
       await page.goto('/admin/aberturas');
-      const fineSwitch = page.getByRole('switch', { name: 'Multa por cancelamento' });
+      const fineSwitch = page.getByRole('button', { name: 'Multa por cancelamento' });
       await expect(fineSwitch).toBeVisible();
-      if ((await fineSwitch.getAttribute('aria-checked')) !== 'true') await fineSwitch.click();
-      await expect(fineSwitch).toHaveAttribute('aria-checked', 'true');
+      if ((await fineSwitch.getAttribute('aria-pressed')) !== 'true') await fineSwitch.click();
+      await expect(fineSwitch).toHaveAttribute('aria-pressed', 'true');
       await page.getByLabel('Local').fill('Arena da Multa Integrada');
       await page.getByLabel('Limite sem multa').fill('00:00');
       const beforeInvalid = await getSchedule(admin, group.id);

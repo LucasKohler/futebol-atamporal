@@ -3,9 +3,24 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/admin/aberturas", useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
-vi.mock("@/lib/useSession", () => ({
-  useSession: () => ({ user: { id: "u1", displayName: "Admin", memberships: [] }, group: { id: "g1", timeZoneId: "America/Sao_Paulo" }, loading: false, isAdmin: true }),
+
+const session = vi.hoisted(() => ({
+  admin: {
+    user: { id: "u1", displayName: "Admin", memberships: [] },
+    group: { id: "g1", timeZoneId: "America/Sao_Paulo" },
+    loading: false,
+    isAdmin: true,
+  },
+  current: null as null | {
+    user: { id: string; displayName: string; memberships: unknown[] };
+    group: { id: string; timeZoneId: string };
+    loading: boolean;
+    isAdmin: boolean;
+  },
 }));
+session.current = session.admin;
+
+vi.mock("@/lib/useSession", () => ({ useSession: () => session.current }));
 vi.mock("@/components/notifications/NotificationBell", () => ({ NotificationBell: () => null }));
 vi.mock("@/components/pwa/InstallAppBanner", () => ({ InstallAppBanner: () => null }));
 
@@ -42,6 +57,9 @@ const schedule = {
 };
 
 beforeEach(() => {
+  session.current = session.admin;
+  api.registrationSchedule.mockReset();
+  api.saveRegistrationSchedule.mockReset();
   api.registrationSchedule.mockResolvedValue(schedule);
   api.saveRegistrationSchedule.mockImplementation((_g: string, body: object) => Promise.resolve({ ...schedule, ...body }));
   api.upcomingMatch.mockResolvedValue({ match: { id: "m1" }, version: 3 });
@@ -50,28 +68,86 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Aberturas da lista", () => {
-  it("mostra a próxima abertura e um único primário", async () => {
+  it("mostra a próxima abertura e um único primário fixo no rodapé", async () => {
     render(<AberturasPage />);
     expect(await screen.findByText("Terça, 08/12 · 12:00")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Aberturas da lista" })).toBeTruthy();
+    expect(screen.getByText("Admin")).toBeTruthy();
+
     const primaries = screen.getAllByRole("button").filter((b) => b.getAttribute("data-variant") === "primary");
     expect(primaries.map((b) => b.textContent)).toEqual(["Salvar configuração"]);
+    const footer = primaries[0].parentElement!;
+    expect(footer.className).toContain("sticky");
+    expect(footer.className).toContain("bottom-0");
+    expect(footer.className).toContain("bg-page");
   });
 
-  it("+ aumenta o limite e só persiste ao salvar", async () => {
+  it("valor do limite aparece em Barlow dourado entre os botões − e +", async () => {
+    render(<AberturasPage />);
+    const counter = await screen.findByText("14", { selector: 'span[aria-live="polite"]' });
+    expect(counter.className).toContain("font-display");
+    expect(counter.className).toContain("text-fg-brand");
+    expect(counter.previousElementSibling?.getAttribute("aria-label")).toBe("Diminuir vagas");
+    expect(counter.nextElementSibling?.getAttribute("aria-label")).toBe("Aumentar vagas");
+  });
+
+  it("+ aumenta o limite com pulso e só persiste ao salvar", async () => {
     render(<AberturasPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Aumentar vagas" }));
-    expect(screen.getByText("15")).toBeTruthy();
+    const counter = screen.getByText("15", { selector: 'span[aria-live="polite"]' });
+    expect(counter.className).toContain("fa-pop-bump");
     expect(api.saveRegistrationSchedule).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
-    await waitFor(() => expect(api.saveRegistrationSchedule).toHaveBeenCalledWith("g1", expect.objectContaining({ playerLimit: 15, cancellationFineAmount: 15 })));
+    await waitFor(() =>
+      expect(api.saveRegistrationSchedule).toHaveBeenCalledWith(
+        "g1",
+        expect.objectContaining({ playerLimit: 15, cancellationFineAmount: 15 }),
+      ),
+    );
   });
 
-  it("promoção automática é um switch acessível", async () => {
+  it("selo clicável alterna Abertura automática sem salvar", async () => {
     render(<AberturasPage />);
-    const sw = await screen.findByRole("switch", { name: "Promoção automática" });
-    expect(sw.getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(sw);
-    expect(sw.getAttribute("aria-checked")).toBe("false");
+    const badge = await screen.findByRole("button", { name: "Abertura automática" });
+    expect(badge.getAttribute("aria-pressed")).toBe("true");
+    expect(badge.textContent).toBe("Ativa");
+    fireEvent.click(badge);
+    expect(badge.getAttribute("aria-pressed")).toBe("false");
+    expect(badge.getAttribute("data-state")).toBe("off");
+    expect(badge.className).toContain("bg-raised");
+    expect(badge.className).toContain("text-fg-secondary");
+    expect(badge.textContent).toBe("Inativa");
+    expect(api.saveRegistrationSchedule).not.toHaveBeenCalled();
+  });
+
+  it("promoção automática é um selo clicável Ativo/Inativo", async () => {
+    render(<AberturasPage />);
+    const badge = await screen.findByRole("button", { name: "Promoção automática" });
+    expect(badge.getAttribute("aria-pressed")).toBe("true");
+    expect(badge.textContent).toBe("Ativo");
+    fireEvent.click(badge);
+    expect(badge.getAttribute("aria-pressed")).toBe("false");
+    expect(badge.textContent).toBe("Inativo");
+  });
+
+  it("multa sem valor configurado fica vazia com placeholder e nunca mostra undefined", async () => {
+    api.registrationSchedule.mockResolvedValue({ ...schedule, cancellationFineAmount: undefined as unknown as number });
+    render(<AberturasPage />);
+    const input = (await screen.findByLabelText("Multa (R$)")) as HTMLInputElement;
+    expect(input.value).toBe("");
+    expect(input.placeholder).toBe("0,00");
+    expect(document.body.textContent).not.toContain("undefined");
+    fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
+    await waitFor(() =>
+      expect(api.saveRegistrationSchedule).toHaveBeenCalledWith("g1", expect.objectContaining({ cancellationFineAmount: 0 })),
+    );
+  });
+
+  it("jogador sem papel de admin vê a área restrita", async () => {
+    session.current = { ...session.admin, isAdmin: false };
+    render(<AberturasPage />);
+    expect(await screen.findByRole("heading", { name: "Área restrita" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Salvar configuração" })).toBeNull();
   });
 
   it("Abrir agora pede confirmação e chama a API com a versão", async () => {

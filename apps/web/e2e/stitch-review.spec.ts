@@ -321,6 +321,8 @@ async function settle(page: Page) {
         /* Na captura fullPage a barra inferior fixa sairia no meio da imagem: no documento inteiro
            (viewport = página) ela fica no fim, logo depois do conteúdo. Só para a captura. */
         nav[aria-label="Principal"] { position: static !important; }
+        /* Mesmo motivo para o CTA fixo das subpáginas (Aberturas): na captura ele fica no fim. */
+        [data-sticky-save] { position: static !important; }
       `,
     })
     .catch(() => undefined);
