@@ -10,7 +10,7 @@ context: |
 
 rules:
   proposal:
-    - "Inclua no topo a linha exata `Orquestrador: <Codex|Claude> · Revisor: <Gemini|Codex|Claude>`. Mais tela do que lógica: Orquestrador Claude, Revisor Codex. Mais lógica do que tela: Orquestrador Codex, Revisor Gemini (Claude só na parte visual ou sensível). Menos de 3 tarefas delegáveis: Orquestrador Codex, Revisor Gemini."
+    - "Inclua no topo a linha exata `Orquestrador: <Codex|Claude> · Revisor: <Gemini|Codex>`. Mais tela do que lógica: Orquestrador Claude. Mais lógica do que tela ou menos de 3 tarefas delegáveis: Orquestrador Codex. O revisor é sempre Gemini, qualquer que seja o orquestrador; só se o orquestrador for o Gemini (agy), o revisor é Codex."
     - Sempre declare o que está fora de escopo.
     - Se a feature tiver tela, inclua a referência visual (link do Figma ou descrição das telas).
   specs:
