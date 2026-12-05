@@ -6,12 +6,12 @@ import { AppShell } from "@/components/AppShell";
 import { focusRing } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
 import { PushToggle } from "@/components/notifications/PushToggle";
-import { Button, EmptyState, Overline, ScreenTitle, SkeletonCard } from "@/components/ui";
+import { Button, EmptyState, SkeletonCard } from "@/components/ui";
 import { api, type AppNotification, type MyNotifications } from "@/lib/api";
 import { CATEGORY_SYMBOL, groupByPeriod, NOTIFICATIONS_CHANGED_EVENT, plainTitle, relativeTime } from "@/lib/notifications";
 import { useSession } from "@/lib/useSession";
 
-/** app-navigation: Central de avisos (tela 20). */
+/** app-navigation: Central de avisos (tela 20). Subpágina: o cabeçalho do app e a barra inferior dão lugar ao voltar, ao título e à ação "Marcar lidas". */
 export default function AvisosPage() {
   const router = useRouter();
   const { group } = useSession();
@@ -67,22 +67,27 @@ export default function AvisosPage() {
   }
 
   const unread = data?.unreadCount ?? 0;
+  const unreadLabel = unread > 0 ? `${unread} ${unread === 1 ? "NÃO LIDO" : "NÃO LIDOS"}` : "Tudo lido";
   const now = Date.now();
+  const groups = data ? groupByPeriod(data.items, now) : [];
+  const hasRecent = groups.some((g) => g.label === "Últimas 24 horas");
   return (
-    <AppShell>
-      <div className="flex flex-col gap-5">
-        <div className="flex items-center justify-between gap-3">
-          <button type="button" onClick={() => router.back()} aria-label="Voltar" className={`grid h-11 w-11 place-items-center rounded-full text-fg hover:bg-raised ${focusRing}`}>
-            <Icon name="arrow_back" />
-          </button>
-          <div className="flex-1">
-            <ScreenTitle title="AVISOS" />
-          </div>
-          <Button variant="ghost" onClick={readAll} disabled={unread === 0}>
-            Marcar lidas
-          </Button>
-        </div>
-
+    <AppShell
+      variant="subpage"
+      title="AVISOS"
+      backHref="/"
+      right={
+        <button
+          type="button"
+          onClick={readAll}
+          disabled={unread === 0}
+          className={`min-h-touch whitespace-nowrap rounded-full px-3 text-label text-fg-brand transition-colors duration-instant ease-standard hover:bg-raised disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`}
+        >
+          Marcar lidas
+        </button>
+      }
+    >
+      <div className="flex flex-col gap-4">
         <PushToggle serverMode={data?.push.mode ?? null} />
 
         {error ? (
@@ -99,32 +104,48 @@ export default function AvisosPage() {
           </EmptyState>
         ) : (
           <>
-            <Overline brand>{unread > 0 ? `${unread} ${unread === 1 ? "não lido" : "não lidos"}` : "Tudo lido"}</Overline>
-            {groupByPeriod(data.items, now).map((g) => (
-              <section key={g.label} aria-label={g.label} className="flex flex-col gap-2">
-                <h2 className="text-label uppercase text-fg-muted">{g.label}</h2>
-                <ul className="flex flex-col gap-2">
+            {/* Fora de "Últimas 24 horas" (todos os avisos antigos), o contador ganha uma linha própria. */}
+            {!hasRecent ? (
+              <div className="flex items-center justify-end">
+                <UnreadCounter label={unreadLabel} unread={unread} />
+              </div>
+            ) : null}
+            {groups.map((g) => (
+              <section key={g.label} aria-label={g.label} className="flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-caption text-fg-muted">{g.label}</h2>
+                  {g.label === "Últimas 24 horas" ? <UnreadCounter label={unreadLabel} unread={unread} /> : null}
+                </div>
+                <ul className="flex flex-col gap-3">
                   {g.items.map((n) => (
                     <li key={n.id}>
                       <button
                         type="button"
                         onClick={() => open(n)}
                         data-unread={!n.readAt || undefined}
-                        className={`press flex w-full items-start gap-3 rounded-card border p-4 text-left transition-colors duration-instant ease-standard ${
-                          n.readAt ? "border-line-subtle bg-card" : "border-action/50 bg-selected"
+                        className={`press flex w-full gap-3 rounded-card border bg-card p-4 text-left hover:bg-raised transition-colors duration-instant ease-standard ${
+                          n.readAt ? "items-start border-line-subtle" : "items-center border-action/50"
                         } ${focusRing}`}
                       >
-                        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${n.readAt ? "bg-raised text-fg-muted" : "bg-action text-fg-on-brand"}`}>
-                          <Icon name={CATEGORY_SYMBOL[n.category] ?? "notifications"} />
+                        <span
+                          className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border ${
+                            n.readAt ? "border-line-subtle bg-raised text-fg-muted" : "border-action/40 bg-selected text-fg-brand"
+                          }`}
+                        >
+                          <Icon name={CATEGORY_SYMBOL[n.category] ?? "notifications"} size={20} />
                         </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-start justify-between gap-2">
+                        <span className="flex min-w-0 flex-1 flex-col gap-1">
+                          <span className="flex items-center justify-between gap-2">
                             <span className={`break-words text-body-strong ${n.readAt ? "text-fg-secondary" : "text-fg"}`}>{plainTitle(n.title)}</span>
                             <span className="shrink-0 text-caption text-fg-muted">{relativeTime(n.createdAt, now)}</span>
                           </span>
-                          <span className="mt-0.5 block whitespace-pre-line break-words text-body text-fg-muted">{n.body}</span>
-                          {!n.readAt ? <span className="sr-only">(não lido)</span> : null}
+                          <span className={`block whitespace-pre-line break-words text-pretty text-body ${n.readAt ? "text-fg-muted" : "text-fg-secondary"}`}>
+                            {n.body}
+                          </span>
                         </span>
+                        {n.readAt ? null : (
+                          <span role="img" aria-label="Não lida" className="mt-2 h-2 w-2 shrink-0 rounded-full bg-action" />
+                        )}
                       </button>
                     </li>
                   ))}
@@ -140,5 +161,14 @@ export default function AvisosPage() {
         )}
       </div>
     </AppShell>
+  );
+}
+
+/** Contador de não lidos na linha da seção (dourado quando há avisos por ler). */
+function UnreadCounter({ label, unread }: { label: string; unread: number }) {
+  return (
+    <span aria-live="polite" className={`whitespace-nowrap text-overline uppercase ${unread > 0 ? "text-fg-brand" : "text-fg-muted"}`}>
+      {label}
+    </span>
   );
 }

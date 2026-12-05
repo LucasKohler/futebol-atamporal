@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "@/components/icons/Icon";
 import { Button, StatusBadge, type StatusTone } from "@/components/ui";
 import { pushState, revocationMessage, type PushState } from "@/lib/notifications";
@@ -26,7 +26,7 @@ const HELP: Record<PushState, string> = {
     "As notificações estão bloqueadas neste navegador. Para liberar, abra as configurações do app ou do navegador (cadeado ao lado do endereço), toque em Notificações e escolha Permitir; depois volte aqui.",
   "needs-update":
     "Este navegador é antigo demais para ativar os avisos no celular com segurança. Atualize o navegador (no iPhone, iOS 16.4 ou mais novo) para ativar. Os avisos continuam no sininho do app.",
-  off: "Ative para receber no celular os avisos de lista aberta, promoção da fila, sorteio e fim da pelada.",
+  off: "Ative as notificações para receber o aviso assim que a lista abrir ou os times forem sorteados.",
   on: "Avisos ativados neste aparelho.",
 };
 
@@ -127,13 +127,7 @@ export function PushToggle({ serverMode, onChange }: { serverMode: string | null
   if (readFailed) {
     return (
       <section aria-label="Avisos no celular" className="flex flex-col gap-3 rounded-card border border-line-subtle bg-card p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Icon name="notifications_off" className="text-warning" />
-            <h2 className="text-subtitle text-fg">Avisos no celular</h2>
-          </div>
-          <StatusBadge tone="warning">Não verificado</StatusBadge>
-        </div>
+        <PushHeader icon="notifications_off" iconClass="text-warning" badge={<StatusBadge tone="warning" className="border border-line-subtle">Não verificado</StatusBadge>} />
         <p role="alert" className="rounded-control bg-danger-bg p-3 text-body text-danger">
           Não foi possível verificar os avisos deste aparelho. Eles podem continuar ativos.
         </p>
@@ -157,22 +151,24 @@ export function PushToggle({ serverMode, onChange }: { serverMode: string | null
   const visual = statusVisual(state);
   return (
     <section aria-label="Avisos no celular" className="flex flex-col gap-3 rounded-card border border-line-subtle bg-card p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Icon name={visual.icon} className={visual.iconClass} />
-          <h2 className="text-subtitle text-fg">Avisos no celular</h2>
-        </div>
-        <StatusBadge tone={visual.tone}>{state === "on" ? "Ativado" : "Desativado"}</StatusBadge>
-      </div>
-      <p className="text-body text-fg-muted">{HELP[state]}</p>
+      <PushHeader
+        icon={visual.icon}
+        iconClass={visual.iconClass}
+        badge={
+          <StatusBadge tone={visual.tone} className="border border-line-subtle">
+            {state === "on" ? "Ativado" : "Desativado"}
+          </StatusBadge>
+        }
+      />
+      <p className="text-pretty text-body text-fg-muted">{HELP[state]}</p>
 
       {state === "off" ? (
-        <Button variant="secondary" fullWidth icon="notifications_active" disabled={busy} onClick={enable}>
+        <Button fullWidth icon="notifications_active" disabled={busy} onClick={enable}>
           {busy ? "Ativando…" : "Ativar notificações"}
         </Button>
       ) : null}
       {state === "on" ? (
-        <Button variant="secondary" fullWidth icon="notifications_off" disabled={busy} onClick={disable}>
+        <Button variant="secondary" fullWidth icon="check_circle" disabled={busy} onClick={disable}>
           {busy ? "Desativando…" : "Desativar neste aparelho"}
         </Button>
       ) : null}
@@ -191,5 +187,18 @@ export function PushToggle({ serverMode, onChange }: { serverMode: string | null
         </p>
       ) : null}
     </section>
+  );
+}
+
+/** Cabeçalho do card: ícone do estado, "Avisos no celular" e o selo à direita (tela 20). */
+function PushHeader({ icon, iconClass, badge }: { icon: IconName; iconClass: string; badge: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <div className="flex min-w-0 items-center gap-2">
+        <Icon name={icon} className={iconClass} />
+        <h2 className="truncate text-subtitle text-fg">Avisos no celular</h2>
+      </div>
+      <span className="shrink-0">{badge}</span>
+    </div>
   );
 }

@@ -44,6 +44,8 @@ type Screen = {
   state?: MockOptions;
   /** Ajustes extras antes de instalar a simulação (papel de admin, sorteio publicado etc.). */
   setup?: (state: MockState) => void;
+  /** Ajustes no navegador antes de carregar a rota (ex.: simular a permissão de push). */
+  init?: (page: Page) => Promise<void>;
   /** Texto que prova que a tela base carregou. */
   ready: string | RegExp;
   /** Interação necessária para chegar ao estado da tela (aba, folha Pix). */
@@ -255,7 +257,19 @@ const SCREENS: Screen[] = [
   },
 
   // ---------- Avisos e subpáginas do admin ----------
-  { folder: "20_central_de_avisos_refinada", route: "/avisos", state: { authenticated: true }, ready: "AVISOS" },
+  {
+    folder: "20_central_de_avisos_refinada",
+    route: "/avisos",
+    state: { authenticated: true },
+    // Chromium headless informa a permissão como "denied"; com "granted" e sem inscrição o card
+    // fica no estado "Desativado" do Stitch, com o botão primário "Ativar notificações".
+    init: async (page) => {
+      await page.addInitScript(() => {
+        Object.defineProperty(Notification, "permission", { configurable: true, get: () => "granted" });
+      });
+    },
+    ready: "AVISOS",
+  },
   {
     folder: "24_config_inicial_admin_refinada",
     route: "/configuracao-inicial",
@@ -322,6 +336,7 @@ test.describe("Capturas das telas do Stitch (API simulada)", () => {
 
       const state = createState({ authenticated: true, ...screen.state });
       screen.setup?.(state);
+      await screen.init?.(page);
       await mockApi(page, state);
 
       await page.goto(screen.route, { waitUntil: "domcontentloaded" });
