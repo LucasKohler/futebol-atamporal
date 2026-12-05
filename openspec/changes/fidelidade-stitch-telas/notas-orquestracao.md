@@ -1,7 +1,7 @@
 # Notas de orquestração: fidelidade-stitch-telas
 Sessão 1 | Claude (Opus 5.5) | 2026-12-05 | ADE: Orca run_c805f3df981b | branch: LucasKohler/feat/review-design | PR #10 (rascunho)
 Change implementado e verificado; revisão cruzada concluída (2 rodadas, Codex).
-Próxima tarefa: anexar pares antes/depois ao PR #10; depois do merge, arquivar o change. Achados da revisão: todos resolvidos.
+Próxima tarefa: conferir testes da rodada 3 (ctx_5e3200802d8a); depois lançar implementação (task_dda72e5af971); validar e atualizar o PR #10.
 
 ## Resumo das delegações
 - Aceitas vindas de worker: 24 (1.1-1.3, 2.1-2.3, 3.1-3.2, 4.1-4.5, 5.1-5.3, 6.1-6.3, 6.5, 7.1a, correções e2e r1, testes e implementação web-src r1). Todas na 1ª tentativa; nenhuma rejeitada.
@@ -27,6 +27,8 @@ Próxima tarefa: anexar pares antes/depois ao PR #10; depois do merge, arquivar 
   1. Voltar: Home → site externo → link direto para subpágina na mesma aba ainda usa router.back() (a marca vale para a aba).
   2. mock-api: aprovação simulada do Pix usa a data real, não o relógio fixo da simulação (só afeta capturas).
 
+- Rodada 3 (agy/Gemini, pedido do Lucas, bf30538..ca6dee2): 6 achados procedentes. ALTA: multa "0.500" vira R$ 500 (milhar com zero à esquerda); médias: multa negativa passa no cliente, campo da multa sem aria-invalid/aria-describedby e erro que não limpa, marca do Voltar ressuscita após chegada externa + recarga; baixas: referrer por prefixo, PNG antigo quando falta captura. Fluxo: testes (task_b76574fb863e) → implementação (task_dda72e5af971).
+
 ## Preferências e correções do Lucas
 - Usar a orquestração do Orca. Seguir todos os lotes na mesma conversa até a revisão cruzada.
 
@@ -34,4 +36,4 @@ Próxima tarefa: anexar pares antes/depois ao PR #10; depois do merge, arquivar 
 - 4.1 P2 sem cards "Seu time/Partida #3"; 4.3 filtros em Cores/Prêmios (spec); 4.4 card Avisos do Perfil com PushToggle e aviso de modo de teste no 07d; 5.2 chips de módulos acima do segmentado financeiro e extras em Notificações; 2.3 contador à direita e seção "Anteriores"; 6.3 dias abreviados; 6.2 seletor Dia da pelada.
 
 ## Workers em andamento
-- ctx_df4cdaa9de12: revisão agy (Gemini) dos commits bf30538..ca6dee2 (pedido do Lucas). Linha de base "antes" em `antes/` e "depois" em apps/web/stitch-review/pairs (fora do git).
+- ctx_5e3200802d8a: testes da rodada 3. Linha de base "antes" em `antes/` e "depois" em apps/web/stitch-review/pairs (fora do git).
