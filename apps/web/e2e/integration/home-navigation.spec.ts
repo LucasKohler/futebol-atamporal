@@ -992,8 +992,11 @@ test.describe('Home e navegação', () => {
       }
 
       await login(page, player.phone);
-      await expect(page.getByRole('link', { name: 'Avisos, 2 não lidos', exact: true })).toBeVisible();
-      await page.goto('/avisos');
+      const bellWithUnread = page.getByRole('link', { name: 'Avisos, 2 não lidos', exact: true });
+      await expect(bellWithUnread).toBeVisible();
+      // Entra pela Central pelo sino do cabeçalho para o Voltar ter a Home no histórico.
+      await bellWithUnread.click();
+      await expect(page).toHaveURL('/avisos');
       await expect(page.getByRole('heading', { name: /AVISOS/ })).toBeVisible();
       await expect(page.locator('button[data-unread]')).toHaveCount(2);
 
@@ -1008,9 +1011,10 @@ test.describe('Home e navegação', () => {
       await expect(page.locator('button[data-unread]')).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Marcar lidas', exact: true })).toBeDisabled();
 
-      // A Central é subpágina: sem cabeçalho do app, o sino volta na Home já zerado.
+      // A Central é subpágina: sem cabeçalho do app; o Voltar retorna à Home e o sino já está zerado.
       await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(0);
-      await page.goto('/');
+      await page.getByRole('button', { name: 'Voltar' }).click();
+      await expect(page).toHaveURL('/');
       const bell = page.getByRole('link', { name: 'Avisos', exact: true });
       await expect(bell).toBeVisible();
       await expect(bell.locator('span[aria-hidden="true"]')).toHaveCount(0);

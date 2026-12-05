@@ -27,6 +27,11 @@ const WEB_ROOT = resolve(SCRIPT_DIR, "..");
 const REPO_ROOT = resolve(WEB_ROOT, "..", "..");
 const STITCH_ROOT = join(REPO_ROOT, "references", "stitch-export-2026-12");
 const VIEWPORT = { width: 375, height: 812 };
+/** Assets remotos que dão estilo e tipografia às code.html: sem eles o par não serve para revisão. */
+const REMOTE_ASSET = /^https:\/\/(cdn\.tailwindcss\.com|fonts\.(?:googleapis|gstatic)\.com)\//;
+const TAILWIND_URL = "https://cdn.tailwindcss.com";
+const FONTS_CSS_URL = "https://fonts.googleapis.com/";
+const STYLED_BODY_BG = "rgb(10, 10, 11)"; // bg-bg-page do design system
 
 function resolveReviewDir() {
   const raw = process.env.STITCH_REVIEW_DIR ?? process.argv[2] ?? "stitch-review";
@@ -38,6 +43,30 @@ function listScreens() {
     .filter((entry) => entry.isDirectory() && existsSync(join(STITCH_ROOT, entry.name, "code.html")))
     .map((entry) => entry.name)
     .sort();
+}
+
+/**
+ * Observa as requisições remotas de uma página. Devolve o estado mutável por tela: falhas
+ * (requestfailed ou HTTP >= 400) e se o Tailwind e o CSS do Google Fonts responderam.
+ * Sem esse cuidado, um par sai sem estilo e ainda é contado como sucesso.
+ */
+function trackRemoteAssets(page) {
+  const state = { failures: [], tailwindOk: false, fontsCssOk: false };
+  page.on("requestfailed", (request) => {
+    if (REMOTE_ASSET.test(request.url())) {
+      state.failures.push(`falha ao carregar ${request.url()} (${request.failure()?.errorText ?? "sem detalhe"})`);
+    }
+  });
+  page.on("response", (response) => {
+    if (!REMOTE_ASSET.test(response.url())) return;
+    if (response.status() >= 400) {
+      state.failures.push(`HTTP ${response.status()} em ${response.url()}`);
+      return;
+    }
+    if (response.url().startsWith(TAILWIND_URL)) state.tailwindOk = true;
+    if (response.url().startsWith(FONTS_CSS_URL)) state.fontsCssOk = true;
+  });
+  return state;
 }
 
 function escapeHtml(value) {
@@ -75,8 +104,10 @@ async function main() {
   const browser = await chromium.launch();
   const referencePage = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 });
   const composePage = await browser.newPage({ viewport: { width: VIEWPORT.width * 2 + 24, height: 1000 }, deviceScaleFactor: 1 });
+  const remote = trackRemoteAssets(referencePage);
 
   const missing = [];
+  const aborted = [];
   let composed = 0;
   try {
     for (const folder of screens) {
@@ -87,9 +118,27 @@ async function main() {
         continue;
       }
 
+      // Cada tela começa do zero: falhas e respostas remotas da anterior não contaminam esta.
+      remote.failures.length = 0;
+      remote.tailwindOk = false;
+      remote.fontsCssOk = false;
+
       await referencePage.goto(pathToFileURL(join(STITCH_ROOT, folder, "code.html")).href, { waitUntil: "load" });
       await referencePage.evaluate(() => document.fonts.ready);
       await referencePage.waitForTimeout(800); // o Tailwind do CDN injeta o CSS depois do load
+
+      if (!remote.tailwindOk) remote.failures.push("o script do Tailwind do CDN não respondeu");
+      if (!remote.fontsCssOk) remote.failures.push("o CSS do Google Fonts não respondeu");
+      const bodyBackground = await referencePage.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      if (bodyBackground !== STYLED_BODY_BG) {
+        remote.failures.push(`o Tailwind não aplicou o estilo da code.html (body com ${bodyBackground})`);
+      }
+      if (remote.failures.length > 0) {
+        aborted.push({ folder, reasons: [...remote.failures] });
+        console.error(`par abortado · ${folder}: ${remote.failures.join("; ")}`);
+        continue;
+      }
+
       const stitchPng = await referencePage.screenshot({ fullPage: true, animations: "disabled" });
 
       const appPng = readFileSync(appCapture);
@@ -107,6 +156,11 @@ async function main() {
   console.log(`\n${composed} par(es) em ${pairsDir}`);
   if (missing.length > 0) {
     console.error(`${missing.length} tela(s) sem captura do app: ${missing.join(", ")}`);
+    process.exitCode = 1;
+  }
+  if (aborted.length > 0) {
+    console.error(`${aborted.length} par(es) abortado(s) por falha nos assets remotos:`);
+    for (const item of aborted) console.error(`- ${item.folder}: ${item.reasons.join("; ")}`);
     process.exitCode = 1;
   }
 }

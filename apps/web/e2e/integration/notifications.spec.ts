@@ -453,9 +453,11 @@ test.describe('Avisos e push', () => {
 
       await login(page, reader.phone);
       await page.goto('/');
-      await expect(page.getByRole('link', { name: 'Avisos, 2 não lidos', exact: true })).toBeVisible();
-
-      await page.goto('/avisos');
+      const bellWithTwoUnread = page.getByRole('link', { name: 'Avisos, 2 não lidos', exact: true });
+      await expect(bellWithTwoUnread).toBeVisible();
+      // Entra pela Central pelo sino do cabeçalho, não por page.goto.
+      await bellWithTwoUnread.click();
+      await expect(page).toHaveURL('/avisos');
       await expect(page.getByText('2 NÃO LIDOS', { exact: true })).toBeVisible();
       await expect(page.locator('button[data-unread]')).toHaveCount(2);
 
@@ -473,7 +475,10 @@ test.describe('Avisos e push', () => {
       expect(afterIndividual.items.find((item) => item.id === broadcastNotice!.id)?.readAt).toBeTruthy();
       expect(afterIndividual.items.find((item) => item.id === matchOpen!.id)?.readAt).toBeNull();
 
-      await page.goto('/avisos');
+      const bellWithOneUnread = page.getByRole('link', { name: 'Avisos, 1 não lido', exact: true });
+      await expect(bellWithOneUnread).toBeVisible();
+      await bellWithOneUnread.click();
+      await expect(page).toHaveURL('/avisos');
       await expect(page.getByText('1 NÃO LIDO', { exact: true })).toBeVisible();
       await expect(page.locator('button[data-unread]')).toHaveCount(1);
 
@@ -488,8 +493,9 @@ test.describe('Avisos e push', () => {
       await expect(page.getByText('Tudo lido', { exact: true })).toBeVisible();
       await expect(page.locator('button[data-unread]')).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Marcar lidas', exact: true })).toBeDisabled();
-      // A Central é subpágina: o sino (cabeçalho do app) só aparece fora dela, já zerado.
-      await page.goto('/');
+      // A Central é subpágina: o Voltar retorna ao Perfil e o sino (cabeçalho do app) fica zerado.
+      await page.getByRole('button', { name: 'Voltar' }).click();
+      await expect(page).toHaveURL('/perfil');
       const bell = page.getByRole('link', { name: 'Avisos', exact: true });
       await expect(bell).toBeVisible();
       await expect(bell.locator('span[aria-hidden="true"]')).toHaveCount(0);

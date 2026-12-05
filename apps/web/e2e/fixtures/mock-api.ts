@@ -57,6 +57,14 @@ export const GROUP = "22222222-2222-2222-2222-222222222222";
 export const MATCH = "33333333-3333-3333-3333-333333333333";
 export const ME = "p-me";
 export const PAST_MATCH = "11111111-1111-1111-1111-111111111111";
+/**
+ * "Agora" determinístico da simulação: 04/12/2026 12:00 em America/Sao_Paulo, o mesmo instante
+ * em que o relógio do navegador é congelado nas capturas. Assim a competência 2026-12, os prazos
+ * das diárias e o contador do Pix não dependem do dia em que a suíte roda.
+ */
+export const MOCK_NOW = "2026-12-04T15:00:00.000Z";
+const nowMs = () => new Date(MOCK_NOW).getTime();
+let pixChargeSequence = 0;
 const TIME_ZONE = "America/Sao_Paulo";
 const STARTS_AT = "2026-12-10T23:00:00Z";
 const PAST_STARTS_AT = "2026-12-03T23:00:00Z";
@@ -230,7 +238,7 @@ export function createState(options: MockOptions = {}): MockState {
   const stage = options.stage ?? "registration-open";
   const mode: LiveMode =
     options.live ?? (stage === "match-day" ? "in-progress" : stage === "round-closed" ? "closed" : "none");
-  const now = Date.now();
+  const now = nowMs();
   const startsAt = stage === "registration-open" || stage === "overdue" ? STARTS_AT : PAST_STARTS_AT;
   const status = mode === "in-progress" ? "InProgress" : mode === "check" ? "AwaitingClose" : mode === "closed" ? "Completed" : "RegistrationOpen";
   const myStatus = mode === "in-progress" || mode === "check" ? "Confirmed" : mode === "closed" ? "Participated" : null;
@@ -404,8 +412,8 @@ export function buildDraw(): Draw {
     teamCount: 3,
     algorithmVersion: "snake-3c-v1",
     isLegacy: false,
-    createdAt: new Date(Date.now() - 3 * 60 * 60_000).toISOString(),
-    confirmedAt: new Date(Date.now() - 2 * 60 * 60_000).toISOString(),
+    createdAt: new Date(nowMs() - 3 * 60 * 60_000).toISOString(),
+    confirmedAt: new Date(nowMs() - 2 * 60 * 60_000).toISOString(),
     strengthDelta: 0.48,
     lineAverageSpread: 0.48,
     lineSumSpread: 1.9,
@@ -589,7 +597,7 @@ export function buildAdminFines(): AdminFine[] {
 }
 
 export function buildPixCharges(): PixCharge[] {
-  const now = Date.now();
+  const now = nowMs();
   const base = {
     groupId: GROUP,
     qrCode: null,
@@ -674,16 +682,16 @@ function pixKpis(charges: PixCharge[]) {
   };
 }
 
-function chargeDescription(kind: string, playerNameValue: string, amount: number): PixCharge {
-  const now = Date.now();
+function chargeDescription(kind: string, playerNameValue: string, amount: number, obligationId: string | null = null): PixCharge {
+  const now = nowMs();
   return {
-    id: `pix-${kind.toLowerCase()}-${now}`,
+    id: `pix-${kind.toLowerCase()}-${now}-${++pixChargeSequence}`,
     groupId: GROUP,
     playerProfileId: kind === "Membership" ? "p-6" : "p-11",
     playerName: playerNameValue,
     kind,
-    membershipPaymentId: kind === "Membership" ? "pay-6" : null,
-    matchFeePaymentId: kind === "MatchDay" ? "fee-11" : null,
+    membershipPaymentId: kind === "Membership" ? obligationId : null,
+    matchFeePaymentId: kind === "MatchDay" ? obligationId : null,
     matchId: kind === "MatchDay" ? MATCH : null,
     amount,
     description: kind === "Membership" ? "Mensalidade 2026-12" : "Diária · Pelada de Quinta",
@@ -699,6 +707,21 @@ function chargeDescription(kind: string, playerNameValue: string, amount: number
     createdAt: new Date(now).toISOString(),
     approvedAt: null,
   };
+}
+
+/**
+ * Guarda a cobrança criada no estado para o GET do polling, a verificação e o cancelamento usarem
+ * o mesmo objeto (a API real persiste antes de devolver). Como ela, reaproveita uma cobrança
+ * pendente da mesma obrigação em vez de duplicar o Pix.
+ */
+function rememberPixCharge(s: MockState, charge: PixCharge): PixCharge {
+  const sameObligation = (item: PixCharge) =>
+    (charge.membershipPaymentId !== null && item.membershipPaymentId === charge.membershipPaymentId) ||
+    (charge.matchFeePaymentId !== null && item.matchFeePaymentId === charge.matchFeePaymentId);
+  const pending = s.pixCharges.find((item) => item.status === "Pending" && sameObligation(item));
+  if (pending) return pending;
+  s.pixCharges = [charge, ...s.pixCharges];
+  return charge;
 }
 
 // ---------- Notificações do admin ----------
@@ -1164,7 +1187,7 @@ export function buildRoundResult(): RoundResult {
     winnerTeamId: game.winnerTeamId,
     penaltySaves: game.penaltySaves,
   }));
-  const closedAt = new Date(Date.now() - 60 * 60_000).toISOString();
+  const closedAt = new Date(nowMs() - 60 * 60_000).toISOString();
   return {
     matchId: MATCH,
     isLegacy: false,
@@ -1362,9 +1385,15 @@ export async function mockApi(page: Page, s: MockState): Promise<void> {
     const payments = path.match(/^\/api\/payments\/([^/]+)\/([^/]+)(\/pix)?$/);
     if (payments && method === "POST" && payments[3]) {
       const kind = payments[1];
-      if (kind === "mensalidades") return json(route, chargeDescription("Membership", "Felipe Andrade", 150));
-      if (kind === "diarias") return json(route, chargeDescription("MatchDay", "Lucas Kohler", 25));
-      if (kind === "multas") return json(route, chargeDescription("MatchDay", "Lucas Kohler", 15));
+      if (kind === "mensalidades") {
+        return json(route, rememberPixCharge(s, chargeDescription("Membership", "Felipe Andrade", 150, payments[2])));
+      }
+      if (kind === "diarias") {
+        // A rota da diária identifica a partida; a cobrança pertence à diária do jogador nela.
+        const fee = s.fees.find((item) => item.matchId === payments[2]);
+        return json(route, rememberPixCharge(s, chargeDescription("MatchDay", "Lucas Kohler", fee?.amount ?? 25, fee?.matchFeeId ?? null)));
+      }
+      if (kind === "multas") return json(route, rememberPixCharge(s, chargeDescription("MatchDay", "Lucas Kohler", 15)));
     }
     const pixRoute = path.match(/^\/api\/payments\/pix\/([^/]+)(\/[^/]+)?$/);
     if (pixRoute) {
