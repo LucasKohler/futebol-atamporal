@@ -179,6 +179,15 @@ describe("Aberturas da lista", () => {
     );
   });
 
+  it.each(["1.25,50", "12.5,00", "1,2,3"])("milhar malformado %s não salva", async (typed) => {
+    render(<AberturasPage />);
+    const input = (await screen.findByLabelText("Multa (R$)")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: typed } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
+    expect(await screen.findByText(/Informe um valor de multa válido/)).toBeTruthy();
+    expect(api.saveRegistrationSchedule).not.toHaveBeenCalled();
+  });
+
   it("multa inválida não salva e mostra erro de validação em vez de enviar zero", async () => {
     render(<AberturasPage />);
     const input = (await screen.findByLabelText("Multa (R$)")) as HTMLInputElement;

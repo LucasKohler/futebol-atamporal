@@ -17,7 +17,7 @@
  * precisam existir antes: rode `playwright test stitch-review --project=mobile-375` com
  * STITCH_REVIEW_DIR apontando para a mesma pasta.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
@@ -134,6 +134,8 @@ async function main() {
         remote.failures.push(`o Tailwind não aplicou o estilo da code.html (body com ${bodyBackground})`);
       }
       if (remote.failures.length > 0) {
+        // Um par abortado não pode deixar o PNG de uma execução anterior parecendo atual.
+        rmSync(join(pairsDir, `${folder}.png`), { force: true });
         aborted.push({ folder, reasons: [...remote.failures] });
         console.error(`par abortado · ${folder}: ${remote.failures.join("; ")}`);
         continue;
