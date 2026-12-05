@@ -59,7 +59,7 @@ Validador web: `npm --prefix apps/web ci` (worktree novo) e depois `cd apps/web 
 
 ## 7. Verificação final
 
-- [x] 7.1 [claude] Rodar o spec de capturas completo e revisar os 31 pares contra o Stitch. Checar que nenhuma rota tem `scrollWidth` maior que a janela em 320 px. Rodar os validadores web e API e o E2E `jornada-principal`. Verificar: 31 pares anexados ao PR e validadores verdes.
+- [x] 7.1 [claude] Rodar o spec de capturas completo e revisar os 31 pares contra o Stitch. Checar que nenhuma rota tem `scrollWidth` maior que a janela em 320 px. Rodar os validadores web e API e o E2E `jornada-principal`. Verificar: 31 pares gerados localmente (revisão sob demanda, sem anexar ao PR, por decisão do Lucas) e validadores verdes.
 
 ## Workflow follow-up
 

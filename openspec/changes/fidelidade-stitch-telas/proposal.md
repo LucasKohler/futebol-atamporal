@@ -32,12 +32,12 @@ O redesign `2026-12-04-redesign-stitch-dark-gold` foi arquivado, mas a revisão 
   - Os filtros de Mês/Ano aparecem em Artilharia, Cores e Prêmios (no Stitch, só na Artilharia); o Histórico fica sem filtro.
   - Em Aberturas e Promoção automática, o interruptor vira um selo clicável "Ativa/Inativa" ("Ativo/Inativo"), sem perder a função de ligar e desligar.
 - **Bugs**: o campo Multa deixa de mostrar "undefined", o limite de vagas aparece entre − e +, a barra do Preto fica visível (prata) e as telas de admin deixam de quebrar quando a API responde coleções vazias.
-- **Verificação visual permanente**: um spec Playwright com API simulada (sem dotnet nem banco) captura as 31 telas e estados do Stitch em 375 px e gera imagens lado a lado com a referência. Essas imagens servem para revisão humana no PR e não falham o CI por diferença de pixel.
+- **Verificação visual permanente**: um spec Playwright com API simulada (sem dotnet nem banco) captura as 31 telas e estados do Stitch em 375 px e gera imagens lado a lado com a referência. Essas imagens servem para revisão humana sob demanda, ficam fora do git e não falham o CI por diferença de pixel.
 
 ## Capabilities
 
 ### New Capabilities
-- `visual-fidelity-review`: captura determinística de todas as rotas e estados do app com API simulada, pareada com as telas do Stitch, como evidência obrigatória de PR de UI.
+- `visual-fidelity-review`: captura determinística de todas as rotas e estados do app com API simulada, pareada com as telas do Stitch, como evidência visual gerada sob demanda.
 
 ### Modified Capabilities
 - `app-navigation`: posição do logotipo; subpáginas com cabeçalho próprio e sem barra inferior; ordem trilha → título → chips no admin; "Partida" ativo em todo `/admin*`.

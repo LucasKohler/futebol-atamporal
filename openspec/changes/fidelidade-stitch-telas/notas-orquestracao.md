@@ -1,7 +1,7 @@
 # Notas de orquestração: fidelidade-stitch-telas
-Sessão 1 | Claude (Opus 5.5) | 2026-12-05 | ADE: Orca run_c805f3df981b | branch: LucasKohler/feat/review-design | PR #10 (rascunho)
+Sessão 1 | Claude (Opus 5.5) | 2026-12-05 | ADE: Orca run_c805f3df981b | branch: LucasKohler/feat/review-design | PR #10 (pronto para revisão)
 Change implementado e verificado; revisão cruzada concluída (2 rodadas, Codex).
-Próxima tarefa: anexar pares antes/depois ao PR #10; depois do merge, arquivar o change. Achados das 3 rodadas: todos resolvidos.
+Próxima tarefa: merge do PR #10 (pronto para revisão, feito pelo Lucas); depois arquivar o change.
 
 ## Resumo das delegações
 - Aceitas vindas de worker: 26 (1.1-1.3, 2.1-2.3, 3.1-3.2, 4.1-4.5, 5.1-5.3, 6.1-6.3, 6.5, 7.1a, correções e2e r1, testes e implementação web-src r1, testes e implementação r3). Todas na 1ª tentativa; nenhuma rejeitada.
@@ -19,6 +19,7 @@ Próxima tarefa: anexar pares antes/depois ao PR #10; depois do merge, arquivar 
 - Multa em Aberturas: aceita "1250,50", "1.250,50" (milhar em grupos de 3, sem zero à esquerda) e "15.50"; negativo e o resto bloqueiam o salvar, com erro ligado ao campo (aria-invalid/aria-describedby).
 - Voltar da subpágina: router.back() só com navegação interna; a marca fica em memória e na aba, mas numa carga nova só vale em recarga/voltar do navegador ou vindo do próprio app (link externo, push e favorito caem no backHref). Opção "só memória" descartada: recarregar (puxar para atualizar) perdia o voltar.
 - Desfazer da Súmula remove o último gol da partida (Stitch 16b).
+- Pares Stitch × app não são anexados ao PR (decisão do Lucas: revisão local sob demanda); spec visual-fidelity-review, proposal, design e 7.1 ajustados.
 - Capturas com relógio fixo 04/12/2026; pares abortam se o CDN/fontes falharem.
 
 ## Revisão cruzada

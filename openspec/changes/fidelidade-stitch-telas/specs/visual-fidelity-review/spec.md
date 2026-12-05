@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Garante que toda tela do app possa ser comparada lado a lado com a tela de referência do Google Stitch, com capturas determinísticas sem API real, para que divergências visuais apareçam na revisão do PR.
+Garante que toda tela do app possa ser comparada lado a lado com a tela de referência do Google Stitch, com capturas determinísticas sem API real, para que divergências visuais possam ser revisadas sob demanda.
 
 ## ADDED Requirements
 
@@ -25,7 +25,7 @@ Cada captura SHALL mostrar a tela renderizada com dados de exemplo e MUST NOT mo
 - **THEN** a tela mostra o estado vazio previsto, sem "Application error" nem texto de exceção
 
 ### Requirement: Imagem lado a lado com a referência
-O spec SHALL gerar, para cada tela, uma imagem com a referência do Stitch renderizada em 375 px à esquerda e a captura do app à direita, para anexar ao PR de UI.
+O spec SHALL gerar, para cada tela, uma imagem com a referência do Stitch renderizada em 375 px à esquerda e a captura do app à direita, gerada localmente para revisão visual sob demanda (fora do git, sem anexo obrigatório no PR).
 
 #### Scenario: Par gerado
 - **WHEN** o spec termina
