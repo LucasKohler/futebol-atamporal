@@ -1,4 +1,5 @@
 import { spawn, execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -7,6 +8,48 @@ import { fileURLToPath } from 'node:url';
 
 const webDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoDir = resolve(webDir, '..', '..');
+const phase = process.env.FA_INTEGRATION_PHASE;
+
+// O comando canônico abre uma fase normal (sem recuperação) e, quando não há filtro de testes,
+// uma segunda fase com banco/processos novos e os cenários marcados @recovery-active.
+// A fase filha recebe FA_INTEGRATION_PHASE e não repete esta orquestração (proteção contra recursão).
+if (!phase) {
+  const scriptPath = fileURLToPath(import.meta.url);
+  const userArgs = process.argv.slice(2);
+  const grepArg = (() => {
+    for (let i = 0; i < userArgs.length; i += 1) {
+      if ((userArgs[i] === '--grep' || userArgs[i] === '-g') && i + 1 < userArgs.length) return userArgs[i + 1];
+      if (userArgs[i].startsWith('--grep=')) return userArgs[i].slice('--grep='.length);
+    }
+    return null;
+  })();
+  // Um --grep voltado à recuperação executa só a fase isolada; os demais preservam o filtro normal.
+  const recoverySpecific = grepArg !== null
+    && /@recovery-active|AUTH-EXPERIENCE-07|INT-ACCESS-08|INT-ACCESS-09|recupera|recovery/i.test(grepArg);
+  const hasGrepInvert = userArgs.some((arg) => arg === '--grep-invert' || arg.startsWith('--grep-invert='));
+  const runPhase = (name, args) => new Promise((ok, fail) => {
+    const child = spawn(process.execPath, [scriptPath, ...args], {
+      cwd: process.cwd(),
+      env: { ...process.env, FA_INTEGRATION_PHASE: name },
+      stdio: 'inherit',
+    });
+    child.once('error', fail);
+    child.once('exit', (code) => ok(code ?? 1));
+  });
+  try {
+    let code = await runPhase(recoverySpecific ? 'recovery' : 'normal', userArgs);
+    if (!recoverySpecific && grepArg === null && !hasGrepInvert && code === 0) {
+      const recoveryArgs = userArgs.length ? [...userArgs, '--pass-with-no-tests'] : userArgs;
+      code = await runPhase('recovery', recoveryArgs);
+    }
+    process.exit(code);
+  } catch (error) {
+    process.stderr.write(`${error.stack ?? error}\n`);
+    process.exit(1);
+  }
+}
+
+const recoveryPhase = phase === 'recovery';
 const tempRoot = realpathSync(tmpdir());
 const runDir = mkdtempSync(join(tempRoot, 'fa-integration-'));
 const nextBin = join(webDir, 'node_modules', 'next', 'dist', 'bin', 'next');
@@ -85,6 +128,8 @@ async function cleanup() {
   rmSync(resolved, { recursive: true, force: true });
 }
 
+console.log(`[integration] fase ${recoveryPhase ? 'recovery (banco isolado)' : 'normal (sem recuperação)'}`);
+
 let exitCode = 1;
 try {
   if (!existsSync(nextBin) || !existsSync(playwrightBin)) {
@@ -94,6 +139,10 @@ try {
   if (apiPort === webPort) throw new Error('Portas de teste coincidiram; tente novamente.');
   const apiOrigin = `http://127.0.0.1:${apiPort}`;
   const webOrigin = `http://127.0.0.1:${webPort}`;
+  // Código fictício, gerado por execução, sem .env nem configuração real. A API aceita no máximo
+  // 10 minutos; 8 minutos cobrem a subida da fase isolada sem imprimir o valor.
+  const adminRecoveryCode = recoveryPhase ? randomBytes(24).toString('hex') : null;
+  const adminRecoveryExpiresAt = recoveryPhase ? new Date(Date.now() + 8 * 60_000).toISOString() : null;
   const common = {
     ...process.env,
     ASPNETCORE_ENVIRONMENT: 'Development',
@@ -104,6 +153,14 @@ try {
     Seed__AdminPhone: '11999999999',
     Seed__AdminSetupCode: 'codigo-de-configuracao-teste-2026',
   };
+  if (recoveryPhase) {
+    common.Seed__AdminRecoveryCode = adminRecoveryCode;
+    common.Seed__AdminRecoveryExpiresAt = adminRecoveryExpiresAt;
+  } else {
+    // Garante ausência de recuperação mesmo se o shell do operador tiver os seeds.
+    delete common.Seed__AdminRecoveryCode;
+    delete common.Seed__AdminRecoveryExpiresAt;
+  }
   let api;
   if (localDotnet10()) {
     api = start('dotnet', ['run', '--project', apiProject, '--urls', apiOrigin], {
@@ -119,7 +176,7 @@ try {
       '-v', `${repoDir}:/src`, '-v', `${runDir}:/testdata`,
       '-w', '/src',
       ...Object.entries({ ...common, ConnectionStrings__Default: 'Data Source=/testdata/integration.db', PORT: '5080' })
-        .filter(([key]) => ['ASPNETCORE_ENVIRONMENT', 'Database__UseSqlite', 'Database__InitializeOnStartup', 'MercadoPago__UseSandboxSimulator', 'WebPush__Mode', 'Seed__AdminPhone', 'Seed__AdminSetupCode', 'ConnectionStrings__Default', 'PORT'].includes(key))
+        .filter(([key]) => ['ASPNETCORE_ENVIRONMENT', 'Database__UseSqlite', 'Database__InitializeOnStartup', 'MercadoPago__UseSandboxSimulator', 'WebPush__Mode', 'Seed__AdminPhone', 'Seed__AdminSetupCode', 'Seed__AdminRecoveryCode', 'Seed__AdminRecoveryExpiresAt', 'ConnectionStrings__Default', 'PORT'].includes(key))
         .flatMap(([key, value]) => ['-e', `${key}=${value}`]),
       'mcr.microsoft.com/dotnet/sdk:10.0', 'dotnet', 'run', '--project', apiProject, '--urls', 'http://0.0.0.0:5080',
     ], { cwd: repoDir, env: process.env }, 'api');
@@ -134,9 +191,28 @@ try {
     env: { ...process.env, API_ORIGIN: apiOrigin, NEXT_PUBLIC_API_URL: '' },
   }, 'web');
   await ready(`${webOrigin}/login`, web, 'Web');
-  const tests = start(process.execPath, [playwrightBin, 'test', '--config', 'playwright.integration.config.ts', ...process.argv.slice(2)], {
+  const userArgs = process.argv.slice(2);
+  const playwrightArgs = [...userArgs];
+  if (recoveryPhase) {
+    // Sem --grep, a fase isolada roda apenas os cenários de recuperação. Com --grep, o próprio
+    // filtro do operador escolhe o cenário; o teste sem recuperação se auto-omite nesta fase.
+    const hasGrep = userArgs.some((arg) => arg === '--grep' || arg === '-g' || arg.startsWith('--grep='));
+    if (!hasGrep) playwrightArgs.push('--grep', '@recovery-active');
+  } else {
+    const hasGrepInvert = userArgs.some((arg) => arg === '--grep-invert' || arg.startsWith('--grep-invert='));
+    if (!hasGrepInvert) playwrightArgs.push('--grep-invert', '@recovery-active');
+  }
+  const testEnv = {
+    ...process.env,
+    E2E_BASE_URL: webOrigin,
+    E2E_API_ORIGIN: apiOrigin,
+    E2E_DB_PATH: join(runDir, 'integration.db'),
+  };
+  if (recoveryPhase) testEnv.E2E_ADMIN_RECOVERY_CODE = adminRecoveryCode;
+  else delete testEnv.E2E_ADMIN_RECOVERY_CODE;
+  const tests = start(process.execPath, [playwrightBin, 'test', '--config', 'playwright.integration.config.ts', ...playwrightArgs], {
     cwd: webDir,
-    env: { ...process.env, E2E_BASE_URL: webOrigin, E2E_API_ORIGIN: apiOrigin, E2E_DB_PATH: join(runDir, 'integration.db') },
+    env: testEnv,
   }, 'playwright');
   exitCode = await new Promise((ok, fail) => {
     tests.child.once('error', fail);

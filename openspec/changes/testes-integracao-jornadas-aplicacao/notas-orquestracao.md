@@ -1,6 +1,6 @@
 ﻿# Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Estado: 2.1 em terceira tentativa com executor autorizado pelo Lucas. Ajuste independente do OpenSpec aceito.
+Estado: 2.1 aceita após gate completo. Próxima: 2.3 abertura e inscrição.
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
@@ -18,15 +18,14 @@ Estado: 2.1 em terceira tentativa com executor autorizado pelo Lucas. Ajuste ind
 - Pediu pull da `main`; feito por fast-forward até `e90ced6` antes da aplicação.
 
 ## Tentativas rejeitadas (tarefa: motivo)
-- Nenhuma.
+- 2.1 tentativa 1: executor fora dos alvos e reutilização da senha anterior. Tentativa 2: 22/22, mas recuperação ativa ausente. Lucas autorizou ampliar o escopo do executor para a tentativa 3.
 
 ## Pendências e dúvidas abertas
-- 2.1 segue aberta. A segunda entrega removeu a alteração fora de escopo. Sem configuração de recuperação, o teste web confirma apenas 404 recovery_disabled. Código inválido com recuperação ativa e troca efetiva de senha pela web seguem pendentes.
 - `dotnet` local é 9.0.101; Docker 29.9.3 está disponível. Usar container SDK 10 para validações da API.
 - PLAYER-PROFILE-UI-02 segue pendente para 4.2 (ativação com push simulado e API real).
 
 ## Workers em andamento (dispatch: tarefa)
-- ctx_8b6ff6048165: 2.1, terceira tentativa. Comprovar troca de senha e revogação de sessão em banco isolado. Segunda tentativa com 22/22 confirmados pelo orquestrador, sem cobrir recuperação ativa.
+- 2.1 aceita na terceira tentativa (ctx_8b6ff6048165). 24/24 integrados, em dois bancos isolados. Correção pequena no executor preserva filtro por arquivo, revalidado com 6/6.
 - Nenhum.
 
 ## Tarefas registradas no Run

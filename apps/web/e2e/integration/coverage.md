@@ -1,12 +1,12 @@
 ﻿# Matriz de cobertura das jornadas
 
-Contrato vigente: `openspec/specs/` em `e90ced6` e implementação atual. Cada ID abaixo corresponde a um Scenario de uma spec. `Planejado` não significa coberto; o status muda para `Validado` somente após o teste passar contra web + API + SQLite reais. Para cenários sem interface, a coluna Teste deve apontar o teste de API existente e o status `API validado`. Respostas forjadas com `page.route` não contam.
+Contrato vigente: `openspec/specs/` em `e90ced6` e implementação atual. Cada ID de spec abaixo corresponde a um Scenario de uma spec; as linhas `INT-ACCESS-*` (task 2.1) e `DOM-*` (regras de domínio) têm fonte própria indicada na seção. `Planejado` não significa coberto; o status muda para `Validado` somente após o teste passar contra web + API + SQLite reais. Para cenários sem interface, a coluna Teste deve apontar o teste de API existente e o status `API validado`. Respostas forjadas com `page.route` não contam.
 
 ## Inventário das superfícies
 
 | Área | Web | API/teste de referência |
 | --- | --- | --- |
-| Acesso e sessão | `/login`, `/cadastro`, `/configuracao-inicial` | `AuthController`, `PhonePasswordAuthTests`, `AdminRecoveryApiTests` |
+| Acesso e sessão | `/login`, `/cadastro`, `/configuracao-inicial`; `access.spec.ts` | `AuthController`, `PhonePasswordAuthTests`, `AdminRecoveryApiTests` |
 | Home, navegação e perfil | `/`, `/perfil`, `/avisos` | `AuthController`, `NotificationsController`, `SessionCookieApiTests` |
 | Abertura, partida e fila | `/partida`, `/admin/aberturas`, `/admin/fila` | `MatchesController`, `RegistrationScheduleApiTests`, `PresenceQueueTests` |
 | Sorteio e dia de jogo | `/admin/sorteio`, `/admin/registro` | `MatchesController`, `ThreeColorDrawApiTests`, `LiveMatchApiTests` |
@@ -52,13 +52,31 @@ Contrato vigente: `openspec/specs/` em `e90ced6` e implementação atual. Cada I
 
 | ID | Requirement | Variação | Papel | Condição inicial e ação (WHEN) | Resultado esperado (THEN) | Teste/justificativa | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AUTH-EXPERIENCE-01 | Login com celular e senha | Envio sem preencher | Jogador | o usuário toca "Entrar" com celular ou senha vazios | a mensagem "Preencha celular e senha para entrar." aparece associada aos campos e nenhuma requisição é feita | `access.spec.ts` | Planejado |
-| AUTH-EXPERIENCE-02 | Login com celular e senha | Credenciais inválidas | Jogador | a API recusa o login | a mensagem de erro aparece acima do botão e o foco vai para o campo Celular | `access.spec.ts` | Planejado |
-| AUTH-EXPERIENCE-03 | Login com celular e senha | Esqueceu a senha (jogador) | Jogador | o jogador toca "Esqueceu a senha?" | o app explica que jogadores pedem a redefinição ao admin e oferece o caminho de recuperação do admin | `access.spec.ts` | Planejado |
-| AUTH-EXPERIENCE-04 | Cadastro com regras de senha visíveis | Checklist atualiza ao digitar | Jogador | o usuário digita "abcdefgH" | "8+ caracteres", "1 maiúscula" e "1 minúscula" ficam marcados e "1 número" não | `access.spec.ts` | Planejado |
-| AUTH-EXPERIENCE-05 | Cadastro com regras de senha visíveis | Botão bloqueado até cumprir as regras | Jogador | alguma regra de senha não foi cumprida | "Cadastrar" fica desabilitado com o motivo anunciado | `access.spec.ts` | Planejado |
-| AUTH-EXPERIENCE-06 | Configuração inicial e recuperação do admin | Troca de aba preserva o celular | Jogador | o admin digita o celular em "Primeiro acesso" e muda para "Esqueci a senha" | o campo celular mantém o valor | `access.spec.ts` | Planejado |
-| AUTH-EXPERIENCE-07 | Configuração inicial e recuperação do admin | Código inválido | Jogador | a API recusa o código | o campo de código recebe estado de erro com mensagem e os demais campos mantêm os valores | `access.spec.ts` | Planejado |
+| AUTH-EXPERIENCE-01 | Login com celular e senha | Envio sem preencher | Jogador | o usuário toca "Entrar" com celular ou senha vazios | a mensagem "Preencha celular e senha para entrar." aparece associada aos campos e nenhuma requisição é feita | `access.spec.ts` | Validado |
+| AUTH-EXPERIENCE-02 | Login com celular e senha | Credenciais inválidas | Jogador | a API recusa o login | a mensagem de erro aparece acima do botão e o foco vai para o campo Celular | `access.spec.ts` | Validado |
+| AUTH-EXPERIENCE-03 | Login com celular e senha | Esqueceu a senha (jogador) | Jogador | o jogador toca "Esqueceu a senha?" | o app explica que jogadores pedem a redefinição ao admin e oferece o caminho de recuperação do admin | `access.spec.ts` | Validado |
+| AUTH-EXPERIENCE-04 | Cadastro com regras de senha visíveis | Checklist atualiza ao digitar | Jogador | o usuário digita "abcdefgH" | "8+ caracteres", "1 maiúscula" e "1 minúscula" ficam marcados e "1 número" não | `access.spec.ts` | Validado |
+| AUTH-EXPERIENCE-05 | Cadastro com regras de senha visíveis | Botão bloqueado até cumprir as regras | Jogador | alguma regra de senha não foi cumprida | "Cadastrar" fica desabilitado com o motivo anunciado | `access.spec.ts` | Validado |
+| AUTH-EXPERIENCE-06 | Configuração inicial e recuperação do admin | Troca de aba preserva o celular | Jogador | o admin digita o celular em "Primeiro acesso" e muda para "Esqueci a senha" | o campo celular mantém o valor | `access.spec.ts` | Validado |
+| AUTH-EXPERIENCE-07 | Configuração inicial e recuperação do admin | Código inválido | Jogador | a API recusa o código | o campo de código recebe estado de erro com mensagem e os demais campos mantêm os valores | `access.spec.ts` na fase recovery (`@recovery-active`): 401 `invalid_recovery_code`, `#codigo-erro`, `aria-invalid`, foco no código e celular/senha preservados; `AdminRecoveryApiTests` complementa a API isolada. | Validado |
+
+#### Jornadas integradas de acesso (task 2.1)
+
+| ID | Jornada | Ação (WHEN) | Resultado esperado (THEN) | Teste/limite | Status |
+| --- | --- | --- | --- | --- | --- |
+| INT-ACCESS-01 | Cadastro pela web | um celular novo, nome e senha válida são enviados em `/cadastro` | a API cria a conta, a web entra na Home, `/api/auth/me` confirma a sessão e a recarga mantém o login | `access.spec.ts` | Validado |
+| INT-ACCESS-02 | Cadastro duplicado | o mesmo celular de uma conta existente é enviado em `/cadastro` | a API responde 400, a tela mostra "Já existe uma conta com este celular." e não há sessão | `access.spec.ts` | Validado |
+| INT-ACCESS-03 | Login e sessão após recarga | um jogador cadastrado entra pela web | a Home mostra o nome, `/api/auth/me` confirma a sessão real e a recarga mantém o login | `access.spec.ts` | Validado |
+| INT-ACCESS-04 | Logout | o jogador toca "Sair da conta" em `/perfil` | a web volta ao login, `/api/auth/me` responde 401 e `/perfil` redireciona ao login | `access.spec.ts` | Validado |
+| INT-ACCESS-05 | Bloqueio por tentativas | cinco senhas erradas são enviadas em `/login` | a quinta resposta é `locked_out`, a mensagem de bloqueio aparece e a senha correta também é recusada pela API | `access.spec.ts` | Validado |
+| INT-ACCESS-06 | Autorização por papel/usuário | um jogador tenta `/admin`, o elenco, criar partida e o apelido de outro jogador | a web mostra "Área restrita"; a API responde 403; o admin recebe 200 no elenco e outro jogador também recebe 403 | `access.spec.ts` | Validado |
+| INT-ACCESS-07 | Recuperação sem configuração | a API sobe sem `Seed__AdminRecoveryCode`/`Seed__AdminRecoveryExpiresAt` e o admin envia código, celular e senha em `/configuracao-inicial` | a API real responde 404 `recovery_disabled` e a tela mostra o estado final "Não há recuperação ativa neste servidor..." sem trocar a senha | `access.spec.ts` na fase normal | Validado |
+| INT-ACCESS-08 | Código inválido com recuperação ativa | a API sobe na fase isolada com código temporário e o admin envia um código errado | a API real responde 401 `invalid_recovery_code`, o campo de código fica em erro com foco e celular/senha são preservados | `access.spec.ts` na fase recovery (`@recovery-active`); mesmo teste de AUTH-EXPERIENCE-07 | Validado |
+| INT-ACCESS-09 | Recuperação positiva | a API sobe na fase isolada com código temporário e o admin troca a senha pela web | a nova senha faz login, a antiga é recusada e a sessão da API criada antes da recuperação responde 401 | `access.spec.ts` na fase recovery (`@recovery-active`), com banco e processos próprios; `AdminRecoveryApiTests` complementa a API isolada | Validado |
+
+#### Isolamento da recuperação do admin
+
+O comando canônico sem filtro executa duas fases sequenciais, cada uma com diretório temporário, portas, API, web e SQLite próprios. A fase normal sobe a API sem `Seed__AdminRecoveryCode`/`Seed__AdminRecoveryExpiresAt` (mesmo que o shell tenha esses seeds, o executor os remove) e roda todos os cenários, exceto os marcados `@recovery-active`; nela `INT-ACCESS-07` verifica o 404 `recovery_disabled`. A fase recovery sobe processos e banco novos, gera um código fictício aleatório de 48 caracteres hex (24 bytes) com validade de 8 minutos, não imprime o valor e, sem filtro, roda somente os cenários `@recovery-active`; `INT-ACCESS-08` verifica o 401 de código inválido e `INT-ACCESS-09` verifica a troca efetiva (senha nova aceita, senha antiga recusada e sessão anterior revogada). `run-integration.mjs` passa os seeds no caminho .NET 10 e na lista do Docker, limpa cada fase e não lê `.env` nem configuração real. Um `--grep` que cite `AUTH-EXPERIENCE-07`, `INT-ACCESS-08`, `INT-ACCESS-09`, `@recovery-active`, `recupera` ou `recovery` executa a fase recovery; os demais `--grep` executam a fase normal. `AdminRecoveryApiTests` permanece como cobertura complementar da API isolada, incluindo uso único, expiração e sessão antiga revogada.
 
 ### cancellation-fine
 

@@ -65,3 +65,5 @@
 2026-12-04 | 2.1 acesso e sessão | rejeitada | não rodou (gate de escopo reprovado) | alteração fora dos alvos e recuperação sem troca de senha | 1 | ctx_befcd4dfde39 | Codex
 2026-12-05 | 2.1 acesso e sessão | pendente | ok (npm --prefix apps/web run test:integration, 22/22) | recuperação ativa pela web pendente, executor autorizado após o gate | 2 | ctx_b808495a0028 | Codex
 2026-12-05 | config delegação padrão OpenSpec | aceita | ok (openspec validate --strict, comparação com modelo e git diff --check) | - | 1 | ctx_2ee05235b7ea | Codex
+2026-12-05 | 2.1 filtro por arquivo no executor | assumida | ok (test:integration -- group-profile.spec.ts, 6/6) | correção pequena | 0 | - | Codex
+2026-12-05 | 2.1 acesso e sessão | aceita | ok (npm --prefix apps/web run test:integration, 24/24; typecheck) | - | 3 | ctx_8b6ff6048165 | Codex
