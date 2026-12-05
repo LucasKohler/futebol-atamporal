@@ -86,7 +86,7 @@ export default function LoginPage() {
             <Icon name="sports_soccer" size={36} className="text-fg-brand" />
           </div>
           <div className="flex flex-col gap-1">
-            <ScreenTitle title="FUTEBOL" highlight="ATEMPORAL" />
+            <ScreenTitle title="FUTEBOL" highlight="ATEMPORAL" highlightBrand />
             <p className="text-caption text-fg-muted">Pelada de quinta</p>
           </div>
         </header>

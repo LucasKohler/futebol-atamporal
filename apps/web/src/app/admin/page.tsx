@@ -187,7 +187,7 @@ export default function AdminHubPage() {
     <AdminShell title="">
       <div className="flex flex-col gap-8">
         <header className="flex flex-wrap items-center justify-between gap-3">
-          <ScreenTitle overline="PAINEL DO ADMIN" title="CENTRAL DO" highlight="ADMIN" />
+          <ScreenTitle overline="PAINEL DO ADMIN" title="CENTRAL DO" highlight="ADMIN" highlightBrand />
           {simulated ? <StatusBadge tone="warning">Modo simulador</StatusBadge> : null}
         </header>
 

@@ -1,12 +1,16 @@
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
-import { dangerButton, gameButton, primaryButton, secondaryButton, textButton } from "@/components/admin/ui";
+import { dangerButton, focusRing, gameButton, primaryButton, secondaryButton, textButton } from "@/components/admin/ui";
 import { Icon, type IconName } from "@/components/icons/Icon";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "game";
+export type ButtonVariant = "primary" | "secondary" | "secondary-compact" | "ghost" | "danger" | "game";
+
+/** Secundário compacto (par de ações em uma linha): pílula contornada, rótulo `label` e sem quebra de texto. */
+const secondaryCompactButton = `press inline-flex min-h-touch items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-line-control bg-subtle px-3 py-2 text-label text-fg transition-colors duration-instant ease-standard hover:border-fg-secondary hover:bg-raised disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
 
 const VARIANT: Record<ButtonVariant, string> = {
   primary: primaryButton,
   secondary: secondaryButton,
+  "secondary-compact": secondaryCompactButton,
   ghost: textButton,
   danger: dangerButton,
   game: gameButton,
@@ -15,6 +19,11 @@ const VARIANT: Record<ButtonVariant, string> = {
 /** Classes do botão para usar em `<Link>` (mesmo visual). */
 export function buttonClass(variant: ButtonVariant = "primary", fullWidth = false, extra?: string) {
   return [VARIANT[variant], fullWidth ? "w-full" : "", extra ?? ""].filter(Boolean).join(" ");
+}
+
+/** Par de botões secundários em uma linha (375 px), com colunas iguais e sem estouro de largura. */
+export function ButtonPair({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={["grid grid-cols-2 gap-2 [&>*]:min-w-0", className ?? ""].join(" ")}>{children}</div>;
 }
 
 type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
@@ -45,7 +54,7 @@ export function Button({ variant = "primary", fullWidth, icon, trailingIcon, loa
       className={buttonClass(variant, fullWidth, className)}
       {...rest}
     >
-      {icon ? <Icon name={icon} /> : null}
+      {icon ? <Icon name={icon} size={variant === "secondary-compact" ? 18 : undefined} /> : null}
       <span className={loading ? "opacity-70" : undefined}>{children}</span>
       {trailingIcon ? <Icon name={trailingIcon} /> : null}
     </button>

@@ -6,8 +6,8 @@ const TONE: Record<CardTone, string> = {
   default: "border border-line-subtle bg-card shadow-elevation-1",
   subtle: "border border-line-subtle bg-subtle",
   raised: "border border-line-subtle bg-raised",
-  // Hero e card principal: o único elemento com brilho da tela (elevation-2).
-  hero: "border border-action/40 bg-card shadow-elevation-2",
+  // Hero e card em destaque: borda gold-700 (--brand-deep) e brilho dourado suave (elevation-2).
+  hero: "border border-[color:var(--brand-deep)] bg-card shadow-elevation-2",
   // Líder do ranking: faixa dourada à esquerda + degradê dourado suave.
   leader: "border border-line-subtle border-l-4 border-l-action bg-gradient-to-r from-selected to-card",
 };
@@ -32,12 +32,12 @@ export function Card({
   );
 }
 
-/** Número de estatística: Barlow 26 dourado + rótulo overline. */
+/** Número de estatística: rótulo overline em cima, valor em Barlow 26 dourado embaixo, com borda `border-subtle`. */
 export function StatCard({ value, label, className }: { value: ReactNode; label: string; className?: string }) {
   return (
-    <div className={["flex min-w-0 flex-col gap-1 rounded-control bg-subtle p-3", className ?? ""].join(" ")}>
-      <span className="font-display text-display-stat text-fg-brand">{value}</span>
+    <div className={["flex min-w-0 flex-col gap-1 rounded-control border border-line-subtle bg-card p-3", className ?? ""].join(" ")}>
       <span className="text-overline uppercase text-fg-muted">{label}</span>
+      <span className="font-display text-display-stat tabular-nums text-fg-brand">{value}</span>
     </div>
   );
 }
@@ -48,10 +48,23 @@ export function Overline({ children, className, brand = false }: { children: Rea
 }
 
 /**
- * Título de tela em Barlow itálico maiúsculo; `highlight` sai dourado ("CENTRAL DO **ADMIN**").
- * `overline` opcional acima ("PAINEL DO ADMIN").
+ * Título de tela em Barlow itálico maiúsculo. `overline` opcional acima ("PAINEL DO ADMIN").
+ * `highlight` é o complemento do título e usa a cor do texto primário por padrão; `highlightBrand`
+ * pinta o complemento de dourado só onde o Stitch destaca ("CENTRAL DO **ADMIN**", "FUTEBOL **ATEMPORAL**").
  */
-export function ScreenTitle({ title, highlight, overline, as: Tag = "h1" }: { title: string; highlight?: string; overline?: string; as?: ElementType }) {
+export function ScreenTitle({
+  title,
+  highlight,
+  highlightBrand = false,
+  overline,
+  as: Tag = "h1",
+}: {
+  title: string;
+  highlight?: string;
+  highlightBrand?: boolean;
+  overline?: string;
+  as?: ElementType;
+}) {
   return (
     <div className="flex flex-col gap-1">
       {overline ? <Overline brand>{overline}</Overline> : null}
@@ -60,7 +73,7 @@ export function ScreenTitle({ title, highlight, overline, as: Tag = "h1" }: { ti
         {highlight ? (
           <>
             {" "}
-            <span className="text-fg-brand">{highlight}</span>
+            {highlightBrand ? <span className="text-fg-brand">{highlight}</span> : highlight}
           </>
         ) : null}
       </Tag>

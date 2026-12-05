@@ -679,7 +679,7 @@ function AdminMatchView({
             {match.confirmedCount}/{match.playerLimit} vagas
           </StatusBadge>
         </div>
-        <ScreenTitle title="GERENCIAR" highlight="LISTA" />
+        <ScreenTitle title="GERENCIAR" highlight="LISTA" highlightBrand />
         <p className="text-caption text-fg-muted">
           <span className="text-body-strong text-fg">{match.title || "Partida"}</span>
           {" · "}

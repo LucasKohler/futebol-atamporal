@@ -182,7 +182,7 @@ export default function SorteioPage() {
       <div className="flex flex-col gap-4">
         <header className="flex flex-col gap-2">
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <ScreenTitle overline="ETAPA 2 DE 4 · SORTEIO" title="SORTEIO" highlight="3 CORES" />
+            <ScreenTitle overline="ETAPA 2 DE 4 · SORTEIO" title="SORTEIO" highlight="3 CORES" highlightBrand />
             {badge}
           </div>
           <p className="text-caption text-fg-muted">
