@@ -38,6 +38,6 @@ Próxima tarefa: tratar achados da revisão cruzada (Codex, 1ª rodada, commit r
 - web-src (ctx_1c84ad94f5f1): 4 achados procedentes (ALTA: multa 1.250,50 vira 0 ao salvar em Aberturas; Voltar com histórico externo; ícone como QR sem qrCodeBase64; dados do estado confirmado do Pix) + cobertura do Desfazer. Área sensível: testes (task_25dac1245bbf, ctx_6b8fcd0b63b3) e depois implementação (task_0636ae7d4c9d, iniciar após aceitar os testes).
 
 ## Workers em andamento (dispatch: tarefa)
-- ctx_6b8fcd0b63b3: testes dos achados web-src (task_25dac1245bbf)
+- ctx_d3ebd05b78c9: implementação dos achados web-src (task_0636ae7d4c9d); testes aceitos (branch local fica com 6 testes vermelhos até aceitar; não fazer push antes)
 - ctx_894d78e3361f: correções e2e/scripts da revisão r1
 - PR em rascunho: #10. Pares antes/depois a anexar manualmente.
