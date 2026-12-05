@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { asList } from "@/components/admin/collections";
 import { AdminPixPanel, GatewaySettingsCard, MatchFeesPanel, PixTransactionsPanel } from "@/components/admin/pix/PixAdmin";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { RowMenu } from "@/components/admin/RowMenu";
@@ -99,14 +100,14 @@ export default function MensalidadesPage() {
       if (!group || !current) return;
       // Mês corrente: abre a competência como antes (gera as cobranças pendentes dos ativos, idempotente).
       if (samePeriod(p, current)) await api.ensurePeriod(group.id, p.year, p.month);
-      setPayments(await api.listPayments(group.id, p.year, p.month));
+      setPayments(asList(await api.listPayments(group.id, p.year, p.month)));
     },
     [group, current],
   );
 
   const loadMembers = useCallback(async () => {
     if (!group) return;
-    setMembers(await api.listMembers(group.id));
+    setMembers(asList(await api.listMembers(group.id)));
   }, [group]);
 
   useEffect(() => {

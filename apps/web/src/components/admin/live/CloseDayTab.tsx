@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { asList } from "@/components/admin/collections";
 import { focusRing, inputClass } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
 import { colorResolver, DayStandings } from "@/components/live/DayBoard";
@@ -58,7 +59,7 @@ export function CloseDayTab({
   useEffect(() => {
     if (!groupId) return;
     api.listPlayers(groupId).then(
-      (ps) => setMonthlyIds(new Set(ps.filter((x) => x.isMonthlyMember).map((x) => x.playerProfileId))),
+      (ps) => setMonthlyIds(new Set(asList(ps).filter((x) => x.isMonthlyMember).map((x) => x.playerProfileId))),
       () => setMonthlyIds(null),
     );
     api.paymentSettings(groupId).then(

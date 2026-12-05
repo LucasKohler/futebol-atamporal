@@ -267,6 +267,16 @@ describe("Notificações do admin", () => {
     expect(within(dialog).getByText("Com pagamento pendente")).toBeTruthy();
   });
 
+  it("mostra o estado vazio quando o histórico chega sem lista de campanhas", async () => {
+    apiMock.adminCampaigns.mockResolvedValue({ items: null, total: 0 });
+
+    render(<AdminNotificacoesPage />);
+
+    expect(await screen.findByText("Nenhum aviso enviado ainda")).toBeTruthy();
+    expect(screen.getByText("Os avisos enviados para o grupo aparecem aqui.")).toBeTruthy();
+    expect(screen.queryByText(/Application error/)).toBeNull();
+  });
+
   it("histórico mostra o selo Automático ou Manual e as entregas no app e no celular", async () => {
     render(<AdminNotificacoesPage />);
 

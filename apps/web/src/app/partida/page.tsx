@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { PublicLiveDay } from "@/components/live/PublicLiveDay";
+import { asList } from "@/components/admin/collections";
 import { AdminConfirmButton } from "@/components/admin/AdminConfirmButton";
 import { RegistrationControls, RegistrationReasonDialog } from "@/components/admin/RegistrationControls";
 import { formatRegistrationTime, registrationWindowMessage } from "@/lib/registrationWindows";
@@ -40,6 +41,11 @@ const SEARCH_THRESHOLD = 8;
 
 /** O motivo fica no histórico do grupo; a API exige 5 a 300 caracteres. */
 const ADMIN_MOVE_REASON = "Movido para a fila pelo admin na lista da partida.";
+
+/** A API pode devolver null no lugar das listas de inscritos; a tela trata como vazias. */
+function withRegistrationLists(detail: MatchDetail): MatchDetail {
+  return { ...detail, confirmed: asList(detail.confirmed), waitlist: asList(detail.waitlist) };
+}
 
 /** "qui., 26 de nov., 20:00" no fuso do grupo. */
 function formatWhen(iso: string, timeZone?: string) {
@@ -103,7 +109,7 @@ export default function PartidaPage() {
   const reload = useCallback(
     async (groupId: string) => {
       const d = chosenMatchId ? await api.getMatch(chosenMatchId) : await api.upcomingMatch(groupId);
-      setDetail(d);
+      setDetail(d ? withRegistrationLists(d) : null);
       if (d) await loadDraw(d.match.id);
       else {
         setDraw(null);
@@ -125,7 +131,7 @@ export default function PartidaPage() {
   useEffect(() => {
     if (!isAdmin || !group) return;
     let active = true;
-    api.listMatches(group.id).then((choices) => { if (active) setMatchChoices(choices); }).catch((error) => {
+    api.listMatches(group.id).then((choices) => { if (active) setMatchChoices(asList(choices)); }).catch((error) => {
       if (active) setMsg(error instanceof Error ? error.message : "Não foi possível listar as partidas.");
     });
     return () => { active = false; };
@@ -138,7 +144,7 @@ export default function PartidaPage() {
   }, [isAdmin]);
 
   const refreshWindow = useCallback(async (matchId: string) => {
-    const updated = await api.getMatch(matchId);
+    const updated = withRegistrationLists(await api.getMatch(matchId));
     setDetail((current) => current?.match.id === matchId && (current.version ?? 0) <= (updated.version ?? 0) ? updated : current);
   }, []);
   useRegistrationWindowRefresh(detail, refreshWindow);
@@ -151,7 +157,7 @@ export default function PartidaPage() {
     try {
       const result = await action();
       if (result) {
-        setDetail(result);
+        setDetail(withRegistrationLists(result));
         await loadDraw(result.match.id); // desistência/remoção pode invalidar a escalação
       } else if (group) await reload(group.id);
       setNotice(success);
@@ -234,7 +240,7 @@ export default function PartidaPage() {
               locked={frozen || match.status === "Cancelled" || match.status === "Completed"}
               autoEnroll={autoEnroll}
               onChanged={(updated) => {
-                setDetail(updated);
+                setDetail(withRegistrationLists(updated));
                 void loadDraw(updated.match.id);
               }}
               onRemove={(p) => {
@@ -265,7 +271,7 @@ export default function PartidaPage() {
             {earlyJoin ? <RegistrationReasonDialog title="Entrar antes na fila de espera" onCancel={() => setEarlyJoin(false)}
               onSubmit={async (reason) => {
                 const joined = await api.joinMatch(match.id, reason);
-                setDetail(joined);
+                setDetail(withRegistrationLists(joined));
                 setEarlyJoin(false);
                 setNotice(joined.myStatus === "Waitlisted" ? "Você entrou na fila de espera." : "Inscrição registrada.");
                 void loadDraw(match.id);
@@ -431,11 +437,11 @@ export default function PartidaPage() {
 
             {isAdmin ? <RegistrationControls key={match.id} detail={detail} ownId={user?.playerProfileId}
               locked={frozen || match.status === "Cancelled" || match.status === "Completed"}
-              onChanged={(updated) => { setDetail(updated); void loadDraw(updated.match.id); }} /> : null}
+              onChanged={(updated) => { setDetail(withRegistrationLists(updated)); void loadDraw(updated.match.id); }} /> : null}
             {earlyJoin ? <RegistrationReasonDialog title="Entrar antes na fila de espera" onCancel={() => setEarlyJoin(false)}
               onSubmit={async (reason) => {
                 const joined = await api.joinMatch(match.id, reason);
-                setDetail(joined);
+                setDetail(withRegistrationLists(joined));
                 setEarlyJoin(false);
                 setNotice(joined.myStatus === "Waitlisted" ? "Você entrou na fila de espera." : "Inscrição registrada.");
                 void loadDraw(match.id);
@@ -472,7 +478,7 @@ export default function PartidaPage() {
 
 /** Escalação confirmada: times por cor, goleiro primeiro, sem notas. */
 function ConfirmedTeams({ draw }: { draw: Draw }) {
-  const teams = [...draw.teams].sort((a, b) => a.sortOrder - b.sortOrder);
+  const teams = asList(draw.teams).sort((a, b) => a.sortOrder - b.sortOrder);
   return (
     <section aria-labelledby="times-titulo" className="flex flex-col gap-3">
       <h2 id="times-titulo" className="text-subtitle text-fg">
@@ -481,20 +487,21 @@ function ConfirmedTeams({ draw }: { draw: Draw }) {
       <div className="grid gap-3 sm:grid-cols-3">
         {teams.map((team) => {
           const style = teamStyle(team);
+          const members = asList(team.members);
           return (
             <Card key={team.id} className={`flex flex-col gap-2 border-2 ${style.border}`}>
               <h3 className="text-subtitle text-fg">
                 <TeamDot team={team} />
               </h3>
               <ul className="grid grid-cols-2 gap-x-3 gap-y-1 text-body text-fg">
-                {orderedMembers(team).map((m) => (
+                {orderedMembers({ ...team, members }).map((m) => (
                   <li key={m.playerProfileId} className="break-words">
                     {playerDisplayName(m.displayName)}
                     {isGoalkeeper(m) ? <span className="text-caption text-fg-muted"> · gol</span> : null}
                   </li>
                 ))}
               </ul>
-              {!draw.isLegacy && !team.members.some(isGoalkeeper) ? (
+              {!draw.isLegacy && !members.some(isGoalkeeper) ? (
                 <p className="text-caption text-fg-muted">Gol em rodízio</p>
               ) : null}
             </Card>
@@ -650,8 +657,10 @@ function AdminMatchView({
 }) {
   const match = detail.match;
   const zone = detail.groupTimeZoneId ?? "UTC";
-  const confirmed = filterRegistrations(detail.confirmed, query);
-  const waitlist = filterRegistrations(detail.waitlist, query);
+  const allConfirmed = asList(detail.confirmed);
+  const allWaitlist = asList(detail.waitlist);
+  const confirmed = filterRegistrations(allConfirmed, query);
+  const waitlist = filterRegistrations(allWaitlist, query);
   const canDraw = match.confirmedCount >= MIN_PLAYERS_TO_DRAW;
   const missing = Math.max(0, MIN_PLAYERS_TO_DRAW - match.confirmedCount);
   const frozen = isLineupFrozen(match.status);
@@ -780,7 +789,7 @@ function AdminMatchView({
           <ol className="flex flex-col divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
             {confirmed.map((player, index) => {
               const name = playerDisplayName(player.displayName);
-              const position = detail.confirmed.findIndex((x) => x.registrationId === player.registrationId) + 1 || index + 1;
+              const position = allConfirmed.findIndex((x) => x.registrationId === player.registrationId) + 1 || index + 1;
               return (
                 <li key={player.registrationId} className="flex min-h-[56px] items-center justify-between gap-2 px-4 py-3">
                   <div className="flex min-w-0 items-center gap-3">

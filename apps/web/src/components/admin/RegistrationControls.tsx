@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { asList } from "@/components/admin/collections";
 import { api, ApiError, type GroupPlayer, type MatchDetail, type WaitlistAuditEvent, type WaitlistPlacement } from "@/lib/api";
 import { formatRegistrationTime, windowInputValue, windowInstant } from "@/lib/registrationWindows";
 import { focusRing, inputClass, primaryButton, secondaryButton, textButton } from "./ui";
@@ -113,7 +114,7 @@ function PlayerSelect({ players, name = "player", label, onChange }: {
  * Ações administrativas da lista e da fila. No bloco completo ficam as transições de apoio e o histórico;
  * `enrollOnly` entrega só o gatilho "+ Inscrever exceção" para o cabeçalho dos confirmados.
  */
-export function RegistrationControls({ detail, ownId, locked, onChanged, actions = ["windows", "move", "status", "enroll"], enrollOnly = false, autoEnroll }: {
+export function RegistrationControls({ detail: rawDetail, ownId, locked, onChanged, actions = ["windows", "move", "status", "enroll"], enrollOnly = false, autoEnroll }: {
   detail: MatchDetail;
   ownId?: string | null;
   locked: boolean;
@@ -125,6 +126,7 @@ export function RegistrationControls({ detail, ownId, locked, onChanged, actions
   /** Já abre a inscrição nesta colocação (ex.: link ?inscrever=fila). */
   autoEnroll?: WaitlistPlacement;
 }) {
+  const detail = { ...rawDetail, confirmed: asList(rawDetail.confirmed), waitlist: asList(rawDetail.waitlist) };
   const [draft, setDraft] = useState<{ action: Action; version: number } | null>(null);
   const action = draft?.action;
   const [selection, setSelection] = useState("");
@@ -153,7 +155,7 @@ export function RegistrationControls({ detail, ownId, locked, onChanged, actions
     setSelection("");
     setPlacement(initialPlacement);
     try {
-      if (next === "enroll") setPlayers(await api.listPlayers(detail.match.groupId));
+      if (next === "enroll") setPlayers(asList(await api.listPlayers(detail.match.groupId)));
       setDraft({ action: next, version });
     } catch (error) {
       setError(error instanceof Error ? error.message : "Não foi possível carregar os membros.");
@@ -169,7 +171,7 @@ export function RegistrationControls({ detail, ownId, locked, onChanged, actions
   async function loadAudit(offset: number) {
     setAuditBusy(true);
     try {
-      setAudit({ events: await api.waitlistAudit(match.id, pageSize, offset), offset });
+      setAudit({ events: asList(await api.waitlistAudit(match.id, pageSize, offset)), offset });
     } catch (error) {
       setError(error instanceof Error ? error.message : "Não foi possível carregar o histórico.");
     } finally {
@@ -330,8 +332,8 @@ function AuditLine({ event, zone, names }: {
     {[event.before, event.after].map((state, index) => <div key={index} className="mt-2 break-words">
       <p className="text-body-strong text-fg">{index === 0 ? "Antes" : "Depois"}</p>
       <p className="text-body text-fg-secondary">Mensalistas: {time(state.monthlyRegistrationOpensAt)} · Geral: {time(state.casualRegistrationOpensAt)}</p>
-      <p className="text-body text-fg-secondary">Confirmados: {state.confirmed.map(name).join(", ") || "Nenhum"}</p>
-      <p className="text-body text-fg-secondary">Fila: {state.waitlist.map((entry) => `${entry.waitlistPosition}º ${name(entry.playerProfileId)}`).join(", ") || "Vazia"}</p>
+      <p className="text-body text-fg-secondary">Confirmados: {asList(state.confirmed).map(name).join(", ") || "Nenhum"}</p>
+      <p className="text-body text-fg-secondary">Fila: {asList(state.waitlist).map((entry) => `${entry.waitlistPosition}º ${name(entry.playerProfileId)}`).join(", ") || "Vazia"}</p>
     </div>)}
   </details>;
 }

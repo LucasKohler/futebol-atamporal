@@ -8,6 +8,26 @@ import { teamStyle } from "@/lib/teams";
 import { Icon } from "@/components/icons/Icon";
 import { Card, StickyTable, TeamDot, type Column } from "@/components/ui";
 
+/**
+ * A API pode devolver coleção nula ou objeto no lugar de lista. Normaliza o dia na entrada
+ * da tela para que classificações, jogos e jogadores vazios caiam no estado vazio previsto.
+ */
+export function normalizeLiveDay(day: LiveDay): LiveDay {
+  return {
+    ...day,
+    teams: Array.isArray(day.teams) ? day.teams : [],
+    games: Array.isArray(day.games)
+      ? day.games.map((game) => ({
+          ...game,
+          goals: Array.isArray(game.goals) ? game.goals : [],
+          penaltySaves: Array.isArray(game.penaltySaves) ? game.penaltySaves : [],
+        }))
+      : [],
+    standings: Array.isArray(day.standings) ? day.standings : [],
+    players: Array.isArray(day.players) ? day.players : [],
+  };
+}
+
 export function colorResolver(day: LiveDay) {
   return (teamId: string) => {
     const t = day.teams.find((x) => x.id === teamId);

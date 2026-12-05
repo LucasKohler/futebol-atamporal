@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { asList } from "@/components/admin/collections";
 import { RowMenu } from "@/components/admin/RowMenu";
 import { inputClass } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
@@ -220,7 +221,7 @@ export function MatchFeesPanel({ groupId, timeZone }: { groupId: string; timeZon
     api
       .listMatches(groupId)
       .then((list) => {
-        const relevant = list.filter((m) => m.status !== "Draft" && m.status !== "Cancelled").sort((a, b) => b.startsAt.localeCompare(a.startsAt));
+        const relevant = asList(list).filter((m) => m.status !== "Draft" && m.status !== "Cancelled").sort((a, b) => b.startsAt.localeCompare(a.startsAt));
         setMatches(relevant);
         setMatchId((cur) => cur || relevant[0]?.id || "");
       })
@@ -230,8 +231,8 @@ export function MatchFeesPanel({ groupId, timeZone }: { groupId: string; timeZon
   const load = useCallback(async () => {
     if (!matchId) return;
     const [feeList, fineList] = await Promise.all([api.matchFees(groupId, matchId), api.matchFines(groupId, matchId)]);
-    setFees(feeList);
-    setFines(fineList);
+    setFees(asList(feeList));
+    setFines(asList(fineList));
   }, [groupId, matchId]);
 
   useEffect(() => {
@@ -677,7 +678,12 @@ export function PixTransactionsPanel({ groupId, timeZone, onGateway }: { groupId
 
   const load = useCallback(async () => {
     const d = await api.pixOverview(groupId, filter === "all" ? {} : { status: filter });
-    setData(d);
+    if (!d) {
+      setData(null);
+      setError("Não foi possível carregar as transações Pix.");
+      return;
+    }
+    setData({ ...d, charges: asList(d.charges) });
     onGateway?.(d.gateway);
   }, [groupId, filter, onGateway]);
 

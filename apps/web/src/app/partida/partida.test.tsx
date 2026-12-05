@@ -352,4 +352,16 @@ describe("Partida do jogador", () => {
     expect(screen.getByText("Partida para administrar")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Gerenciar rodada/ }).getAttribute("href")).toBe("/admin");
   });
+
+  it("admin vê os estados vazios quando confirmados e fila vêm nulos", async () => {
+    const detail = { ...baseDetail, confirmed: null, waitlist: undefined } as unknown as MatchDetail;
+    setup({ detail, admin: true });
+    h.api.listMatches.mockResolvedValue(null);
+
+    await renderPage();
+
+    expect(screen.getByText("Ninguém confirmado ainda.")).toBeTruthy();
+    expect(screen.getByText("Fila vazia")).toBeTruthy();
+    expect(screen.queryByText(/Application error/)).toBeNull();
+  });
 });

@@ -439,4 +439,17 @@ describe("Financeiro do admin", () => {
     expect(screen.getAllByRole("button", { name: "Desativar" })).toHaveLength(2);
     expect(primaries()).toHaveLength(1);
   });
+
+  it("mostra o estado vazio quando a API devolve pagamentos nulos e vínculos como objeto", async () => {
+    apiMock.listPayments.mockResolvedValue(null);
+    apiMock.listMembers.mockResolvedValue({});
+
+    render(<MensalidadesPage />);
+
+    expect(await screen.findByText(/Nenhuma cobrança em/)).toBeTruthy();
+    expect(screen.queryByText(/Application error/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Vínculos/ }));
+    expect(await screen.findByText("Nenhum mensalista cadastrado")).toBeTruthy();
+  });
 });

@@ -4,11 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminEmpty, AdminError, AdminLoading, AdminNotice } from "@/components/admin/AdminCard";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { AdminTabs } from "@/components/admin/AdminTabs";
+import { asList } from "@/components/admin/collections";
 import { RoundStepper } from "@/components/admin/RoundStepper";
 import { inputClass } from "@/components/admin/ui";
 import { CloseDayTab, type CloseDayBody } from "@/components/admin/live/CloseDayTab";
 import { DayCheckTab } from "@/components/admin/live/DayCheckTab";
 import { LiveTab, type Mutate } from "@/components/admin/live/LiveTab";
+import { normalizeLiveDay } from "@/components/live/DayBoard";
 import { api, type LiveDay, type MatchSummary, type RoundResult, type RoundSheetV2 } from "@/lib/api";
 import { currentGame, isVersionConflict } from "@/lib/live";
 import { playerDisplayName } from "@/lib/playerDisplayName";
@@ -47,7 +49,7 @@ export default function RegistroPage() {
     api
       .listMatches(group.id)
       .then((list) => {
-        const relevant = list.filter((m) => DAY_STATUSES.includes(m.status)).sort((a, b) => b.startsAt.localeCompare(a.startsAt));
+        const relevant = asList(list).filter((m) => DAY_STATUSES.includes(m.status)).sort((a, b) => b.startsAt.localeCompare(a.startsAt));
         setMatches(relevant);
         const active = relevant.find((m) => m.status !== "Completed");
         setMatchId((cur) => cur || active?.id || relevant[0]?.id || "");
@@ -63,12 +65,15 @@ export default function RegistroPage() {
     setDayError(null);
     try {
       const [d, r] = await Promise.all([api.getLive(id).catch((e: unknown) => e), api.getRound(id).catch(() => null)]);
-      setRound(r);
+      setRound(r ? { ...r, revisions: asList(r.revisions) } : null);
       if (d instanceof Error) {
         setDay(null);
         setDayError(d.message);
+      } else if (!d) {
+        setDay(null);
+        setDayError("Não foi possível carregar a súmula do dia.");
       } else {
-        const live = d as LiveDay;
+        const live = normalizeLiveDay(d as LiveDay);
         setDay(live);
         if (!keepTab) setTab(live.matchStatus === "Completed" ? "check" : "live");
       }
@@ -91,7 +96,7 @@ export default function RegistroPage() {
     const t = window.setInterval(async () => {
       if (busyRef.current || document.visibilityState === "hidden") return;
       try {
-        const fresh = await api.getLive(matchId);
+        const fresh = normalizeLiveDay(await api.getLive(matchId));
         if (fresh.version !== dayRef.current?.version || fresh.matchStatus !== dayRef.current?.matchStatus) setDay(fresh);
       } catch {
         /* rede instável: tenta no próximo ciclo */
@@ -108,16 +113,17 @@ export default function RegistroPage() {
       setError(null);
       setNotice(null);
       try {
-        setDay(await fn(current.version, current));
+        setDay(normalizeLiveDay(await fn(current.version, current)));
         if (success) setNotice(success);
         return true;
       } catch (e) {
         if (isVersionConflict(e)) {
-          const fresh = await api.getLive(current.matchId).catch(() => null);
+          const loaded = await api.getLive(current.matchId).catch(() => null);
+          const fresh = loaded ? normalizeLiveDay(loaded) : null;
           if (fresh) setDay(fresh);
           if (fresh && opts?.retryOnConflict) {
             try {
-              setDay(await fn(fresh.version, fresh));
+              setDay(normalizeLiveDay(await fn(fresh.version, fresh)));
               if (success) setNotice(success);
               return true;
             } catch (e2) {
@@ -129,7 +135,7 @@ export default function RegistroPage() {
         } else {
           setError(e instanceof Error ? e.message : "Erro ao salvar.");
           const fresh = await api.getLive(current.matchId).catch(() => null);
-          if (fresh) setDay(fresh);
+          if (fresh) setDay(normalizeLiveDay(fresh));
         }
         return false;
       } finally {

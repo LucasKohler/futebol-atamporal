@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { asList } from "@/components/admin/collections";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { inputClass } from "@/components/admin/ui";
 import { Icon, type IconName } from "@/components/icons/Icon";
@@ -117,8 +118,9 @@ export default function AdminNotificacoesPage() {
   const load = useCallback(async () => {
     if (!group) return;
     const [s, c] = await Promise.all([api.adminNotificationSummary(group.id), api.adminCampaigns(group.id, 1, 20)]);
+    const items = asList(c?.items);
     setSummary(s);
-    setCampaigns(c);
+    setCampaigns({ items, total: c?.total ?? items.length });
     setPage(1);
   }, [group]);
 
@@ -131,7 +133,8 @@ export default function AdminNotificacoesPage() {
     if (!group) return;
     const next = page + 1;
     const c = await api.adminCampaigns(group.id, next, 20);
-    setCampaigns((prev) => ({ items: [...(prev?.items ?? []), ...c.items], total: c.total }));
+    const items = asList(c?.items);
+    setCampaigns((prev) => ({ items: [...asList(prev?.items), ...items], total: c?.total ?? items.length }));
     setPage(next);
   }
 
