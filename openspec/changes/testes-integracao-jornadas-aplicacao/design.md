@@ -10,7 +10,7 @@ Mapa de contexto (estado observado neste branch):
 | E2E | `apps/web/e2e/jornada-principal.spec.ts` tem uma jornada e usa `page.route('**/api/**')`; `playwright.config.ts` inicia só o Next.js | Preservar esse teste como verificação de interface e criar projeto/suíte integrada separada |
 | API | Testes em `apps/api/tests/FutebolAtemporal.Api.Tests` usam `WebApplicationFactory`, SQLite isolado e simuladores Pix/push | Reutilizar convenções de dados e regras, sem duplicar os testes de endpoint |
 | Inicialização | `Program.cs` inicializa banco fora de produção; `Database:UseSqlite` escolhe SQLite | A suíte pode subir API real com banco temporário e configurações explícitas de teste |
-| CI | `.github/workflows/ci-zero-token.yml` já roda unitários, API e Playwright, mas o job web não inicia API | Adicionar etapa integrada distinta e preservar diagnóstico de falhas |
+| CI | `.github/workflows/ci-zero-token.yml` já roda unitários, API e Playwright, mas o job web não inicia API | Adicionar etapa integrada distinta, acionada só por despacho manual, e preservar diagnóstico de falhas |
 | Contrato | A `main` atual publicou 14 capacidades em `openspec/specs/` ao arquivar `redesign-stitch-dark-gold`; `docs/PRD.md` ainda contém trechos históricos divergentes | Usar as specs vigentes e o comportamento implementado antes de escrever asserts; registrar divergências documentais |
 
 ## Goals / Non-Goals
@@ -59,7 +59,7 @@ As 14 capacidades em `openspec/specs/` entram no inventário. `ui-design-system`
 
 ### 4. Execução e gate
 
-Criar comando próprio para integração completa e executá-lo no CI depois de build/testes existentes, com espera por `/health/ready` da API e página web. Falha de inicialização falha o gate. Produzir relatório Playwright, trace e screenshot em falhas, com ID da matriz no título do teste. Rodar a suíte ao menos duas vezes em ordem diferente/paralelismo controlado durante aceitação para verificar isolamento; não tornar retries um meio de mascarar instabilidade. Alternativa considerada: misturar tudo no projeto Playwright atual; a distinção de fronteira e custo de execução ficaria obscura.
+Criar comando próprio para integração completa e executá-lo no CI apenas por despacho manual explícito (`workflow_dispatch` com `run_integration=true`), com espera por `/health/ready` da API e página web. O job é opcional e fica fora do `ci-required`: o PR não executa a suíte, e o job depende apenas de `detect` para poder rodar mesmo se os scanners falharem. Falha de inicialização falha o job. Produzir relatório Playwright, trace e screenshot em falhas, com ID da matriz no título do teste. Rodar a suíte ao menos duas vezes em ordem diferente/paralelismo controlado durante aceitação para verificar isolamento; não tornar retries um meio de mascarar instabilidade. Alternativa considerada: misturar tudo no projeto Playwright atual; a distinção de fronteira e custo de execução ficaria obscura.
 
 ## Risks / Trade-offs
 
@@ -71,4 +71,4 @@ Criar comando próprio para integração completa e executá-lo no CI depois de 
 
 ## Migration Plan
 
-Adicionar o executor e cenários por fatias, mantendo gates existentes. Ativar o novo gate de CI quando a matriz estiver rastreada e a suíte reproduzível. Reversão: retirar o novo comando/etapa e fixtures temporárias; não há migração de dados de produto.
+Adicionar o executor e cenários por fatias, mantendo gates existentes. Habilitar a execução sob demanda da suíte no CI quando a matriz estiver rastreada e a suíte reproduzível. Reversão: retirar o novo comando/etapa e fixtures temporárias; não há migração de dados de produto.

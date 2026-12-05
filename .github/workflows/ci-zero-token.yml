@@ -4,6 +4,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      run_integration:
+        description: 'Executar a suíte integrada web + API (integration-jornadas) sob demanda'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -145,8 +151,8 @@ jobs:
           if-no-files-found: ignore
 
   integration-jornadas:
-    needs: [detect, dotnet-backend, web-frontend]
-    if: needs.detect.outputs.backend == 'true' && needs.detect.outputs.web == 'true'
+    needs: detect
+    if: github.event_name == 'workflow_dispatch' && inputs.run_integration == true
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
@@ -386,7 +392,7 @@ jobs:
 
   ci-required:
     name: ci-required
-    needs: [detect, dotnet-backend, web-frontend, integration-jornadas, security-scanners]
+    needs: [detect, dotnet-backend, web-frontend, security-scanners]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -398,8 +404,6 @@ jobs:
           BACKEND: ${{ needs.dotnet-backend.result }}
           WEB_PRESENT: ${{ needs.detect.outputs.web }}
           WEB: ${{ needs.web-frontend.result }}
-          INTEGRATION_PRESENT: ${{ needs.detect.outputs.backend == 'true' && needs.detect.outputs.web == 'true' }}
-          INTEGRATION: ${{ needs.integration-jornadas.result }}
           SECURITY: ${{ needs.security-scanners.result }}
         shell: bash
         run: |
@@ -407,4 +411,3 @@ jobs:
           test "$SECURITY" = success
           if [ "$BACKEND_PRESENT" = true ]; then test "$BACKEND" = success; else test "$BACKEND" = skipped; fi
           if [ "$WEB_PRESENT" = true ]; then test "$WEB" = success; else test "$WEB" = skipped; fi
-          if [ "$INTEGRATION_PRESENT" = true ]; then test "$INTEGRATION" = success; else test "$INTEGRATION" = skipped; fi

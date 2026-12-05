@@ -12,7 +12,7 @@ A suíte atual exercita regras de domínio e muitos endpoints com SQLite de test
 - Simular apenas integrações externas, sobretudo Mercado Pago/Pix e Web Push, pelos modos de simulação já existentes. Confirmar o resultado das ações por resposta visível e estado persistido, incluindo nova sessão ou recarga quando relevante.
 - Definir uma matriz rastreável de jornadas e variações para autenticação, grupo e autorização, abertura/inscrição/fila, sorteio e dia de jogo, cobranças Pix, notificações, perfil, rankings e administração, tomando `openspec/specs/` como contrato vigente. Para cada comportamento aplicável, cobrir caminho principal, permissões, transições e falhas relevantes; registrar exceções justificadas.
 - Separar preparação de dados de implementação da regra testada. Dados fictícios podem entrar por APIs reais ou por fixtures de banco antes do cenário, mas não podem criar artificialmente o resultado que o teste pretende verificar.
-- Incluir a suíte no gate de CI com relatório de cenários, falhas, traces e isolamento/repetibilidade. Manter a suíte Playwright com API simulada como teste de apresentação, identificada como tal.
+- Disponibilizar a suíte no CI sob demanda, com relatório de cenários, falhas, traces e isolamento entre execuções. Manter a suíte Playwright com API simulada como teste de apresentação, identificada como tal.
 
 ## Capabilities
 

@@ -88,3 +88,4 @@
 2026-12-05 | revisão cruzada Gemini | revisão | ok (499541d; seis achados resolvidos e uma ressalva baixa) | filtro de apresentação ancorado em e2e/integration | 2 | ctx_ba2fc88a4640 | Codex
 2026-12-05 | ajuste do filtro de apresentação | assumida | ok (Playwright --list, 6; caminhos Windows e POSIX com ancestral integration) | correção pequena | 1 | - | Codex
 2026-12-05 | 5.2 aceitação local | aceita | ok (76/76 canônica e 76/76 em ordem diferente; lint, typecheck, 642 Vitest, build, 373 .NET) | - | 1 | - | Codex
+2026-12-05 | 5.1 integração sob demanda | pendente | ok (YAML e três combinações de gatilho) | aguardam CI do PR atualizado e despacho manual explícito | 1 | ctx_ab487db154b3 | Codex
