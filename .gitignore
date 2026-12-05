@@ -29,6 +29,8 @@ apps/web/out/
 apps/web/coverage/
 apps/web/test-results/
 apps/web/playwright-report/
+# Capturas de revisão visual do Stitch (tarefa 1.2): geradas localmente, não versionar.
+apps/web/stitch-review/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
