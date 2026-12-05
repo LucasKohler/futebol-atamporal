@@ -132,3 +132,5 @@
 2026-12-05 | revisão cruzada rodada 3 agy/Gemini (bf30538..ca6dee2) | revisão | - | - | 3 | ctx_df4cdaa9de12 | Claude
 2026-12-05 | revisão r3 agy/Gemini: 6 achados | pendente | - | delegados (testes ctx_5e3200802d8a, depois implementação) | 3 | ctx_df4cdaa9de12 | Claude
 2026-12-05 | revisão r3: testes de reprodução | aceita | ok (lint/typecheck; 9 falhas esperadas, 724 existentes verdes) | - | 1 | ctx_5e3200802d8a | Claude
+2026-12-05 | revisão r3: implementação (multa sem zero à esquerda e sem negativo, aria do erro, marca do Voltar limpa em chegada externa, origem exata, PNG antigo) | aceita | ok (web 733, integração 74/74, 31 pares, jornada) | - | 1 | ctx_260f997b2868 | Claude
+2026-12-05 | revisão r3: E2E de pagamentos ajustado ao bloqueio da multa negativa na tela | assumida | ok (integração 74/74) | correção pequena | 1 | - | Claude
