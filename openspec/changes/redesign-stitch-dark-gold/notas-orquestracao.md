@@ -34,3 +34,10 @@ Próxima tarefa: nenhuma (48/48). Falta o fechamento do change (passo F.3).
 - Agenda (2de7d00 reprovado: corte de 4 dias): refeita por semana de calendário segunda→domingo, abertura estritamente antes do início, mensalistas estritamente antes dos avulsos (commit seguinte). Se o Lucas preferir semana domingo→sábado, ajustar IsoDay.
 - Ressalva conhecida, sem correção (pré-existente): KPI de pagamentos filtrado por matchId ainda soma mensalidades globais (PixPaymentService ~875-882).
 - Após estas correções ainda não houve 3ª revisão. API segue sem execução local (SDK 9).
+
+## Fechamento (sessão 3, Claude Opus 5.5)
+- SDK 10.0.404 instalado só no usuário (~/.dotnet, via dotnet-install.ps1; o do sistema segue 9.0.101). Para rodar: DOTNET_ROOT=~/.dotnet, PATH com ele primeiro, DOTNET_MULTILEVEL_LOOKUP=0.
+- `dotnet test apps/api/FutebolAtemporal.slnx` VERDE na HEAD 5e07702: Domain 226, Api 147.
+- 3ª revisão do Codex (só 2045624 e 5e07702): ctx_97fc001f6e1a, em andamento.
+- Retain no Hindsight: NÃO feito, servidor fora do ar (ECONNREFUSED). Fazer quando voltar.
+- Resumo do log: 33 assumidas pelo orquestrador, 17 aceitas de workers, 2 aceitas na 2ª tentativa, 1 rejeitada (fixf, por decisão do Lucas).
