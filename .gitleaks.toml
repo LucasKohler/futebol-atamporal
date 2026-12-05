@@ -1,12 +1,15 @@
 # Allowlist estreita para literais ficticios de teste HMAC/Webhook (sem segredos reais).
+# Libera só os valores exatos abaixo, onde quer que apareçam; qualquer outro segredo,
+# inclusive nos mesmos arquivos de teste, continua sendo detectado.
+# Não use `paths` aqui: no gitleaks 8.30.1 um `paths` silencia o arquivo inteiro mesmo com
+# `condition = "AND"` (conferido localmente com um segredo plantado).
 [extend]
 useDefault = true
 
-[allowlist]
-description = "Fixtures ficticias de teste de assinatura Pix/Mercado Pago"
-paths = [
-  '''^apps/api/tests/FutebolAtemporal\.Domain\.Tests/PixPoliciesTests\.cs$''',
-  '''^apps/api/tests/FutebolAtemporal\.Api\.Tests/PixMercadoPagoApiTests\.cs$''',
-  '''^apps/api/tests/FutebolAtemporal\.Api\.Tests/CancellationFineApiTests\.cs$''',
-  '''^apps/api/tests/FutebolAtemporal\.Api\.Tests/PixSimulateExpireApiTests\.cs$''',
+[[allowlists]]
+description = "Segredos ficticios de webhook dos testes do Pix/Mercado Pago"
+regexTarget = "secret"
+regexes = [
+  '''^whsec_futebol_test_secret_2026$''',
+  '''^whsec_test_123456$''',
 ]
