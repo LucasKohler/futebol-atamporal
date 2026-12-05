@@ -35,6 +35,21 @@ type AppShellProps = {
 };
 
 /**
+ * Marca, por sessão do navegador, que a pessoa já navegou dentro do app. Uma subpágina aberta
+ * direto (link externo, push, favorito) não tem essa marca e o voltar cai na rota pai em vez de
+ * sair do app para o histórico externo do navegador.
+ */
+const INTERNAL_NAV_KEY = "fa:internal-nav";
+
+function hasInternalNavigation(): boolean {
+  try {
+    return window.sessionStorage.getItem(INTERNAL_NAV_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/**
  * app-navigation: a mesma moldura serve jogador e admin. No modo padrão, cabeçalho (avatar com
  * anel dourado, logotipo logo depois e sino à direita) e barra inferior de 4 itens com a cápsula
  * dourada. No modo `subpage`, só o cabeçalho de voltar/título/ação — sem barra inferior.
@@ -63,12 +78,23 @@ export function AppShell({
     api.readNotification(id).catch(() => undefined);
   }, [user, pathname]);
 
+  // Navegação interna do app: uma moldura padrão montada marca a sessão. A subpágina não marca,
+  // então quem chega nela direto (link externo, push, favorito) ainda não tem para onde voltar dentro do app.
+  useEffect(() => {
+    if (isSubpage) return;
+    try {
+      window.sessionStorage.setItem(INTERNAL_NAV_KEY, "1");
+    } catch {
+      // sessionStorage indisponível (modo privado): o voltar cai na rota pai.
+    }
+  }, [isSubpage, pathname]);
+
   /**
-   * Voltar da subpágina: com histórico do app (navegação interna ou mais de uma entrada) usa
-   * `router.back()`; num link direto ou push não há para onde voltar, então cai na rota pai.
+   * Voltar da subpágina: só usa `router.back()` quando houve navegação interna no app antes dela.
+   * Num link direto ou push a entrada anterior do histórico é de fora do app, então cai na rota pai.
    */
   function goBack() {
-    if (window.history.length > 1) router.back();
+    if (hasInternalNavigation() && window.history.length > 1) router.back();
     else router.replace(backHref);
   }
 

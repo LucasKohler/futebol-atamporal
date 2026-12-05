@@ -36,12 +36,17 @@ function fineAmountText(value: unknown): string {
   return n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-/** Campo vazio ou inválido salva como zero: o mesmo comportamento tolerante de antes, sem `NaN`. */
-function parseFineAmount(text: string): number {
-  const normalized = text.trim().replace(",", ".");
-  if (!normalized) return 0;
+/**
+ * Lê o valor do campo no formato pt-BR ("1.250,50" ou "1250,50") sem perder centavos.
+ * Campo vazio continua salvando zero; texto que não é número devolve `null` para bloquear o salvar.
+ */
+function parseFineAmount(text: string): number | null {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  const normalized = trimmed.replace(/\./g, "").replace(",", ".");
+  if (!/^-?\d+(\.\d+)?$/.test(normalized)) return null;
   const n = Number(normalized);
-  return Number.isFinite(n) ? n : 0;
+  return Number.isFinite(n) ? n : null;
 }
 
 function DayTime({
@@ -139,10 +144,15 @@ export default function AberturasPage() {
 
   async function save() {
     if (!group || !form) return;
+    const fineAmountValue = parseFineAmount(fineAmount);
+    if (fineAmountValue === null) {
+      setError("Informe um valor de multa válido, como 15,00.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
-      const s = await api.saveRegistrationSchedule(group.id, { ...form, cancellationFineAmount: parseFineAmount(fineAmount) });
+      const s = await api.saveRegistrationSchedule(group.id, { ...form, cancellationFineAmount: fineAmountValue });
       setSaved(s);
       setFineAmount(fineAmountText(s.cancellationFineAmount));
       toast.show("Configuração salva.", "success");

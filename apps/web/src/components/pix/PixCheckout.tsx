@@ -10,6 +10,17 @@ import { api, PixCharge } from "@/lib/api";
 import { canVerify, checkoutPhase, formatCountdown, PIX_POLL_MS, PIX_VERIFY_COOLDOWN_MS, remainingMs, shouldPoll, timerTone } from "@/lib/pix";
 
 /**
+ * Data/hora da aprovação no fuso do aparelho, no formato curto do app ("29/11/2026 · 14:05").
+ * `approvedAt` sem offset (como o simulador devolve) é lida como horário local.
+ */
+function paidAtText(instant: string | null): string | null {
+  if (!instant) return null;
+  const date = new Date(instant);
+  if (Number.isNaN(date.getTime())) return null;
+  return `${date.toLocaleDateString("pt-BR")} · ${date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
+/**
  * Checkout transparente Pix: copia e cola em destaque, QR Code, contador até expirar,
  * polling local a cada 5 s com a tela aberta e "Já paguei / Verificar" (consulta o Mercado Pago).
  * O estado vem sempre do servidor; o cliente nunca marca pago sozinho.
@@ -185,6 +196,7 @@ export function PixCheckout({
 
   const verifyLocked = !canVerify(lastVerifyAt, now);
   const left = remainingMs(charge.expiresAt, now);
+  const paidAt = paidAtText(charge.approvedAt);
 
   const setRoot = (el: HTMLElement | null) => {
     rootRef.current = el;
@@ -208,6 +220,17 @@ export function PixCheckout({
           <p className="text-body text-fg-secondary">
             {charge.kind === "MatchDay" ? "Recibo registrado na sua conta. Bom descanso até quinta!" : "Recibo registrado na sua conta."}
           </p>
+        </div>
+        <div className="flex w-full flex-col gap-1 rounded-control border border-line-subtle bg-subtle p-3 text-left">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-caption text-fg-muted">Valor pago</span>
+            {/* O Intl separa "R$" do número com NBSP; aqui vira espaço comum para o texto copiável e legível. */}
+            <span className="font-display text-display-stat tabular-nums text-fg-brand">
+              {formatMoney(charge.amount).replace(/\u00a0/g, " ")}
+            </span>
+          </div>
+          <p className="text-body text-fg">{charge.description}</p>
+          {paidAt ? <p className="text-caption text-fg-muted">Pago em {paidAt}</p> : null}
         </div>
         {onDone ? (
           <Button variant="primary" fullWidth onClick={onDone}>
@@ -278,11 +301,9 @@ export function PixCheckout({
             <p className="text-caption text-fg-on-brand">QR Code Pix gerado pelo Mercado Pago</p>
           </div>
         ) : (
-          <div className="mx-auto rounded-control bg-fg p-3">
-            <div className="flex h-40 w-40 flex-col items-center justify-center gap-1 rounded-badge border-2 border-dashed border-fg-muted/40 p-2 text-center text-fg-on-brand">
-              <Icon name="qr_code_2" size={40} />
-              <span className="text-caption">QR Code Pix gerado pelo Mercado Pago</span>
-            </div>
+          <div className="flex items-start gap-2 rounded-control border border-warning/40 bg-warning-bg px-3 py-2 text-caption text-warning">
+            <Icon name="info" size={18} />
+            <span>QR Code indisponível. Use o código Pix Copia e Cola abaixo no app do seu banco.</span>
           </div>
         )}
         <label className="flex flex-col gap-2 text-label text-fg-secondary">
