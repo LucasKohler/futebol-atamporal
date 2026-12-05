@@ -1,6 +1,6 @@
 ﻿# Matriz de cobertura das jornadas
 
-Contrato vigente: `openspec/specs/` em `e90ced6` e implementação atual. Cada ID de spec abaixo corresponde a um Scenario de uma spec; as linhas `INT-ACCESS-*` (task 2.1) e `DOM-*` (regras de domínio) têm fonte própria indicada na seção. `Planejado` não significa coberto; o status muda para `Validado` somente após o teste passar contra web + API + SQLite reais. Para cenários sem interface, a coluna Teste deve apontar o teste de API existente e o status `API validado`. Respostas forjadas com `page.route` não contam.
+Contrato vigente: `openspec/specs/` em `e90ced6` e implementação atual. Cada ID de spec abaixo corresponde a um Scenario de uma spec; as linhas `INT-ACCESS-*` (task 2.1), `INT-OPENINGS-*` (task 2.3) e `DOM-*` (regras de domínio) têm fonte própria indicada na seção. `Planejado` não significa coberto; o status muda para `Validado` somente após o teste passar contra web + API + SQLite reais. Para cenários sem interface, a coluna Teste deve apontar o teste de API existente e o status `API validado`. Respostas forjadas com `page.route` não contam.
 
 ## Inventário das superfícies
 
@@ -96,7 +96,7 @@ O comando canônico sem filtro executa duas fases sequenciais, cada uma com dire
 
 | ID | Requirement | Variação | Papel | Condição inicial e ação (WHEN) | Resultado esperado (THEN) | Teste/justificativa | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| MATCH-REGISTRATION-UI-01 | Partida do jogador | Elenco congelado | Jogador e Admin | a partida está em andamento | a tela mostra "Elenco fechado após o início. Não vai jogar? Avise o admin." e "Sair da lista" não é oferecido | `registration.spec.ts` | Planejado |
+| MATCH-REGISTRATION-UI-01 | Partida do jogador | Elenco congelado | Jogador e Admin | a partida está em andamento | a tela mostra "Elenco fechado após o início. Não vai jogar? Avise o admin." e "Sair da lista" não é oferecido | `registration.spec.ts` | Validado |
 | MATCH-REGISTRATION-UI-02 | Partida do jogador | Fila vazia | Jogador e Admin | não há ninguém na fila | a seção "Fila de espera (0)" mostra o estado vazio "Fila vazia" | `registration.spec.ts` | Planejado |
 | MATCH-REGISTRATION-UI-03 | Partida do jogador | Atualizar lista | Jogador e Admin | o jogador toca "Atualizar lista" | o ícone gira uma vez e a lista é recarregada da API | `registration.spec.ts` | Planejado |
 | MATCH-REGISTRATION-UI-04 | Partida do admin | Sortear bloqueado com poucos jogadores | Jogador e Admin | há menos confirmados que o mínimo para sorteio | "Sortear 3 cores" fica desabilitado com o motivo visível | `registration.spec.ts` | Planejado |
@@ -184,19 +184,32 @@ O comando canônico sem filtro executa duas fases sequenciais, cada uma com dire
 
 | ID | Requirement | Variação | Papel | Condição inicial e ação (WHEN) | Resultado esperado (THEN) | Teste/justificativa | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| REGISTRATION-OPENINGS-01 | Agenda semanal de aberturas | Salvar agenda válida | Admin | o admin salva mensalistas terça 12:00, avulsos quarta 12:00 e partida quinta 20:00 | a API persiste a agenda e retorna a próxima abertura "Terça, dd/mm · 12:00" | `registration.spec.ts` | Planejado |
-| REGISTRATION-OPENINGS-02 | Agenda semanal de aberturas | Avulsos antes dos mensalistas | Admin | o admin salva avulsos antes dos mensalistas | a API recusa com o código `invalid_registration_windows` | `registration.spec.ts` | Planejado |
-| REGISTRATION-OPENINGS-03 | Agenda semanal de aberturas | Abertura depois da partida | Admin | a abertura dos avulsos cai depois do início da partida da mesma semana | a API recusa a agenda | `registration.spec.ts` | Planejado |
+| REGISTRATION-OPENINGS-01 | Agenda semanal de aberturas | Salvar agenda válida | Admin | o admin salva mensalistas terça 12:00, avulsos quarta 12:00 e partida quinta 20:00 | a API persiste a agenda e retorna a próxima abertura "Terça, dd/mm · 12:00" | `registration.spec.ts` | Validado |
+| REGISTRATION-OPENINGS-02 | Agenda semanal de aberturas | Avulsos antes dos mensalistas | Admin | o admin salva avulsos antes dos mensalistas | a API recusa com o código `invalid_registration_windows` | `registration.spec.ts` | Validado |
+| REGISTRATION-OPENINGS-03 | Agenda semanal de aberturas | Abertura depois da partida | Admin | a abertura dos avulsos cai depois do início da partida da mesma semana | a API recusa a agenda | `registration.spec.ts` | Validado |
 | REGISTRATION-OPENINGS-04 | Próxima partida materializada pela agenda | Rodada concluída gera a próxima | Admin | o admin conclui o dia com a agenda ativa | existe exatamente uma partida futura com as janelas da próxima semana | `registration.spec.ts` | Planejado |
 | REGISTRATION-OPENINGS-05 | Próxima partida materializada pela agenda | Chamadas concorrentes | Admin | duas requisições disparam a materialização ao mesmo tempo | apenas uma partida é criada | API: localizar/confirmar teste de integração existente | Planejado |
 | REGISTRATION-OPENINGS-06 | Próxima partida materializada pela agenda | Agenda inativa | Admin | a agenda está inativa e a rodada é concluída | nenhuma partida é criada automaticamente | `registration.spec.ts` | Planejado |
 | REGISTRATION-OPENINGS-07 | Aviso automático de lista liberada | Aviso enviado uma vez | Admin | a janela dos mensalistas abre e o verificador roda duas vezes | cada mensalista recebe um único aviso | `registration.spec.ts` | Planejado |
-| REGISTRATION-OPENINGS-08 | Abrir agora | Abrir agora | Admin | o admin confirma "Abrir agora" | as duas janelas da próxima partida passam a ser o instante atual e jogadores elegíveis conseguem entrar | `registration.spec.ts` | Planejado |
-| REGISTRATION-OPENINGS-09 | Limite de jogadores | Excedente vai para a fila | Admin | o limite é 14, há 14 confirmados e um jogador entra | ele fica na fila na próxima posição | `registration.spec.ts` | Planejado |
+| REGISTRATION-OPENINGS-08 | Abrir agora | Abrir agora | Admin | o admin confirma "Abrir agora" | as duas janelas da próxima partida passam a ser o instante atual e jogadores elegíveis conseguem entrar | `registration.spec.ts` (web confirma, API expõe as janelas, auditoria guarda o motivo e um avulso entra) | Validado |
+| REGISTRATION-OPENINGS-09 | Limite de jogadores | Excedente vai para a fila | Admin | o limite é 14, há 14 confirmados e um jogador entra | ele fica na fila na próxima posição | `registration.spec.ts` (limite 2: 2 confirmados, o 3º entra na fila em 1º) | Validado |
 | REGISTRATION-OPENINGS-10 | Limite de jogadores | Reduzir limite abaixo dos confirmados | Admin | o admin reduz o limite para menos que o número de confirmados | a API recusa e informa quantos estão confirmados | `registration.spec.ts` | Planejado |
 | REGISTRATION-OPENINGS-11 | Promoção automática configurável | Promoção ativa | Admin | um confirmado sai e a promoção automática está ativa | o primeiro da fila vira confirmado e recebe aviso | `registration.spec.ts` | Planejado |
 | REGISTRATION-OPENINGS-12 | Promoção automática configurável | Promoção inativa | Admin | um confirmado sai e a promoção automática está inativa | a fila não muda e a partida passa a ter 1 vaga livre | `registration.spec.ts` | Planejado |
-| REGISTRATION-OPENINGS-13 | Tela Aberturas da lista | Contador de vagas | Admin | o admin toca "+" no limite de 14 | o valor passa a 15 com pulso curto e só é persistido ao salvar | `registration.spec.ts` | Planejado |
+| REGISTRATION-OPENINGS-13 | Tela Aberturas da lista | Contador de vagas | Admin | o admin toca "+" no limite de 14 | o valor passa a 15 com pulso curto e só é persistido ao salvar | `registration.spec.ts` (valor e persistência; o pulso fica na apresentação) | Validado |
+
+#### Jornadas integradas de abertura e lista (task 2.3)
+
+| ID | Jornada | Ação (WHEN) | Resultado esperado (THEN) | Teste/limite | Status |
+| --- | --- | --- | --- | --- | --- |
+| INT-OPENINGS-01 | Agenda semanal pela web | o admin preenche mensalistas terça 12:00, avulsos quarta 12:00, partida quinta 20:00, muda o limite com "+" e salva em `/admin/aberturas` | a API persiste, a tela mostra "Terça, dd/mm · 12:00", a recarga mantém a agenda e o limite novo só existe no servidor depois de salvar | `registration.spec.ts` | Validado |
+| INT-OPENINGS-02 | Agenda recusada | o admin tenta avulsos antes dos mensalistas e, depois, avulsos depois do início da partida | a API responde 400 `invalid_registration_windows`, a tela mostra a mensagem de ordem das janelas e a configuração anterior permanece intacta | `registration.spec.ts` | Validado |
+| INT-OPENINGS-03 | Elegibilidade mensalista/avulso | o admin torna um jogador mensalista em Elenco & Notas; mensalista e avulso abrem `/partida` com a janela geral ainda fechada | o mensalista vê "Entrar na lista" habilitado e confirma; o avulso vê "A inscrição de diaristas abre em…", o botão fica desabilitado e a API responde 422 `casual_window_not_open` sem criar inscrição | `registration.spec.ts` | Validado |
+| INT-OPENINGS-04 | Abrir agora | o admin confirma "Abrir agora" na tela Aberturas | as duas janelas viram o instante atual, a auditoria registra o motivo da tela e um avulso consegue entrar pela web | `registration.spec.ts` | Validado |
+| INT-OPENINGS-05 | Última vaga e fila | com limite 2, três jogadores entram pela web; depois dois jogadores disputam a última vaga em chamadas concorrentes | o terceiro fica na fila em 1º, os confirmados nunca passam de 2 e a corrida termina com 2 confirmados e 1 na fila, sem vaga duplicada; a capacidade é conferida antes e depois de eventual repetição por conflito | `registration.spec.ts`; `PresenceQueueTests` complementa a API isolada | Validado |
+| INT-OPENINGS-06 | Lista fechada | a partida vai a `InProgress` com dois confirmados | a web mostra "Elenco fechado após o início. Não vai jogar? Avise o admin." e não oferece "Sair da lista"; a API recusa a saída e mantém os 2 confirmados; quem não está na lista vê "As inscrições estão fechadas." | `registration.spec.ts` | Validado |
+
+Validação executada em 2026-12-05: `npm --prefix apps/web run test:integration` com 29 testes verdes na fase normal (7 novos em `registration.spec.ts`) e 2 na fase recovery; `REGISTRATION-OPENINGS-02` e `REGISTRATION-OPENINGS-08` também passaram isolados com `--grep` em execuções limpas, e `REGISTRATION-OPENINGS-01` isolado comprovou a limpeza da partida materializada pela recarga. Isolamento: cada cenário fotografa as partidas ativas antes, remove pela API de transição somente as partidas que nasceram depois (inclusive as materializadas pela agenda) e o `afterAll` exige o mesmo conjunto ativo do início; a agenda anterior é restaurada no `finally` do cenário 01, inclusive em falha. Barreira: a API exige local não vazio, então uma agenda originalmente sem local volta desativada com um local inerte (`Arena restaurada pelo teste de integração`); o estado funcional anterior é preservado, mas o campo não fica vazio. A suíte roda em SQLite isolado, o que não comprova paridade com PostgreSQL. Permanecem fora desta task e com status `Planejado`: materialização e aviso da agenda (REGISTRATION-OPENINGS-04 a -07), redução do limite abaixo dos confirmados (-10) e promoção automática (-11 e -12).
 
 ### team-colors
 
@@ -248,7 +261,7 @@ O comando canônico sem filtro executa duas fases sequenciais, cada uma com dire
 
 | ID | Fonte | Condição e ação | Resultado esperado | Teste/justificativa | Status |
 | --- | --- | --- | --- | --- | --- |
-| DOM-01 | `docs/DOMAIN_RULES.md` §3 | Dois usuários disputam a última vaga | Confirmados não excedem o limite; outro entra na fila | `registration.spec.ts` + `PresenceQueueTests` | Planejado |
+| DOM-01 | `docs/DOMAIN_RULES.md` §3 | Dois usuários disputam a última vaga | Confirmados não excedem o limite; outro entra na fila | `registration.spec.ts` + `PresenceQueueTests` | Validado |
 | DOM-02 | `docs/DOMAIN_RULES.md` §4–5 | Mensalista elegível e avulso aguardam promoção | Prioridade e ordem respeitadas | `registration.spec.ts` + `PresenceQueueTests` | Planejado |
 | DOM-03 | `docs/DOMAIN_RULES.md` §7–8 | Sorteio e fechamento da partida | Sorteio persiste; estatísticas derivam de fechamento único | `draw.spec.ts`, `matchday.spec.ts`, `rankings-history.spec.ts` | Planejado |
 | DOM-04 | `docs/DOMAIN_RULES.md` §9 | Admin executa alteração sensível | Auditoria registra operação; jogador não tem permissão | `admin.spec.ts` + `StateContractTests` | Planejado |

@@ -1,6 +1,6 @@
 ﻿# Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Estado: 2.1 aceita após gate completo. Próxima: 2.3 abertura e inscrição.
+Estado: 2.3 aceita após gate. Próxima: 2.4 fila e promoção.
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
@@ -18,6 +18,7 @@ Estado: 2.1 aceita após gate completo. Próxima: 2.3 abertura e inscrição.
 - Pediu pull da `main`; feito por fast-forward até `e90ced6` antes da aplicação.
 
 ## Tentativas rejeitadas (tarefa: motivo)
+- 2.3 tentativa 1: agenda ativa e partidas remanescentes no grupo compartilhado podem alterar a próxima partida dos outros cenários. Corrigir isolamento antes do aceite.
 - 2.1 tentativa 1: executor fora dos alvos e reutilização da senha anterior. Tentativa 2: 22/22, mas recuperação ativa ausente. Lucas autorizou ampliar o escopo do executor para a tentativa 3.
 
 ## Pendências e dúvidas abertas
@@ -26,7 +27,7 @@ Estado: 2.1 aceita após gate completo. Próxima: 2.3 abertura e inscrição.
 
 ## Workers em andamento (dispatch: tarefa)
 - 2.1 aceita na terceira tentativa (ctx_8b6ff6048165). 24/24 integrados, em dois bancos isolados. Correção pequena no executor preserva filtro por arquivo, revalidado com 6/6.
-- Nenhum.
+- 2.3 aceita na segunda tentativa (ctx_190537104b28). 31/31 confirmados. O cleanup restaura a agenda e cancela as novas partidas ativas; agenda originalmente sem local volta desativada com local fictício exigido pela API. Na 5.2, alterar a ordem mantendo isolados os cenários que alteram configurações do mesmo grupo. A matriz preserva as lacunas de materialização e aviso da agenda, redução de limite e promoção.
 
 ## Tarefas registradas no Run
 - 2.2: task_e7dfc7f3ecfe; 2.5: task_4c6098a73534; 3.1: task_de0bf4dda5fe; 3.3: task_753ed1fbd8b4; 4.3: task_4083f8ea0e5c.
