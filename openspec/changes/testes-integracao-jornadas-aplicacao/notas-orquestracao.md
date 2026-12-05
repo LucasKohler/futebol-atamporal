@@ -1,6 +1,6 @@
 ﻿# Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Estado: 4.1 aceita após revisão integral e 3/3 no filtro. Próxima: 4.2 avisos e inscrição push.
+Estado: 4.2 aceita. Próxima: 4.3 central administrativa.
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
@@ -31,9 +31,10 @@ Estado: 4.1 aceita após revisão integral e 3/3 no filtro. Próxima: 4.2 avisos
 - Home: PLAYER-HOME-01/-02 dependem de dados de temporada e seguem planejados para rankings/histórico. -06 tem divergência de apresentação de time/placar; -08 exige controle de tempo da API para gerar atraso. A rodada concluída da Home permanece no SQLite, use baseline ao testar rankings.
 - DOM-02: o documento de domínio (seção 4, item 5) prevê prioridade ao mensalista na promoção. Spec de aberturas e código promovem pela posição publicada. A matriz preserva a divergência, e a 5.2 deve reportá-la. A entrega de Web Push real e a paridade PostgreSQL seguem fora da evidência da suíte.
 - `dotnet` local é 9.0.101; Docker 29.9.3 está disponível. Usar container SDK 10 para validações da API.
-- PLAYER-PROFILE-UI-02 segue pendente para 4.2 (ativação com push simulado e API real).
+- 4.2 cobre PLAYER-PROFILE-UI-02 com inscrição e desativação pela API real, navegador e transporte simulados. Aviso da janela agendada REGISTRATION-OPENINGS-07 permanece planejado.
 
 ## Workers em andamento (dispatch: tarefa)
+- 4.2 aceita no despacho ctx_098a87c53320. 4/4 no filtro confirmados pelo orquestrador; worker reportou 72/72 na suíte completa, sem skips.
 - 4.1 aceita na segunda tentativa (ctx_6b8922d30715). Worker reportou 68/68 sem skips; orquestrador confirmou 3/3 no filtro. Limpeza verifica agenda, vínculo e conjunto ativo.
 - 3.3 aceita na primeira tentativa (ctx_4081fd5b8ad7). Worker retornou 65/65 na suíte completa após a escalada; orquestrador confirmou 3/3 no filtro. Rodada de rankings e estado vazio usam meses separados; totais comparam baseline e delta.
 - 3.2 aceita na primeira tentativa (ctx_8f748e28f5f4). O checklist do worker não foi importado; o gate marcou 3.2 após verificar 63/63 e typecheck.
