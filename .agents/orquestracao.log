@@ -80,3 +80,5 @@
 2026-12-05 | 4.1 pagamentos e Pix | aceita | ok (test:integration -- --grep INT-PAYMENTS, 3/3; worker reportou 68/68 na suíte completa) | - | 2 | ctx_6b8922d30715 | Codex
 2026-12-05 | 4.2 avisos e inscrição push | aceita | ok (test:integration -- --grep INT-NOTIFICATIONS, 4/4; worker reportou 72/72 na suíte completa) | - | 1 | ctx_098a87c53320 | Codex
 2026-12-05 | 4.3 central administrativa | aceita | ok (test:integration -- --grep admin, 15/15; worker reportou 76/76 na suíte completa) | - | 1 | ctx_f608a99ab9f5 | Codex
+2026-12-05 | 5.1 integração no CI | rejeitada | não rodou (CI do PR pendente; defeito reproduzível no resumo) | caminho do relatório incorreto e dois arquivos fora do alvo | 1 | ctx_35f71564bd79 | Codex
+2026-12-05 | 5.1 integração no CI | pendente | não rodou (CI do PR pendente) | workflow revisado; falta evidência remota | 2 | ctx_c245a1413112 | Codex

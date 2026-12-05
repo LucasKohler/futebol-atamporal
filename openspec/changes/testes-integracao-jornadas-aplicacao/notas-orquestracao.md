@@ -1,6 +1,6 @@
 # Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Estado: 4.3 aceita. Próxima tarefa: 5.1 integração no CI.
+Estado: 5.1 workflow revisado, pendente de CI do PR. 5.2 revelou falha de sincronização em Pagamentos na execução alternativa.
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
@@ -18,6 +18,7 @@ Estado: 4.3 aceita. Próxima tarefa: 5.1 integração no CI.
 - Pediu pull da `main`; feito por fast-forward até `e90ced6` antes da aplicação.
 
 ## Tentativas rejeitadas (tarefa: motivo)
+- 5.1 tentativa 1 (ctx_35f71564bd79): commit ceb169e mexe no config e no gitignore fora dos alvos. O resumo procura JSON na raiz, mas Playwright grava em apps/web/ci-reports/integration. Um CI saudável falharia na etapa de resumo.
 - 4.1 tentativa 1: falhas de limpeza eram ignoradas; matriz atribuía cobertura de auditoria sem assert da entrada. Filtro 3/3 verde.
 - 2.5 tentativa 2: worker reportou 59/59 e confirmou promoção pela Home. O cenário sem partida alterava uma partida alheia e o Hero sem dados exigia rodar antes de qualquer fechamento. Terceira tentativa inclui exclusivamente a limpeza na origem em fixtures.spec.ts e remove a suposição de zero rodadas.
 - 2.5 tentativa 1: 18/18 no filtro confirmados pelo orquestrador. Na suíte total INT-HOME-01 é ignorado devido a outra spec, e o caminho de atualização da Home para promoção precisa ser verificado.
@@ -25,6 +26,7 @@ Estado: 4.3 aceita. Próxima tarefa: 5.1 integração no CI.
 - 2.1 tentativa 1: executor fora dos alvos e reutilização da senha anterior. Tentativa 2: 22/22, mas recuperação ativa ausente. Lucas autorizou ampliar o escopo do executor para a tentativa 3.
 
 ## Pendências e dúvidas abertas
+- 5.2 em bac1296: execução canônica 74 + 2 verdes. Ordem alternativa começou pelo shard 2 (29/30, INT-PAYMENTS-02 falhou aguardando a linha da diária após troca de rodada); shard 1 passou 44 + 2. Logs em %TEMP%/fa-52-bac1296-f18fac267be24c3c88130f009dcff0e4.
 - 4.1: modo sem simulador, auditoria da dispensa, lembrete, devolução, atualização de Pix e casos negativos da multa seguem com cobertura parcial ou planejada na matriz. Pagamentos simulados deixam registros no SQLite descartável.
 - 3.3: liderança isolada e empate em prêmios seguem sem cenário integrado, assim como as estatísticas específicas do Hero PLAYER-HOME-01/-02. Cor sem rodada aparece com zero; a mensagem vazia aparece em Últimas rodadas.
 - 3.2 acrescenta uma rodada concluída e uma mensalista. Em 3.3 medir deltas em relação ao baseline de temporada e isolar o estado vazio por período sem dados. O painel de pênaltis já aparece no empate, divergência registrada; falha de rede e animações continuam lacunas da matriz.
@@ -34,6 +36,7 @@ Estado: 4.3 aceita. Próxima tarefa: 5.1 integração no CI.
 - 4.2 cobre PLAYER-PROFILE-UI-02 com inscrição e desativação pela API real, navegador e transporte simulados. Aviso da janela agendada REGISTRATION-OPENINGS-07 permanece planejado.
 
 ## Workers em andamento (dispatch: tarefa)
+- 5.1 segunda tentativa (ctx_c245a1413112, ddb1327) trouxe só o workflow, com fases e relatórios separados. O aceite depende do CI do PR; checklist segue aberto.
 - 4.3 aceita no despacho ctx_f608a99ab9f5. 15/15 no filtro admin confirmados pelo orquestrador, incluindo os quatro novos cenários. Worker reportou 76/76 na suíte completa. A matriz registra o feedback ausente em Aberturas e a auditoria sem leitura pública.
 - 4.2 aceita no despacho ctx_098a87c53320. 4/4 no filtro confirmados pelo orquestrador; worker reportou 72/72 na suíte completa, sem skips.
 - 4.1 aceita na segunda tentativa (ctx_6b8922d30715). Worker reportou 68/68 sem skips; orquestrador confirmou 3/3 no filtro. Limpeza verifica agenda, vínculo e conjunto ativo.

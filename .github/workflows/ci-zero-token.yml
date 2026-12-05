@@ -144,6 +144,156 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  integration-jornadas:
+    needs: [detect, dotnet-backend, web-frontend]
+    if: needs.detect.outputs.backend == 'true' && needs.detect.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      API_PROJECT: 'apps/api/src/FutebolAtemporal.Api/FutebolAtemporal.Api.csproj'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: ${{ needs.detect.outputs.web_dir }}/package-lock.json
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: ${{ needs.detect.outputs.global_json }}
+          dotnet-version: ${{ needs.detect.outputs.global_json == '' && env.DOTNET_FALLBACK || '' }}
+      - name: Dependências web
+        working-directory: ${{ needs.detect.outputs.web_dir }}
+        run: npm ci
+      - name: Chromium do Playwright com dependências do sistema
+        working-directory: ${{ needs.detect.outputs.web_dir }}
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Restaurar a API usada pelo executor
+        run: dotnet restore "$API_PROJECT"
+      - id: integration-normal
+        name: Fase normal da suíte integrada (sem @recovery-active)
+        working-directory: ${{ needs.detect.outputs.web_dir }}
+        env:
+          CI: 'true'
+          FA_INTEGRATION_PHASE: normal
+          E2E_API_STARTUP_TIMEOUT_MS: '240000'
+          PLAYWRIGHT_HTML_OPEN: never
+          PLAYWRIGHT_HTML_OUTPUT_DIR: 'ci-reports/integration/html-normal'
+          PLAYWRIGHT_JSON_OUTPUT_FILE: 'ci-reports/integration/normal.json'
+        run: npm run test:integration -- --grep-invert @recovery-active --reporter=github,html,json
+      - id: integration-recovery
+        name: Fase recovery da suíte integrada (@recovery-active)
+        working-directory: ${{ needs.detect.outputs.web_dir }}
+        env:
+          CI: 'true'
+          FA_INTEGRATION_PHASE: recovery
+          E2E_API_STARTUP_TIMEOUT_MS: '240000'
+          PLAYWRIGHT_HTML_OPEN: never
+          PLAYWRIGHT_HTML_OUTPUT_DIR: 'ci-reports/integration/html-recovery'
+          PLAYWRIGHT_JSON_OUTPUT_FILE: 'ci-reports/integration/recovery.json'
+        run: npm run test:integration -- --grep @recovery-active --reporter=github,html,json
+      - name: Resumo com IDs da matriz e portão de relatório
+        if: always()
+        working-directory: ${{ needs.detect.outputs.web_dir }}
+        shell: python
+        env:
+          INTEGRATION_NORMAL_OUTCOME: ${{ steps.integration-normal.outcome }}
+          INTEGRATION_RECOVERY_OUTCOME: ${{ steps.integration-recovery.outcome }}
+        run: |
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          report_dir = Path('ci-reports/integration')
+          report_dir.mkdir(parents=True, exist_ok=True)
+          outcomes = {
+              'normal': os.environ.get('INTEGRATION_NORMAL_OUTCOME', 'unknown'),
+              'recovery': os.environ.get('INTEGRATION_RECOVERY_OUTCOME', 'unknown'),
+          }
+          # Só extrai IDs completos. O lookahead rejeita o primeiro item de faixas como
+          # UI-04/05, que não pode ser creditado como cobertura dos demais IDs.
+          matrix_id = re.compile(r'(?<![\w-])([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+)(?![\w/-])')
+          lines = ['## Jornadas integradas web + API', '']
+          problems = []
+          failures = []
+          all_ids = set()
+          for phase in ('normal', 'recovery'):
+              outcome = outcomes[phase]
+              path = report_dir / f'{phase}.json'
+              if not path.exists():
+                  problems.append(f'fase {phase}: relatório ausente')
+                  lines.append(f'- Fase `{phase}` ({outcome}): relatório ausente.')
+                  continue
+              try:
+                  report = json.loads(path.read_text(encoding='utf-8'))
+              except (OSError, ValueError):
+                  problems.append(f'fase {phase}: relatório inválido')
+                  lines.append(f'- Fase `{phase}` ({outcome}): relatório JSON inválido.')
+                  continue
+              specs = []
+              stack = list(report.get('suites', []) or [])
+              while stack:
+                  suite = stack.pop()
+                  stack.extend(suite.get('suites', []) or [])
+                  specs.extend(suite.get('specs', []) or [])
+              if not specs:
+                  problems.append(f'fase {phase}: relatório sem testes')
+                  lines.append(f'- Fase `{phase}` ({outcome}): relatório válido, mas sem testes.')
+                  continue
+              passed = failed = skipped = 0
+              phase_ids = set()
+              for spec in specs:
+                  title = spec.get('title', '')
+                  phase_ids.update(matrix_id.findall(title))
+                  statuses = [test.get('status') for test in spec.get('tests', []) or []]
+                  if statuses and all(status == 'skipped' for status in statuses):
+                      skipped += 1
+                  elif spec.get('ok'):
+                      passed += 1
+                  else:
+                      failed += 1
+                      failures.append((phase, title, matrix_id.findall(title)))
+              all_ids.update(phase_ids)
+              if failed:
+                  problems.append(f'fase {phase}: {failed} cenário(s) falharam no relatório')
+              lines.append(
+                  f'- Fase `{phase}` ({outcome}): {passed} passaram, {failed} falharam, '
+                  f'{skipped} ignorados; {len(phase_ids)} IDs completos extraídos.'
+              )
+          lines.append(f'- IDs completos extraídos nos títulos: {len(all_ids)}.')
+          if failures:
+              lines.extend(['', '### Falhas por ID da matriz', ''])
+              for phase, title, title_ids in failures:
+                  referenced = ', '.join(f'`{item}`' for item in dict.fromkeys(title_ids)) or 'sem ID completo no título'
+                  lines.append(f'- {referenced} (fase `{phase}`): {title}')
+          summary = '\n'.join(lines) + '\n'
+          (report_dir / 'summary.md').write_text(summary, encoding='utf-8')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as out:
+              out.write(summary)
+
+          green = all(outcome == 'success' for outcome in outcomes.values())
+          if green and problems:
+              raise SystemExit('Comando verde sem relatório válido: ' + '; '.join(problems) + '.')
+          if outcomes['normal'] == 'success' and outcomes['recovery'] == 'skipped':
+              raise SystemExit('Fase recovery não executou após a fase normal verde.')
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: integration-failures-trace-screenshot
+          path: ${{ needs.detect.outputs.web_dir }}/test-results
+          retention-days: 7
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: integration-report
+          path: ${{ needs.detect.outputs.web_dir }}/ci-reports/integration
+          retention-days: 7
+          if-no-files-found: ignore
+
   security-scanners:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -210,7 +360,7 @@ jobs:
 
   ci-required:
     name: ci-required
-    needs: [detect, dotnet-backend, web-frontend, security-scanners]
+    needs: [detect, dotnet-backend, web-frontend, integration-jornadas, security-scanners]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -222,6 +372,8 @@ jobs:
           BACKEND: ${{ needs.dotnet-backend.result }}
           WEB_PRESENT: ${{ needs.detect.outputs.web }}
           WEB: ${{ needs.web-frontend.result }}
+          INTEGRATION_PRESENT: ${{ needs.detect.outputs.backend == 'true' && needs.detect.outputs.web == 'true' }}
+          INTEGRATION: ${{ needs.integration-jornadas.result }}
           SECURITY: ${{ needs.security-scanners.result }}
         shell: bash
         run: |
@@ -229,3 +381,4 @@ jobs:
           test "$SECURITY" = success
           if [ "$BACKEND_PRESENT" = true ]; then test "$BACKEND" = success; else test "$BACKEND" = skipped; fi
           if [ "$WEB_PRESENT" = true ]; then test "$WEB" = success; else test "$WEB" = skipped; fi
+          if [ "$INTEGRATION_PRESENT" = true ]; then test "$INTEGRATION" = success; else test "$INTEGRATION" = skipped; fi
