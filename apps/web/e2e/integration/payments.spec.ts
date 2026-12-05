@@ -782,17 +782,20 @@ test.describe('Pagamentos e Pix', () => {
       await page.getByLabel('Local').fill('Arena da Multa Integrada');
       await page.getByLabel('Limite sem multa').fill('00:00');
       const beforeInvalid = await getSchedule(admin, group.id);
-      await page.getByLabel('Multa (R$)').fill('-5');
-      const invalidSaveResponse = page.waitForResponse(
-        (response) => response.request().method() === 'PUT' && response.url().endsWith(`/api/groups/${group!.id}/registration-schedule`),
-      );
+      // Multa negativa é barrada na própria tela, sem PUT (a recusa da API, invalid_fine_amount,
+      // fica coberta em CancellationFineApiTests e CancellationFinePolicyTests).
+      const schedulePuts: string[] = [];
+      const trackPut = (request: { method(): string; url(): string }) => {
+        if (request.method() === 'PUT' && request.url().endsWith(`/api/groups/${group!.id}/registration-schedule`)) schedulePuts.push(request.url());
+      };
+      page.on('request', trackPut);
+      const fineInput = page.getByLabel('Multa (R$)');
+      await fineInput.fill('-5');
       await page.getByRole('button', { name: 'Salvar configuração' }).click();
-      const invalidResponse = await invalidSaveResponse;
-      expect(invalidResponse.status(), 'HTTP do valor de multa inválido').toBe(400);
-      const invalidProblem = (await invalidResponse.json()) as { code?: string; detail?: string };
-      expect(invalidProblem.code).toBe('invalid_fine_amount');
-      expect(invalidProblem.detail).toContain('maior ou igual a zero');
-      await expect(page.getByRole('alert').filter({ hasText: /maior ou igual a zero/ })).toBeVisible();
+      await expect(page.getByRole('alert').filter({ hasText: /Informe um valor de multa válido/ })).toBeVisible();
+      await expect(fineInput).toHaveAttribute('aria-invalid', 'true');
+      page.off('request', trackPut);
+      expect(schedulePuts, 'multa negativa não pode chegar à API').toHaveLength(0);
       // A recusa não pode ter alterado a configuração anterior persistida (local vazio continua vazio).
       const afterInvalid = await getSchedule(admin, group.id);
       expectScheduleConfig({ ...scheduleBody(beforeInvalid), location: beforeInvalid.location }, afterInvalid);
