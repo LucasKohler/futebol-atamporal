@@ -17,7 +17,7 @@ Validador web: `npm --prefix apps/web ci` (worktree novo) e depois `cd apps/web 
 
 ## 3. Lote 3: componentes base
 
-- [ ] 3.1 [opencode] Ajustar os componentes base aos cenários do spec `ui-design-system`:
+- [x] 3.1 [opencode] Ajustar os componentes base aos cenários do spec `ui-design-system`:
   - card em destaque com borda `gold-700` e brilho;
   - StatCard com rótulo em cima e borda;
   - RankRow em contêiner `surface-subtle` com divisórias e posição em Barlow itálico;

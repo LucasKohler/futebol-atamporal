@@ -98,3 +98,4 @@
 2026-12-05 | 6.4 EnteredAt na API | assumida | ok (dotnet test, Docker sdk:10.0: 226+148) | sem acesso | 1 | - | Claude
 2026-12-05 | 2.2 AdminShell padrão Stitch | aceita | ok (npm lint/typecheck/test/build) | script worker:done fora dos ALVOS descartado no aceite | 1 | ctx_65c0560233c6 | Claude
 2026-12-05 | 2.1 AppShell e navegação | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_15fea03f4aeb | Claude
+2026-12-05 | 3.1 componentes base | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_0a7ecfec82bc | Claude
