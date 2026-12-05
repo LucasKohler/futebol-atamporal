@@ -120,7 +120,7 @@ public class LiveMatchApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.Conflict, dupStart.StatusCode);
         Assert.Equal("game_in_progress", (await Json(dupStart)).GetProperty("code").GetString());
 
-        // Adicionar gol 1 (Vermelho) com goalId fixo e testar idempotência (retry com versão antiga)
+        // Adicionar gol 1 (Laranja) com goalId fixo e testar idempotência (retry com versão antiga)
         var goal1Id = Guid.NewGuid();
         var g1Res = await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/live/games/{game1Id}/goals", new
         {
@@ -140,7 +140,7 @@ public class LiveMatchApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(2, live.GetProperty("version").GetInt32());
         Assert.Single(live.GetProperty("games")[0].GetProperty("goals").EnumerateArray());
 
-        // Gol contra do Vermelho empata 1x1 para o Preto
+        // Gol contra do Laranja empata 1x1 para o Preto
         var goal2Id = Guid.NewGuid();
         var g2Res = await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/live/games/{game1Id}/goals", new
         {

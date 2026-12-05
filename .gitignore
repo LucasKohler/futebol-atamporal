@@ -23,6 +23,7 @@ Thumbs.db
 
 # Node / Next
 apps/web/node_modules/
+/node_modules/
 apps/web/.next/
 apps/web/out/
 apps/web/coverage/
@@ -39,3 +40,6 @@ coverage/
 
 # Chave VAPID de desenvolvimento gerada pela API (ContentRoot/.data/vapid.dev.json)
 apps/api/src/FutebolAtemporal.Api/.data/
+.env.*
+!.env.example
+!.agents/orquestracao.log

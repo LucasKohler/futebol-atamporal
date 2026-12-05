@@ -1,0 +1,59 @@
+2026-12-04 | redesign-stitch-dark-gold 1.1 testes de tokens | assumida (tarefa do orquestrador) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 2.1 testes de motion | assumida (tarefa do orquestrador) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 5.1 testes de cores de time | assumida (tarefa do orquestrador) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 5.2 Laranja no domínio + migração | assumida (integridade de dados) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 13.1 simulate-expire | assumida (dinheiro/Pix) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 1.2 tokens do tema escuro | aceita | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 1.3 fontes e escala tipográfica | assumida (1ª peça do padrão) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 1.4 componente Icon (SVG Material Symbols gerado) | assumida (1ª peça do padrão) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 1.5 componentes base do DS | assumida (1ª peça do padrão) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 1.6 docs DESIGN.md e audit | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 8.1 contrato e testes da agenda de aberturas | assumida (testes primeiro) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 2.2 tokens/keyframes/helpers de motion | aceita (commit feito pelo orquestrador: shell do worker sem git commit) | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 8.2 agenda de aberturas (serviço, migração, verificador, aviso) | assumida (arquitetura/integridade) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 8.3 promoção automática configurável | assumida (era opencode; worker sem validador da API) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 9.1 contrato e testes da multa | assumida (dinheiro) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 9.2 multa por cancelamento (entidade, Pix, dispensa) | assumida (dinheiro) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 4.2 configuração inicial/recuperação | aceita | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 14.2 elenco e notas | aceita | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 4.1 login e cadastro | aceita | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 12.1 perfil | aceita (worker sem worker_done; commit dele) | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 5.3 cores de time no web (teams.ts, TeamDot) | assumida (era opencode; lib compartilhada) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 5.4 docs de cores | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 11.1 histórico geral na temporada (all=true) | assumida (API) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 11.2 testes de rankings (lib/rankings) | assumida (testes primeiro) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 2.3 useReducedMotion, faixa offline, toast no shell | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 3.1 AppShell/AdminShell com cápsula dourada | assumida (shell compartilhado) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 3.2 central de avisos /avisos e sino-link | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 6.1 testes do Hero (saudação, estatísticas, etapa) | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 6.2 Home com Hero, etapas P1-P4 e saída com prévia de multa | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 13.2 meus pagamentos, multas e folha do Pix (verificando/confirmado/expirado, simular expiração) | assumida (dinheiro) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 14.3 notificações do admin | aceita na 2ª tentativa (1ª removia lembrete e público existentes) | 2 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 7.3 reordenar fila (/admin/fila) | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 8.4 aberturas da lista (/admin/aberturas) | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 7.1 partida do jogador | aceita | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 10.3 checagem do dia | aceita | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 8.5 docs da agenda | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 9.4 docs da multa | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 10.2 súmula ao vivo (placar eletrônico, flash, desfazer, retry, pênaltis) | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 13.3 financeiro do admin (com multas e dispensa) | aceita | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 9.3 multas na UI (Home, Pagamentos, financeiro do admin) | concluída via 6.2, 13.2 e 13.3 | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 11.3 rankings em 4 abas (testes primeiro) | aceita | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 10.4 fim e melhores (resumo de diárias, confirmação, celebração) | assumida (dinheiro) | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 15.2 E2E da jornada em 6 etapas (375 px e menos movimento) + rolagem horizontal 320 px | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 14.1 central do admin | aceita | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 10.1 sorteio 3 cores | aceita | 1 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 7.2 partida do admin | aceita na 2ª tentativa (1ª removia ações do admin como jogador) | 2 | Orca worker opencode/deepseek-v4.1-flash (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold 15.1 lista de exceções zerada, aliases Material 3 e AdminDrawer removidos | assumida | 1 | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | redesign-stitch-dark-gold CHECKPOINT: pausado a pedido; 47/48 tarefas; pendente 15.3 + revisão Codex + PR | - | - | Orca (orquestrador: Claude Opus 5.5)
+2026-12-04 | 15.3 | assumida (ajuste de UI, Claude) | 1 | Orca | Claude
+2026-12-04 | revisao do diff (Codex) | concluida: 1 P1 + 4 P2 abertos | 1 | Orca ctx_eb9791eeecac | Claude
+2026-12-04 | fix P1 fila (revisao Codex) | aceita (dotnet nao rodou, SDK 9) | 1 | Orca ctx_cbbd61b586d5 | Claude
+2026-12-04 | fix P2 KPIs multas + simulate-expire admin | aceita (dotnet nao rodou, SDK 9; worker nao enviou worker_done, diff lido do worktree) | 1 | Orca ctx_28179c9b3aa6 | Claude
+2026-12-04 | fix P2 salvar ordem da fila (web) | aceita (lint/typecheck/642 testes; LCS verificado em 20k permutacoes) | 1 | Orca ctx_e7aa4c3514e7 | Claude
+2026-12-04 | fix P2 validacao da agenda (abertura apos o jogo) | aceita (dotnet nao rodou, SDK 9; corte de 4 dias e heuristica, ver notas) | 1 | Orca ctx_f28d351255a3 | Claude
+2026-12-04 | fix agenda por semana segunda-domingo (2a tentativa apos revisao 2) | aceita (dotnet nao rodou, SDK 9) | 2 | Orca ctx_1222168b0341 | Claude
+2026-12-04 | web: esconder Simular expiracao do jogador | rejeitada (decisao do Lucas: dono ou admin, como no spec; API revertida em 2045624) | 1 | Orca ctx_80aeb4b0feb5 | Claude
+2026-12-04 | 3a revisao Codex (2045624, 5e07702) | ok (cobertura baixa anotada) | 1 | Orca ctx_97fc001f6e1a | Claude
+2026-12-04 | revisao Codex commits de CI (c1bc3e0, d2f5575) | 1 medio + 2 baixos abertos | 1 | Orca ctx_98a717136b8a | Claude
+2026-12-04 | correcoes da revisao de CI (allowlist por valor, exclude exato, /node_modules/) | assumida (CI) | 1 | Orca | Claude

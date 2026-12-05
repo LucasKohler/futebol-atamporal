@@ -124,12 +124,14 @@ public sealed class PixPaymentService : IPixPaymentService
         }
 
         matchDayDtos = matchDayDtos.OrderByDescending(x => x.StartsAt).ToList();
+        var fineDtos = await MyFinesAsync(groupId, profile.Id, now, ct);
         return new MyPaymentsDto(
             BuildGatewayStatus(settings),
             activeMonthly is not null,
             new PlayerPeriodDto(localNow.Year, localNow.Month, $"{localNow.Year:0000}-{localNow.Month:00}"),
             membershipDtos,
-            matchDayDtos);
+            matchDayDtos,
+            fineDtos);
     }
 
     public async Task<PixChargeDto> CreateOrReuseMembershipPixAsync(Guid userId, Guid membershipPaymentId, CancellationToken ct = default)
@@ -435,6 +437,197 @@ public sealed class PixPaymentService : IPixPaymentService
         return new PixVerifyResultDto(dto, obligationStatus.ToString(), wasUpdated, message);
     }
 
+    public async Task<PixVerifyResultDto> SimulateExpireAsync(Guid userId, Guid pixChargeId, CancellationToken ct = default)
+    {
+        // Fora do simulador a rota não existe para o cliente: 404 antes de qualquer consulta.
+        if (!_mp.IsSimulated || _simControl is null)
+            throw new NotFoundException("Rota disponível só no modo simulador.", "simulator_only");
+
+        var charge = await _db.PixCharges.FirstOrDefaultAsync(c => c.Id == pixChargeId, ct)
+            ?? throw new NotFoundException("Cobrança Pix não encontrada.");
+
+        var (actorMembership, actorProfile) = await AccessHelper.RequireMemberAsync(_db, userId, charge.GroupId, ct);
+        if (actorMembership.Role != GroupRole.Admin && actorProfile.Id != charge.PlayerProfileId)
+            throw new ForbiddenException("Você não tem permissão para alterar esta cobrança Pix.");
+
+        if (!charge.IsSimulated)
+            throw new NotFoundException("Cobrança Pix não encontrada no simulador.", "simulator_only");
+
+        var now = DateTimeOffset.UtcNow;
+        var wasUpdated = false;
+        if (charge.Status == PixChargeStatus.Pending)
+        {
+            charge.ExpiresAt = now;
+            charge.Status = PixChargeStatus.Expired;
+            charge.UpdatedAt = now;
+            await _db.SaveChangesAsync(ct);
+            wasUpdated = true;
+        }
+
+        var obligationStatus = await ResolveObligationStatusAsync(charge, ct);
+        var playerName = (await AccessHelper.DisplayNamesForProfilesAsync(_db, [charge.PlayerProfileId], ct))
+            .GetValueOrDefault(charge.PlayerProfileId, "Jogador");
+        var dto = MapChargeDto(charge, playerName, obligationStatus.ToString(), true, false, now);
+        var message = wasUpdated
+            ? "Este código Pix expirou. Gere um novo código para pagar."
+            : "A cobrança não estava pendente; nada mudou.";
+        return new PixVerifyResultDto(dto, obligationStatus.ToString(), wasUpdated, message);
+    }
+
+    // ---------- cancellation-fine ----------
+
+    private async Task<List<PlayerFineDto>> MyFinesAsync(Guid groupId, Guid profileId, DateTimeOffset now, CancellationToken ct)
+    {
+        var fines = await (from f in _db.CancellationFines.AsNoTracking()
+                           join m in _db.Matches.AsNoTracking() on f.MatchId equals m.Id
+                           where f.GroupId == groupId && f.PlayerProfileId == profileId && f.Status != PaymentStatus.Cancelled
+                           select new { f, m }).ToListAsync(ct);
+        var charges = await LatestChargesForFinesAsync(fines.Select(x => x.f.Id).ToList(), ct);
+        return fines.OrderByDescending(x => x.m.StartsAt).Select(x => new PlayerFineDto(
+            x.f.Id, x.m.Id, x.m.Title, x.m.StartsAt, x.f.Amount, FineStatus(x.f, now).ToString(), x.f.DueAt, x.f.PaidAt,
+            charges.TryGetValue(x.f.Id, out var c) ? MapChargeSummary(c, now) : null)).ToList();
+    }
+
+    private async Task<Dictionary<Guid, PixCharge>> LatestChargesForFinesAsync(IReadOnlyCollection<Guid> fineIds, CancellationToken ct)
+    {
+        if (fineIds.Count == 0) return new Dictionary<Guid, PixCharge>();
+        var list = await _db.PixCharges.AsNoTracking()
+            .Where(c => c.CancellationFineId != null && fineIds.Contains(c.CancellationFineId.Value)).ToListAsync(ct);
+        return list.GroupBy(c => c.CancellationFineId!.Value).ToDictionary(g => g.Key, g => g.OrderByDescending(c => c.CreatedAt).First());
+    }
+
+    private static PaymentStatus FineStatus(CancellationFine f, DateTimeOffset now) => MatchDayFeePolicy.EffectiveStatus(f.Status, f.DueAt, now);
+
+    public async Task<PixChargeDto> CreateOrReuseFinePixAsync(Guid userId, Guid fineId, CancellationToken ct = default)
+    {
+        var fine = await _db.CancellationFines.FirstOrDefaultAsync(f => f.Id == fineId, ct)
+            ?? throw new NotFoundException("Multa não encontrada.");
+        var (actorMembership, actorProfile) = await AccessHelper.RequireMemberAsync(_db, userId, fine.GroupId, ct);
+        if (actorMembership.Role != GroupRole.Admin && actorProfile.Id != fine.PlayerProfileId)
+            throw new ForbiddenException("Você só pode gerar Pix para a sua própria multa.");
+        if (fine.Status == PaymentStatus.Paid)
+            throw new ConflictException("Esta multa já está paga.");
+        if (fine.Status is PaymentStatus.Exempt or PaymentStatus.Cancelled)
+            throw new ConflictException("Esta multa foi dispensada e não aceita pagamento.");
+        PixChargePolicy.ValidateChargeAmount(fine.Amount);
+
+        var now = DateTimeOffset.UtcNow;
+        var existing = await _db.PixCharges
+            .Where(c => c.CancellationFineId == fine.Id && c.Status == PixChargeStatus.Pending).ToListAsync(ct);
+        var playerName = (await AccessHelper.DisplayNamesForProfilesAsync(_db, [fine.PlayerProfileId], ct))
+            .GetValueOrDefault(fine.PlayerProfileId, "Jogador");
+        var reusable = existing.OrderByDescending(c => c.CreatedAt)
+            .FirstOrDefault(c => PixChargePolicy.IsReusable(c, now) && c.Amount == fine.Amount);
+        if (reusable is not null)
+            return MapChargeDto(reusable, playerName, fine.Status.ToString(), true, true, now);
+        foreach (var old in existing)
+        {
+            old.Status = PixChargePolicy.IsExpired(old, now) ? PixChargeStatus.Expired : PixChargeStatus.Cancelled;
+            old.UpdatedAt = now;
+        }
+
+        var group = await _db.FootballGroups.AsNoTracking().FirstAsync(g => g.Id == fine.GroupId, ct);
+        var settings = GroupSettings.Parse(group.SettingsJson);
+        var match = await _db.Matches.AsNoTracking().FirstAsync(m => m.Id == fine.MatchId, ct);
+        var expiresAt = now.AddMinutes(PixChargePolicy.ClampExpirationMinutes(settings.PixExpirationMinutes));
+        var idempotencyKey = Guid.NewGuid().ToString("D");
+        var description = $"Multa de cancelamento {group.Name} - {ConvertToGroupTime(match.StartsAt, group.TimeZoneId):dd/MM/yyyy}";
+        var payerEmail = await ResolvePayerEmailAsync(fine.PlayerProfileId, ct);
+        var mpResult = await _mp.CreatePixPaymentAsync(new MpCreatePixPaymentRequest(
+            fine.Amount, description, $"fine:{fine.Id:D}", expiresAt, payerEmail, playerName, idempotencyKey), ct);
+
+        var charge = new PixCharge
+        {
+            Id = Guid.NewGuid(),
+            GroupId = fine.GroupId,
+            PlayerProfileId = fine.PlayerProfileId,
+            Kind = PixChargeKind.CancellationFine,
+            CancellationFineId = fine.Id,
+            MatchId = fine.MatchId,
+            Amount = fine.Amount,
+            Description = description,
+            MpPaymentId = mpResult.MpPaymentId,
+            IdempotencyKey = idempotencyKey,
+            QrCode = mpResult.QrCode,
+            QrCodeBase64 = mpResult.QrCodeBase64,
+            ExpiresAt = mpResult.ExpiresAt,
+            Status = PixChargePolicy.MapProviderStatus(mpResult.Status),
+            ProviderStatus = mpResult.Status,
+            IsSimulated = mpResult.IsSimulated,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        fine.UpdatedAt = now;
+        _db.PixCharges.Add(charge);
+        _db.AuditEntries.Add(new AuditEntry
+        {
+            Id = Guid.NewGuid(),
+            GroupId = fine.GroupId,
+            ActorUserId = userId,
+            Action = "PixChargeCreated",
+            EntityType = nameof(PixCharge),
+            EntityId = charge.Id,
+            PayloadJson = JsonSerializer.Serialize(new { kind = "CancellationFine", cancellationFineId = fine.Id, matchId = fine.MatchId, mpPaymentId = charge.MpPaymentId, amount = charge.Amount, isSimulated = charge.IsSimulated })
+        });
+        await _db.SaveChangesAsync(ct);
+        return MapChargeDto(charge, playerName, fine.Status.ToString(), true, false, now);
+    }
+
+    public async Task<IReadOnlyList<AdminFineDto>> ListMatchFinesAsync(Guid userId, Guid groupId, Guid matchId, CancellationToken ct = default)
+    {
+        await AccessHelper.RequireMemberAsync(_db, userId, groupId, ct, adminOnly: true);
+        var fines = await _db.CancellationFines.AsNoTracking().Where(f => f.GroupId == groupId && f.MatchId == matchId).ToListAsync(ct);
+        return await MapAdminFinesAsync(fines, ct);
+    }
+
+    public async Task<AdminFineDto> WaiveFineAsync(Guid userId, Guid groupId, Guid fineId, WaiveFineRequest request, CancellationToken ct = default)
+    {
+        await AccessHelper.RequireMemberAsync(_db, userId, groupId, ct, adminOnly: true);
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrWhiteSpace(reason) || reason.Length < 3)
+            throw new DomainException("Informe o motivo da dispensa.", "reason_required");
+        if (reason.Length > 500) reason = reason[..500];
+
+        var fine = await _db.CancellationFines.FirstOrDefaultAsync(f => f.Id == fineId && f.GroupId == groupId, ct)
+            ?? throw new NotFoundException("Multa não encontrada.");
+        if (fine.Status == PaymentStatus.Paid)
+            throw new ConflictException("Multa já paga não pode ser dispensada.");
+
+        var now = DateTimeOffset.UtcNow;
+        fine.Status = PaymentStatus.Exempt;
+        fine.WaivedByUserId = userId;
+        fine.WaiverReason = reason;
+        fine.UpdatedAt = now;
+        foreach (var c in await _db.PixCharges.Where(c => c.CancellationFineId == fine.Id && c.Status == PixChargeStatus.Pending).ToListAsync(ct))
+        {
+            c.Status = PixChargeStatus.Cancelled;
+            c.UpdatedAt = now;
+        }
+        _db.AuditEntries.Add(new AuditEntry
+        {
+            Id = Guid.NewGuid(),
+            GroupId = groupId,
+            ActorUserId = userId,
+            Action = "CancellationFineWaived",
+            EntityType = nameof(CancellationFine),
+            EntityId = fine.Id,
+            PayloadJson = JsonSerializer.Serialize(new { reason, amount = fine.Amount, matchId = fine.MatchId, playerProfileId = fine.PlayerProfileId })
+        });
+        await _db.SaveChangesAsync(ct);
+        return (await MapAdminFinesAsync([fine], ct)).Single();
+    }
+
+    private async Task<List<AdminFineDto>> MapAdminFinesAsync(List<CancellationFine> fines, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var names = await AccessHelper.DisplayNamesForProfilesAsync(_db, fines.Select(f => f.PlayerProfileId).Distinct().ToList(), ct);
+        var charges = await LatestChargesForFinesAsync(fines.Select(f => f.Id).ToList(), ct);
+        return fines.OrderBy(f => f.LeftAt).Select(f => new AdminFineDto(
+            f.Id, f.MatchId, f.PlayerProfileId, names.GetValueOrDefault(f.PlayerProfileId, "Jogador"), f.Amount,
+            FineStatus(f, now).ToString(), f.DueAt, f.PaidAt, f.WaiverReason,
+            charges.TryGetValue(f.Id, out var c) ? MapChargeSummary(c, now) : null)).ToList();
+    }
+
     public async Task<bool> ProcessWebhookAsync(string? topic, string? dataId, string? xSignature, string? xRequestId, CancellationToken ct = default)
     {
         if (!MercadoPagoSignatureValidator.Validate(xSignature, xRequestId, dataId, _options.WebhookSecret))
@@ -693,6 +886,10 @@ public sealed class PixPaymentService : IPixPaymentService
         if (matchId is not null) feeQuery = feeQuery.Where(f => f.MatchId == matchId);
         var feePayments = await feeQuery.ToListAsync(ct);
 
+        var fineQuery = _db.CancellationFines.AsNoTracking().Where(f => f.GroupId == groupId);
+        if (matchId is not null) fineQuery = fineQuery.Where(f => f.MatchId == matchId);
+        var finePayments = await fineQuery.ToListAsync(ct);
+
         int effPending = 0, effApproved = 0, effExpired = 0, effCancelled = 0, effActive = 0;
         foreach (var c in allGroupCharges)
         {
@@ -707,6 +904,10 @@ public sealed class PixPaymentService : IPixPaymentService
 
         var allObligations = memPayments.Select(p => (p.Status, p.PaymentSource, p.Amount))
             .Concat(feePayments.Select(f => (f.Status, f.PaymentSource, f.Amount)))
+            // Multas pagas contam no recebido e pendentes/vencidas no aberto; dispensadas e canceladas ficam de fora.
+            .Concat(finePayments
+                .Select(f => (Status: FineStatus(f, now), f.PaymentSource, f.Amount))
+                .Where(f => f.Status is PaymentStatus.Paid or PaymentStatus.Pending or PaymentStatus.Overdue))
             .ToList();
 
         var paidByPixCount = allObligations.Count(o => o.Status == PaymentStatus.Paid && o.PaymentSource == PaymentSource.Pix);
@@ -821,11 +1022,14 @@ public sealed class PixPaymentService : IPixPaymentService
             var fee = charge.Kind == PixChargeKind.MatchDay && charge.MatchFeePaymentId is Guid feeId
                 ? await _db.MatchFeePayments.FirstOrDefaultAsync(f => f.Id == feeId, ct)
                 : null;
-            var obligationStatus = pay?.Status ?? fee?.Status ?? PaymentStatus.Pending;
-            var obligationAmount = pay?.Amount ?? fee?.Amount;
+            var fine = charge.Kind == PixChargeKind.CancellationFine && charge.CancellationFineId is Guid fineId
+                ? await _db.CancellationFines.FirstOrDefaultAsync(f => f.Id == fineId, ct)
+                : null;
+            var obligationStatus = pay?.Status ?? fee?.Status ?? fine?.Status ?? PaymentStatus.Pending;
+            var obligationAmount = pay?.Amount ?? fee?.Amount ?? fine?.Amount;
             var paidAmount = mpStatus.TransactionAmount;
             string? rejection = null;
-            if (fee is not null && charge.Status == PixChargeStatus.Cancelled)
+            if ((fee is not null || fine is not null) && charge.Status == PixChargeStatus.Cancelled)
                 rejection = "PixApprovalAfterCancellation";
             else if (obligationAmount is null)
                 rejection = "PixObligationMissing";
@@ -882,6 +1086,13 @@ public sealed class PixPaymentService : IPixPaymentService
                     fee.PaidAt = charge.ApprovedAt;
                     TouchMatchFee(fee, now);
                 }
+                else if (fine is not null && fine.Status != PaymentStatus.Exempt)
+                {
+                    fine.Status = PaymentStatus.Paid;
+                    fine.PaymentSource = PaymentSource.Pix;
+                    fine.PaidAt = charge.ApprovedAt;
+                    fine.UpdatedAt = now;
+                }
 
                 _db.AuditEntries.Add(new AuditEntry
                 {
@@ -889,8 +1100,8 @@ public sealed class PixPaymentService : IPixPaymentService
                     GroupId = charge.GroupId,
                     ActorUserId = actorUserId ?? Guid.Empty,
                     Action = "PixPaymentApproved",
-                    EntityType = pay is not null ? nameof(MembershipPayment) : nameof(MatchFeePayment),
-                    EntityId = pay?.Id ?? fee!.Id,
+                    EntityType = pay is not null ? nameof(MembershipPayment) : fee is not null ? nameof(MatchFeePayment) : nameof(CancellationFine),
+                    EntityId = pay?.Id ?? fee?.Id ?? fine!.Id,
                     PayloadJson = JsonSerializer.Serialize(new
                     {
                         pixChargeId = charge.Id, mpPaymentId = charge.MpPaymentId, source = sourceTag, amount = obligationAmount
@@ -931,6 +1142,11 @@ public sealed class PixPaymentService : IPixPaymentService
         {
             var fee = await _db.MatchFeePayments.AsNoTracking().FirstOrDefaultAsync(f => f.Id == charge.MatchFeePaymentId.Value, ct);
             if (fee is not null) return fee.Status;
+        }
+        if (charge.CancellationFineId is not null)
+        {
+            var fine = await _db.CancellationFines.AsNoTracking().FirstOrDefaultAsync(f => f.Id == charge.CancellationFineId.Value, ct);
+            if (fine is not null) return fine.Status;
         }
         return charge.Status == PixChargeStatus.Approved ? PaymentStatus.Paid : PaymentStatus.Pending;
     }

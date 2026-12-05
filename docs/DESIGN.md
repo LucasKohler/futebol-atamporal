@@ -1,119 +1,79 @@
 # Design System — Futebol Atemporal
 
-Fonte canônica de tokens: exportação Stitch (`pitch_performance/DESIGN.md`), adaptada ao produto **Futebol Atemporal** (marca de UI; o design system original chama-se PitchPerfect Elite).
+Fonte canônica: [`references/stitch-export-2026-12/design_system_futebol_atemporal.md`](../references/stitch-export-2026-12/design_system_futebol_atemporal.md) (Google Stitch, revisão de 03/12/2026). Jornada: [`jornada_do_usu_rio_futebol_atemporal.md`](../references/stitch-export-2026-12/jornada_do_usu_rio_futebol_atemporal.md). Movimento: [`anima_es_movimento_revis_o.md`](../references/stitch-export-2026-12/anima_es_movimento_revis_o.md). Telas: `references/stitch-export-2026-12/<tela>/code.html`.
 
----
+Mudança OpenSpec que implementa este documento: `openspec/changes/redesign-stitch-dark-gold`.
 
-name: Futebol Atemporal
-colors:
-  surface: '#f8f9ff'
-  surface-dim: '#cbdbf5'
-  surface-bright: '#f8f9ff'
-  surface-container-lowest: '#ffffff'
-  surface-container-low: '#eff4ff'
-  surface-container: '#e5eeff'
-  surface-container-high: '#dce9ff'
-  surface-container-highest: '#d3e4fe'
-  on-surface: '#0b1c30'
-  on-surface-variant: '#404944'
-  inverse-surface: '#213145'
-  inverse-on-surface: '#eaf1ff'
-  outline: '#707974'
-  outline-variant: '#bfc9c2'
-  surface-tint: '#2f6953'
-  primary: '#002d1f'
-  on-primary: '#ffffff'
-  primary-container: '#004532'
-  on-primary-container: '#78b299'
-  inverse-primary: '#97d3b9'
-  secondary: '#545f73'
-  on-secondary: '#ffffff'
-  secondary-container: '#d5e0f8'
-  on-secondary-container: '#586377'
-  tertiary: '#491411'
-  on-tertiary: '#ffffff'
-  tertiary-container: '#652925'
-  on-tertiary-container: '#e49088'
-  error: '#ba1a1a'
-  on-error: '#ffffff'
-  error-container: '#ffdad6'
-  on-error-container: '#93000a'
-  primary-fixed: '#b3efd4'
-  primary-fixed-dim: '#97d3b9'
-  on-primary-fixed: '#002116'
-  on-primary-fixed-variant: '#12503c'
-  secondary-fixed: '#d8e3fb'
-  secondary-fixed-dim: '#bcc7de'
-  on-secondary-fixed: '#111c2d'
-  on-secondary-fixed-variant: '#3c475a'
-  tertiary-fixed: '#ffdad6'
-  tertiary-fixed-dim: '#ffb3ac'
-  on-tertiary-fixed: '#3b0908'
-  on-tertiary-fixed-variant: '#73342f'
-  background: '#f8f9ff'
-  on-background: '#0b1c30'
-  surface-variant: '#d3e4fe'
-  pitch-green-container: '#065f46'
-  waiting-list-amber: '#d97706'
-  surface-ice: '#f8f9ff'
-  surface-border: '#bec9c2'
-  error-soft: '#ffdad6'
-typography:
-  display: { fontFamily: Inter, fontSize: 36px, fontWeight: '700', lineHeight: 44px, letterSpacing: -0.02em }
-  headline-lg: { fontFamily: Inter, fontSize: 28px, fontWeight: '600', lineHeight: 36px, letterSpacing: -0.01em }
-  headline-md: { fontFamily: Inter, fontSize: 20px, fontWeight: '600', lineHeight: 28px }
-  body-lg: { fontFamily: Inter, fontSize: 16px, fontWeight: '400', lineHeight: 24px }
-  body-md: { fontFamily: Inter, fontSize: 14px, fontWeight: '400', lineHeight: 20px }
-  label-md: { fontFamily: Inter, fontSize: 12px, fontWeight: '600', lineHeight: 16px, letterSpacing: 0.05em }
-  label-sm: { fontFamily: Inter, fontSize: 10px, fontWeight: '800', lineHeight: 12px, letterSpacing: 0.05em }
-rounded:
-  sm: 0.25rem
-  DEFAULT: 0.5rem
-  md: 0.75rem
-  lg: 1rem
-  xl: 1.5rem
-  full: 9999px
-spacing:
-  xs: 4px
-  sm: 8px
-  md: 16px
-  lg: 24px
-  xl: 40px
-  gutter: 24px
-  container-max: 1280px
+## 1. Atmosfera
 
----
+Transmissão esportiva à noite: fundo quase preto, cards grafite e **um único acento dourado** que marca o que importa. A energia vem da tipografia condensada em itálico, não de muitas cores. Mobile first (375 px), legível na beira do campo, com uma mão e sol na tela. Só tema escuro.
 
-## Brand & Style
+## 2. Tokens (fonte: `apps/web/src/app/globals.css`)
 
-Personalidade **autoritativa, organizada e energética**. Estética Corporate Modern com **Tonal Density**: verde profundo de gramado + superfícies azuladas em camadas. UI plana, outlines sutis, poucas sombras.
+Telas usam **só tokens semânticos** (classes Tailwind em `tailwind.config.ts`). Cor literal ou alias Material 3 em tela é barrado por `src/lib/designTokens.test.ts`.
 
-Nome de produto na interface: **Futebol Atemporal** (não “PitchPerfect”).
+| Papel | Token CSS | Classe Tailwind | Valor |
+|---|---|---|---|
+| Fundo da tela | `--bg-page` | `bg-page` | `#0A0A0B` |
+| Card | `--surface` | `bg-card` | `#1C1C20` |
+| Bloco de apoio | `--surface-subtle` | `bg-subtle` | `#121214` |
+| Sobre o card | `--surface-raised` | `bg-raised` | `#27272C` |
+| Selecionado | `--surface-selected` | `bg-selected` | `#2B2105` |
+| Texto | `--text-primary/secondary/muted/placeholder` | `text-fg`, `text-fg-secondary`, `text-fg-muted`, `text-fg-placeholder` | `#F5F5F4`, `#C8C8D0`, `#A1A1AA`, `#8A8A94` |
+| Texto da marca | `--text-brand` | `text-fg-brand` | `#FFC20E` |
+| Texto sobre dourado | `--text-on-brand` | `text-fg-on-brand` | `#050506` |
+| Borda | `--border-subtle`, `--border-control` | `border-line-subtle`, `border-line-control` | `#3A3A41`, `#6E6E78` |
+| Foco | `--focus-ring` | `outline-focus` | `#FFDF5E` |
+| Ação principal | `--action-primary` (+ `-pressed`) | `bg-action` | `#FFC20E` (`#F0A800`) |
+| Perigo | `--action-danger` | `bg-action-danger` | `#DC2626` |
+| Status | `--success/warning/danger/info-text` + `-bg` | `text-success bg-success-bg` etc. | verde, âmbar, vermelho, cinza sobre fundo tingido |
+| Times | `--team-orange`, `--team-black`, `--team-green` (+ `-text`) | `bg-team-orange` etc. | `#FF6A13`, `#0A0A0A` (contorno claro), `#22C55E` |
+| Pódio | `--podium-gold/silver/bronze` | `text-podium-gold` etc. | `#FFC20E`, `#C9CDD2`, `#F08C1A` |
+| Véu | `--scrim` | `bg-scrim` | preto a 64% |
 
-## Layout
+Elevação: `shadow-elevation-0..3`, `shadow-elevation-sheet`, `shadow-elevation-bar(-top)`, brilhos `shadow-glow-primary`, `shadow-glow-active`, `shadow-glow-brand-ring`. No máximo **um** elemento com `elevation-2`/brilho por tela.
 
-- Container max 1280px
-- Sidebar desktop 256px; bottom nav no mobile
-- Gutter 24px; padding desktop 40px / mobile 24px
-- Grid de métricas 4 → 2 → 1 colunas
+Espaço e forma: grade de 4 px; margem lateral 24 px, padding de card 16 px, 20 px entre cards, 32 px entre seções. Raios: `rounded-badge` 8 (selos), `rounded-control` 12 (campos, números), `rounded-card` 16 (cards, folhas), `rounded-full` (botões, chips, abas). Alvos: `min-h-touch` 44 px; súmula `min-h-touch-game` 56 px.
 
-## Elevation
+## 3. Tipografia
 
-1. Base: `background`
-2. Cards/tabelas: `surface` + borda `outline-variant`
-3. Recuos: `surface-container*`
-4. Sombras só em FAB / estados ativos (`shadow-sm`)
+| Família | Uso | Classe |
+|---|---|---|
+| Barlow Condensed 700/800 (normal e itálico) | logotipo, título de tela, placar, números, títulos de card | `font-display` + `text-display-*` |
+| Inter | toda a interface | padrão (`font-sans`) |
+| Permanent Marker | só pincelada de marca | `font-marker text-brush` |
+| Roboto Mono | só código Pix | `font-mono text-code` |
 
-## Components
+Escala: `text-display-score` 47, `-screen` 33, `-hero` 32, `-stat` 26, `-card` 23, `-brand` 21; `text-title-lg` 28, `text-title` 20, `text-subtitle` 16, `text-body-lg` 16, `text-body` 14, `text-body-strong`/`text-button` 14 semibold, `text-label` 12 semibold, `text-caption` 12, `text-overline` 10 ExtraBold maiúsculo.
 
-- Botões primários em pill; secundários com outline
-- Chips para Mensalista / Avulso / Pendente / Aguardando
-- Tabelas com header `surface-container-lowest` e hover `surface-container-low`
-- Metric cards estilo bento
-- Nav ativa com `rounded-r-full` (sidebar) ou pill preenchida (bottom)
+## 4. Ícones
 
-## Responsividade e a11y
+Material Symbols Outlined como SVG inline: `<Icon name="..." />` (`src/components/icons/Icon.tsx`). Os paths são gerados por `apps/web/scripts/gen-icons.mjs` só para os nomes usados — para um ícone novo, acrescente o nome na lista e rode `node scripts/gen-icons.mjs`. Emoji nunca é ícone de interface (só conteúdo, como prêmios).
 
-- Mobile-first; ações essenciais sem depender de hover
-- Foco visível, labels, contraste, estados não só por cor
-- Sem molduras de “app nativo”; web responsiva real
+## 5. Componentes (`src/components/ui`)
+
+| Componente | Regra |
+|---|---|
+| `Button` (`primary`, `secondary`, `ghost`, `danger`, `game`) | Pílula ≥ 44 px. **Um primário por tela.** `danger` só dentro de confirmação. `buttonClass()` para `<Link>`. |
+| `Chip` / `ChipGroup` | Ativo dourado com `glow-active` e `aria-pressed`; quebra linha. |
+| `StatusBadge` | Texto + fundo tingido; `dot` para "verificando", `pulse` para ênfase única. |
+| `Card`, `StatCard`, `Overline`, `ScreenTitle` | Card raio 16; número em Barlow dourado; título de tela em Barlow itálico com palavra dourada. |
+| `RankRow` | Posição com empate ("1º, 1º, 3º"), selo "Você", líder com faixa dourada. Nome quebra linha. |
+| `StickyTable` | Colunas curtas, rolagem horizontal com a 1ª coluna fixa. |
+| `ConfirmDialog` | `alertdialog`, foco inicial na ação segura, Esc cancela. |
+| `Sheet` | Folha inferior com véu, foco preso, fecha por Esc/véu/arrasto. |
+| `ToastProvider` / `useToast` | Um toast por vez. |
+| `EmptyState`, `Skeleton`, `SkeletonCard` | Estados vazio e carregando. |
+
+## 6. Regras de ouro
+
+- **Diária só após o jogo**: nenhuma tela mostra pagamento de diária antes de "Concluir dia".
+- **3 cores fixas de time**: Laranja, Preto, Verde — cor de time é dado, nunca status. Não existe time Vermelho.
+- **Um único CTA dourado por tela**; ações destrutivas atrás de menu ou confirmação.
+- **Súmula de beira de campo**: alvos de 56 px, gol lançado tocando no jogador, Desfazer sempre visível, nada passa de 300 ms.
+- **Sem cortes de texto**: rótulos e nomes quebram linha (sem `truncate`).
+- **pt-BR**: "R$ 25,00", "Hoje · 20:00", "há 4 h", vírgula decimal.
+
+## 7. Movimento
+
+Tokens: `instant` 80, `fast` 120, `base` 200, `slow` 280, `exit` 160, `celebrate` 480, `ambient` 2400, `shimmer` 1400, `stagger` 40 ms; curvas `standard`, `enter`, `exit`, `emphasis` (só ≥ 200 ms). Helpers em `src/lib/motion.ts` (`transitionFor`, `cascadeDelays`, `shouldAnimateHero`). Regras: o dado muda antes da animação; saída mais rápida que entrada; `celebrate` só em Pix confirmado e Concluir dia; não animar números de ranking, timer do Pix nem listas longas; com `prefers-reduced-motion` tudo vira fade de 120 ms.

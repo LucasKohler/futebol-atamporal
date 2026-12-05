@@ -24,7 +24,7 @@ describe("AdminModuleRegistry", () => {
       title: "Caixa",
       description: "Entradas e saídas (exemplo fictício).",
       href: "/admin/caixa",
-      icon: "wallet",
+      icon: "account_balance_wallet",
       order: 2,
       group: "financeiro",
     };

@@ -1,4 +1,4 @@
-﻿using FutebolAtemporal.Domain.Enums;
+using FutebolAtemporal.Domain.Enums;
 
 namespace FutebolAtemporal.Application.Results;
 
@@ -215,7 +215,8 @@ public interface IRoundResultService
     Task<RoundResultDto> CloseRoundAsync(Guid userId, Guid matchId, RoundSheetRequest request, CancellationToken ct = default);
     Task<RoundResultDto> CorrectRoundAsync(Guid userId, Guid matchId, RoundSheetRequest request, CancellationToken ct = default);
     Task<RoundResultDto?> GetRoundAsync(Guid userId, Guid matchId, int? revision, CancellationToken ct = default);
-    Task<SeasonStatsDto> GetSeasonAsync(Guid userId, Guid groupId, int? year, int? month, CancellationToken ct = default);
+    /// <summary>allTime = todo o histórico do grupo (aba Histórico); ignora ano e mês.</summary>
+    Task<SeasonStatsDto> GetSeasonAsync(Guid userId, Guid groupId, int? year, int? month, CancellationToken ct = default, bool allTime = false);
 
     Task<LiveDayDto?> GetLiveAsync(Guid userId, Guid matchId, CancellationToken ct = default);
     Task<LiveDayDto> StartOrInsertLiveGameAsync(Guid userId, Guid matchId, StartLiveGameRequest request, CancellationToken ct = default);

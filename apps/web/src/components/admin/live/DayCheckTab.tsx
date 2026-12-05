@@ -1,15 +1,47 @@
 "use client";
 
 import { useState } from "react";
-import { AdminConfirmButton } from "@/components/admin/AdminDrawer";
 import { RowMenu } from "@/components/admin/RowMenu";
-import { StatusBadge } from "@/components/admin/AdminCard";
-import { inputClass, primaryButton, secondaryButton } from "@/components/admin/ui";
-import { colorResolver, DayGamesList, DayStandings } from "@/components/live/DayBoard";
-import { api, type LiveDay, type RoundResult } from "@/lib/api";
-import { buildCorrectionSheet, defaultMatchup, draftFromGame, finishedGames, savesToInput, scoreFromGoals, teamLookup, penaltyWinnerFor, type GameDraft } from "@/lib/live";
+import { inputClass } from "@/components/admin/ui";
+import { Icon } from "@/components/icons/Icon";
+import { colorResolver } from "@/components/live/DayBoard";
+import {
+  Button,
+  Card,
+  ConfirmDialog,
+  Overline,
+  ScreenTitle,
+  StatusBadge,
+  StickyTable,
+  TeamDot,
+  type Column,
+} from "@/components/ui";
+import { api, type LiveDay, type LiveGame, type LiveStanding, type RoundResult } from "@/lib/api";
+import {
+  buildCorrectionSheet,
+  defaultMatchup,
+  draftFromGame,
+  finishedGames,
+  gameResultText,
+  penaltyWinnerFor,
+  savesToInput,
+  scoreFromGoals,
+  sortedStandings,
+  teamLookup,
+  type GameDraft,
+} from "@/lib/live";
+import { playerDisplayName } from "@/lib/playerDisplayName";
 import { GameEditor } from "./GameEditor";
 import type { Mutate } from "./LiveTab";
+
+function scorersText(game: LiveGame) {
+  if (game.goals.length === 0) return "—";
+  return game.goals.map((g) => `${playerDisplayName(g.displayName)}${g.ownGoal ? " (contra)" : ""}`).join(", ");
+}
+
+function scoreText(game: LiveGame, colorOf: (teamId: string) => string) {
+  return gameResultText(game, colorOf).replace(" x ", " × ");
+}
 
 /**
  * Aba 2 · Checagem do dia inteiro: classificação das cores, lista das partidas e edição manual.
@@ -22,12 +54,15 @@ export function DayCheckTab({
   busy,
   mutate,
   onCorrect,
+  onGoToClose,
 }: {
   day: LiveDay;
   round: RoundResult | null;
   busy: boolean;
   mutate: Mutate;
   onCorrect: (sheet: ReturnType<typeof buildCorrectionSheet>) => Promise<boolean>;
+  /** Leva à aba "Fim & melhores". Sem callback, ativa a aba do trilho atual. */
+  onGoToClose?: () => void;
 }) {
   const colorOf = colorResolver(day);
   const completed = day.matchStatus === "Completed";
@@ -35,8 +70,16 @@ export function DayCheckTab({
   const [insertAt, setInsertAt] = useState<number>(finishedGames(day).length + 1);
   const [edits, setEdits] = useState<Record<string, GameDraft | "deleted">>({});
   const [reason, setReason] = useState("");
+  const [deleting, setDeleting] = useState<LiveGame | null>(null);
   const teamOf = teamLookup(day);
   const pending = Object.keys(edits).length;
+  const games = [...day.games].sort((a, b) => a.order - b.order);
+  const rows = sortedStandings(day);
+  const dateLabel = new Date(`${day.localDate}T12:00:00`).toLocaleDateString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
 
   async function saveLive(gameId: string, d: GameDraft) {
     const { home, away } = scoreFromGoals(d.goals, d.homeTeamId, d.awayTeamId, teamOf);
@@ -74,29 +117,72 @@ export function DayCheckTab({
     if (ok) setEditing(null);
   }
 
+  function undoDelete(id: string) {
+    setEdits((e) => {
+      const next = { ...e };
+      delete next[id];
+      return next;
+    });
+  }
+
+  function goToClose() {
+    if (onGoToClose) {
+      onGoToClose();
+      return;
+    }
+    // Enquanto a tela não injeta o callback, ativa a aba "Fim & melhores" do trilho existente.
+    const tabs = document.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    [...tabs].find((tab) => tab.textContent?.includes("Fim & melhores"))?.click();
+  }
+
   const editingGame = day.games.find((g) => g.id === editing);
   const blankDraft = (): GameDraft => ({ ...defaultMatchup(day), goals: [], penaltyWinnerTeamId: null, saves: {} });
 
-  return (
-    <section aria-labelledby="checagem-titulo" className="flex flex-col gap-md">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="checagem-titulo" className="text-headline-md">
-          Dia {new Date(`${day.localDate}T12:00:00`).toLocaleDateString("pt-BR")}
-        </h2>
-        <StatusBadge tone={completed ? "success" : "warning"}>{completed ? "Dia concluído" : "Dia em andamento"}</StatusBadge>
-      </div>
+  const columns: Column<LiveStanding>[] = [
+    {
+      key: "cor",
+      header: "Cor",
+      cell: (s) => {
+        const team = day.teams.find((t) => t.id === s.teamId);
+        return (
+          <span className="flex flex-wrap items-center gap-1.5">
+            {team ? <TeamDot team={team} /> : colorOf(s.teamId)}
+            {s.isDayLeader && s.played > 0 ? (
+              <Icon name="emoji_events" size={16} label="líder do dia" className="text-podium-gold" />
+            ) : null}
+          </span>
+        );
+      },
+    },
+    { key: "j", header: "J", numeric: true, cell: (s) => <span className="font-display">{s.played}</span> },
+    { key: "v", header: "V", numeric: true, cell: (s) => <span className="font-display">{s.wins}</span> },
+    { key: "vp", header: "VP", numeric: true, cell: (s) => <span className="font-display">{s.winsPenalties}</span> },
+    { key: "d", header: "D", numeric: true, cell: (s) => <span className="font-display">{s.losses}</span> },
+    { key: "sg", header: "SG", numeric: true, cell: (s) => <span className="font-display">{s.goalsFor - s.goalsAgainst}</span> },
+    { key: "g", header: "G", numeric: true, cell: (s) => <span className="font-display text-fg-brand">{s.goalsFor}</span> },
+  ];
 
-      <DayStandings day={day} />
+  return (
+    <section className="flex flex-col gap-4">
+      <ScreenTitle as="h2" title="CHECAGEM" highlight="DO DIA" />
+
+      <Card className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-display text-display-card uppercase italic text-fg">DIA {dateLabel}</h3>
+          <StatusBadge tone={completed ? "success" : "warning"}>{completed ? "Dia concluído" : "Dia em andamento"}</StatusBadge>
+        </div>
+        <StickyTable caption="Tabela do dia" columns={columns} rows={rows} rowKey={(s) => s.teamId} />
+      </Card>
 
       {completed ? (
-        <p className="rounded-lg border border-amber-700 bg-amber-50 p-3 text-body-md text-amber-900">
+        <p className="rounded-card border border-warning/40 bg-warning-bg p-4 text-body text-warning">
           Dia concluído: as edições abaixo ficam pendentes e viram uma nova revisão quando você salvar a correção com motivo. A revisão anterior fica guardada.
         </p>
       ) : null}
 
       {editing === "new" ? (
-        <div className="flex flex-col gap-sm">
-          <label className="flex flex-col gap-1 text-label-md sm:max-w-xs">
+        <div className="flex flex-col gap-3">
+          <label className="flex flex-col gap-1 text-label text-fg-secondary sm:max-w-xs">
             Posição da partida esquecida
             <select className={inputClass} value={insertAt} onChange={(e) => setInsertAt(Number(e.target.value))}>
               {Array.from({ length: finishedGames(day).length + 1 }, (_, i) => i + 1).map((n) => (
@@ -106,7 +192,15 @@ export function DayCheckTab({
               ))}
             </select>
           </label>
-          <GameEditor day={day} initial={blankDraft()} title="Nova partida (já jogada)" saveLabel="Inserir partida" busy={busy} onSave={insertLive} onCancel={() => setEditing(null)} />
+          <GameEditor
+            day={day}
+            initial={blankDraft()}
+            title="Nova partida (já jogada)"
+            saveLabel="Inserir partida"
+            busy={busy}
+            onSave={insertLive}
+            onCancel={() => setEditing(null)}
+          />
         </div>
       ) : editingGame ? (
         <GameEditor
@@ -126,87 +220,130 @@ export function DayCheckTab({
         />
       ) : null}
 
-      <DayGamesList
-        day={day}
-        action={(g) =>
-          g.status !== "Finished" ? (
-            <StatusBadge tone="warning">Em andamento</StatusBadge>
-          ) : edits[g.id] === "deleted" ? (
-            <>
-              <StatusBadge tone="danger">Será removida</StatusBadge>
-              <button type="button" className={secondaryButton} onClick={() =>
-                  setEdits((e) => {
-                    const next = { ...e };
-                    delete next[g.id];
-                    return next;
-                  })
-                }>
-                Desfazer
-              </button>
-            </>
-          ) : (
-            <>
-              {edits[g.id] ? <StatusBadge tone="info">Alterada</StatusBadge> : null}
-              <button type="button" disabled={busy} className={secondaryButton} onClick={() => setEditing(g.id)} aria-label={`Editar partida ${g.order}: ${colorOf(g.homeTeamId)} x ${colorOf(g.awayTeamId)}`}>
-                Editar
-              </button>
-              {/* Ação destrutiva fora da vista (DS ListRow): menu "⋯" com confirmação. */}
-              <RowMenu label={`Mais ações da partida ${g.order}`} disabled={busy}>
-                <AdminConfirmButton
-                  tone="danger"
-                  label="Excluir partida"
-                  question={`Excluir a partida #${g.order}?`}
-                  confirmLabel="Excluir"
-                  disabled={busy}
-                  onConfirm={() => {
-                    if (completed) setEdits((e) => ({ ...e, [g.id]: "deleted" }));
-                    else mutate((v) => api.deleteLiveGame(day.matchId, g.id, v), `Partida #${g.order} excluída; as seguintes foram renumeradas.`);
-                  }}
-                />
-              </RowMenu>
-            </>
-          )
-        }
-      />
+      <div className="flex flex-col gap-3">
+        {games.map((g) => {
+          const pendingEdit = edits[g.id];
+          return (
+            <Card as="article" key={g.id} aria-label={`Partida #${g.order}`} className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <Overline>PARTIDA #{g.order}</Overline>
+                <div className="flex flex-wrap items-center gap-2">
+                  {g.status !== "Finished" ? <StatusBadge tone="warning">Em andamento</StatusBadge> : null}
+                  {g.status === "Finished" && pendingEdit === "deleted" ? (
+                    <>
+                      <StatusBadge tone="danger">Será removida</StatusBadge>
+                      <Button variant="secondary" onClick={() => undoDelete(g.id)}>
+                        Desfazer
+                      </Button>
+                    </>
+                  ) : g.status === "Finished" ? (
+                    <>
+                      {pendingEdit ? <StatusBadge tone="info">Alterada</StatusBadge> : null}
+                      <Button
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() => setEditing(g.id)}
+                        aria-label={`Editar partida ${g.order}: ${colorOf(g.homeTeamId)} x ${colorOf(g.awayTeamId)}`}
+                      >
+                        Editar
+                      </Button>
+                      {/* Ação destrutiva fora da vista: menu "⋯" com confirmação em diálogo. */}
+                      <RowMenu label={`Mais ações da partida ${g.order}`} disabled={busy}>
+                        <Button variant="ghost" disabled={busy} onClick={() => setDeleting(g)}>
+                          Excluir partida
+                        </Button>
+                      </RowMenu>
+                    </>
+                  ) : null}
+                </div>
+              </div>
 
-      {!completed && editing === null ? (
-        <button type="button" className={`${secondaryButton} self-start`} disabled={busy} onClick={() => { setInsertAt(finishedGames(day).length + 1); setEditing("new"); }}>
-          Adicionar partida esquecida
-        </button>
+              <p className="font-display text-subtitle text-fg">{scoreText(g, colorOf)}</p>
+              <p className="flex flex-wrap items-baseline gap-x-2 text-caption text-fg-secondary">
+                {g.status === "Finished" && g.winnerTeamId ? <span>Vencedor: {colorOf(g.winnerTeamId)}</span> : null}
+                {g.status === "Finished" && g.winnerTeamId ? <span aria-hidden="true">·</span> : null}
+                <span>Gols: {scorersText(g)}</span>
+              </p>
+            </Card>
+          );
+        })}
+      </div>
+
+      {editing === null ? (
+        <div className="flex flex-col gap-2">
+          {!completed ? (
+            <Button
+              variant="secondary"
+              fullWidth
+              disabled={busy}
+              onClick={() => {
+                setInsertAt(finishedGames(day).length + 1);
+                setEditing("new");
+              }}
+            >
+              + Adicionar partida esquecida
+            </Button>
+          ) : null}
+          <Button variant="primary" fullWidth trailingIcon="arrow_forward" onClick={goToClose}>
+            Ir para Fim & melhores
+          </Button>
+        </div>
       ) : null}
 
       {completed ? (
-        <form
-          className="flex flex-col gap-sm rounded-xl border border-outline-variant bg-surface-container-low p-md"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const ok = await onCorrect(buildCorrectionSheet(day, edits, round, reason));
-            if (ok) {
-              setEdits({});
-              setReason("");
-            }
-          }}
-        >
-          <p className="text-body-md">
-            {pending === 0 ? "Nenhuma alteração pendente." : `${pending} partida(s) com alteração pendente.`} Revisão vigente: {round?.revision ?? "—"}.
-          </p>
-          <label className="flex flex-col gap-1 text-label-md">
-            Motivo da correção (obrigatório)
-            <input
-              className={inputClass}
-              required
-              minLength={5}
-              maxLength={500}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="Ex.: gol da partida #3 lançado para o autor errado"
-            />
-          </label>
-          <button type="submit" disabled={busy || pending === 0 || reason.trim().length < 5} className={`${primaryButton} self-start`}>
-            Salvar correção (nova revisão)
-          </button>
-        </form>
+        <Card tone="subtle">
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const ok = await onCorrect(buildCorrectionSheet(day, edits, round, reason));
+              if (ok) {
+                setEdits({});
+                setReason("");
+              }
+            }}
+          >
+            <p className="text-body text-fg-secondary">
+              {pending === 0 ? "Nenhuma alteração pendente." : `${pending} partida(s) com alteração pendente.`} Revisão vigente: {round?.revision ?? "—"}.
+            </p>
+            <label className="flex flex-col gap-1 text-label text-fg-secondary">
+              Motivo da correção (obrigatório)
+              <input
+                className={inputClass}
+                required
+                minLength={5}
+                maxLength={500}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Ex.: gol da partida #3 lançado para o autor errado"
+              />
+            </label>
+            <Button type="submit" variant="secondary" className="self-start" disabled={busy || pending === 0 || reason.trim().length < 5}>
+              Salvar correção (nova revisão)
+            </Button>
+          </form>
+        </Card>
       ) : null}
+
+      <ConfirmDialog
+        open={deleting !== null}
+        title={deleting ? `Excluir a partida #${deleting.order}?` : "Excluir partida?"}
+        confirmLabel="Excluir"
+        tone="danger"
+        busy={busy}
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => {
+          const game = deleting;
+          if (!game) return;
+          setDeleting(null);
+          if (completed) setEdits((e) => ({ ...e, [game.id]: "deleted" }));
+          else mutate((v) => api.deleteLiveGame(day.matchId, game.id, v), `Partida #${game.order} excluída; as seguintes foram renumeradas.`);
+        }}
+      >
+        {completed
+          ? "A partida sai da correção e as seguintes são renumeradas quando você salvar a nova revisão."
+          : "A partida sai da súmula e as seguintes são renumeradas."}
+      </ConfirmDialog>
     </section>
   );
 }

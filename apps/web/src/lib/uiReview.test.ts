@@ -33,8 +33,8 @@ describe("sombras (revisão 27/11)", () => {
 
   it("cards elevados mantêm a borda sutil (decisão do Lucas)", () => {
     const home = src("app/page.tsx");
-    expect(home).toContain('const cardClass = "rounded-card border border-line-subtle');
-    expect(src("components/pix/PaymentsLink.tsx")).toMatch(/border border-outline-variant[^"]*shadow-elevation-1/);
+    expect(home).toContain('rounded-card border border-line-subtle bg-card p-4');
+    expect(src("components/pix/PaymentsLink.tsx")).toMatch(/border border-line-subtle[^"]*shadow-elevation-1/);
   });
 
   it("barras fixas só ganham sombra com conteúdo rolando por baixo", () => {
@@ -46,13 +46,13 @@ describe("sombras (revisão 27/11)", () => {
 
 describe("Súmula: cor do time em cada botão", () => {
   it("cores vêm dos tokens team-*", () => {
-    expect(teamStyle({ color: "Preto", name: "Preto" })).toMatchObject({ swatch: "bg-team-black", cssColor: "var(--team-black)" });
+    expect(teamStyle({ color: "Preto", name: "Preto" })).toMatchObject({ swatch: "bg-team-black ring-1 ring-fg-secondary", cssColor: "var(--team-black)" });
     expect(teamStyle({ color: "Verde", name: "Verde" })).toMatchObject({ swatch: "bg-team-green", border: "border-team-green" });
   });
 
   it("cada botão de gol tem o ponto de 10 px da cor do time", () => {
     const live = src("components/admin/live/LiveTab.tsx");
-    expect(live).toContain('className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${style?.swatch ?? "bg-outline"}`}');
+    expect(live).toContain('className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${style?.swatch ?? "bg-raised"}`}');
   });
 });
 
@@ -89,7 +89,7 @@ describe("Pix (07d/07e)", () => {
   it("Cancelado mantém 'Gerar novo código Pix' e 'Verificar' (decisão do Lucas)", () => {
     const pix = src("components/pix/PixCheckout.tsx");
     const block = pix.slice(pix.indexOf("data-phase={phase}"));
-    expect(block).toContain("Gerar novo código Pix");
+    expect(block).toContain("Gerar novo Pix");
     expect(block).toContain("Já paguei / Verificar");
     expect(block).not.toMatch(/phase === "expired" \?[^:]*Gerar/); // não condiciona as ações à expiração
   });

@@ -24,8 +24,9 @@ export function useScoreChange(value: number) {
  */
 export function AnimatedScore({ value, dir, tick, label }: { value: number; dir: "up" | "down" | null; tick: number; label: string }) {
   return (
-    <p className="overflow-hidden text-display tabular-nums" aria-live="polite" aria-label={label}>
-      <span key={tick} className={`inline-block ${dir === "up" ? "animate-score-in" : dir === "down" ? "animate-score-in-down" : ""}`}>
+    <p className="overflow-hidden font-display text-display-score tabular-nums text-fg" aria-live="polite" aria-label={label}>
+      {/* Placar eletrônico: o dígito novo sobe no gol e desce no gol desfeito (≤ 280 ms; fade com menos movimento). */}
+      <span key={tick} className={`inline-block ${dir === "up" ? "fa-score-digit-up" : dir === "down" ? "fa-score-digit-down" : ""}`}>
         {value}
       </span>
     </p>

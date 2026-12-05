@@ -1,0 +1,352 @@
+<!DOCTYPE html><html lang="pt-BR"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>17 · Checagem do dia — Futebol Atemporal</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ink-1000': '#050506',
+        'ink-950': '#0A0A0B',
+        'ink-900': '#121214',
+        'ink-850': '#1C1C20',
+        'ink-800': '#27272C',
+        'ink-700': '#3A3A41',
+        'ink-600': '#6E6E78',
+        'gray-500': '#8A8A94',
+        'gray-400': '#A1A1AA',
+        'gray-300': '#C8C8D0',
+        'gray-200': '#D4D4D8',
+        'gray-50': '#F5F5F4',
+        'white': '#FFFFFF',
+        'black': '#0A0A0A',
+        'gold-300': '#FFDF5E',
+        'gold-500': '#FFC20E',
+        'gold-600': '#F0A800',
+        'gold-700': '#C98500',
+        'gold-950': '#2B2105',
+        'orange-400': '#FFA94D',
+        'orange-500': '#F08C1A',
+        'orange-600': '#FF6A13',
+        'orange-950': '#2E1B07',
+        'silver-300': '#C9CDD2',
+        'green-400': '#4ADE80',
+        'green-500': '#22C55E',
+        'green-950': '#0D2617',
+        'red-400': '#F87171',
+        'red-500': '#DC2626',
+        'red-950': '#2D1113',
+        'bg-page': '#0A0A0B',
+        'surface': '#1C1C20',
+        'surface-subtle': '#121214',
+        'surface-raised': '#27272C',
+        'surface-selected': '#2B2105',
+        'text-primary': '#F5F5F4',
+        'text-secondary': '#C8C8D0',
+        'text-muted': '#A1A1AA',
+        'text-placeholder': '#8A8A94',
+        'text-on-brand': '#050506',
+        'text-on-color': '#FFFFFF',
+        'text-brand': '#FFC20E',
+        'border-subtle': '#3A3A41',
+        'border-control': '#6E6E78',
+        'focus-ring': '#FFDF5E',
+        'action-primary': '#FFC20E',
+        'action-primary-pressed': '#F0A800',
+        'action-danger': '#DC2626',
+        'brand-highlight': '#FFDF5E',
+        'brand-deep': '#C98500',
+        'glow-brand': '#FFC20E61',
+        'success-text': '#4ADE80',
+        'success-bg': '#0D2617',
+        'warning-text': '#FFA94D',
+        'warning-bg': '#2E1B07',
+        'danger-text': '#F87171',
+        'danger-bg': '#2D1113',
+        'info-text': '#D4D4D8',
+        'info-bg': '#27272C',
+        'scrim': '#000000A3',
+        'team-orange': '#FF6A13',
+        'team-orange-text': '#FFA94D',
+        'team-black': '#0A0A0A',
+        'team-green': '#22C55E',
+        'team-green-text': '#4ADE80',
+        'podium-gold': '#FFC20E',
+        'podium-silver': '#C9CDD2',
+        'podium-bronze': '#F08C1A',
+        'primary': '#FFC20E',
+        'on-primary': '#050506',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '999px',
+      },
+      spacing: {
+        'space-1': '4px',
+        'space-2': '8px',
+        'space-3': '12px',
+        'space-4': '16px',
+        'space-5': '20px',
+        'space-6': '24px',
+        'space-8': '32px',
+      },
+      fontFamily: {
+        'display': ['"Barlow Condensed"', 'sans-serif'],
+        'brush': ['"Permanent Marker"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'subtitle': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'button': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'caption': ['"Inter"', 'sans-serif'],
+        'overline': ['"Inter"', 'sans-serif'],
+        'code': ['"Roboto Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-score': ['47px', { lineHeight: '47px', fontWeight: '800' }],
+        'display-screen': ['33px', { lineHeight: '34px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'display-card': ['23px', { lineHeight: '26px', letterSpacing: '1px', fontWeight: '700' }],
+        'display-hero': ['32px', { lineHeight: '32px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'display-brand': ['21px', { lineHeight: '24px', letterSpacing: '2px', fontWeight: '800' }],
+        'display-stat': ['26px', { lineHeight: '28px', fontWeight: '800' }],
+        'brush': ['42px', { lineHeight: '44px', letterSpacing: '1px', fontWeight: '400' }],
+        'title-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.28px', fontWeight: '600' }],
+        'title': ['20px', { lineHeight: '28px', fontWeight: '600' }],
+        'subtitle': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-strong': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'button': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'label': ['12px', { lineHeight: '16px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'caption': ['12px', { lineHeight: '16px', letterSpacing: '0.6px', fontWeight: '400' }],
+        'overline': ['10px', { lineHeight: '12px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'code': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'instant': '80ms',
+        'fast': '120ms',
+        'base': '200ms',
+        'slow': '280ms',
+        'exit': '160ms',
+        'celebrate': '480ms',
+      },
+      transitionTimingFunction: {
+        'instant': 'cubic-bezier(0.2, 0, 0, 1)',
+        'fast': 'cubic-bezier(0.2, 0, 0, 1)',
+        'base': 'cubic-bezier(0.2, 0, 0, 1)',
+        'slow': 'cubic-bezier(0.2, 0, 0, 1)',
+        'exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'celebrate': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,800&amp;family=Inter:wght@400;600;800&amp;family=Roboto+Mono:wght@400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    :root {
+      --dur-instant: 80ms;
+      --dur-fast: 120ms;
+      --dur-base: 200ms;
+      --dur-slow: 280ms;
+      --dur-exit: 160ms;
+      --dur-celebrate: 480ms;
+      --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+      --ease-enter: cubic-bezier(0, 0, 0, 1);
+      --ease-emphasis: cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    @keyframes cardEnter {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .card-enter { animation: cardEnter var(--dur-slow) var(--ease-enter) both; }
+    .btn-tactile { transition: transform var(--dur-instant) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard); }
+    .btn-tactile:active { transform: scale(0.97); }
+    .nav-pill { transition: transform var(--dur-base) var(--ease-standard), width var(--dur-base) var(--ease-standard); }
+    .nav-item { transition: color var(--dur-fast) var(--ease-standard), transform var(--dur-instant) var(--ease-standard); }
+    .nav-item:active { transform: scale(0.95); }
+    @media (prefers-reduced-motion: reduce) {
+      .card-enter { animation: none !important; opacity: 1 !important; transform: none !important; }
+      .btn-tactile, .nav-pill, .nav-item { transition: opacity 120ms linear, background-color 120ms linear, color 120ms linear !important; transform: none !important; }
+      .btn-tactile:active, .nav-item:active { transform: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-bg-page text-text-primary font-body antialiased selection:bg-action-primary selection:text-text-on-brand">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-bg-page flex flex-col relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <header class="sticky top-0 z-30 bg-bg-page/90 backdrop-blur-md border-b border-border-subtle/60 px-space-6 py-space-3 flex items-center justify-between shadow-[0_8px_24px_#00000080]">
+      <div class="flex items-center gap-space-3">
+        <div class="w-9 h-9 rounded-full bg-surface-raised border-2 border-action-primary shadow-[0_16px_30px_-6px_#000000B2,0_0_24px_#FFC20E59] flex items-center justify-center shrink-0">
+          <span class="font-display italic text-label text-text-brand">AD</span>
+        </div>
+        <span class="font-display italic uppercase text-display-brand tracking-wider text-text-primary">
+          FUTEBOL <span class="text-text-brand">ATEMPORAL</span>
+        </span>
+      </div>
+      <button type="button" aria-label="Notificações (5 não lidas)" class="btn-tactile relative inline-flex items-center justify-center w-[44px] h-[44px] rounded-full bg-surface border border-border-subtle text-text-primary hover:bg-surface-raised">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+        <span aria-hidden="true" class="absolute -top-0.5 -right-0.5 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-action-danger text-text-on-color">
+          <span class="font-overline text-overline">5</span>
+        </span>
+      </button>
+    </header>
+
+    <main class="flex-1 px-space-6 pt-space-4 pb-space-6 flex flex-col gap-space-4">
+
+      <section class="card-enter flex flex-col gap-space-2" style="animation-delay: 0ms;">
+        <div class="flex items-center gap-1.5 font-caption text-caption text-text-muted">
+          <span class="material-symbols-outlined text-[16px] text-text-brand" aria-hidden="true">shield</span>
+          <a href="#central" class="text-text-brand hover:underline">Admin</a>
+          <span>›</span>
+          <span>Súmula do dia</span>
+        </div>
+        <h1 class="font-display italic uppercase text-display-screen text-text-primary">CHECAGEM DO DIA</h1>
+
+        <div class="grid grid-cols-3 gap-space-2 p-1 rounded-full bg-surface border border-border-subtle">
+          <a href="#ao-vivo" class="btn-tactile min-h-[36px] px-2 rounded-full text-label font-label text-text-secondary hover:text-text-primary flex items-center justify-center">1 · Ao vivo</a>
+          <span class="min-h-[36px] px-2 rounded-full bg-surface-selected border border-text-brand/40 text-label font-label text-text-brand flex items-center justify-center">2 · Checagem</span>
+          <a href="#fim" class="btn-tactile min-h-[36px] px-2 rounded-full text-label font-label text-text-secondary hover:text-text-primary flex items-center justify-center">3 · Fim</a>
+        </div>
+      </section>
+
+      <!-- Classificação do dia -->
+      <section class="card-enter rounded-lg bg-surface border border-border-subtle p-space-4 flex flex-col gap-space-3" style="animation-delay: 40ms;">
+        <div class="flex items-center justify-between gap-space-2">
+          <h2 class="font-display italic uppercase text-display-card text-text-primary">DIA 04/12/2026</h2>
+          <span class="inline-flex items-center px-2.5 py-1 rounded-sm bg-warning-bg text-warning-text border border-warning-text/30 font-label text-label">Dia em andamento</span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-border-subtle/70 font-overline text-overline uppercase text-text-muted">
+                <th class="py-space-2 pr-space-2">Cor</th>
+                <th class="py-space-2 px-1.5 text-center">J</th>
+                <th class="py-space-2 px-1.5 text-center">V</th>
+                <th class="py-space-2 px-1.5 text-center">VP</th>
+                <th class="py-space-2 px-1.5 text-center">D</th>
+                <th class="py-space-2 px-1.5 text-center">SG</th>
+                <th class="py-space-2 pl-1.5 text-right">G</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle/40 font-body text-body tabular-nums">
+              <tr>
+                <td class="py-space-2 pr-space-2"><div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-team-orange"></span><span class="font-body-strong text-text-primary">Laranja</span></div></td>
+                <td class="py-space-2 px-1.5 text-center">2</td><td class="py-space-2 px-1.5 text-center font-body-strong">1</td><td class="py-space-2 px-1.5 text-center">0</td><td class="py-space-2 px-1.5 text-center">1</td><td class="py-space-2 px-1.5 text-center">1</td><td class="py-space-2 pl-1.5 text-right font-body-strong text-text-brand">3</td>
+              </tr>
+              <tr>
+                <td class="py-space-2 pr-space-2"><div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-team-green"></span><span class="font-body-strong text-text-primary">Verde</span></div></td>
+                <td class="py-space-2 px-1.5 text-center">1</td><td class="py-space-2 px-1.5 text-center font-body-strong">1</td><td class="py-space-2 px-1.5 text-center">1</td><td class="py-space-2 px-1.5 text-center">0</td><td class="py-space-2 px-1.5 text-center">0</td><td class="py-space-2 pl-1.5 text-right font-body-strong">1</td>
+              </tr>
+              <tr>
+                <td class="py-space-2 pr-space-2"><div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-team-black border border-text-secondary"></span><span class="font-body-strong text-text-primary">Preto</span></div></td>
+                <td class="py-space-2 px-1.5 text-center">1</td><td class="py-space-2 px-1.5 text-center font-body-strong">0</td><td class="py-space-2 px-1.5 text-center">0</td><td class="py-space-2 px-1.5 text-center">1</td><td class="py-space-2 px-1.5 text-center">-1</td><td class="py-space-2 pl-1.5 text-right font-body-strong">1</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Partidas do dia -->
+      <section class="flex flex-col gap-space-3">
+        <article class="card-enter rounded-lg bg-surface border border-border-subtle p-space-4 flex flex-col gap-space-2" style="animation-delay: 80ms;">
+          <div class="flex items-center justify-between">
+            <span class="font-overline text-overline uppercase text-text-muted">PARTIDA #1</span>
+            <button type="button" class="btn-tactile min-h-[36px] px-space-3 rounded-full bg-surface-subtle border border-border-control text-label font-label text-text-primary hover:bg-surface-raised">Editar</button>
+          </div>
+          <p class="font-subtitle text-subtitle text-text-primary">Laranja 2 × 1 Preto</p>
+          <p class="font-caption text-caption text-text-secondary">Vencedor: Laranja · Gols: Gui, Administrador, Leo</p>
+        </article>
+
+        <article class="card-enter rounded-lg bg-surface border border-border-subtle p-space-4 flex flex-col gap-space-2" style="animation-delay: 120ms;">
+          <div class="flex items-center justify-between">
+            <span class="font-overline text-overline uppercase text-text-muted">PARTIDA #2</span>
+            <button type="button" class="btn-tactile min-h-[36px] px-space-3 rounded-full bg-surface-subtle border border-border-control text-label font-label text-text-primary hover:bg-surface-raised">Editar</button>
+          </div>
+          <p class="font-subtitle text-subtitle text-text-primary">Laranja 1 × 1 Verde · pênaltis: Verde</p>
+          <p class="font-caption text-caption text-text-secondary">Vencedor: Verde (alternados) · Gols: Fábio, Gui</p>
+        </article>
+
+        <article class="card-enter rounded-lg bg-surface border border-border-subtle p-space-4 flex flex-col gap-space-2" style="animation-delay: 160ms;">
+          <div class="flex items-center justify-between">
+            <span class="font-overline text-overline uppercase text-text-muted">PARTIDA #3</span>
+            <span class="px-2 py-0.5 rounded-sm bg-warning-bg text-warning-text font-label text-label">Em andamento</span>
+          </div>
+          <p class="font-subtitle text-subtitle text-text-primary">Verde 1 × 1 Preto</p>
+          <p class="font-caption text-caption text-text-secondary">Gols: Henrique, João</p>
+        </article>
+
+        <button type="button" class="btn-tactile card-enter w-full min-h-[44px] px-space-4 rounded-full bg-surface border border-border-control text-button font-button text-text-primary hover:bg-surface-raised" style="animation-delay: 200ms;">
+          + Adicionar partida esquecida
+        </button>
+
+        <button type="button" class="btn-tactile card-enter w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-space-6 py-space-3 rounded-full bg-action-primary text-text-on-brand font-button text-button shadow-[0_8px_22px_-6px_#FFC20E61,inset_0_1px_0_#FFFFFF73,inset_0_-2px_0_#0000002E] hover:bg-action-primary-pressed" style="animation-delay: 240ms;">
+          <span>Ir para Fim &amp; melhores</span>
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_forward</span>
+        </button>
+      </section>
+
+    </main>
+
+    <nav aria-label="Navegação principal" class="mt-auto w-full z-30 bg-bg-page/90 backdrop-blur-xl border-t border-border-subtle/70 px-space-4 py-space-2 shadow-[0_-10px_30px_#0000008C]">
+      <ul id="bottomNavList" class="relative grid grid-cols-4 items-center">
+        <span id="navPill" aria-hidden="true" class="nav-pill absolute top-0 left-0 h-[28px] rounded-full bg-action-primary pointer-events-none opacity-0"></span>
+        <li><a href="#inicio" data-nav-index="0" class="nav-item relative z-10 flex flex-col items-center justify-center gap-1 min-h-[44px] text-text-muted hover:text-text-primary"><span class="inline-flex items-center justify-center px-space-4 py-1"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span></span><span class="font-overline text-overline uppercase">INÍCIO</span></a></li>
+        <li><a href="#partida" data-nav-index="1" class="nav-item relative z-10 flex flex-col items-center justify-center gap-1 min-h-[44px] text-text-muted hover:text-text-primary"><span class="inline-flex items-center justify-center px-space-4 py-1"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">sports_soccer</span></span><span class="font-overline text-overline uppercase">PARTIDA</span></a></li>
+        <li><a href="#rankings" data-nav-index="2" class="nav-item relative z-10 flex flex-col items-center justify-center gap-1 min-h-[44px] text-text-muted hover:text-text-primary"><span class="inline-flex items-center justify-center px-space-4 py-1"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">leaderboard</span></span><span class="font-overline text-overline uppercase">RANKINGS</span></a></li>
+        <li><a href="#perfil" data-nav-index="3" class="nav-item relative z-10 flex flex-col items-center justify-center gap-1 min-h-[44px] text-text-muted hover:text-text-primary"><span class="inline-flex items-center justify-center px-space-4 py-1"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">person</span></span><span class="font-overline text-overline uppercase">PERFIL</span></a></li>
+      </ul>
+    </nav>
+
+  </div>
+
+  <script>
+    (function () {
+      const navList = document.getElementById('bottomNavList');
+      const navPill = document.getElementById('navPill');
+      const navItems = Array.from(document.querySelectorAll('#bottomNavList .nav-item'));
+
+      function positionNavPill(activeLink) {
+        if (!navList || !navPill || !activeLink) return;
+        const iconWrap = activeLink.querySelector('span:first-child');
+        const listRect = navList.getBoundingClientRect();
+        const wrapRect = iconWrap.getBoundingClientRect();
+        navPill.style.opacity = '1';
+        navPill.style.width = wrapRect.width + 'px';
+        navPill.style.height = wrapRect.height + 'px';
+        navPill.style.transform = 'translate(' + (wrapRect.left - listRect.left) + 'px, ' + (wrapRect.top - listRect.top) + 'px)';
+      }
+
+      navItems.forEach((item) => {
+        item.addEventListener('click', (e) => {
+          e.preventDefault();
+          navItems.forEach((other) => {
+            other.removeAttribute('aria-current');
+            other.classList.remove('text-text-brand');
+            other.classList.add('text-text-muted');
+            other.querySelector('span:first-child').classList.remove('text-text-on-brand');
+            other.querySelector('span:last-child').classList.remove('text-text-brand');
+          });
+          item.setAttribute('aria-current', 'page');
+          item.classList.remove('text-text-muted');
+          item.classList.add('text-text-brand');
+          item.querySelector('span:first-child').classList.add('text-text-on-brand');
+          item.querySelector('span:last-child').classList.add('text-text-brand');
+          positionNavPill(item);
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

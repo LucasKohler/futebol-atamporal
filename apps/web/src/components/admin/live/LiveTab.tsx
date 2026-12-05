@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AdminEmpty } from "@/components/admin/AdminCard";
 import { focusRing, gameButton, inputClass, primaryButton, secondaryButton } from "@/components/admin/ui";
+import { Icon } from "@/components/icons/Icon";
+import { Overline, StatusBadge, TeamDot, useToast } from "@/components/ui";
 import { colorResolver, DayStandings } from "@/components/live/DayBoard";
 import { api, type LiveDay } from "@/lib/api";
 import {
@@ -35,8 +37,13 @@ export type Mutate = (fn: (version: number, day: LiveDay) => Promise<LiveDay>, s
 
 const LIVE_STATUSES = ["Drawn", "InProgress", "AwaitingClose"];
 
-/** Aba 1 · Partida ao vivo (beira de campo): iniciar, gols com 1 toque, pênaltis, 🧤 e finalizar. */
+/**
+ * Aba 1 · Súmula ao vivo (16b, beira de campo): iniciar, gol com 1 toque em quem marcou (alvo de 56 px, flash na cor
+ * do time), desfazer sempre visível, pênaltis, defesas e finalizar. Nada aqui passa de 300 ms (ui-motion).
+ */
 export function LiveTab({ day, busy, mutate, onGoToCheck }: { day: LiveDay; busy: boolean; mutate: Mutate; onGoToCheck: () => void }) {
+  const toast = useToast();
+  const [flash, setFlash] = useState<{ id: string; tick: number } | null>(null);
   const colorOf = colorResolver(day);
   const game = currentGame(day);
   const nextOrder = day.games.length + 1;
@@ -70,7 +77,7 @@ export function LiveTab({ day, busy, mutate, onGoToCheck }: { day: LiveDay; busy
   if (!LIVE_STATUSES.includes(day.matchStatus)) {
     return (
       <AdminEmpty action={<Link href="/admin/sorteio" className={primaryButton}>Ir para o sorteio</Link>}>
-        Confirme o sorteio de Vermelho, Preto e Verde para começar as partidas do dia.
+        Confirme o sorteio de Laranja, Preto e Verde para começar as partidas do dia.
       </AdminEmpty>
     );
   }
@@ -80,16 +87,16 @@ export function LiveTab({ day, busy, mutate, onGoToCheck }: { day: LiveDay; busy
     const lastWinner = [...day.games].sort((a, b) => b.order - a.order)[0]?.winnerTeamId;
     return (
       <section aria-labelledby="iniciar-titulo" className="flex flex-col gap-md">
-        <h2 id="iniciar-titulo" className="text-headline-md">
+        <h2 id="iniciar-titulo" className="font-display text-display-card uppercase italic text-fg">
           Partida #{nextOrder}
         </h2>
         {lastWinner ? (
-          <p className="text-body-md text-on-surface-variant">
+          <p className="text-body text-fg-secondary">
             Quem ganha fica: {colorOf(lastWinner)} venceu a anterior{waiting ? ` e enfrenta quem estava fora.` : "."}
           </p>
         ) : null}
         <div className="grid grid-cols-2 gap-sm">
-          <label className="flex flex-col gap-1 text-label-md">
+          <label className="flex flex-col gap-1 text-label text-fg-secondary">
             Cor 1
             <select className={inputClass} value={home} onChange={(e) => setHome(e.target.value)}>
               {day.teams.map((t) => (
@@ -99,7 +106,7 @@ export function LiveTab({ day, busy, mutate, onGoToCheck }: { day: LiveDay; busy
               ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-label-md">
+          <label className="flex flex-col gap-1 text-label text-fg-secondary">
             Cor 2
             <select className={inputClass} value={away} onChange={(e) => setAway(e.target.value)}>
               {day.teams.map((t) => (
@@ -110,7 +117,7 @@ export function LiveTab({ day, busy, mutate, onGoToCheck }: { day: LiveDay; busy
             </select>
           </label>
         </div>
-        {waiting ? <p className="text-body-md">Fica de fora: {colorOf(waiting)}</p> : null}
+        {waiting ? <p className="text-body text-fg-secondary">Fica de fora: {colorOf(waiting)}</p> : null}
         <button
           type="button"
           disabled={busy || !home || !away || home === away}
@@ -121,7 +128,7 @@ export function LiveTab({ day, busy, mutate, onGoToCheck }: { day: LiveDay; busy
         >
           Iniciar Partida #{nextOrder}
         </button>
-        {home === away ? <p role="alert" className="text-body-md text-on-error-container">Escolha duas cores diferentes.</p> : null}
+        {home === away ? <p role="alert" className="text-body text-danger">Escolha duas cores diferentes.</p> : null}
         {day.games.length > 0 ? <DayStandings day={day} caption="Até agora" /> : null}
       </section>
     );
@@ -134,14 +141,18 @@ export function LiveTab({ day, busy, mutate, onGoToCheck }: { day: LiveDay; busy
   const keepers = goalkeepersForGame(day, game);
   const other = (teamId: string) => (teamId === game.homeTeamId ? game.awayTeamId : game.homeTeamId);
 
-  function addGoal(playerProfileId: string, name: string, playerTeam: string) {
-    const credited = ownGoal ? other(playerTeam) : playerTeam;
-    const goalId = newGoalId(); // mesmo id na repetição após conflito: sem gol em dobro
+  function addGoal(playerProfileId: string, name: string, playerTeam: string, goalId = newGoalId(), asOwnGoal = ownGoal) {
+    const credited = asOwnGoal ? other(playerTeam) : playerTeam;
+    // Flash imediato no botão tocado (o placar muda quando o servidor confirma; nunca há gol "fantasma").
+    setFlash((f) => ({ id: playerProfileId, tick: (f?.tick ?? 0) + 1 }));
+    // Mesmo goalId na repetição (conflito ou "Tentar de novo"): sem gol em dobro.
     mutate(
-      (v) => api.addLiveGoal(day.matchId, game!.id, { goalId, playerProfileId, ownGoal, expectedVersion: v }),
-      `${ownGoal ? "Gol contra de" : "Gol de"} ${name}: ${colorOf(credited)} marcou.`,
+      (v) => api.addLiveGoal(day.matchId, game!.id, { goalId, playerProfileId, ownGoal: asOwnGoal, expectedVersion: v }),
+      `${asOwnGoal ? "Gol contra de" : "Gol de"} ${name}: ${colorOf(credited)} marcou.`,
       { retryOnConflict: true },
-    );
+    ).then((ok) => {
+      if (!ok) toast.show(`Gol de ${name} não foi salvo.`, "error", { label: "Tentar de novo", onClick: () => addGoal(playerProfileId, name, playerTeam, goalId, asOwnGoal) });
+    });
     vibrateGoal(); // opcional: o aviso "Gol de X" continua sendo a confirmação
     setOwnGoal(false);
   }
@@ -149,10 +160,13 @@ export function LiveTab({ day, busy, mutate, onGoToCheck }: { day: LiveDay; busy
   return (
     <section aria-labelledby="ao-vivo-titulo" className="flex flex-col gap-md">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="ao-vivo-titulo" className="text-headline-md">
-          Partida #{game.order} · ao vivo
+        <h2 id="ao-vivo-titulo" className="flex items-center gap-2 font-display text-display-card uppercase italic text-fg">
+          Partida #{game.order}
+          <StatusBadge tone="danger" dot>
+            ao vivo
+          </StatusBadge>
         </h2>
-        <span className="text-label-md text-on-surface-variant">Fica de fora: {colorOf(waitingTeamId(day, game.homeTeamId, game.awayTeamId) ?? "")}</span>
+        <span className="text-label text-fg-muted">Fora: {colorOf(waitingTeamId(day, game.homeTeamId, game.awayTeamId) ?? "")}</span>
       </div>
 
       {/* Placar: um único elevation-2 na tela (decisão 27/11); cada cor mantém a borda do time. */}
@@ -172,7 +186,9 @@ export function LiveTab({ day, busy, mutate, onGoToCheck }: { day: LiveDay; busy
                 mutate(
                   (v) => api.removeLiveGoal(day.matchId, game.id, last.id, v),
                   `Gol de ${playerDisplayName(last.displayName)} desfeito: placar e artilharia corrigidos.`,
-                )
+                ).then((ok) => {
+                  if (ok) toast.show("Gol desfeito", "info");
+                })
               }
             />
           );
@@ -181,14 +197,14 @@ export function LiveTab({ day, busy, mutate, onGoToCheck }: { day: LiveDay; busy
 
       <div className="flex flex-col gap-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-label-md">+ Gol com 1 toque em quem marcou</p>
+          <Overline brand>Toque em quem marcou</Overline>
           <button
             type="button"
             aria-pressed={ownGoal}
             onClick={() => setOwnGoal((v) => !v)}
-            className={`min-h-touch-game rounded-full border px-4 text-body-md font-semibold ${ownGoal ? "border-danger bg-danger-bg text-danger-strong" : "border-line-control bg-card"} ${focusRing}`}
+            className={`press min-h-touch-game rounded-full border px-4 text-button ${ownGoal ? "border-danger bg-danger-bg text-danger" : "border-line-control bg-transparent text-fg"} ${focusRing}`}
           >
-            {ownGoal ? "Próximo toque: gol contra" : "Gol contra"}
+            {ownGoal ? "Próximo toque: gol contra" : "+ Gol contra"}
           </button>
         </div>
         {sides.map((teamId) => {
@@ -197,50 +213,51 @@ export function LiveTab({ day, busy, mutate, onGoToCheck }: { day: LiveDay; busy
           const style = team ? teamStyle(team) : null;
           return (
             <div key={teamId} role="group" aria-label={`Jogadores do ${colorOf(teamId)}`} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-              <span className="col-span-2 flex w-full items-center gap-1 text-label-md text-fg-secondary">
-                <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 rounded-full ${style?.swatch ?? "bg-outline"}`} />
-                {colorOf(teamId)}
+              <span className="col-span-2 flex w-full items-center gap-1 text-overline uppercase text-fg-muted">
+                {team ? <TeamDot team={team} showLabel={false} /> : null}
+                {colorOf(teamId)} · toque em quem marcou
               </span>
               {players.map((p) => {
                 const name = playerDisplayName(p.displayName);
                 return (
                   <button
-                    key={p.playerProfileId}
                     type="button"
                     disabled={busy}
                     onClick={() => addGoal(p.playerProfileId, name, teamId)}
                     aria-label={`${ownGoal ? "Gol contra de" : "Gol de"} ${name} (${colorOf(teamId)})`}
-                    className={`${gameButton} min-w-0 border ${ownGoal ? "border-danger bg-card" : "border-line-control bg-subtle"} text-fg`}
+                    key={flash?.id === p.playerProfileId ? `${p.playerProfileId}-${flash.tick}` : p.playerProfileId}
+                    style={{ ["--team-flash" as string]: style?.cssColor }}
+                    className={`${gameButton} min-w-0 border ${ownGoal ? "border-danger bg-card" : "border-line-control bg-subtle"} text-fg ${flash?.id === p.playerProfileId ? "fa-team-flash" : ""}`}
                   >
                     {/* Ponto da cor do time (10 px): dá para saber o time de qualquer botão sem olhar o título. */}
-                    <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${style?.swatch ?? "bg-outline"}`} />
-                    <span className="min-w-0 truncate">
-                      {ownGoal ? "GC " : "+ "}
+                    <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${style?.swatch ?? "bg-raised"}`} />
+                    <span className="min-w-0 break-words text-left">
+                      {ownGoal ? "GC " : ""}
                       {name}
                     </span>
                   </button>
                 );
               })}
-              {players.length === 0 ? <span className="col-span-2 text-label-md text-fg-secondary">Ninguém presente.</span> : null}
+              {players.length === 0 ? <span className="col-span-2 text-label text-fg-muted">Ninguém presente.</span> : null}
             </div>
           );
         })}
       </div>
 
       {tied ? (
-        <fieldset className="animate-rise-in rounded-xl border-2 border-warning bg-warning-subtle p-md">
-          <legend className="px-1 text-body-lg font-semibold text-warning-strong">Decisão nos pênaltis alternados</legend>
-          <p className="text-body-md text-warning-strong">Empatou: quem ganhou nos pênaltis? (não conta no placar nem na artilharia)</p>
+        <fieldset className="fa-stage-in rounded-card border border-warning/50 bg-warning-bg p-4">
+          <legend className="px-1 text-overline uppercase text-warning">Empate · disputa de pênaltis</legend>
+          <p className="text-body text-fg-secondary">Quem ganhou nos pênaltis? Não conta no placar nem na artilharia.</p>
           <div className="mt-sm grid grid-cols-2 gap-2">
             {sides.map((id) => (
               <label
                 key={id}
-                className={`press flex min-h-touch-game cursor-pointer items-center justify-center gap-2 rounded-full border-2 px-3 text-body-lg transition-colors duration-base ease-standard has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pitch-green-container ${
-                  penWinner === id ? "border-pitch-green-container bg-pitch-green-container text-on-primary" : "border-outline-variant bg-surface-container-lowest"
+                className={`press flex min-h-touch-game cursor-pointer items-center justify-center gap-2 rounded-full border-2 px-3 text-button transition-colors duration-instant ease-standard has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${
+                  penWinner === id ? "border-action bg-action text-fg-on-brand shadow-glow-active" : "border-line-control bg-card text-fg"
                 }`}
               >
                 <input type="radio" name={`pen-${game.id}`} className="sr-only" checked={penWinner === id} onChange={() => setPenWinner(id)} />
-                {penWinner === id ? "✓ " : ""}
+                {penWinner === id ? <Icon name="check" size={18} /> : null}
                 {colorOf(id)}
               </label>
             ))}
@@ -262,7 +279,7 @@ export function LiveTab({ day, busy, mutate, onGoToCheck }: { day: LiveDay; busy
               if (!fresh || fresh.status !== "InProgress") throw new Error(`A Partida #${game.order} não está mais em andamento.`);
               return api.updateLiveGame(day.matchId, game.id, inProgressSavesBody(fresh, applySaveDelta(fresh, goalkeeperProfileId, delta), v));
             },
-            delta > 0 ? `🧤 Defesa de pênalti de ${name} salva.` : `🧤 Defesa de pênalti de ${name} removida.`,
+            delta > 0 ? `Defesa de pênalti de ${name} salva.` : `Defesa de pênalti de ${name} removida.`,
             { retryOnConflict: true },
           );
         }}
@@ -271,7 +288,7 @@ export function LiveTab({ day, busy, mutate, onGoToCheck }: { day: LiveDay; busy
       />
 
       {issue ? (
-        <p role="status" className="text-body-md text-on-error-container">
+        <p role="status" className="text-body text-warning">
           {issue}
         </p>
       ) : null}
@@ -330,23 +347,21 @@ function ScoreSide({
 
   return (
     <div ref={cardRef} className={`flex flex-col items-center gap-1 rounded-xl border-2 ${style.border} bg-card p-sm`}>
-      <p className="flex items-center gap-1 text-body-lg font-semibold">
-        <span aria-hidden="true" className={`inline-block h-3 w-3 rounded-full ${style.swatch}`} />
-        {style.label}
-      </p>
+      <TeamDot team={team} size={12} className="text-body-strong" />
       <AnimatedScore value={score} dir={change.dir} tick={change.tick} label={`${style.label} ${score} gols`} />
-      <p className="min-h-4 text-caption text-fg-secondary">
+      <p className="min-h-4 text-caption text-fg-muted">
         {last ? `Último: ${playerDisplayName(last.displayName)}${last.ownGoal ? " (contra)" : ""}` : "Sem gols"}
       </p>
       {/* Desfazer explícito: remove o último gol da cor e a autoria juntos (placar + artilharia). */}
       <button
         type="button"
         disabled={busy || !last}
-        className={`${gameButton} w-full border border-line-control bg-card text-body-md text-fg hover:bg-subtle`}
+        className={`${gameButton} w-full border border-line-control bg-transparent text-button text-fg hover:bg-raised`}
         aria-label={last ? `Desfazer o último gol do ${style.label}, de ${playerDisplayName(last.displayName)}` : `Sem gol do ${style.label} para desfazer`}
         onClick={onUndo}
       >
-        <span aria-hidden="true">↶</span> Desfazer gol
+        <Icon name="undo" size={18} />
+        {last ? `Desfazer · ${playerDisplayName(last.displayName)}` : "Desfazer"}
       </button>
     </div>
   );

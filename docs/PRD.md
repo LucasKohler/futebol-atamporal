@@ -70,6 +70,11 @@ Presença, ausência, placar, vencedor, craque do dia, encerramento transacional
 
 Foco operacional: próxima partida, inscritos, vagas, fila, pagamentos pendentes, ações frequentes.
 
+### 3.x Aberturas e multa (12/2026)
+
+- O admin configura uma vez a abertura semanal da lista (mensalistas e avulsos), o limite de vagas e se a fila promove sozinha.
+- O admin pode ligar uma multa para quem sai da lista confirmada no dia do jogo depois do horário-limite; o jogador vê o valor antes de confirmar a saída, paga por Pix e o admin pode dispensar com motivo.
+
 ## 4. Requisitos não funcionais
 
 - Mobile-first, adequado a tablet/desktop

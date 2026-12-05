@@ -1,19 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { api, GroupPlayer, MonthlyMember } from "@/lib/api";
-import { formatRating, validateRatings } from "@/lib/ratings";
 import { PasswordField } from "@/components/PasswordField";
+import { Button, ConfirmDialog, Overline, StatusBadge } from "@/components/ui";
+import { api, GroupPlayer, MonthlyMember } from "@/lib/api";
 import { passwordProblem, registerErrorMessage } from "@/lib/password";
-import { AdminConfirmButton } from "./AdminDrawer";
-import { inputClass, primaryButton, secondaryButton } from "./ui";
+import { formatRating, validateRatings } from "@/lib/ratings";
+import { inputClass } from "./ui";
 
 type Status = { error: boolean; text: string } | null;
 
 function StatusLine({ status }: { status: Status }) {
   if (!status) return null;
   return (
-    <p role={status.error ? "alert" : "status"} className={`text-label-md ${status.error ? "text-danger" : "text-success"}`}>
+    <p role={status.error ? "alert" : "status"} className={`text-body ${status.error ? "text-danger" : "text-success"}`}>
       {status.text}
     </p>
   );
@@ -45,6 +45,7 @@ export function PlayerEditor({
   const [gk, setGk] = useState(player.goalkeeperRating === null ? "" : String(player.goalkeeperRating));
   const [status, setStatus] = useState<Status>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmDeactivate, setConfirmDeactivate] = useState(false);
 
   const nickChanged = (nick.trim() || null) !== (player.nickname ?? null);
   const ratingsChanged =
@@ -95,16 +96,16 @@ export function PlayerEditor({
   }
 
   return (
-    <div className="flex flex-col gap-md">
+    <div className="flex flex-col gap-4">
       <form
         aria-label={`Editar ${player.registeredName}`}
-        className="flex flex-col gap-md"
+        className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           save();
         }}
       >
-        <label className="flex flex-col gap-1 text-label-md" htmlFor={`apelido-${id}`}>
+        <label className="flex flex-col gap-1 text-label text-fg-secondary" htmlFor={`apelido-${id}`}>
           Apelido fixo (opcional)
           <input
             id={`apelido-${id}`}
@@ -116,82 +117,102 @@ export function PlayerEditor({
           />
         </label>
 
-        <fieldset className="flex flex-wrap items-end gap-md">
-          <legend className="mb-1 text-label-md">Notas (0 a 10)</legend>
-          <label className="flex flex-col gap-1 text-label-md" htmlFor={`linha-${id}`}>
-            Linha
-            <input id={`linha-${id}`} inputMode="decimal" className={`${inputClass} w-24`} value={line} onChange={(e) => setLine(e.target.value)} />
-          </label>
-          <label className="flex min-h-11 items-center gap-2 text-label-md">
-            <input
-              type="checkbox"
-              className="h-5 w-5"
-              checked={canGk}
-              onChange={(e) => {
-                setCanGk(e.target.checked);
-                if (!e.target.checked) setGk("");
-              }}
-            />
-            Apto para o gol
-          </label>
-          <label className="flex flex-col gap-1 text-label-md" htmlFor={`gol-${id}`}>
-            Goleiro
-            <input
-              id={`gol-${id}`}
-              inputMode="decimal"
-              placeholder="sem nota"
-              disabled={!canGk}
-              className={`${inputClass} w-24 disabled:opacity-50`}
-              value={gk}
-              onChange={(e) => setGk(e.target.value)}
-            />
-          </label>
+        <fieldset className="flex flex-col gap-3 rounded-control border border-line-subtle bg-subtle p-3">
+          <legend className="px-1 text-overline uppercase text-fg-muted">Notas (0 a 10)</legend>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1 text-label text-fg-secondary" htmlFor={`linha-${id}`}>
+              Linha
+              <input id={`linha-${id}`} inputMode="decimal" className={`${inputClass} w-24`} value={line} onChange={(e) => setLine(e.target.value)} />
+            </label>
+            <label className="flex min-h-touch items-center gap-2 text-label text-fg-secondary">
+              <input
+                type="checkbox"
+                className="h-5 w-5 accent-action"
+                checked={canGk}
+                onChange={(e) => {
+                  setCanGk(e.target.checked);
+                  if (!e.target.checked) setGk("");
+                }}
+              />
+              Apto para o gol
+            </label>
+            <label className="flex flex-col gap-1 text-label text-fg-secondary" htmlFor={`gol-${id}`}>
+              Goleiro
+              <input
+                id={`gol-${id}`}
+                inputMode="decimal"
+                placeholder="sem nota"
+                disabled={!canGk}
+                className={`${inputClass} w-24 disabled:opacity-50`}
+                value={gk}
+                onChange={(e) => setGk(e.target.value)}
+              />
+            </label>
+          </div>
         </fieldset>
 
         <div className="flex flex-wrap gap-2">
-          <button type="submit" disabled={busy} className={primaryButton}>
+          <Button type="submit" loading={busy}>
             Salvar alterações
-          </button>
-          <button type="button" onClick={onClose} className={secondaryButton}>
+          </Button>
+          <Button variant="secondary" onClick={onClose}>
             {nickChanged || ratingsChanged ? "Cancelar" : "Fechar"}
-          </button>
+          </Button>
         </div>
       </form>
 
-      <div className="flex flex-col gap-2 border-t border-outline-variant pt-md">
-        <p className="text-label-md">Vínculo de mensalista</p>
-        {player.isMonthlyMember && membership ? (
-          <AdminConfirmButton
-            label="Desativar mensalista"
-            question={`Desativar o vínculo de ${player.registeredName}?`}
-            confirmLabel="Desativar"
-            disabled={busy}
-            onConfirm={() =>
-              membershipAction(() => api.setMemberStatus(groupId, membership.id, "Inactive"), "Vínculo desativado. O jogador passa a usar a janela geral de inscrição.")
-            }
-          />
-        ) : player.isMonthlyMember ? (
-          <p className="text-body-md text-on-surface-variant">Mensalista ativo.</p>
-        ) : (
-          <button
-            type="button"
-            disabled={busy}
-            className={secondaryButton}
-            onClick={() =>
-              membershipAction(
-                () => (membership ? api.setMemberStatus(groupId, membership.id, "Active") : api.addMember(groupId, id)),
-                "Agora é mensalista. Confira a cobrança em Mensalidades.",
-              )
-            }
-          >
-            {membership ? "Reativar mensalista" : "Tornar mensalista"}
-          </button>
-        )}
+      <div className="flex flex-col gap-2 border-t border-line-subtle pt-4">
+        <Overline>Vínculo de mensalista</Overline>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge tone={player.isMonthlyMember ? "success" : "info"}>
+            {player.isMonthlyMember ? "Mensalista" : "Avulso"}
+          </StatusBadge>
+          {player.isMonthlyMember && membership ? (
+            <Button variant="secondary" disabled={busy} onClick={() => setConfirmDeactivate(true)}>
+              Desativar mensalista
+            </Button>
+          ) : player.isMonthlyMember ? (
+            <span className="text-body text-fg-muted">Mensalista ativo.</span>
+          ) : (
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() =>
+                membershipAction(
+                  () => (membership ? api.setMemberStatus(groupId, membership.id, "Active") : api.addMember(groupId, id)),
+                  "Agora é mensalista. Confira a cobrança em Mensalidades.",
+                )
+              }
+            >
+              {membership ? "Reativar mensalista" : "Tornar mensalista"}
+            </Button>
+          )}
+        </div>
       </div>
 
       <PasswordReset groupId={groupId} playerProfileId={id} name={player.registeredName} />
 
       <StatusLine status={status} />
+
+      <ConfirmDialog
+        open={confirmDeactivate}
+        title="Desativar mensalista?"
+        confirmLabel="Desativar"
+        tone="danger"
+        busy={busy}
+        onCancel={() => setConfirmDeactivate(false)}
+        onConfirm={() => {
+          setConfirmDeactivate(false);
+          if (membership) {
+            void membershipAction(
+              () => api.setMemberStatus(groupId, membership.id, "Inactive"),
+              "Vínculo desativado. O jogador passa a usar a janela geral de inscrição.",
+            );
+          }
+        }}
+      >
+        Desativar o vínculo de {player.registeredName}? O jogador passa a usar a janela geral de inscrição.
+      </ConfirmDialog>
     </div>
   );
 }
@@ -205,6 +226,7 @@ function PasswordReset({ groupId, playerProfileId, name }: { groupId: string; pl
   const [value, setValue] = useState("");
   const [status, setStatus] = useState<Status>(null);
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const fieldId = `nova-senha-${playerProfileId}`;
   const problem = value ? passwordProblem(value) : null;
 
@@ -226,32 +248,55 @@ function PasswordReset({ groupId, playerProfileId, name }: { groupId: string; pl
   }
 
   return (
-    <div className="flex flex-col gap-2 border-t border-outline-variant pt-md">
-      <p className="text-label-md">Senha de acesso</p>
+    <div className="flex flex-col gap-2 border-t border-line-subtle pt-4">
+      <Overline>Senha de acesso</Overline>
       {!open ? (
-        <button type="button" disabled={busy} className={`${secondaryButton} self-start`} onClick={() => { setOpen(true); setStatus(null); }}>
+        <Button
+          variant="secondary"
+          className="self-start"
+          disabled={busy}
+          onClick={() => {
+            setOpen(true);
+            setStatus(null);
+          }}
+        >
           Redefinir senha
-        </button>
+        </Button>
       ) : (
         <div className="flex flex-col gap-2">
           <PasswordField id={fieldId} label={`Nova senha para ${name}`} autoComplete="new-password" value={value} onChange={setValue} invalid={!!problem} showRules disabled={busy} />
           <div className="flex flex-wrap gap-2">
-            <AdminConfirmButton
-              tone="neutral"
-              className={primaryButton}
-              label="Salvar nova senha"
-              question={`Trocar a senha de ${name}? A senha antiga deixa de valer.`}
-              confirmLabel="Trocar senha"
-              disabled={busy || !value || !!problem}
-              onConfirm={submit}
-            />
-            <button type="button" disabled={busy} className={secondaryButton} onClick={() => { setOpen(false); setValue(""); }}>
+            <Button variant="secondary" disabled={busy || !value || !!problem} onClick={() => setConfirming(true)}>
+              Salvar nova senha
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                setOpen(false);
+                setValue("");
+              }}
+            >
               Cancelar
-            </button>
+            </Button>
           </div>
         </div>
       )}
       <StatusLine status={status} />
+
+      <ConfirmDialog
+        open={confirming}
+        title="Trocar a senha?"
+        confirmLabel="Trocar senha"
+        busy={busy}
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => {
+          setConfirming(false);
+          void submit();
+        }}
+      >
+        A senha atual de {name} deixa de valer. A nova senha deve ser entregue pessoalmente ao jogador.
+      </ConfirmDialog>
     </div>
   );
 }

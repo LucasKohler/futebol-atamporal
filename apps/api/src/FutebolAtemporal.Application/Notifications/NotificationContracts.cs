@@ -153,6 +153,8 @@ public interface INotificationService
 public interface INotificationTriggerService
 {
     Task EnqueueMatchOpenAsync(Guid groupId, Guid matchId, Guid actorUserId, CancellationToken ct = default);
+    /// <summary>Aviso "Lista da pelada liberada" de uma janela da agenda (window = "monthly" | "casual"), uma vez por usuário.</summary>
+    Task EnqueueScheduledMatchOpenAsync(Guid groupId, Guid matchId, IReadOnlyList<Guid> recipientUserIds, string window, CancellationToken ct = default);
     Task EnqueueWaitlistPromotedAsync(Guid groupId, Guid matchId, IReadOnlyList<(Guid RegistrationId, Guid PlayerProfileId, DateTimeOffset ConfirmedAt)> promoted, CancellationToken ct = default);
     Task EnqueueDrawPublishedAsync(Guid groupId, Guid matchId, Guid drawId, DateTimeOffset confirmedAt, IReadOnlyList<(Guid PlayerProfileId, string TeamColor)> assignments, CancellationToken ct = default);
     Task EnqueueMatchCompletedAsync(Guid groupId, Guid matchId, IReadOnlyList<Guid> participantProfileIds, CancellationToken ct = default);

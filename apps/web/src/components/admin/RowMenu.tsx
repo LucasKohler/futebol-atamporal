@@ -1,14 +1,21 @@
 "use client";
 
 import { ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Icon } from "@/components/icons/Icon";
 import { focusRing } from "./ui";
 
 /**
  * Menu "⋯" da ListRow (DS): ações secundárias e destrutivas da linha ficam aqui, fora da vista.
  * Disclosure simples (botão + lista), operável por teclado; Esc fecha e devolve o foco ao botão.
- * Ações destrutivas dentro do menu continuam usando AdminConfirmButton (confirmação).
+ * Tocar em uma ação fecha o menu; a confirmação destrutiva continua em ConfirmDialog.
  */
-export function RowMenu({ label, children, disabled }: { label: string; children: ReactNode; disabled?: boolean }) {
+export function RowMenu({ label, children, disabled, closeOnSelect = false }: {
+  label: string;
+  children: ReactNode;
+  disabled?: boolean;
+  /** Fecha o menu ao tocar em uma ação (útil quando a confirmação é um diálogo externo). */
+  closeOnSelect?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -43,14 +50,17 @@ export function RowMenu({ label, children, disabled }: { label: string; children
         aria-controls={id}
         aria-label={label}
         onClick={() => setOpen((v) => !v)}
-        className={`inline-flex min-h-touch min-w-touch items-center justify-center rounded-full border border-line-control bg-card text-headline-md leading-none text-fg hover:bg-subtle disabled:opacity-50 ${focusRing}`}
+        className={`press inline-flex min-h-touch min-w-touch items-center justify-center rounded-full border border-line-subtle bg-card text-fg-secondary hover:bg-raised disabled:opacity-50 ${focusRing}`}
       >
-        <span aria-hidden="true">⋯</span>
+        <Icon name="more_horiz" />
       </button>
       {open ? (
         <div
           id={id}
-          className="absolute right-0 z-20 mt-1 flex min-w-[14rem] flex-col gap-1 origin-top-right animate-menu-in rounded-card border border-line-subtle bg-card p-sm shadow-elevation-3 [&>*]:w-full [&_button]:w-full [&_button]:justify-start"
+          onClick={(e) => {
+            if (closeOnSelect && (e.target as HTMLElement).closest("button")) setOpen(false);
+          }}
+          className="fa-menu-in absolute right-0 z-20 mt-1 flex min-w-[14rem] origin-top-right flex-col gap-1 rounded-card border border-line-subtle bg-card p-1 shadow-elevation-3 [&>*]:w-full [&_button]:w-full [&_button]:justify-start"
         >
           {children}
         </div>

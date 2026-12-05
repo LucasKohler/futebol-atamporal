@@ -15,12 +15,14 @@ public sealed class MatchService : IMatchService
     private readonly INotificationTriggerService? _notifications;
 
     private readonly TimeProvider _clock;
+    private readonly IRegistrationScheduleService? _schedule;
 
-    public MatchService(AppDbContext db, TimeProvider clock, INotificationTriggerService? notifications = null)
+    public MatchService(AppDbContext db, TimeProvider clock, INotificationTriggerService? notifications = null, IRegistrationScheduleService? schedule = null)
     {
         _db = db;
         _clock = clock;
         _notifications = notifications;
+        _schedule = schedule;
     }
 
     public async Task<MatchDto> CreateAsync(Guid userId, CreateMatchRequest request, CancellationToken ct = default)
@@ -116,6 +118,8 @@ public sealed class MatchService : IMatchService
     public async Task<MatchDetailDto?> GetUpcomingAsync(Guid userId, Guid groupId, CancellationToken ct = default)
     {
         await AccessHelper.RequireMemberAsync(_db, userId, groupId, ct);
+        // registration-openings: com a agenda ativa, a próxima partida nasce na primeira leitura (idempotente).
+        if (_schedule is not null) await _schedule.EnsureNextMatchAsync(groupId, ct);
         var now = _clock.GetUtcNow();
         var candidates = await _db.Matches.AsNoTracking()
             .Where(m => m.GroupId == groupId && m.Status != MatchStatus.Cancelled && m.Status != MatchStatus.Completed)
@@ -171,8 +175,9 @@ public sealed class MatchService : IMatchService
 
         var profile = await _db.PlayerProfiles.AsNoTracking().FirstAsync(p => p.UserId == userId, ct);
         var mine = regs.FirstOrDefault(r => r.PlayerProfileId == profile.Id);
-        var groupTimeZoneId = await _db.FootballGroups.AsNoTracking().Where(g => g.Id == match.GroupId)
-            .Select(g => g.TimeZoneId).SingleAsync(ct);
+        var group = await _db.FootballGroups.AsNoTracking().Where(g => g.Id == match.GroupId)
+            .Select(g => new { g.TimeZoneId, g.SettingsJson }).SingleAsync(ct);
+        var groupTimeZoneId = group.TimeZoneId;
         var now = _clock.GetUtcNow();
         var monthly = await RegistrationEligibility.IsMonthlyAsync(_db, match.GroupId, profile.Id, now, ct);
         var opensAt = RegistrationWindowPolicy.OpensAt(match, monthly);
@@ -193,7 +198,19 @@ public sealed class MatchService : IMatchService
             waitlist,
             match.Version,
             groupTimeZoneId,
-            windows);
+            windows,
+            LeaveFinePreview(match, mine, group.SettingsJson, groupTimeZoneId, now));
+    }
+
+    /// <summary>cancellation-fine: quanto o jogador logado pagaria de multa se saísse agora.</summary>
+    private static decimal? LeaveFinePreview(Match match, MatchRegistration? mine, string settingsJson, string timeZoneId, DateTimeOffset now)
+    {
+        if (mine is null) return null;
+        TimeZoneInfo tz;
+        try { tz = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId); }
+        catch (TimeZoneNotFoundException) { tz = TimeZoneInfo.Utc; }
+        return CancellationFinePolicy.FineFor(GroupSettings.Parse(settingsJson).CancellationFine, tz, match.StartsAt, match.Status,
+            mine.Status, selfLeave: true, now);
     }
 
     private async Task<MatchDto> ToDtoAsync(Match match, CancellationToken ct)

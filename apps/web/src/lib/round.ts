@@ -155,7 +155,7 @@ export function awardCandidates(roster: RosterPlayer[], presence: PresenceState)
   };
 }
 
-/** "Vermelho 2 x 1 Preto" */
+/** "Laranja 2 x 1 Preto" */
 export function gameLabel(game: Pick<GameForm, "homeTeamId" | "awayTeamId" | "homeScore" | "awayScore">, colorOf: (teamId: string) => string) {
   return `${colorOf(game.homeTeamId)} ${game.homeScore} x ${game.awayScore} ${colorOf(game.awayTeamId)}`;
 }

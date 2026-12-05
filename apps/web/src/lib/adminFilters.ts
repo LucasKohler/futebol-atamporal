@@ -26,17 +26,25 @@ function matchesText(query: string, ...fields: (string | null | undefined)[]): b
 
 export type PlayerFilter = "all" | "goalkeepers" | "monthly" | "casual";
 
+/**
+ * Chips da tela Elenco & notas (09). "Goleiros aptos" lista quem tem nota de goleiro;
+ * "Avulsos" saiu da tela, mas o filtro `casual` segue disponível para outros usos.
+ */
 export const PLAYER_FILTERS: { id: PlayerFilter; label: string }[] = [
   { id: "all", label: "Todos" },
   { id: "goalkeepers", label: "Goleiros aptos" },
   { id: "monthly", label: "Mensalistas" },
-  { id: "casual", label: "Avulsos" },
 ];
+
+/** Goleiro para a tela = tem nota de goleiro registrada (não basta a marcação de apto). */
+function hasGoalkeeperRating(player: GroupPlayer): boolean {
+  return player.goalkeeperRating !== null;
+}
 
 export function filterPlayers(players: GroupPlayer[], query: string, filter: PlayerFilter): GroupPlayer[] {
   return players
     .filter((p) => {
-      if (filter === "goalkeepers" && !p.canPlayGoalkeeper) return false;
+      if (filter === "goalkeepers" && !hasGoalkeeperRating(p)) return false;
       if (filter === "monthly" && !p.isMonthlyMember) return false;
       if (filter === "casual" && p.isMonthlyMember) return false;
       return matchesText(query, p.registeredName, p.nickname, p.displayName, p.phone);
@@ -49,7 +57,7 @@ export function filterPlayers(players: GroupPlayer[], query: string, filter: Pla
 export function countPlayers(players: GroupPlayer[]): Record<PlayerFilter, number> {
   return {
     all: players.length,
-    goalkeepers: players.filter((p) => p.canPlayGoalkeeper).length,
+    goalkeepers: players.filter(hasGoalkeeperRating).length,
     monthly: players.filter((p) => p.isMonthlyMember).length,
     casual: players.filter((p) => !p.isMonthlyMember).length,
   };

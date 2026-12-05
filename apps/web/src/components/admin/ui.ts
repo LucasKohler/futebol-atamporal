@@ -11,18 +11,18 @@ const disabled = "disabled:cursor-not-allowed disabled:opacity-50";
 const press = "press";
 
 /** Primário: a próxima ação da tela (no máximo um visível por tela/card). */
-export const primaryButton = `${press} inline-flex min-h-touch items-center justify-center gap-2 rounded-full bg-action px-4 py-2 text-label-md text-fg-on-brand hover:bg-action-pressed active:bg-action-pressed ${disabled} ${focusRing}`;
+export const primaryButton = `${press} inline-flex min-h-touch items-center justify-center gap-2 rounded-full bg-action px-5 py-2 text-button text-fg-on-brand shadow-glow-primary transition-[background-color,box-shadow,filter] duration-instant ease-standard hover:brightness-110 active:bg-action-pressed ${disabled} ${focusRing}`;
 
 /** Secundário: apoio ao lado do primário (borda border-control, 3:1). */
-export const secondaryButton = `${press} inline-flex min-h-touch items-center justify-center gap-2 rounded-full border border-line-control bg-card px-4 py-2 text-label-md text-fg hover:bg-subtle ${disabled} ${focusRing}`;
+export const secondaryButton = `${press} inline-flex min-h-touch items-center justify-center gap-2 rounded-full border border-line-control bg-transparent px-5 py-2 text-button text-fg transition-colors duration-instant ease-standard hover:border-fg-secondary hover:bg-raised ${disabled} ${focusRing}`;
 
 /** Perigo: só dentro de confirmação. */
-export const dangerButton = `${press} inline-flex min-h-touch items-center justify-center gap-2 rounded-full border border-action-danger px-4 py-2 text-label-md text-action-danger hover:bg-danger-bg ${disabled} ${focusRing}`;
+export const dangerButton = `${press} inline-flex min-h-touch items-center justify-center gap-2 rounded-full bg-action-danger px-5 py-2 text-button text-fg-on-color hover:brightness-110 ${disabled} ${focusRing}`;
 
 /** Fantasma: links de ajuda e ações de baixa importância. */
-export const textButton = `inline-flex min-h-touch items-center px-2 text-label-md underline ${disabled} ${focusRing}`;
+export const textButton = `inline-flex min-h-touch items-center gap-1 px-2 text-button text-fg-secondary hover:text-fg ${disabled} ${focusRing}`;
 
 /** Modo jogo (súmula): 56 px e texto 16 px. */
 export const gameButton = `${press} inline-flex min-h-touch-game items-center justify-center gap-2 rounded-full px-4 py-2 text-body-lg font-semibold ${disabled} ${focusRing}`;
 
-export const inputClass = `min-h-touch rounded-lg border border-line-control bg-card px-3 py-2 text-body-md placeholder:text-fg-placeholder ${focusRing}`;
+export const inputClass = `min-h-touch rounded-control border border-line-control bg-subtle px-3 py-2 text-body-lg text-fg placeholder:text-fg-placeholder aria-[invalid=true]:border-danger ${focusRing}`;

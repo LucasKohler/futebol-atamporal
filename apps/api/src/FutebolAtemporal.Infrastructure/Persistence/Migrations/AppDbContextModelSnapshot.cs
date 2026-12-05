@@ -58,6 +58,70 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                     b.ToTable("AuditEntries");
                 });
 
+            modelBuilder.Entity("FutebolAtemporal.Domain.Entities.CancellationFine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("DueAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("LeftAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("PaidAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PaymentSource")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("PlayerProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("WaivedByUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("WaiverReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlayerProfileId");
+
+                    b.HasIndex("GroupId", "Status");
+
+                    b.HasIndex("MatchId", "PlayerProfileId")
+                        .IsUnique();
+
+                    b.ToTable("CancellationFines");
+                });
+
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.FootballGroup", b =>
                 {
                     b.Property<Guid>("Id")
@@ -133,6 +197,9 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTimeOffset?>("CasualOpenNotifiedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset?>("CasualRegistrationOpensAt")
                         .HasColumnType("TEXT");
 
@@ -147,6 +214,9 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTimeOffset?>("MonthlyOpenNotifiedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset?>("MonthlyRegistrationOpensAt")
                         .HasColumnType("TEXT");
 
@@ -156,6 +226,10 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("PlayerLimit")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("ScheduleLocalDate")
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTimeOffset>("StartsAt")
                         .HasColumnType("TEXT");
@@ -177,6 +251,10 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GroupId", "ScheduleLocalDate")
+                        .IsUnique()
+                        .HasFilter("\"ScheduleLocalDate\" IS NOT NULL");
 
                     b.HasIndex("GroupId", "StartsAt");
 
@@ -711,6 +789,9 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ApprovedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("CancellationFineId")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -786,6 +867,8 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("PlayerProfileId");
+
+                    b.HasIndex("CancellationFineId", "Status");
 
                     b.HasIndex("MatchFeePaymentId", "Status");
 
@@ -1360,6 +1443,33 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("FutebolAtemporal.Domain.Entities.CancellationFine", b =>
+                {
+                    b.HasOne("FutebolAtemporal.Domain.Entities.FootballGroup", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("FutebolAtemporal.Domain.Entities.Match", "Match")
+                        .WithMany()
+                        .HasForeignKey("MatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("FutebolAtemporal.Domain.Entities.PlayerProfile", "PlayerProfile")
+                        .WithMany()
+                        .HasForeignKey("PlayerProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+
+                    b.Navigation("Match");
+
+                    b.Navigation("PlayerProfile");
+                });
+
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.GroupMembership", b =>
                 {
                     b.HasOne("FutebolAtemporal.Domain.Entities.FootballGroup", "Group")
@@ -1572,6 +1682,11 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.PixCharge", b =>
                 {
+                    b.HasOne("FutebolAtemporal.Domain.Entities.CancellationFine", "CancellationFine")
+                        .WithMany()
+                        .HasForeignKey("CancellationFineId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("FutebolAtemporal.Domain.Entities.FootballGroup", "Group")
                         .WithMany()
                         .HasForeignKey("GroupId")
@@ -1598,6 +1713,8 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                         .HasForeignKey("PlayerProfileId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("CancellationFine");
 
                     b.Navigation("Group");
 

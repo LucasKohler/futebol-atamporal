@@ -1,0 +1,538 @@
+<!DOCTYPE html><html lang="pt-BR"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>18b · Fim e melhores — Futebol Atemporal</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ink-1000': '#050506',
+        'ink-950': '#0A0A0B',
+        'ink-900': '#121214',
+        'ink-850': '#1C1C20',
+        'ink-800': '#27272C',
+        'ink-700': '#3A3A41',
+        'ink-600': '#6E6E78',
+        'gray-500': '#8A8A94',
+        'gray-400': '#A1A1AA',
+        'gray-300': '#C8C8D0',
+        'gray-200': '#D4D4D8',
+        'gray-50': '#F5F5F4',
+        'white': '#FFFFFF',
+        'black': '#0A0A0A',
+        'gold-300': '#FFDF5E',
+        'gold-500': '#FFC20E',
+        'gold-600': '#F0A800',
+        'gold-700': '#C98500',
+        'gold-950': '#2B2105',
+        'orange-400': '#FFA94D',
+        'orange-500': '#F08C1A',
+        'orange-600': '#FF6A13',
+        'orange-950': '#2E1B07',
+        'silver-300': '#C9CDD2',
+        'green-400': '#4ADE80',
+        'green-500': '#22C55E',
+        'green-950': '#0D2617',
+        'red-400': '#F87171',
+        'red-500': '#DC2626',
+        'red-950': '#2D1113',
+        'bg-page': '#0A0A0B',
+        'surface': '#1C1C20',
+        'surface-subtle': '#121214',
+        'surface-raised': '#27272C',
+        'surface-selected': '#2B2105',
+        'text-primary': '#F5F5F4',
+        'text-secondary': '#C8C8D0',
+        'text-muted': '#A1A1AA',
+        'text-placeholder': '#8A8A94',
+        'text-on-brand': '#050506',
+        'text-on-color': '#FFFFFF',
+        'text-brand': '#FFC20E',
+        'border-subtle': '#3A3A41',
+        'border-control': '#6E6E78',
+        'focus-ring': '#FFDF5E',
+        'action-primary': '#FFC20E',
+        'action-primary-pressed': '#F0A800',
+        'action-danger': '#DC2626',
+        'brand-highlight': '#FFDF5E',
+        'brand-deep': '#C98500',
+        'glow-brand': '#FFC20E61',
+        'success-text': '#4ADE80',
+        'success-bg': '#0D2617',
+        'warning-text': '#FFA94D',
+        'warning-bg': '#2E1B07',
+        'danger-text': '#F87171',
+        'danger-bg': '#2D1113',
+        'info-text': '#D4D4D8',
+        'info-bg': '#27272C',
+        'scrim': '#000000A3',
+        'team-orange': '#FF6A13',
+        'team-orange-text': '#FFA94D',
+        'team-black': '#0A0A0A',
+        'team-green': '#22C55E',
+        'team-green-text': '#4ADE80',
+        'podium-gold': '#FFC20E',
+        'podium-silver': '#C9CDD2',
+        'podium-bronze': '#F08C1A',
+        'primary': '#FFC20E',
+        'on-primary': '#050506',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '999px',
+      },
+      spacing: {
+        'space-1': '4px',
+        'space-2': '8px',
+        'space-3': '12px',
+        'space-4': '16px',
+        'space-5': '20px',
+        'space-6': '24px',
+        'space-8': '32px',
+      },
+      fontFamily: {
+        'display': ['"Barlow Condensed"', 'sans-serif'],
+        'brush': ['"Permanent Marker"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'subtitle': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'button': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'caption': ['"Inter"', 'sans-serif'],
+        'overline': ['"Inter"', 'sans-serif'],
+        'code': ['"Roboto Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-score': ['47px', { lineHeight: '47px', fontWeight: '800' }],
+        'display-screen': ['33px', { lineHeight: '34px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'display-card': ['23px', { lineHeight: '26px', letterSpacing: '1px', fontWeight: '700' }],
+        'display-hero': ['32px', { lineHeight: '32px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'display-brand': ['21px', { lineHeight: '24px', letterSpacing: '2px', fontWeight: '800' }],
+        'display-stat': ['26px', { lineHeight: '28px', fontWeight: '800' }],
+        'brush': ['42px', { lineHeight: '44px', letterSpacing: '1px', fontWeight: '400' }],
+        'title-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.28px', fontWeight: '600' }],
+        'title': ['20px', { lineHeight: '28px', fontWeight: '600' }],
+        'subtitle': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-strong': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'button': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'label': ['12px', { lineHeight: '16px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'caption': ['12px', { lineHeight: '16px', letterSpacing: '0.6px', fontWeight: '400' }],
+        'overline': ['10px', { lineHeight: '12px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'code': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'instant': '80ms',
+        'fast': '120ms',
+        'base': '200ms',
+        'slow': '280ms',
+        'exit': '160ms',
+        'celebrate': '480ms',
+      },
+      transitionTimingFunction: {
+        'instant': 'cubic-bezier(0.2, 0, 0, 1)',
+        'fast': 'cubic-bezier(0.2, 0, 0, 1)',
+        'base': 'cubic-bezier(0.2, 0, 0, 1)',
+        'slow': 'cubic-bezier(0.2, 0, 0, 1)',
+        'exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'celebrate': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,800&amp;family=Inter:wght@400;600;800&amp;family=Roboto+Mono:wght@400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    :root {
+      --duration-instant: 80ms;
+      --duration-fast: 120ms;
+      --duration-base: 200ms;
+      --duration-exit: 160ms;
+      --duration-celebrate: 480ms;
+      --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+      --ease-enter: cubic-bezier(0, 0, 0, 1);
+      --ease-emphasis: cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    @keyframes celebrate-pop {
+      0% { opacity: 0; transform: scale(0.75); }
+      60% { opacity: 1; transform: scale(1.1); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    .is-celebrating {
+      animation: celebrate-pop var(--duration-celebrate) var(--ease-emphasis) both;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition-property: opacity, color, background-color, border-color !important;
+        transition-duration: var(--duration-fast) !important;
+        transition-timing-function: var(--ease-standard) !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-bg-page text-text-primary font-body antialiased selection:bg-action-primary selection:text-text-on-brand">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-bg-page flex flex-col relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Cabeçalho global do app -->
+    <header class="sticky top-0 z-30 bg-bg-page/90 backdrop-blur-md border-b border-border-subtle/60 px-space-6 py-space-3 flex items-center justify-between shadow-[0_8px_24px_#00000080]">
+      <div class="flex items-center gap-space-3">
+        <div class="w-9 h-9 rounded-full bg-surface-raised border-2 border-action-primary shadow-[0_16px_30px_-6px_#000000B2,0_0_24px_#FFC20E59] flex items-center justify-center shrink-0">
+          <span class="font-display italic text-label text-text-brand" data-design-text-token="label">AD</span>
+        </div>
+        <span class="font-display italic uppercase text-display-brand tracking-wider text-text-primary" data-design-text-token="display-brand">
+          FUTEBOL <span class="text-text-brand">ATEMPORAL</span>
+        </span>
+      </div>
+
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Notificações (5 não lidas)" class="relative inline-flex items-center justify-center w-[44px] h-[44px] rounded-full bg-surface border border-border-subtle text-text-primary hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring transition-colors duration-instant ease-instant">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+        <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" aria-hidden="true" class="absolute -top-0.5 -right-0.5 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-action-danger text-text-on-color">
+          <span class="font-overline text-overline" data-design-text-token="overline">5</span>
+        </span>
+      </button>
+    </header>
+
+    <main class="flex-1 px-space-6 pt-space-4 pb-space-6 flex flex-col gap-space-5">
+
+      <!-- Contexto + Abas -->
+      <section class="flex flex-col gap-space-3">
+        <div class="flex items-center justify-between gap-space-2">
+          <div class="flex items-center gap-space-2">
+            <a href="#admin" class="inline-flex items-center gap-1 text-caption font-caption text-text-muted hover:text-text-primary min-h-[32px]">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>
+              <span data-design-text-token="caption">Admin</span>
+            </a>
+            <span class="text-text-muted text-caption">/</span>
+            <span class="font-overline text-overline uppercase text-text-brand tracking-wider" data-design-text-token="overline">FECHAR RODADA</span>
+          </div>
+          <span class="font-caption text-caption text-text-muted" data-design-text-token="caption">04/12/2026</span>
+        </div>
+
+        <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal" class="w-full">
+          <div role="tablist" aria-label="Etapas da súmula" class="grid grid-cols-3 gap-space-1 p-space-1 rounded-lg bg-surface-subtle border border-border-subtle">
+            <button role="tab" aria-selected="false" tabindex="-1" class="min-h-[36px] px-space-1 py-1.5 rounded-md text-text-muted hover:text-text-primary font-label text-caption whitespace-nowrap">
+              <span data-design-text-token="caption">Ao vivo</span>
+            </button>
+            <button role="tab" aria-selected="false" tabindex="-1" class="min-h-[36px] px-space-1 py-1.5 rounded-md text-text-muted hover:text-text-primary font-label text-caption whitespace-nowrap">
+              <span data-design-text-token="caption">Checagem (3)</span>
+            </button>
+            <button role="tab" aria-selected="true" tabindex="0" class="min-h-[36px] px-space-1 py-1.5 rounded-md bg-surface-raised text-text-brand border border-border-subtle font-label text-caption whitespace-nowrap">
+              <span data-design-text-token="caption">3 · Fim</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Classificação do dia -->
+      <section class="flex flex-col gap-space-2">
+        <h1 class="font-display text-display-card uppercase tracking-wide text-text-primary" data-design-text-token="display-card">
+          Fim da pelada &amp; <span class="text-text-brand">melhores</span>
+        </h1>
+        <p class="font-caption text-caption text-text-muted" data-design-text-token="caption">
+          Vitória no tempo normal ou nos pênaltis (VP) vale 1.
+        </p>
+
+        <div class="rounded-lg bg-surface border border-border-subtle p-space-4 overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-border-subtle text-overline font-overline uppercase text-text-muted">
+                <th class="pb-space-2 pr-space-2">Cor</th>
+                <th class="pb-space-2 text-center">J</th>
+                <th class="pb-space-2 text-center">V</th>
+                <th class="pb-space-2 text-center">VP</th>
+                <th class="pb-space-2 text-center">D</th>
+                <th class="pb-space-2 text-center">SG</th>
+                <th class="pb-space-2 text-right">G</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-border-subtle/50 font-body text-body tabular-nums">
+              <tr>
+                <td class="py-space-2 pr-space-2 font-body-strong text-text-primary">
+                  <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <span class="w-2.5 h-2.5 rounded-full bg-team-green shrink-0" aria-hidden="true"></span>
+                    <span>Verde</span>
+                    <span class="material-symbols-outlined text-[16px] text-podium-gold" aria-label="Campeão do dia">emoji_events</span>
+                  </span>
+                </td>
+                <td class="py-space-2 text-center">2</td>
+                <td class="py-space-2 text-center text-text-brand font-body-strong">2</td>
+                <td class="py-space-2 text-center">2</td>
+                <td class="py-space-2 text-center">0</td>
+                <td class="py-space-2 text-center">0</td>
+                <td class="py-space-2 text-right font-body-strong">2</td>
+              </tr>
+              <tr>
+                <td class="py-space-2 pr-space-2 text-text-primary">
+                  <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <span class="w-2.5 h-2.5 rounded-full bg-team-orange shrink-0" aria-hidden="true"></span>
+                    <span>Laranja</span>
+                  </span>
+                </td>
+                <td class="py-space-2 text-center">2</td>
+                <td class="py-space-2 text-center">1</td>
+                <td class="py-space-2 text-center">0</td>
+                <td class="py-space-2 text-center">1</td>
+                <td class="py-space-2 text-center">1</td>
+                <td class="py-space-2 text-right">3</td>
+              </tr>
+              <tr>
+                <td class="py-space-2 pr-space-2 text-text-primary">
+                  <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <span class="w-2.5 h-2.5 rounded-full bg-team-black border border-text-secondary shrink-0" aria-hidden="true"></span>
+                    <span>Preto</span>
+                  </span>
+                </td>
+                <td class="py-space-2 text-center">2</td>
+                <td class="py-space-2 text-center">0</td>
+                <td class="py-space-2 text-center">0</td>
+                <td class="py-space-2 text-center">2</td>
+                <td class="py-space-2 text-center">-1</td>
+                <td class="py-space-2 text-right">2</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Conferência de presença -->
+      <section class="flex flex-col gap-space-2">
+        <div class="flex items-center justify-between">
+          <h2 class="font-subtitle text-subtitle text-text-primary" data-design-text-token="subtitle">Conferir presença</h2>
+          <span class="font-caption text-caption text-text-muted" data-design-text-token="caption">12 presentes · 3 no gol</span>
+        </div>
+
+        <div class="rounded-lg bg-surface border border-border-subtle divide-y divide-border-subtle/60">
+          <!-- Jogador 1 -->
+          <div class="px-space-4 py-space-3 flex items-center justify-between gap-space-2 min-h-[52px]">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-team-green shrink-0" aria-hidden="true"></span>
+                <span class="font-body-strong text-body-strong text-text-primary" data-design-text-token="body-strong">Fábio</span>
+                <span class="font-caption text-caption text-text-muted">· Avulso</span>
+              </div>
+              <p class="font-caption text-caption text-text-muted" data-design-text-token="caption">1 gol · 2 vitórias (2 pên.)</p>
+            </div>
+            <div class="flex items-center gap-space-2 shrink-0">
+              <label class="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-sm bg-surface-selected border border-text-brand/40 text-caption font-label text-text-brand cursor-pointer">
+                <input type="checkbox" checked class="rounded border-border-control bg-surface-subtle text-action-primary focus:ring-focus-ring">
+                <span>Veio</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-sm bg-surface-subtle border border-border-subtle text-caption font-label text-text-muted cursor-pointer">
+                <input type="checkbox" class="rounded border-border-control bg-surface-subtle text-action-primary focus:ring-focus-ring">
+                <span>Gol</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Jogador 2 -->
+          <div class="px-space-4 py-space-3 flex items-center justify-between gap-space-2 min-h-[52px]">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-team-orange shrink-0" aria-hidden="true"></span>
+                <span class="font-body-strong text-body-strong text-text-primary" data-design-text-token="body-strong">Gui</span>
+                <span class="font-caption text-caption text-text-muted">· Mensalista</span>
+              </div>
+              <p class="font-caption text-caption text-text-muted" data-design-text-token="caption">2 gols · 1 vitória</p>
+            </div>
+            <div class="flex items-center gap-space-2 shrink-0">
+              <label class="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-sm bg-surface-selected border border-text-brand/40 text-caption font-label text-text-brand cursor-pointer">
+                <input type="checkbox" checked class="rounded border-border-control bg-surface-subtle text-action-primary focus:ring-focus-ring">
+                <span>Veio</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-sm bg-surface-subtle border border-border-subtle text-caption font-label text-text-muted cursor-pointer">
+                <input type="checkbox" class="rounded border-border-control bg-surface-subtle text-action-primary focus:ring-focus-ring">
+                <span>Gol</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Jogador 3 -->
+          <div class="px-space-4 py-space-3 flex items-center justify-between gap-space-2 min-h-[52px]">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-team-black border border-text-secondary shrink-0" aria-hidden="true"></span>
+                <span class="font-body-strong text-body-strong text-text-primary" data-design-text-token="body-strong">Muralha</span>
+                <span class="font-caption text-caption text-text-muted">· Mensalista</span>
+              </div>
+              <p class="font-caption text-caption text-text-muted" data-design-text-token="caption">0 defesas pên. · 3 sofridos</p>
+            </div>
+            <div class="flex items-center gap-space-2 shrink-0">
+              <label class="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-sm bg-surface-selected border border-text-brand/40 text-caption font-label text-text-brand cursor-pointer">
+                <input type="checkbox" checked class="rounded border-border-control bg-surface-subtle text-action-primary focus:ring-focus-ring">
+                <span>Veio</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-sm bg-surface-selected border border-text-brand/40 text-caption font-label text-text-brand cursor-pointer">
+                <input type="checkbox" checked class="rounded border-border-control bg-surface-subtle text-action-primary focus:ring-focus-ring">
+                <span>Gol</span>
+              </label>
+            </div>
+          </div>
+
+          <button type="button" class="w-full px-space-4 py-space-3 text-center font-label text-label text-text-secondary hover:text-text-primary hover:bg-surface-raised min-h-[44px]">
+            <span data-design-text-token="label">Ver todos os 12 jogadores</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Melhores do dia (sem botões dourados concorrentes) -->
+      <section class="rounded-lg bg-surface border border-border-subtle p-space-4 flex flex-col gap-space-4">
+        <div class="flex flex-col gap-space-2">
+          <label for="best-player" class="font-body-strong text-body-strong text-text-primary" data-design-text-token="body-strong">
+            Melhor Jogador da Pelada
+          </label>
+          <select id="best-player" class="w-full min-h-[44px] rounded-md bg-surface-subtle border border-border-control px-space-3 text-body font-body text-text-primary focus:border-text-brand focus:ring-focus-ring">
+            <option value>Sem prêmio</option>
+            <option value="gui">Gui · Laranja (2 gols, 1 vitória)</option>
+            <option value="fabio">Fábio · Verde (1 gol, 2 vitórias)</option>
+            <option value="henrique">Henrique · Verde (1 gol, 2 vitórias)</option>
+            <option value="leo">Leo · Laranja (1 gol, 1 vitória)</option>
+            <option value="joao">João · Preto (1 gol, 0 vitórias)</option>
+          </select>
+        </div>
+
+        <div class="flex flex-col gap-space-2">
+          <label for="best-gk" class="font-body-strong text-body-strong text-text-primary" data-design-text-token="body-strong">
+            Melhor Goleiro da Pelada
+          </label>
+          <select id="best-gk" class="w-full min-h-[44px] rounded-md bg-surface-subtle border border-border-control px-space-3 text-body font-body text-text-primary focus:border-text-brand focus:ring-focus-ring">
+            <option value>Sem prêmio</option>
+            <option value="diego">Diego · Verde (2 vitórias nos pênaltis)</option>
+            <option value="marcao">Marcão · Laranja (1 vitória, 2 sofridos)</option>
+            <option value="muralha">Muralha · Preto (0 vitórias, 3 sofridos)</option>
+          </select>
+        </div>
+
+        <div class="flex flex-col gap-space-2">
+          <label for="obs-admin" class="font-body-strong text-body-strong text-text-primary" data-design-text-token="body-strong">
+            Observações (opcional, só admins veem)
+          </label>
+          <textarea id="obs-admin" rows="2" placeholder="Ex.: jogo encerrado mais cedo por chuva..." class="w-full rounded-md bg-surface-subtle border border-border-control px-space-3 py-space-2 text-body font-body text-text-primary placeholder:text-text-placeholder focus:border-text-brand focus:ring-focus-ring"></textarea>
+        </div>
+      </section>
+
+      <!-- Resumo de impacto financeiro + Único CTA dourado -->
+      <section class="rounded-lg bg-warning-bg/60 border border-warning-text/40 p-space-4 flex flex-col gap-space-3">
+        <div class="flex items-start gap-space-2">
+          <span class="material-symbols-outlined text-[20px] text-warning-text shrink-0 mt-0.5" aria-hidden="true">payments</span>
+          <div class="flex flex-col gap-1">
+            <span class="font-body-strong text-body-strong text-text-primary" data-design-text-token="body-strong">
+              Lançamento de diárias ao concluir
+            </span>
+            <p class="font-caption text-caption text-text-secondary" data-design-text-token="caption">
+              7 avulsos presentes receberão diária de R$ 25,00 (vencimento hoje às 23:59). Mensalistas ativos não pagam diária.
+            </p>
+          </div>
+        </div>
+
+        <button id="btn-open-confirm" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center min-h-[48px] px-space-6 py-space-3 rounded-full bg-action-primary text-text-on-brand font-button text-button shadow-[0_8px_22px_-6px_#FFC20E61,inset_0_1px_0_#FFFFFF73,inset_0_-2px_0_#0000002E] hover:bg-action-primary-pressed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring active:scale-[0.98] transition-transform duration-instant ease-instant">
+          <span data-design-text-token="button">Concluir dia e lançar diárias</span>
+        </button>
+
+        <button data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" type="button" class="w-full inline-flex items-center justify-center min-h-[44px] px-space-4 py-space-2 rounded-full bg-transparent text-text-secondary font-button text-button hover:text-text-primary hover:bg-surface-raised">
+          <span data-design-text-token="button">Voltar para a súmula</span>
+        </button>
+      </section>
+
+    </main>
+
+    <!-- Navegação inferior padrão -->
+    <nav aria-label="Navegação principal" class="sticky bottom-0 w-full z-30 bg-bg-page/90 backdrop-blur-xl border-t border-border-subtle/70 px-space-4 py-space-2 shadow-[0_-10px_30px_#0000008C]">
+      <ul class="grid grid-cols-4 items-center">
+        <li>
+          <a href="#inicio" class="flex flex-col items-center justify-center gap-1 min-h-[44px] text-text-muted hover:text-text-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span>
+            <span class="font-overline text-overline uppercase" data-design-text-token="overline">INÍCIO</span>
+          </a>
+        </li>
+        <li>
+          <a href="#partida" aria-current="page" class="flex flex-col items-center justify-center gap-1 min-h-[44px] text-text-brand">
+            <span class="inline-flex items-center justify-center px-space-4 py-1 rounded-full bg-action-primary text-text-on-brand">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">sports_soccer</span>
+            </span>
+            <span class="font-overline text-overline uppercase text-text-brand" data-design-text-token="overline">PARTIDA</span>
+          </a>
+        </li>
+        <li>
+          <a href="#rankings" class="flex flex-col items-center justify-center gap-1 min-h-[44px] text-text-muted hover:text-text-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">leaderboard</span>
+            <span class="font-overline text-overline uppercase" data-design-text-token="overline">RANKINGS</span>
+          </a>
+        </li>
+        <li>
+          <a href="#perfil" class="flex flex-col items-center justify-center gap-1 min-h-[44px] text-text-muted hover:text-text-primary">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">person</span>
+            <span class="font-overline text-overline uppercase" data-design-text-token="overline">PERFIL</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+    <!-- Modal de confirmação ao concluir o dia -->
+    <div id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" class="hidden fixed inset-0 z-50 bg-scrim flex items-end sm:items-center justify-center p-space-4">
+      <div class="w-full max-w-[360px] rounded-lg bg-surface border border-border-subtle p-space-5 shadow-[0_24px_56px_-12px_#000000B2] flex flex-col gap-space-4">
+        <h3 id="modal-title" class="font-title text-title text-text-primary" data-design-text-token="title">Concluir a pelada?</h3>
+        <p class="font-body text-body text-text-secondary" data-design-text-token="body">
+          As diárias de 7 avulsos (R$ 25,00) serão lançadas agora com vencimento hoje às 23:59. Depois disso, qualquer correção de presença exige motivo.
+        </p>
+        <div class="flex flex-col gap-space-2">
+          <button type="button" onclick="confirmCloseRound()" class="w-full min-h-[44px] rounded-full bg-action-primary text-text-on-brand font-button text-button active:scale-[0.97] transition-transform duration-fast ease-standard">
+            <span data-design-text-token="button">Confirmar e lançar diárias</span>
+          </button>
+          <button type="button" onclick="closeConfirm()" class="w-full min-h-[44px] rounded-full bg-surface-raised border border-border-control text-text-primary font-button text-button active:scale-[0.97] transition-transform duration-fast ease-standard">
+            <span data-design-text-token="button">Cancelar</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Banner de celebração ao concluir dia (480ms fora da Súmula) -->
+    <div id="round-closed-toast" role="status" class="hidden fixed bottom-[84px] left-1/2 -translate-x-1/2 z-40 max-w-[342px] w-[calc(100%-48px)] rounded-lg bg-success-bg border border-success-text/40 px-space-4 py-space-3 shadow-[0_18px_40px_-10px_#00000099] flex items-center gap-space-3">
+      <span class="is-celebrating material-symbols-outlined text-[24px] text-success-text shrink-0" aria-hidden="true">emoji_events</span>
+      <span class="font-label text-label text-success-text">Rodada concluída · 7 diárias lançadas</span>
+    </div>
+
+  </div>
+
+  <script>
+    const modal = document.getElementById('confirm-modal');
+    document.getElementById('btn-open-confirm').addEventListener('click', () => {
+      modal.classList.remove('hidden');
+    });
+    function closeConfirm() {
+      modal.classList.add('hidden');
+    }
+    function confirmCloseRound() {
+      closeConfirm();
+      const toast = document.getElementById('round-closed-toast');
+      toast.classList.remove('hidden');
+      const btnOpen = document.getElementById('btn-open-confirm');
+      btnOpen.textContent = 'Rodada concluída';
+      btnOpen.disabled = true;
+      btnOpen.classList.add('opacity-70');
+      setTimeout(() => toast.classList.add('hidden'), 2800);
+    }
+  </script>
+
+
+</body></html>

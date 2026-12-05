@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { AdminIcon } from "./AdminIcon";
+import { Icon } from "@/components/icons/Icon";
 import { focusRing } from "./ui";
 
 /** Campo de busca com rótulo visível e botão de limpar. */
@@ -22,11 +22,11 @@ export function AdminSearch({
   const id = useId();
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-label-md">
+      <label htmlFor={id} className="text-label text-fg-secondary">
         {label}
       </label>
       <div className="relative">
-        <AdminIcon name="search" className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-on-surface-variant" />
+        <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-fg-muted" />
         <input
           id={id}
           type="search"
@@ -34,20 +34,20 @@ export function AdminSearch({
           placeholder={placeholder}
           autoComplete="off"
           onChange={(e) => onChange(e.target.value)}
-          className={`min-h-11 w-full rounded-full border border-outline-variant bg-surface-container-lowest py-2 pl-10 pr-24 text-body-md ${focusRing}`}
+          className={`min-h-touch w-full rounded-full border border-line-subtle bg-card py-2 pl-10 pr-24 text-body text-fg placeholder:text-fg-placeholder focus:border-fg-brand ${focusRing}`}
         />
         {value ? (
           <button
             type="button"
             onClick={() => onChange("")}
-            className={`absolute right-1 top-1/2 min-h-11 -translate-y-1/2 rounded-full px-3 text-label-md underline ${focusRing}`}
+            className={`absolute right-1 top-1/2 min-h-touch -translate-y-1/2 rounded-full px-3 text-label text-fg-secondary underline hover:text-fg ${focusRing}`}
           >
             Limpar
           </button>
         ) : null}
       </div>
       {resultCount !== undefined ? (
-        <p aria-live="polite" className="text-label-md text-on-surface-variant">
+        <p aria-live="polite" className="text-label text-fg-muted">
           {resultCount === 1 ? "1 resultado" : `${resultCount} resultados`}
         </p>
       ) : null}
@@ -80,8 +80,8 @@ export function AdminFilterChips<T extends string>({
             type="button"
             aria-pressed={active}
             onClick={() => onChange(o.id)}
-            className={`min-h-11 shrink-0 rounded-full border px-4 text-label-md ${
-              active ? "border-pitch-green-container bg-pitch-green-container text-on-primary" : "border-outline-variant bg-surface-container-lowest"
+            className={`min-h-touch shrink-0 rounded-full border px-4 text-label ${
+              active ? "border-action bg-action text-fg-on-brand shadow-glow-active" : "border-line-control bg-subtle text-fg hover:bg-raised"
             } ${focusRing}`}
           >
             {o.label}

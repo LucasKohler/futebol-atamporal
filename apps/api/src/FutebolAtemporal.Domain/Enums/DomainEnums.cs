@@ -93,7 +93,8 @@ public enum PaymentSource
 public enum PixChargeKind
 {
     Membership = 0,
-    MatchDay = 1
+    MatchDay = 1,
+    CancellationFine = 2
 }
 
 public enum PixChargeStatus

@@ -1,0 +1,232 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  Button,
+  Card,
+  Chip,
+  ConfirmDialog,
+  EmptyState,
+  RankRow,
+  ScreenTitle,
+  StatCard,
+  StatusBadge,
+  StickyTable,
+  ToastProvider,
+  useToast,
+} from "./index";
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("Button", () => {
+  it.each(["primary", "secondary", "ghost", "danger"] as const)("%s tem alvo mínimo de 44 px e anel de foco", (variant) => {
+    render(<Button variant={variant}>Ação</Button>);
+    const cls = screen.getByRole("button", { name: "Ação" }).className;
+    expect(cls).toContain("min-h-touch");
+    expect(cls).toContain("focus-visible:outline-focus");
+  });
+
+  it("modo jogo usa alvo de 56 px", () => {
+    render(<Button variant="game">João</Button>);
+    expect(screen.getByRole("button").className).toContain("min-h-touch-game");
+  });
+
+  it("primário é pílula dourada com brilho", () => {
+    render(<Button>Confirmar presença</Button>);
+    const cls = screen.getByRole("button").className;
+    for (const c of ["rounded-full", "bg-action", "text-fg-on-brand", "shadow-glow-primary"]) expect(cls).toContain(c);
+  });
+
+  it("loading desabilita e marca aria-busy", () => {
+    const onClick = vi.fn();
+    render(
+      <Button loading onClick={onClick}>
+        Salvar
+      </Button>,
+    );
+    const b = screen.getByRole("button");
+    expect(b).toHaveProperty("disabled", true);
+    expect(b.getAttribute("aria-busy")).toBe("true");
+    fireEvent.click(b);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("type padrão é button (não envia formulário por acidente)", () => {
+    render(<Button>Ok</Button>);
+    expect(screen.getByRole("button").getAttribute("type")).toBe("button");
+  });
+});
+
+describe("Chip", () => {
+  it("ativo é dourado com aria-pressed e mostra a contagem", () => {
+    render(
+      <Chip active count={5}>
+        Mensalistas
+      </Chip>,
+    );
+    const chip = screen.getByRole("button");
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    expect(chip.className).toContain("bg-action");
+    expect(chip.textContent).toContain("(5)");
+  });
+
+  it("inativo tem contorno", () => {
+    render(<Chip>Todos</Chip>);
+    expect(screen.getByRole("button").getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button").className).toContain("border-line-control");
+  });
+});
+
+describe("StatusBadge", () => {
+  it.each([
+    ["success", "bg-success-bg"],
+    ["warning", "bg-warning-bg"],
+    ["danger", "bg-danger-bg"],
+    ["info", "bg-info-bg"],
+  ] as const)("%s usa fundo tingido e raio de selo", (tone, bg) => {
+    render(<StatusBadge tone={tone}>Pago</StatusBadge>);
+    const el = screen.getByText("Pago").closest("span")!;
+    expect(el.className).toContain(bg);
+    expect(el.className).toContain("rounded-badge");
+  });
+});
+
+describe("Card, StatCard e ScreenTitle", () => {
+  it("card padrão tem raio 16, borda sutil e padding 16", () => {
+    render(<Card data-testid="c">x</Card>);
+    const cls = screen.getByTestId("c").className;
+    for (const c of ["rounded-card", "border-line-subtle", "bg-card", "p-4"]) expect(cls).toContain(c);
+  });
+
+  it("StatCard: número em Barlow dourado + rótulo overline", () => {
+    render(<StatCard value="4" label="Gols no mês" />);
+    expect(screen.getByText("4").className).toContain("font-display");
+    expect(screen.getByText("4").className).toContain("text-fg-brand");
+    expect(screen.getByText("Gols no mês").className).toContain("text-overline");
+  });
+
+  it("ScreenTitle destaca a palavra-chave em dourado", () => {
+    render(<ScreenTitle title="CENTRAL DO" highlight="ADMIN" overline="PAINEL DO ADMIN" />);
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1.textContent).toBe("CENTRAL DO ADMIN");
+    expect(screen.getByText("ADMIN").className).toContain("text-fg-brand");
+  });
+});
+
+describe("RankRow", () => {
+  it("líder tem faixa dourada e o jogador logado o selo Você", () => {
+    render(
+      <ul>
+        <RankRow position={1} name="Administrador" value={3} leader />
+        <RankRow position={7} name="Lucas 7" value={1} isMe />
+      </ul>,
+    );
+    const [leader, me] = screen.getAllByRole("listitem");
+    expect(leader.className).toContain("border-l-action");
+    expect(leader.textContent).toContain("1º");
+    expect(me.textContent).toContain("Você");
+  });
+
+  it("nome longo quebra linha, sem reticências", () => {
+    render(
+      <ul>
+        <RankRow position={2} name="Um apelido realmente muito comprido" value={2} />
+      </ul>,
+    );
+    const name = screen.getByText(/Um apelido/);
+    expect(name.className).toContain("break-words");
+    expect(name.className).not.toContain("truncate");
+  });
+});
+
+describe("StickyTable", () => {
+  it("primeira coluna fica fixa e a região rola na horizontal", () => {
+    render(
+      <StickyTable
+        caption="Tabela do dia"
+        rowKey={(r) => r.cor}
+        rows={[{ cor: "Laranja", j: 2 }]}
+        columns={[
+          { key: "cor", header: "Cor", cell: (r) => r.cor },
+          { key: "j", header: "J", cell: (r) => r.j, numeric: true },
+        ]}
+      />,
+    );
+    expect(screen.getByRole("region", { name: "Tabela do dia" }).className).toContain("overflow-x-auto");
+    expect(screen.getByRole("rowheader", { name: "Laranja" }).className).toContain("sticky");
+  });
+});
+
+describe("ConfirmDialog", () => {
+  it("abre como alertdialog com foco na ação segura; Esc cancela", () => {
+    const onCancel = vi.fn();
+    const onConfirm = vi.fn();
+    render(
+      <ConfirmDialog open title="Sair da lista?" confirmLabel="Confirmar saída" cancelLabel="Manter minha vaga" onConfirm={onConfirm} onCancel={onCancel}>
+        Sua vaga vai para o primeiro da fila.
+      </ConfirmDialog>,
+    );
+    const dlg = screen.getByRole("alertdialog", { name: "Sair da lista?" });
+    expect(dlg.getAttribute("aria-modal")).toBe("true");
+    expect(document.activeElement?.textContent).toBe("Manter minha vaga");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar saída" }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("fechado não renderiza nada", () => {
+    render(<ConfirmDialog open={false} title="X" confirmLabel="Ok" onConfirm={() => {}} onCancel={() => {}} />);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("destrutiva usa o botão de perigo", () => {
+    render(<ConfirmDialog open tone="danger" title="Remover?" confirmLabel="Remover" onConfirm={() => {}} onCancel={() => {}} />);
+    expect(screen.getByRole("button", { name: "Remover" }).getAttribute("data-variant")).toBe("danger");
+  });
+});
+
+describe("Toast", () => {
+  function Trigger() {
+    const { show } = useToast();
+    return (
+      <>
+        <button onClick={() => show("Primeiro", "success")}>a</button>
+        <button onClick={() => show("Segundo", "error")}>b</button>
+      </>
+    );
+  }
+
+  it("um por tela: o segundo substitui o primeiro; some sozinho", () => {
+    vi.useFakeTimers();
+    render(
+      <ToastProvider durationMs={1000}>
+        <Trigger />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByText("a"));
+    fireEvent.click(screen.getByText("b"));
+    expect(screen.queryByText("Primeiro")).toBeNull();
+    expect(screen.getByText("Segundo")).toBeTruthy();
+    act(() => {
+      vi.advanceTimersByTime(1200);
+    });
+    expect(screen.queryByText("Segundo")).toBeNull();
+  });
+
+  it("fora do provider não quebra", () => {
+    render(<Trigger />);
+    fireEvent.click(screen.getByText("a"));
+  });
+});
+
+describe("EmptyState", () => {
+  it("ícone + título + texto", () => {
+    render(<EmptyState title="Fila vazia">Ninguém aguardando vaga.</EmptyState>);
+    expect(screen.getByText("Fila vazia")).toBeTruthy();
+    expect(screen.getByText("Ninguém aguardando vaga.")).toBeTruthy();
+  });
+});

@@ -61,6 +61,8 @@ Rate limit: não aplicável neste tamanho de grupo.
 | GET/POST | `/api/matches/{id}/draw` |
 | POST | `/api/matches/{id}/draw/{drawId}/confirm` |
 | POST | `/api/matches/{id}/draw/{drawId}/swap` |
+
+Times do sorteio de 3 cores: `color` = `"Laranja"`, `"Preto"` ou `"Verde"` (`null` em sorteios antigos A/B).
 | GET | `/api/matches/{id}/result` |
 | POST | `/api/matches/{id}/result/close` |
 
@@ -70,3 +72,25 @@ Rate limit: não aplicável neste tamanho de grupo.
 |--------|------|
 | GET | `/api/groups/{groupId}/rankings?sortBy=wins\|winrate\|rating\|motm` |
 | GET | `/api/players/{playerProfileId}/history` |
+
+## Pix (simulador de desenvolvimento)
+
+Só existem com `MercadoPago:UseSandboxSimulator=true`; fora do simulador respondem `404`.
+
+| Método | Path | Quem |
+|--------|------|------|
+| POST | `/api/payments/pix/{pixChargeId}/simulate-approve` | admin |
+| POST | `/api/payments/pix/{pixChargeId}/simulate-expire` | dono da cobrança ou admin — expira na hora uma cobrança `Pending` |
+
+## Agenda de aberturas e multa
+
+| Método | Path | Quem |
+|--------|------|------|
+| GET | `/api/groups/{groupId}/registration-schedule` | membro |
+| PUT | `/api/groups/{groupId}/registration-schedule` | admin — agenda, `autoPromoteWaitlist` e `cancellationFine*` |
+| POST | `/api/matches/{id}/open-now` | admin — `{ reason, expectedVersion }` |
+| POST | `/api/payments/multas/{fineId}/pix` | dono da multa ou admin |
+| GET | `/api/groups/{groupId}/matches/{matchId}/fines` | admin |
+| POST | `/api/groups/{groupId}/fines/{fineId}/waive` | admin — `{ reason }` |
+
+`GET /api/groups/{groupId}/my-payments` passa a incluir `fines`. `GET /api/matches/{id}` traz `leaveFineAmount`. `GET /api/groups/{groupId}/season?all=true` devolve todo o histórico (aba Histórico).

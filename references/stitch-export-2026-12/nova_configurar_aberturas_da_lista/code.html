@@ -1,0 +1,325 @@
+<!DOCTYPE html><html lang="pt-BR"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nova · Configurar aberturas da lista — Futebol Atemporal</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ink-1000': '#050506',
+        'ink-950': '#0A0A0B',
+        'ink-900': '#121214',
+        'ink-850': '#1C1C20',
+        'ink-800': '#27272C',
+        'ink-700': '#3A3A41',
+        'ink-600': '#6E6E78',
+        'gray-500': '#8A8A94',
+        'gray-400': '#A1A1AA',
+        'gray-300': '#C8C8D0',
+        'gray-200': '#D4D4D8',
+        'gray-50': '#F5F5F4',
+        'white': '#FFFFFF',
+        'black': '#0A0A0A',
+        'gold-300': '#FFDF5E',
+        'gold-500': '#FFC20E',
+        'gold-600': '#F0A800',
+        'gold-700': '#C98500',
+        'gold-950': '#2B2105',
+        'orange-400': '#FFA94D',
+        'orange-500': '#F08C1A',
+        'orange-600': '#FF6A13',
+        'orange-950': '#2E1B07',
+        'silver-300': '#C9CDD2',
+        'green-400': '#4ADE80',
+        'green-500': '#22C55E',
+        'green-950': '#0D2617',
+        'red-400': '#F87171',
+        'red-500': '#DC2626',
+        'red-950': '#2D1113',
+        'bg-page': '#0A0A0B',
+        'surface': '#1C1C20',
+        'surface-subtle': '#121214',
+        'surface-raised': '#27272C',
+        'surface-selected': '#2B2105',
+        'text-primary': '#F5F5F4',
+        'text-secondary': '#C8C8D0',
+        'text-muted': '#A1A1AA',
+        'text-placeholder': '#8A8A94',
+        'text-on-brand': '#050506',
+        'text-on-color': '#FFFFFF',
+        'text-brand': '#FFC20E',
+        'border-subtle': '#3A3A41',
+        'border-control': '#6E6E78',
+        'focus-ring': '#FFDF5E',
+        'action-primary': '#FFC20E',
+        'action-primary-pressed': '#F0A800',
+        'action-danger': '#DC2626',
+        'brand-highlight': '#FFDF5E',
+        'brand-deep': '#C98500',
+        'glow-brand': '#FFC20E61',
+        'success-text': '#4ADE80',
+        'success-bg': '#0D2617',
+        'warning-text': '#FFA94D',
+        'warning-bg': '#2E1B07',
+        'danger-text': '#F87171',
+        'danger-bg': '#2D1113',
+        'info-text': '#D4D4D8',
+        'info-bg': '#27272C',
+        'scrim': '#000000A3',
+        'team-orange': '#FF6A13',
+        'team-orange-text': '#FFA94D',
+        'team-black': '#0A0A0A',
+        'team-green': '#22C55E',
+        'team-green-text': '#4ADE80',
+        'podium-gold': '#FFC20E',
+        'podium-silver': '#C9CDD2',
+        'podium-bronze': '#F08C1A',
+        'primary': '#FFC20E',
+        'on-primary': '#050506',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '999px',
+      },
+      spacing: {
+        'space-1': '4px',
+        'space-2': '8px',
+        'space-3': '12px',
+        'space-4': '16px',
+        'space-5': '20px',
+        'space-6': '24px',
+        'space-8': '32px',
+      },
+      fontFamily: {
+        'display': ['"Barlow Condensed"', 'sans-serif'],
+        'brush': ['"Permanent Marker"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'subtitle': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'button': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'caption': ['"Inter"', 'sans-serif'],
+        'overline': ['"Inter"', 'sans-serif'],
+        'code': ['"Roboto Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-score': ['47px', { lineHeight: '47px', fontWeight: '800' }],
+        'display-screen': ['33px', { lineHeight: '34px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'display-card': ['23px', { lineHeight: '26px', letterSpacing: '1px', fontWeight: '700' }],
+        'display-hero': ['32px', { lineHeight: '32px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'display-brand': ['21px', { lineHeight: '24px', letterSpacing: '2px', fontWeight: '800' }],
+        'display-stat': ['26px', { lineHeight: '28px', fontWeight: '800' }],
+        'brush': ['42px', { lineHeight: '44px', letterSpacing: '1px', fontWeight: '400' }],
+        'title-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.28px', fontWeight: '600' }],
+        'title': ['20px', { lineHeight: '28px', fontWeight: '600' }],
+        'subtitle': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-strong': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'button': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'label': ['12px', { lineHeight: '16px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'caption': ['12px', { lineHeight: '16px', letterSpacing: '0.6px', fontWeight: '400' }],
+        'overline': ['10px', { lineHeight: '12px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'code': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'instant': '80ms',
+        'fast': '120ms',
+        'base': '200ms',
+        'slow': '280ms',
+        'exit': '160ms',
+        'celebrate': '480ms',
+      },
+      transitionTimingFunction: {
+        'instant': 'cubic-bezier(0.2, 0, 0, 1)',
+        'fast': 'cubic-bezier(0.2, 0, 0, 1)',
+        'base': 'cubic-bezier(0.2, 0, 0, 1)',
+        'slow': 'cubic-bezier(0.2, 0, 0, 1)',
+        'exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'celebrate': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,800&amp;family=Inter:wght@400;600;800&amp;family=Roboto+Mono:wght@400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    :root {
+      --dur-instant: 80ms;
+      --dur-fast: 120ms;
+      --dur-base: 200ms;
+      --dur-slow: 280ms;
+      --dur-exit: 160ms;
+      --dur-celebrate: 480ms;
+      --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+      --ease-enter: cubic-bezier(0, 0, 0, 1);
+      --ease-emphasis: cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    @keyframes cardEnter {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes popBump {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.16); }
+      100% { transform: scale(1); }
+    }
+    .card-enter { animation: cardEnter var(--dur-slow) var(--ease-enter) both; }
+    .pop-bump { animation: popBump 220ms var(--ease-emphasis); }
+    .btn-tactile { transition: transform var(--dur-instant) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard); }
+    .btn-tactile:active { transform: scale(0.97); }
+    @media (prefers-reduced-motion: reduce) {
+      .card-enter, .pop-bump { animation: none !important; opacity: 1 !important; transform: none !important; }
+      .btn-tactile { transition: opacity 120ms linear, background-color 120ms linear, color 120ms linear !important; transform: none !important; }
+      .btn-tactile:active { transform: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-bg-page text-text-primary font-body antialiased selection:bg-action-primary selection:text-text-on-brand">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-bg-page flex flex-col relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <header class="sticky top-0 z-30 bg-bg-page/90 backdrop-blur-md border-b border-border-subtle/60 px-space-4 py-space-3 flex items-center justify-between gap-space-2 shadow-[0_8px_24px_#00000080]">
+      <div class="flex items-center gap-space-2">
+        <a href="#voltar" aria-label="Voltar para Gerenciar lista" class="btn-tactile inline-flex items-center justify-center w-[44px] h-[44px] rounded-full bg-surface border border-border-subtle text-text-primary hover:bg-surface-raised">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+        </a>
+        <h1 class="font-display italic uppercase text-display-card text-text-primary" data-design-text-token="display-card">ABERTURAS DA LISTA</h1>
+      </div>
+      <span class="inline-flex items-center px-2.5 py-1 rounded-sm bg-surface-selected text-text-brand border border-text-brand/40 font-label text-label">Admin</span>
+    </header>
+
+    <main class="flex-1 px-space-6 pt-space-4 pb-space-6 flex flex-col gap-space-4">
+
+      <!-- Card 1: Abertura semanal -->
+      <section class="card-enter rounded-lg bg-surface border border-border-subtle p-space-4 flex flex-col gap-space-4" style="animation-delay: 0ms;">
+        <div class="flex items-center justify-between gap-space-2">
+          <div class="flex flex-col gap-1">
+            <h2 class="font-subtitle text-subtitle text-text-primary" data-design-text-token="subtitle">Abertura automática</h2>
+            <p class="font-caption text-caption text-text-muted">Libera a lista toda semana no mesmo horário</p>
+          </div>
+          <span class="inline-flex items-center px-2.5 py-1 rounded-sm bg-success-bg text-success-text border border-success-text/30 font-label text-label">Ativa</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-space-3">
+          <div class="flex flex-col gap-1">
+            <label for="dia-abertura" class="font-label text-label text-text-secondary">Dia da semana</label>
+            <select id="dia-abertura" class="w-full min-h-[44px] px-space-3 rounded-md bg-surface-subtle border border-border-subtle text-body text-text-primary focus:border-text-brand focus:ring-focus-ring">
+              <option>Segunda-feira</option>
+              <option selected>Terça-feira</option>
+              <option>Quarta-feira</option>
+            </select>
+          </div>
+          <div class="flex flex-col gap-1">
+            <label for="hora-abertura" class="font-label text-label text-text-secondary">Horário</label>
+            <input id="hora-abertura" type="time" value="12:00" class="w-full min-h-[44px] px-space-3 rounded-md bg-surface-subtle border border-border-subtle text-body text-text-primary tabular-nums focus:border-text-brand focus:ring-focus-ring">
+          </div>
+        </div>
+
+        <div class="rounded-md bg-surface-subtle border border-border-subtle p-space-3 flex items-center justify-between gap-space-2">
+          <div class="flex flex-col">
+            <span class="font-overline text-overline uppercase text-text-muted">PRÓXIMA ABERTURA</span>
+            <span class="font-body-strong text-body-strong text-text-primary">Terça, 08/12 · 12:00</span>
+          </div>
+          <button type="button" class="btn-tactile min-h-[40px] px-space-3 rounded-full bg-surface border border-border-control text-label font-label text-text-primary hover:bg-surface-raised whitespace-nowrap">
+            Abrir agora
+          </button>
+        </div>
+      </section>
+
+      <!-- Card 2: Vagas e cancelamento -->
+      <section class="card-enter rounded-lg bg-surface border border-border-subtle p-space-4 flex flex-col gap-space-4" style="animation-delay: 40ms;">
+        <h2 class="font-subtitle text-subtitle text-text-primary" data-design-text-token="subtitle">Vagas e cancelamento</h2>
+
+        <div class="flex items-center justify-between gap-space-3">
+          <div class="flex flex-col">
+            <span class="font-body-strong text-body-strong text-text-primary">Limite de jogadores</span>
+            <span class="font-caption text-caption text-text-muted">Excedente entra direto na fila</span>
+          </div>
+          <div class="flex items-center gap-space-2">
+            <button id="vagas-minus" type="button" aria-label="Diminuir vagas" class="btn-tactile w-[44px] h-[44px] rounded-full bg-surface-subtle border border-border-control text-text-primary flex items-center justify-center hover:bg-surface-raised">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">remove</span>
+            </button>
+            <span id="vagas-count" class="font-display text-display-stat tabular-nums text-text-brand w-8 text-center">14</span>
+            <button id="vagas-plus" type="button" aria-label="Aumentar vagas" class="btn-tactile w-[44px] h-[44px] rounded-full bg-surface-subtle border border-border-control text-text-primary flex items-center justify-center hover:bg-surface-raised">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-space-3 pt-space-2 border-t border-border-subtle/60">
+          <div class="flex flex-col gap-1">
+            <label for="limite-cancel" class="font-label text-label text-text-secondary">Limite sem multa</label>
+            <input id="limite-cancel" type="time" value="17:00" class="w-full min-h-[44px] px-space-3 rounded-md bg-surface-subtle border border-border-subtle text-body text-text-primary tabular-nums focus:border-text-brand focus:ring-focus-ring">
+          </div>
+          <div class="flex flex-col gap-1">
+            <label for="valor-multa" class="font-label text-label text-text-secondary">Multa (R$)</label>
+            <input id="valor-multa" type="text" value="15,00" class="w-full min-h-[44px] px-space-3 rounded-md bg-surface-subtle border border-border-subtle text-body text-text-primary tabular-nums focus:border-text-brand focus:ring-focus-ring">
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-space-3 pt-space-2 border-t border-border-subtle/60">
+          <div class="flex flex-col">
+            <span class="font-body-strong text-body-strong text-text-primary">Promoção automática</span>
+            <span class="font-caption text-caption text-text-muted">Primeiro da fila entra ao abrir vaga</span>
+          </div>
+          <span class="inline-flex items-center px-2.5 py-1 rounded-sm bg-success-bg text-success-text border border-success-text/30 font-label text-label">Ativo</span>
+        </div>
+      </section>
+
+      <div class="card-enter mt-auto pt-space-2" style="animation-delay: 80ms;">
+        <button id="saveConfigBtn" type="button" class="btn-tactile w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-space-6 py-space-3 rounded-full bg-action-primary text-text-on-brand font-button text-button shadow-[0_8px_22px_-6px_#FFC20E61,inset_0_1px_0_#FFFFFF73,inset_0_-2px_0_#0000002E] hover:bg-action-primary-pressed">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">check</span>
+          <span id="saveConfigText" data-design-text-token="button">Salvar configuração</span>
+        </button>
+      </div>
+
+    </main>
+
+  </div>
+
+  <script>
+    (function () {
+      const countEl = document.getElementById('vagas-count');
+      const minus = document.getElementById('vagas-minus');
+      const plus = document.getElementById('vagas-plus');
+      const saveBtn = document.getElementById('saveConfigBtn');
+      const saveText = document.getElementById('saveConfigText');
+      let val = 14;
+
+      function bump() {
+        countEl.classList.remove('pop-bump');
+        void countEl.offsetWidth;
+        countEl.classList.add('pop-bump');
+      }
+
+      if (countEl && minus && plus) {
+        minus.addEventListener('click', function () {
+          if (val > 9) { val -= 1; countEl.textContent = String(val); bump(); }
+        });
+        plus.addEventListener('click', function () {
+          if (val < 24) { val += 1; countEl.textContent = String(val); bump(); }
+        });
+      }
+
+      if (saveBtn && saveText) {
+        saveBtn.addEventListener('click', function () {
+          saveText.textContent = 'Configuração salva';
+          setTimeout(function () {
+            saveText.textContent = 'Salvar configuração';
+          }, 1400);
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

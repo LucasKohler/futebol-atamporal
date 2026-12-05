@@ -78,6 +78,8 @@ export type MatchDetail = {
   version?: number;
   groupTimeZoneId?: string;
   registrationWindows?: RegistrationWindows;
+  /** cancellation-fine: multa se o jogador logado sair agora (null = sem multa). */
+  leaveFineAmount?: number | null;
 };
 
 export type RegistrationWindows = {
@@ -94,6 +96,31 @@ export type RegistrationWindows = {
 
 export type WaitlistPlacement = "Auto" | "Waitlist" | "Confirmed";
 type WaitlistChange = { expectedVersion: number; reason: string };
+
+/** registration-openings. Dias: 0 = domingo … 6 = sábado; horários "HH:mm" no fuso do grupo. */
+export type RegistrationScheduleInput = {
+  enabled: boolean;
+  matchDay: number;
+  matchTime: string;
+  location: string;
+  title: string | null;
+  playerLimit: number;
+  monthlyOpenDay: number;
+  monthlyOpenTime: string;
+  casualOpenDay: number;
+  casualOpenTime: string;
+  autoPromoteWaitlist: boolean;
+  cancellationFineEnabled: boolean;
+  cancellationFineDeadline: string;
+  cancellationFineAmount: number;
+};
+
+export type RegistrationSchedule = RegistrationScheduleInput & {
+  groupTimeZoneId: string;
+  nextStartsAt: string | null;
+  nextMonthlyOpensAt: string | null;
+  nextCasualOpensAt: string | null;
+};
 type WaitlistSnapshot = {
   monthlyRegistrationOpensAt: string | null;
   casualRegistrationOpensAt: string | null;
@@ -227,6 +254,21 @@ export type MyPayments = {
   currentPeriod: { year: number; month: number; label: string };
   memberships: MyMembershipPayment[];
   matchDays: MyMatchDayPayment[];
+  /** cancellation-fine: multas do jogador (ausente em APIs antigas). */
+  fines?: PlayerFine[];
+};
+
+/** cancellation-fine: Status = Pending | Overdue | Paid | Exempt (dispensada). */
+export type PlayerFine = {
+  fineId: string;
+  matchId: string;
+  matchTitle: string | null;
+  matchStartsAt: string;
+  amount: number;
+  status: string;
+  dueAt: string;
+  paidAt: string | null;
+  latestPix: { id: string; status: string; expiresAt: string } | null;
 };
 
 export type PixVerifyResult = { charge: PixCharge; obligationStatus: string; wasUpdated: boolean; message: string };
@@ -245,6 +287,23 @@ export type AdminMatchFee = {
   latestPix: PixChargeSummary | null;
   /** Vencimento da diária lançada no fechamento (aditivo, contrato 2026-11-27). */
   dueAt?: string | null;
+};
+
+/**
+ * Multa por cancelamento fora do prazo (contrato cancellation-fine). O admin vê a multa da rodada
+ * junto das diárias; `status` segue PaymentStatus: Pending, Overdue, Paid ou Exempt (dispensada).
+ */
+export type AdminFine = {
+  fineId: string;
+  matchId: string;
+  playerProfileId: string;
+  playerName: string;
+  amount: number;
+  status: string;
+  dueAt: string;
+  paidAt: string | null;
+  waiverReason: string | null;
+  latestPix: PixChargeSummary | null;
 };
 
 export type PixAdminKpis = {
@@ -280,7 +339,7 @@ export type DrawMember = {
 export type DrawTeam = {
   id: string;
   name: string;
-  /** "Vermelho" | "Preto" | "Verde"; null em sorteios antigos (Time A/B). */
+  /** "Laranja" | "Preto" | "Verde" ("Vermelho" em dados antigos, lido como Laranja); null em sorteios antigos (Time A/B). */
   color: string | null;
   sortOrder: number;
   lineCount: number;
@@ -744,6 +803,16 @@ export const api = {
   updateRegistrationWindows(matchId: string, body: WaitlistChange & { monthlyOpensAt: string | null; casualOpensAt: string | null }) {
     return send<MatchDetail>("PUT", `/api/matches/${matchId}/registration-windows`, body);
   },
+  /** registration-openings: agenda semanal de aberturas do grupo (inclui multa e promoção automática). */
+  registrationSchedule(groupId: string) {
+    return send<RegistrationSchedule>("GET", `/api/groups/${groupId}/registration-schedule`);
+  },
+  saveRegistrationSchedule(groupId: string, body: RegistrationScheduleInput) {
+    return send<RegistrationSchedule>("PUT", `/api/groups/${groupId}/registration-schedule`, body);
+  },
+  openNow(matchId: string, body: { reason: string; expectedVersion?: number }) {
+    return send<MatchDetail>("POST", `/api/matches/${matchId}/open-now`, body);
+  },
   moveWaitlist(matchId: string, body: WaitlistChange & { playerProfileId: string; targetPosition: number }) {
     return send<MatchDetail>("POST", `/api/matches/${matchId}/waitlist/move`, body);
   },
@@ -983,10 +1052,12 @@ export const api = {
       body: JSON.stringify(body),
     }).then((r) => parseJson<RoundResult>(r));
   },
-  season(groupId: string, year?: number, month?: number | null) {
+  season(groupId: string, year?: number, month?: number | null, all = false) {
     const qs = new URLSearchParams();
     if (year) qs.set("year", String(year));
     if (month) qs.set("month", String(month));
+    // all=true devolve todo o histórico (rodadas, jogadores e gols) para os totais e a tabela geral.
+    if (all) qs.set("all", "true");
     return fetch(url(`/api/groups/${groupId}/season?${qs}`), { credentials: "include" }).then((r) => parseJson<SeasonStats>(r));
   },
   rankings(groupId: string, sortBy = "wins") {
@@ -1051,6 +1122,16 @@ export const api = {
       parseJson<PixVerifyResult>(r),
     );
   },
+  /** Só no modo simulador (404 fora dele): expira na hora uma cobrança pendente do próprio jogador. */
+  simulateExpirePix(pixChargeId: string) {
+    return fetch(url(`/api/payments/pix/${pixChargeId}/simulate-expire`), { method: "POST", credentials: "include" }).then((r) =>
+      parseJson<PixVerifyResult>(r),
+    );
+  },
+  /** cancellation-fine: gera (ou reaproveita) o Pix da multa. */
+  createFinePix(fineId: string) {
+    return fetch(url(`/api/payments/multas/${fineId}/pix`), { method: "POST", credentials: "include" }).then((r) => parseJson<PixCharge>(r));
+  },
   paymentSettings(groupId: string) {
     return fetch(url(`/api/groups/${groupId}/payments/settings`), { credentials: "include" }).then((r) => parseJson<GatewayStatus>(r));
   },
@@ -1074,6 +1155,16 @@ export const api = {
       credentials: "include",
       body: JSON.stringify(body),
     }).then((r) => parseJson<AdminMatchFee>(r));
+  },
+  /** Multas por cancelamento da rodada (mesma lista das diárias no financeiro do admin). */
+  matchFines(groupId: string, matchId: string) {
+    return fetch(url(`/api/groups/${groupId}/matches/${matchId}/fines`), { credentials: "include" }).then((r) =>
+      parseJson<AdminFine[]>(r),
+    );
+  },
+  /** Dispensa a multa com motivo (mínimo 3 caracteres); a API cancela os Pix pendentes dela. */
+  waiveFine(groupId: string, fineId: string, body: { reason: string }) {
+    return send<AdminFine>("POST", `/api/groups/${groupId}/fines/${fineId}/waive`, body);
   },
   pixOverview(groupId: string, filters: { status?: string; kind?: string; year?: number; month?: number; matchId?: string } = {}) {
     const qs = new URLSearchParams();

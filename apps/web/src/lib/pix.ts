@@ -195,3 +195,23 @@ export function paidBySource(payments: { status: string; paymentSource?: Payment
 export function pixEndTone(phase: "cancelled" | "expired"): "neutral" | "warning" {
   return phase === "cancelled" ? "neutral" : "warning";
 }
+
+/** Contador do Pix: só muda de cor nos últimos 60 s (nunca pulsa nem gira — ui-motion). */
+export function timerTone(leftMs: number): "normal" | "warning" | "danger" {
+  if (leftMs <= 15_000) return "danger";
+  if (leftMs <= 60_000) return "warning";
+  return "normal";
+}
+
+export type PayableItem = { key: string; status: string; startsAt: string };
+
+/**
+ * payments-pix-ui: um único primário na tela — a cobrança aberta mais antiga, atrasadas primeiro.
+ * Retorna a chave do item que leva o botão dourado (os demais ficam secundários).
+ */
+export function primaryPaymentKey(items: PayableItem[]): string | null {
+  const open = items.filter((i) => i.status === "Pending" || i.status === "Overdue");
+  if (open.length === 0) return null;
+  open.sort((a, b) => Number(b.status === "Overdue") - Number(a.status === "Overdue") || Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  return open[0].key;
+}

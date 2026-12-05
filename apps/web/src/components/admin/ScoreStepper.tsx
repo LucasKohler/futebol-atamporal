@@ -12,19 +12,19 @@ export function ScoreStepper({
   onChange,
   disabled,
 }: {
-  /** Rótulo visível (ex.: "Vermelho"). */
+  /** Rótulo visível (ex.: "Laranja"). */
   label: string;
-  /** Contexto para leitor de tela (ex.: "jogo 1, gols do Vermelho"). */
+  /** Contexto para leitor de tela (ex.: "jogo 1, gols do Laranja"). */
   ariaContext: string;
   value: number;
   onChange: (value: number) => void;
   disabled?: boolean;
 }) {
   const id = useId();
-  const btn = `flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-outline text-headline-md disabled:opacity-40 ${focusRing}`;
+  const btn = `flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-line-control text-title disabled:opacity-40 ${focusRing}`;
   return (
     <div className="flex flex-col items-center gap-1">
-      <label htmlFor={id} className="text-label-md">
+      <label htmlFor={id} className="text-label">
         {label}
       </label>
       <div className="flex items-center gap-1">
@@ -47,14 +47,14 @@ export function ScoreStepper({
           disabled={disabled}
           value={value}
           onChange={(e) => onChange(clampScore(Number(e.target.value)))}
-          className={`h-12 w-14 rounded-lg border border-outline-variant text-center text-headline-md ${focusRing}`}
+          className={`h-12 w-14 rounded-lg border border-line-subtle text-center text-title ${focusRing}`}
         />
         <button
           type="button"
           aria-label={`Aumentar ${ariaContext}`}
           disabled={disabled || value >= MAX_SCORE}
           onClick={() => onChange(clampScore(value + 1))}
-          className={`${btn} border-pitch-green-container text-pitch-green-container`}
+          className={`${btn} border-action text-fg-brand`}
         >
           +
         </button>

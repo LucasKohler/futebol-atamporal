@@ -1,10 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { focusRing, primaryButton, secondaryButton } from "@/components/admin/ui";
+import { focusRing } from "@/components/admin/ui";
+import { Icon } from "@/components/icons/Icon";
+import { Button } from "@/components/ui/Button";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatMoney } from "@/lib/adminFilters";
 import { api, PixCharge } from "@/lib/api";
-import { canVerify, checkoutPhase, formatCountdown, PIX_POLL_MS, pixEndTone, PIX_VERIFY_COOLDOWN_MS, remainingMs, shouldPoll } from "@/lib/pix";
+import { canVerify, checkoutPhase, formatCountdown, PIX_POLL_MS, PIX_VERIFY_COOLDOWN_MS, remainingMs, shouldPoll, timerTone } from "@/lib/pix";
 
 /**
  * Checkout transparente Pix: copia e cola em destaque, QR Code, contador até expirar,
@@ -18,7 +21,10 @@ export function PixCheckout({
   allowSimulate = false,
   autoFocus = true,
   embedded = false,
+  onDone,
 }: {
+  /** Estado confirmado: "Voltar para Meus Pagamentos" (fecha a folha). */
+  onDone?: () => void;
   /** Move o foco para o checkout ao montar (padrão). */
   autoFocus?: boolean;
   /** Quando embutido na folha modal (`Sheet`), remove a borda externa redundante. */
@@ -149,6 +155,21 @@ export function PixCheckout({
     }
   }
 
+  /** Modo de teste: expira a cobrança agora para exercitar o estado "Expirado" (rota só existe no simulador). */
+  async function simulateExpire() {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.simulateExpirePix(charge.id);
+      setCharge({ ...result.charge, obligationStatus: result.obligationStatus });
+      setNow(Date.now());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Não foi possível simular a expiração.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function regenerate() {
     if (!onRegenerate) return;
     setBusy(true);
@@ -165,150 +186,160 @@ export function PixCheckout({
   const verifyLocked = !canVerify(lastVerifyAt, now);
   const left = remainingMs(charge.expiresAt, now);
 
+  const setRoot = (el: HTMLElement | null) => {
+    rootRef.current = el;
+  };
+
   if (phase === "paid") {
     return (
-      <div
-        ref={(el) => {
-          rootRef.current = el;
-        }}
-        tabIndex={-1}
-        role="status"
-        aria-live="polite"
-        className={`rounded-xl border-2 border-success bg-success-bg p-md text-success transition-colors duration-celebrate ease-standard ${focusRing}`}
-      >
-        {/* 07e: o check se desenha (duration-celebrate). Fica aberto até a pessoa agir (decisão 27/11). */}
-        <p className="flex items-center gap-2 text-headline-md">
-          <svg aria-hidden="true" viewBox="0 0 24 24" className="h-7 w-7 shrink-0" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M5 12.5l4.5 4.5L19 7.5" strokeDasharray="24" className="animate-check-draw" />
-          </svg>
-          Pagamento confirmado!
-        </p>
-        <p className="mt-1 text-body-md">
+      <div ref={setRoot} tabIndex={-1} role="status" aria-live="polite" className={`flex flex-col items-center gap-3 py-4 text-center ${focusRing}`}>
+        {/* Celebração (480 ms): anel expande e o ícone encaixa. Fica aberto até a pessoa agir (decisão 27/11). */}
+        <span className="relative grid h-20 w-20 place-items-center">
+          <span aria-hidden="true" className="fa-celebrate-ring absolute inset-0 rounded-full border-4 border-success" />
+          <span className="fa-celebrate grid h-16 w-16 place-items-center rounded-full bg-success-bg text-success">
+            <Icon name="check_circle" filled size={40} />
+          </span>
+        </span>
+        <StatusBadge tone="success">Pagamento confirmado</StatusBadge>
+        <p className="font-display text-display-card uppercase italic text-fg">Pagamento quitado!</p>
+        <p className="text-body text-fg-secondary">
           {formatMoney(charge.amount)} · {charge.description}
           {charge.approvedAt ? ` · ${new Date(charge.approvedAt).toLocaleString("pt-BR")}` : ""}
         </p>
+        <p className="text-caption text-fg-muted">Recibo registrado na sua conta.</p>
+        {onDone ? (
+          <Button variant="primary" fullWidth onClick={onDone}>
+            Voltar para Meus Pagamentos
+          </Button>
+        ) : null}
       </div>
     );
   }
 
+  const expired = phase !== "pending";
+  const tone = timerTone(left);
   return (
     <section
-      ref={(el) => {
-        rootRef.current = el;
-      }}
+      ref={setRoot}
       tabIndex={-1}
       aria-label={`Pagamento Pix: ${charge.description}`}
-      className={
-        embedded
-          ? `flex flex-col gap-md ${focusRing}`
-          : `flex flex-col gap-md rounded-xl border-2 border-pitch-green-container bg-surface-container-lowest p-md ${focusRing}`
-      }
+      data-phase={phase}
+      className={embedded ? `flex flex-col gap-4 ${focusRing}` : `flex flex-col gap-4 rounded-card border border-line-subtle bg-card p-4 ${focusRing}`}
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-headline-md">{formatMoney(charge.amount)}</p>
-        <p className="text-body-md text-on-surface-variant">{charge.description}</p>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <p className="font-display text-display-score leading-none text-fg">{formatMoney(charge.amount)}</p>
+        {phase === "pending" ? (
+          <p
+            aria-live="off"
+            data-tone={tone}
+            className={`flex items-center gap-1 font-mono text-code tabular-nums ${tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : "text-fg-secondary"}`}
+          >
+            <Icon name="timer" size={18} />
+            Expira em {formatCountdown(left)}
+          </p>
+        ) : (
+          <StatusBadge tone={phase === "cancelled" ? "info" : "danger"}>{phase === "cancelled" ? "Cancelado" : "Expirado"}</StatusBadge>
+        )}
       </div>
+      <p className="text-body text-fg-muted">{charge.description}</p>
       {charge.isSimulated ? (
-        <p className="rounded-lg border border-warning bg-warning-subtle p-2 text-label-md text-warning-strong">Modo de teste: este Pix é simulado e não cobra dinheiro.</p>
+        <p className="flex items-center gap-2 rounded-control bg-warning-bg p-2 text-label text-warning">
+          <Icon name="science" size={16} />
+          Modo de teste: este Pix é simulado e não cobra dinheiro.
+        </p>
       ) : null}
+
+      {expired ? (
+        <div role="alert" className="flex items-start gap-2 rounded-control bg-danger-bg p-3 text-body text-danger">
+          <Icon name="error" />
+          <span>
+            {phase === "cancelled" ? "Este código Pix foi cancelado." : "Este código Pix expirou."} Gere um novo código para concluir o pagamento. Se você já
+            pagou, toque em verificar.
+          </span>
+        </div>
+      ) : null}
+
+      <div className={`flex flex-col gap-3 transition-opacity duration-base ease-standard ${expired ? "opacity-40" : ""}`} aria-hidden={expired || undefined}>
+        {charge.qrCodeBase64 ? (
+          <div className="flex flex-col items-center gap-1">
+            {/* eslint-disable-next-line @next/next/no-img-element -- imagem data: gerada pela API, sem otimização remota */}
+            <img
+              src={`data:image/png;base64,${charge.qrCodeBase64}`}
+              alt="QR Code Pix para escanear com o app do banco"
+              width={200}
+              height={200}
+              className="h-48 w-48 rounded-control bg-fg p-2 [image-rendering:pixelated]"
+            />
+            <p className="text-caption text-fg-muted">QR Code Pix gerado pelo Mercado Pago</p>
+          </div>
+        ) : null}
+        <label className="flex flex-col gap-1 text-label text-fg-secondary">
+          Código Pix Copia e Cola
+          <textarea
+            ref={codeRef}
+            readOnly
+            rows={3}
+            tabIndex={expired ? -1 : undefined}
+            value={charge.qrCode ?? ""}
+            onFocus={(e) => e.currentTarget.select()}
+            className={`w-full break-all rounded-control border border-line-control bg-subtle p-2 font-mono text-code text-fg ${focusRing}`}
+          />
+        </label>
+      </div>
 
       {phase === "pending" ? (
         <>
-          <p className="text-body-lg font-semibold" aria-live="off">
-            Expira em <span className="tabular-nums">{formatCountdown(left)}</span>
-          </p>
-          <button type="button" onClick={copy} disabled={!charge.qrCode} className={`${primaryButton} min-h-14 w-full text-body-lg`}>
-            Copiar código Pix (Copia e Cola)
-          </button>
-          <p aria-live="polite" className="min-h-5 text-label-md text-success">
+          <Button variant="primary" fullWidth icon="content_copy" onClick={copy} disabled={!charge.qrCode}>
+            Copiar código Pix
+          </Button>
+          <p aria-live="polite" className="min-h-5 text-label text-success">
             {copied ?? ""}
           </p>
-          <label className="flex flex-col gap-1 text-label-md">
-            Código Pix Copia e Cola
-            <textarea
-              ref={codeRef}
-              readOnly
-              rows={3}
-              value={charge.qrCode ?? ""}
-              onFocus={(e) => e.currentTarget.select()}
-              className={`w-full break-all rounded-lg border border-outline-variant bg-surface-container-low p-2 font-mono text-label-md ${focusRing}`}
-            />
-          </label>
-          {charge.qrCodeBase64 ? (
-            <div className="flex flex-col items-center gap-1">
-              {/* eslint-disable-next-line @next/next/no-img-element -- imagem data: gerada pela API, sem otimização remota */}
-              <img
-                src={`data:image/png;base64,${charge.qrCodeBase64}`}
-                alt="QR Code Pix para escanear com o app do banco"
-                width={220}
-                height={220}
-                className="h-56 w-56 rounded-lg border border-outline-variant bg-white p-2 [image-rendering:pixelated]"
-              />
-              <p className="text-label-md text-on-surface-variant">Ou escaneie o QR Code com outro aparelho.</p>
+          <Button variant="secondary" fullWidth icon="sync" onClick={verify} disabled={busy || verifyLocked} loading={busy}>
+            {verifyLocked ? "Verificando… aguarde alguns segundos" : "Já paguei / Verificar agora"}
+          </Button>
+          <p className="flex items-center justify-center gap-2 text-caption text-fg-muted">
+            <StatusBadge tone="warning" dot>
+              Verificando
+            </StatusBadge>
+            Consulta automática a cada {PIX_POLL_MS / 1000} s.
+          </p>
+          {charge.isSimulated ? (
+            <div className="flex flex-wrap justify-center gap-2">
+              {allowSimulate ? (
+                <Button variant="ghost" onClick={simulate} disabled={busy}>
+                  Simular aprovação (teste)
+                </Button>
+              ) : null}
+              <Button variant="ghost" onClick={simulateExpire} disabled={busy}>
+                Simular expiração
+              </Button>
             </div>
           ) : null}
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={verify} disabled={busy || verifyLocked} className={secondaryButton}>
-              {busy ? <VerifyingDot /> : null}
-              {verifyLocked ? "Verificando… aguarde alguns segundos" : "Já paguei / Verificar agora"}
-            </button>
-            {allowSimulate && charge.isSimulated ? (
-              <button type="button" onClick={simulate} disabled={busy} className={secondaryButton}>
-                Simular aprovação (teste)
-              </button>
-            ) : null}
-          </div>
-          <p className="text-label-md text-on-surface-variant">
-            A confirmação aparece sozinha nesta tela (conferimos a cada {PIX_POLL_MS / 1000} s). O botão consulta o Mercado Pago no máximo a cada{" "}
-            {PIX_VERIFY_COOLDOWN_MS / 1000} s.
-          </p>
         </>
       ) : (
-        // 07e: "Cancelado" em tom neutro; "Expirou" continua âmbar. Os dois mantêm "Gerar novo código" e "Verificar"
-        // (decisão do Lucas 27/11), para quem pagou antes do cancelamento/expiração.
-        <div
-          role="alert"
-          data-phase={phase}
-          className={`flex flex-col gap-2 rounded-lg border p-3 ${
-            pixEndTone(phase === "cancelled" ? "cancelled" : "expired") === "neutral"
-              ? "border-line-control bg-subtle text-fg"
-              : "border-warning bg-warning-subtle text-warning-strong"
-          }`}
-        >
-          <p className="flex items-center gap-2 font-semibold">
-            <span aria-hidden="true">{phase === "cancelled" ? "⊘" : "⏱"}</span>
-            {phase === "cancelled" ? "Este código Pix foi cancelado." : "Este código Pix expirou."}
-          </p>
-          <p className="text-body-md">Se você já pagou, toque em verificar. Senão, gere um novo código.</p>
-          <div className="flex flex-wrap gap-2">
-            {onRegenerate ? (
-              <button type="button" onClick={regenerate} disabled={busy} className={primaryButton}>
-                Gerar novo código Pix
-              </button>
-            ) : null}
-            <button type="button" onClick={verify} disabled={busy || verifyLocked} className={secondaryButton}>
-              {busy ? <VerifyingDot /> : null}
-              Já paguei / Verificar
-            </button>
-          </div>
+        <div className="flex flex-col gap-2">
+          {onRegenerate ? (
+            <Button variant="primary" fullWidth icon="refresh" onClick={regenerate} disabled={busy}>
+              Gerar novo Pix
+            </Button>
+          ) : null}
+          <Button variant="secondary" fullWidth onClick={verify} disabled={busy || verifyLocked}>
+            Já paguei / Verificar
+          </Button>
         </div>
       )}
 
       {info ? (
-        <p role="status" className="text-body-md">
+        <p role="status" className="text-body text-fg-secondary">
           {info}
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="text-body-md text-on-error-container">
+        <p role="alert" className="text-body text-danger">
           {error}
         </p>
       ) : null}
     </section>
   );
-}
-
-/** Ponto pulsando só enquanto verifica (1 s por ciclo). Com menos movimento fica parado; o texto segue visível. */
-function VerifyingDot() {
-  return <span aria-hidden="true" className="inline-block h-2 w-2 animate-dot-pulse rounded-full bg-current" />;
 }

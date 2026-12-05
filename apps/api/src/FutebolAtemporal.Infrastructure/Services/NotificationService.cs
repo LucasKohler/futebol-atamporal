@@ -507,6 +507,25 @@ public sealed class NotificationService : INotificationService, INotificationTri
 
     public void SignalDispatcher() => _wakeup.Signal();
 
+    public async Task EnqueueScheduledMatchOpenAsync(Guid groupId, Guid matchId, IReadOnlyList<Guid> recipientUserIds, string window, CancellationToken ct = default)
+    {
+        try
+        {
+            if (recipientUserIds.Count == 0) return;
+            const string title = "⚽ Lista da pelada liberada!";
+            const string body = "⚽ Lista da pelada liberada! Confirme sua presença.";
+            // Mesmo prefixo da abertura manual: quem já recebeu o aviso desta partida não recebe de novo.
+            var dedupeKey = $"match-open:{matchId:D}";
+            await EnqueueAutomaticNotificationsAsync(
+                groupId, matchId, NotificationCategory.MatchOpen, title, body, "/partida",
+                recipientUserIds.Distinct().Select(uid => (uid, title, body, dedupeKey)).ToList(), ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Falha ao enfileirar aviso de abertura agendada ({Window}) da partida {MatchId}.", window, matchId);
+        }
+    }
+
     public async Task EnqueueMatchOpenAsync(Guid groupId, Guid matchId, Guid actorUserId, CancellationToken ct = default)
     {
         try

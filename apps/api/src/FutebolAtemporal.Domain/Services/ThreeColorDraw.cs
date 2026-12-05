@@ -51,7 +51,7 @@ public sealed record ThreeColorDrawResult(
     int FinalistCandidates);
 
 /// <summary>
-/// Sorteio de Vermelho, Preto e Verde (SO-2/SO-3).
+/// Sorteio de Laranja, Preto e Verde (SO-2/SO-3).
 /// 1) Até um goleiro titular por time, escolhido entre os aptos; excedentes jogam na linha com a nota de linha.
 /// 2) Tamanhos: total por time difere em até 1; goleiros vão para os times maiores, então a linha também difere em até 1.
 /// 3) Gera candidatas distintas (busca local a partir de embaralhamentos com a semente).
@@ -63,7 +63,17 @@ public sealed record ThreeColorDrawResult(
 public static class ThreeColorDraw
 {
     public const string AlgorithmVersion = "3cores-v1";
-    public static readonly IReadOnlyList<string> Colors = ["Vermelho", "Preto", "Verde"];
+    public static readonly IReadOnlyList<string> Colors = ["Laranja", "Preto", "Verde"];
+
+    /// <summary>Nome legado do time Laranja (antes de 12/2026). Só lido, nunca gerado.</summary>
+    public const string LegacyOrange = "Vermelho";
+
+    /// <summary>Cor de um time pelo nome salvo; "Vermelho" lê como "Laranja"; times sem cor (Time A/B) dão null.</summary>
+    public static string? ColorOf(string? teamName)
+    {
+        if (teamName == LegacyOrange) return "Laranja";
+        return teamName is not null && Colors.Contains(teamName) ? teamName : null;
+    }
     public const decimal LineAverageTolerance = 0.25m;
     public const decimal GoalkeeperTolerance = 0.5m;
     private const int SearchBudget = 600;
@@ -72,7 +82,7 @@ public static class ThreeColorDraw
     public static ThreeColorDrawResult Draw(IReadOnlyList<DrawCandidate> players, string? seed = null)
     {
         if (players.Count < Colors.Count)
-            throw new DomainException("É preciso ao menos 3 confirmados para sortear Vermelho, Preto e Verde.");
+            throw new DomainException("É preciso ao menos 3 confirmados para sortear Laranja, Preto e Verde.");
         if (players.Select(p => p.PlayerProfileId).Distinct().Count() != players.Count)
             throw new DomainException("Jogador repetido na lista do sorteio.");
 

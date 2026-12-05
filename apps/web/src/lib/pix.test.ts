@@ -87,3 +87,26 @@ describe("status Pix no admin", () => {
     ).toEqual({ pixCount: 1, manualCount: 2, pixAmount: 150, manualAmount: 250 });
   });
 });
+
+describe("payments-pix-ui (revisão 12/2026)", () => {
+  it("timer só muda de cor nos últimos 60 s", async () => {
+    const { timerTone } = await import("./pix");
+    expect(timerTone(5 * 60_000)).toBe("normal");
+    expect(timerTone(60_000)).toBe("warning");
+    expect(timerTone(10_000)).toBe("danger");
+  });
+
+  it("um único primário: atrasada mais antiga primeiro, depois a pendente mais antiga", async () => {
+    const { primaryPaymentKey } = await import("./pix");
+    expect(
+      primaryPaymentKey([
+        { key: "d:new", status: "Pending", startsAt: "2026-11-29T23:00:00Z" },
+        { key: "d:old", status: "Overdue", startsAt: "2026-11-22T23:00:00Z" },
+        { key: "f:x", status: "Overdue", startsAt: "2026-11-25T23:00:00Z" },
+        { key: "m:paid", status: "Paid", startsAt: "2026-11-01T00:00:00Z" },
+      ]),
+    ).toBe("d:old");
+    expect(primaryPaymentKey([{ key: "m:1", status: "Pending", startsAt: "2026-11-01T00:00:00Z" }, { key: "d:1", status: "Pending", startsAt: "2026-11-29T00:00:00Z" }])).toBe("m:1");
+    expect(primaryPaymentKey([{ key: "m:1", status: "Paid", startsAt: "2026-11-01T00:00:00Z" }])).toBeNull();
+  });
+});

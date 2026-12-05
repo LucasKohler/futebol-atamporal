@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, type GroupPlayer, type MatchDetail, type WaitlistAuditEvent, type WaitlistPlacement } from "@/lib/api";
 import { formatRegistrationTime, windowInputValue, windowInstant } from "@/lib/registrationWindows";
-import { inputClass, primaryButton, secondaryButton } from "./ui";
+import { focusRing, inputClass, primaryButton, secondaryButton, textButton } from "./ui";
 
-type Action = "windows" | "move" | "status" | "enroll";
+export type RegistrationAction = "windows" | "move" | "status" | "enroll";
+type Action = RegistrationAction;
 const titles = {
   windows: "Configurar aberturas",
   move: "Reordenar fila",
@@ -62,16 +63,23 @@ export function RegistrationReasonDialog({ title, children, onCancel, onSubmit }
   }
 
   return (
-    <dialog ref={dialog} aria-labelledby={titleId} className="m-auto max-h-[90dvh] w-[min(92vw,32rem)] overflow-auto rounded-xl border border-line-control bg-card p-lg text-fg backdrop:bg-black/50"
-      onCancel={(event) => { event.preventDefault(); if (!busy) onCancel(); }}>
-      <h2 id={titleId} className="text-headline-md">{title}</h2>
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      className="m-auto max-h-[90dvh] w-[min(92vw,32rem)] overflow-auto rounded-card border border-line-subtle bg-card p-lg text-fg shadow-elevation-3 backdrop:bg-scrim"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) onCancel();
+      }}
+    >
+      <h2 id={titleId} className="text-title text-fg">{title}</h2>
       <form onSubmit={submit} className="mt-md flex flex-col gap-md">
         {children}
-        <label className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1 text-label text-fg-secondary">
           Motivo (5 a 300 caracteres)
           <textarea name="reason" required minLength={5} maxLength={300} rows={3} className={inputClass} />
         </label>
-        {error ? <p role="alert" className="text-danger">{error}</p> : null}
+        {error ? <p role="alert" className="rounded-control bg-danger-bg p-2 text-body text-danger">{error}</p> : null}
         <div className="flex flex-wrap gap-2">
           <button type="submit" className={primaryButton} disabled={busy}>{busy ? "Salvando…" : "Confirmar"}</button>
           <button type="button" className={secondaryButton} onClick={onCancel} disabled={busy}>Cancelar</button>
@@ -82,7 +90,7 @@ export function RegistrationReasonDialog({ title, children, onCancel, onSubmit }
 }
 
 function PositionInput({ label, max, required = false }: { label: string; max: number; required?: boolean }) {
-  return <label className="flex flex-col gap-1">{label}
+  return <label className="flex flex-col gap-1 text-label text-fg-secondary">{label}
     <input className={inputClass} name="position" type="number" min={1} max={max} required={required} />
   </label>;
 }
@@ -93,7 +101,7 @@ function PlayerSelect({ players, name = "player", label, onChange }: {
   label: string;
   onChange?: (id: string) => void;
 }) {
-  return <label className="flex flex-col gap-1">{label}
+  return <label className="flex flex-col gap-1 text-label text-fg-secondary">{label}
     <select name={name} required className={inputClass} defaultValue="" onChange={(event) => onChange?.(event.target.value)}>
       <option value="" disabled>Selecione</option>
       {players.map((player) => <option key={player.playerProfileId} value={player.playerProfileId}>{player.displayName}</option>)}
@@ -101,11 +109,21 @@ function PlayerSelect({ players, name = "player", label, onChange }: {
   </label>;
 }
 
-export function RegistrationControls({ detail, ownId, locked, onChanged }: {
+/**
+ * Ações administrativas da lista e da fila. No bloco completo ficam as transições de apoio e o histórico;
+ * `enrollOnly` entrega só o gatilho "+ Inscrever exceção" para o cabeçalho dos confirmados.
+ */
+export function RegistrationControls({ detail, ownId, locked, onChanged, actions = ["windows", "move", "status", "enroll"], enrollOnly = false, autoEnroll }: {
   detail: MatchDetail;
   ownId?: string | null;
   locked: boolean;
   onChanged: (detail: MatchDetail) => void;
+  /** Ações exibidas no bloco completo (a inscrição por exceção pode ficar no cabeçalho). */
+  actions?: RegistrationAction[];
+  /** Renderiza apenas o botão "+ Inscrever exceção" e o diálogo. */
+  enrollOnly?: boolean;
+  /** Já abre a inscrição nesta colocação (ex.: link ?inscrever=fila). */
+  autoEnroll?: WaitlistPlacement;
 }) {
   const [draft, setDraft] = useState<{ action: Action; version: number } | null>(null);
   const action = draft?.action;
@@ -117,9 +135,9 @@ export function RegistrationControls({ detail, ownId, locked, onChanged }: {
   const [auditBusy, setAuditBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const autoOpened = useRef(false);
   const { match, version, registrationWindows, groupTimeZoneId } = detail;
   const zone = groupTimeZoneId ?? "UTC";
-  if (version === undefined || !registrationWindows) return null;
 
   const roster = [...detail.confirmed, ...detail.waitlist];
   const active = new Set(roster.map((r) => r.playerProfileId));
@@ -127,6 +145,26 @@ export function RegistrationControls({ detail, ownId, locked, onChanged }: {
   const selected = roster.find((p) => p.playerProfileId === selection);
   const full = match.spotsRemaining === 0;
   const pageSize = 20;
+
+  const open = useCallback(async (next: Action, initialPlacement: WaitlistPlacement = "Auto") => {
+    if (version === undefined) return;
+    setError("");
+    setNotice("");
+    setSelection("");
+    setPlacement(initialPlacement);
+    try {
+      if (next === "enroll") setPlayers(await api.listPlayers(detail.match.groupId));
+      setDraft({ action: next, version });
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Não foi possível carregar os membros.");
+    }
+  }, [detail.match.groupId, version]);
+
+  useEffect(() => {
+    if (!autoEnroll || !registrationWindows || locked || version === undefined || autoOpened.current) return;
+    autoOpened.current = true;
+    void open("enroll", autoEnroll);
+  }, [autoEnroll, locked, open, registrationWindows, version]);
 
   async function loadAudit(offset: number) {
     setAuditBusy(true);
@@ -136,20 +174,6 @@ export function RegistrationControls({ detail, ownId, locked, onChanged }: {
       setError(error instanceof Error ? error.message : "Não foi possível carregar o histórico.");
     } finally {
       setAuditBusy(false);
-    }
-  }
-
-  async function open(action: Action) {
-    if (version === undefined) return;
-    setError("");
-    setNotice("");
-    setSelection("");
-    setPlacement("Auto");
-    try {
-      if (action === "enroll") setPlayers(await api.listPlayers(match.groupId));
-      setDraft({ action, version });
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "Não foi possível carregar os membros.");
     }
   }
 
@@ -200,22 +224,85 @@ export function RegistrationControls({ detail, ownId, locked, onChanged }: {
     }
   }
 
+  const actionDialog = action ? (
+    <RegistrationReasonDialog title={titles[action]} onCancel={() => setDraft(null)} onSubmit={save}>
+      {action === "windows" ? <>
+        <p className="text-body text-fg-secondary">Horário do grupo ({zone}). Deixe os dois campos vazios para desativar as janelas.</p>
+        <label className="flex flex-col gap-1 text-label text-fg-secondary">Abertura para mensalistas
+          <input className={inputClass} type="datetime-local" name="monthly" step={1} defaultValue={windowInputValue(registrationWindows?.monthlyOpensAt ?? null, zone)} />
+        </label>
+        <label className="flex flex-col gap-1 text-label text-fg-secondary">Abertura geral
+          <input className={inputClass} type="datetime-local" name="casual" step={1} defaultValue={windowInputValue(registrationWindows?.casualOpensAt ?? null, zone)} />
+        </label>
+      </> : null}
+      {action === "move" ? <>
+        <PlayerSelect players={detail.waitlist.map((player) => ({ ...player, displayName: `${player.waitlistPosition}º · ${player.displayName}` }))} label="Pessoa na fila" />
+        <PositionInput label="Nova posição" max={detail.waitlist.length} required />
+      </> : null}
+      {action === "status" ? <>
+        <PlayerSelect players={roster.map((player) => ({ ...player, displayName: `${player.displayName} · ${player.status === "Confirmed" ? "Confirmado" : "Na fila"}` }))}
+          label="Inscrição" onChange={setSelection} />
+        {selected?.status === "Confirmed" ? <>
+          <p className="text-body text-fg-secondary">Mover para a fila de espera.</p>
+          <PositionInput label="Posição na fila (vazio: fim)" max={detail.waitlist.length + 1} />
+          <label className="flex items-center gap-2 text-body text-fg"><input name="promoteNext" type="checkbox" defaultChecked /> Promover a próxima pessoa da fila</label>
+        </> : null}
+        {selected?.status === "Waitlisted" ? <p className="text-body text-fg-secondary">Promover para a lista de confirmados.</p> : null}
+        {selected?.status === "Waitlisted" && full ? <>
+          <PlayerSelect players={detail.confirmed} name="demote" label="Confirmado que irá para a fila" />
+          <PositionInput label="Posição da pessoa na fila (vazio: fim)" max={detail.waitlist.length} />
+        </> : null}
+      </> : null}
+      {action === "enroll" ? <>
+        {eligiblePlayers.length === 0 ? <p className="text-body text-fg-secondary">Todos os outros membros ativos já estão inscritos.</p> : null}
+        <PlayerSelect players={eligiblePlayers} label="Membro do grupo" />
+        <label className="flex flex-col gap-1 text-label text-fg-secondary">Colocação
+          <select className={inputClass} value={placement} onChange={(event) => setPlacement(event.target.value as WaitlistPlacement)}>
+            <option value="Auto">Automática</option><option value="Waitlist">Fila de espera</option><option value="Confirmed">Confirmado</option>
+          </select>
+        </label>
+        {placement === "Waitlist" || placement === "Auto" && full
+          ? <PositionInput label="Posição na fila (vazio: fim)" max={detail.waitlist.length + 1} /> : null}
+        {placement === "Confirmed" && full ? <PlayerSelect players={detail.confirmed} name="demote" label="Confirmado que irá para a fila" /> : null}
+      </> : null}
+    </RegistrationReasonDialog>
+  ) : null;
+
+  const feedback = <>
+    {error ? <p role="alert" className="rounded-control bg-danger-bg p-2 text-body text-danger">{error}</p> : null}
+    {notice ? <p role="status" className="text-body text-fg-secondary">{notice}</p> : null}
+  </>;
+
+  if (enrollOnly) {
+    if (locked || version === undefined || !registrationWindows) return null;
+    return (
+      <div className="flex flex-col items-end gap-1">
+        <button type="button" className={`${textButton} text-fg-brand`} onClick={() => void open("enroll")}>
+          + Inscrever exceção
+        </button>
+        {feedback}
+        {actionDialog}
+      </div>
+    );
+  }
+
+  if (version === undefined || !registrationWindows) return null;
+
   return (
-    <section aria-label="Administração das inscrições" className="rounded-xl border border-line-subtle bg-card p-md">
-      <h3 className="text-headline-sm">Administração das inscrições</h3>
-      {!locked ? <div className="mt-sm flex flex-wrap gap-2">
-        <button type="button" className={secondaryButton} onClick={() => void open("windows")}>{titles.windows}</button>
-        <button type="button" className={secondaryButton} disabled={detail.waitlist.length < 2} onClick={() => void open("move")}>{titles.move}</button>
-        <button type="button" className={secondaryButton} disabled={!roster.length} onClick={() => void open("status")}>{titles.status}</button>
-        <button type="button" className={secondaryButton} onClick={() => void open("enroll")}>{titles.enroll}</button>
+    <section aria-label="Administração das inscrições" className="flex flex-col gap-sm rounded-card border border-line-subtle bg-card p-4">
+      <h3 className="text-title text-fg">Administração das inscrições</h3>
+      {!locked ? <div className="flex flex-wrap gap-2">
+        {actions.includes("windows") ? <button type="button" className={secondaryButton} onClick={() => void open("windows")}>{titles.windows}</button> : null}
+        {actions.includes("move") ? <button type="button" className={secondaryButton} disabled={detail.waitlist.length < 2} onClick={() => void open("move")}>{titles.move}</button> : null}
+        {actions.includes("status") ? <button type="button" className={secondaryButton} disabled={!roster.length} onClick={() => void open("status")}>{titles.status}</button> : null}
+        {actions.includes("enroll") ? <button type="button" className={secondaryButton} onClick={() => void open("enroll")}>{titles.enroll}</button> : null}
       </div> : null}
-      <button type="button" className={`${secondaryButton} mt-sm`} aria-expanded={auditOpen} onClick={() => {
+      <button type="button" className={`${textButton} self-start`} aria-expanded={auditOpen} onClick={() => {
         setAuditOpen(!auditOpen);
         if (!auditOpen) void loadAudit(0);
       }}>{auditOpen ? "Ocultar histórico" : "Ver histórico de ajustes"}</button>
-      {error ? <p role="alert" className="mt-sm text-danger">{error}</p> : null}
-      {notice ? <p role="status" className="mt-sm">{notice}</p> : null}
-      {auditOpen ? <div className="mt-sm" aria-busy={auditBusy}>
+      {feedback}
+      {auditOpen ? <div className="text-body text-fg-secondary" aria-busy={auditBusy}>
         {auditBusy ? <p role="status">Carregando histórico…</p> : null}
         {audit && audit.events.length === 0 ? <p>Nenhum ajuste registrado nesta página.</p> : null}
         {audit?.events.map((event) => <AuditLine key={event.id} event={event} zone={zone} names={[...players, ...roster]} />)}
@@ -224,47 +311,7 @@ export function RegistrationControls({ detail, ownId, locked, onChanged }: {
           <button type="button" className={secondaryButton} disabled={auditBusy || audit.events.length < pageSize} onClick={() => void loadAudit(audit.offset + pageSize)}>Próxima</button>
         </div> : null}
       </div> : null}
-      {action ? <RegistrationReasonDialog title={titles[action]} onCancel={() => setDraft(null)} onSubmit={save}>
-        {action === "windows" ? <>
-          <p>Horário do grupo ({zone}). Deixe os dois campos vazios para desativar as janelas.</p>
-          <label className="flex flex-col gap-1">Abertura para mensalistas
-            <input className={inputClass} type="datetime-local" name="monthly" step={1} defaultValue={windowInputValue(registrationWindows.monthlyOpensAt, zone)} />
-          </label>
-          <label className="flex flex-col gap-1">Abertura geral
-            <input className={inputClass} type="datetime-local" name="casual" step={1} defaultValue={windowInputValue(registrationWindows.casualOpensAt, zone)} />
-          </label>
-        </> : null}
-        {action === "move" ? <>
-          <PlayerSelect players={detail.waitlist.map((player) => ({ ...player, displayName: `${player.waitlistPosition}º · ${player.displayName}` }))} label="Pessoa na fila" />
-          <PositionInput label="Nova posição" max={detail.waitlist.length} required />
-        </> : null}
-        {action === "status" ? <>
-          <PlayerSelect players={roster.map((player) => ({ ...player, displayName: `${player.displayName} · ${player.status === "Confirmed" ? "Confirmado" : "Na fila"}` }))}
-            label="Inscrição" onChange={setSelection} />
-          {selected?.status === "Confirmed" ? <>
-            <p>Mover para a fila de espera.</p>
-            <PositionInput label="Posição na fila (vazio: fim)" max={detail.waitlist.length + 1} />
-            <label><input name="promoteNext" type="checkbox" defaultChecked /> Promover a próxima pessoa da fila</label>
-          </> : null}
-          {selected?.status === "Waitlisted" ? <p>Promover para a lista de confirmados.</p> : null}
-          {selected?.status === "Waitlisted" && full ? <>
-            <PlayerSelect players={detail.confirmed} name="demote" label="Confirmado que irá para a fila" />
-            <PositionInput label="Posição da pessoa na fila (vazio: fim)" max={detail.waitlist.length} />
-          </> : null}
-        </> : null}
-        {action === "enroll" ? <>
-          {eligiblePlayers.length === 0 ? <p>Todos os outros membros ativos já estão inscritos.</p> : null}
-          <PlayerSelect players={eligiblePlayers} label="Membro do grupo" />
-          <label className="flex flex-col gap-1">Colocação
-            <select className={inputClass} value={placement} onChange={(event) => setPlacement(event.target.value as WaitlistPlacement)}>
-              <option value="Auto">Automática</option><option value="Waitlist">Fila de espera</option><option value="Confirmed">Confirmado</option>
-            </select>
-          </label>
-          {placement === "Waitlist" || placement === "Auto" && full
-            ? <PositionInput label="Posição na fila (vazio: fim)" max={detail.waitlist.length + 1} /> : null}
-          {placement === "Confirmed" && full ? <PlayerSelect players={detail.confirmed} name="demote" label="Confirmado que irá para a fila" /> : null}
-        </> : null}
-      </RegistrationReasonDialog> : null}
+      {actionDialog}
     </section>
   );
 }
@@ -277,14 +324,14 @@ function AuditLine({ event, zone, names }: {
   const name = (id: string) => names.find((player) => player.playerProfileId === id)?.displayName ?? id;
   const time = (value: string | null) => value ? formatRegistrationTime(value, zone) : "Sem janela";
   return <details className="border-b border-line-subtle py-2">
-    <summary className="cursor-pointer">{eventLabels[event.action] ?? event.action} · {formatRegistrationTime(event.createdAt, zone)}</summary>
-    <p>Motivo: {event.reason}</p>
-    <p className="break-all">Admin: {event.actorUserId} · versão {event.version}</p>
+    <summary className={`cursor-pointer text-label text-fg-secondary ${focusRing}`}>{eventLabels[event.action] ?? event.action} · {formatRegistrationTime(event.createdAt, zone)}</summary>
+    <p className="text-body text-fg">Motivo: {event.reason}</p>
+    <p className="break-all text-body text-fg-secondary">Admin: {event.actorUserId} · versão {event.version}</p>
     {[event.before, event.after].map((state, index) => <div key={index} className="mt-2 break-words">
-      <p className="font-semibold">{index === 0 ? "Antes" : "Depois"}</p>
-      <p>Mensalistas: {time(state.monthlyRegistrationOpensAt)} · Geral: {time(state.casualRegistrationOpensAt)}</p>
-      <p>Confirmados: {state.confirmed.map(name).join(", ") || "Nenhum"}</p>
-      <p>Fila: {state.waitlist.map((entry) => `${entry.waitlistPosition}º ${name(entry.playerProfileId)}`).join(", ") || "Vazia"}</p>
+      <p className="text-body-strong text-fg">{index === 0 ? "Antes" : "Depois"}</p>
+      <p className="text-body text-fg-secondary">Mensalistas: {time(state.monthlyRegistrationOpensAt)} · Geral: {time(state.casualRegistrationOpensAt)}</p>
+      <p className="text-body text-fg-secondary">Confirmados: {state.confirmed.map(name).join(", ") || "Nenhum"}</p>
+      <p className="text-body text-fg-secondary">Fila: {state.waitlist.map((entry) => `${entry.waitlistPosition}º ${name(entry.playerProfileId)}`).join(", ") || "Vazia"}</p>
     </div>)}
   </details>;
 }

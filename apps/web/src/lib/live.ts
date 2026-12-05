@@ -218,7 +218,7 @@ export function newGoalId(): string {
   });
 }
 
-/** Texto do resultado: "Vermelho 2 x 2 Preto · pênaltis: Vermelho". */
+/** Texto do resultado: "Laranja 2 x 2 Preto · pênaltis: Laranja". */
 export function gameResultText(game: Pick<LiveGame, "homeTeamId" | "awayTeamId" | "homeScore" | "awayScore" | "penaltyWinnerTeamId">, colorOf: (id: string) => string) {
   const base = `${colorOf(game.homeTeamId)} ${game.homeScore} x ${game.awayScore} ${colorOf(game.awayTeamId)}`;
   return game.penaltyWinnerTeamId ? `${base} · pênaltis: ${colorOf(game.penaltyWinnerTeamId)}` : base;

@@ -1,21 +1,20 @@
 "use client";
 
-import { staggerDelayMs } from "@/lib/motion";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { WhatsAppSummary } from "@/components/WhatsAppSummary";
-import { AdminEmpty, AdminError, AdminLoading, AdminNotice, StatusBadge } from "@/components/admin/AdminCard";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
-import { RoundStepper } from "@/components/admin/RoundStepper";
-import { focusRing, inputClass, primaryButton, secondaryButton } from "@/components/admin/ui";
-import { api, Draw, DrawTeam, MatchDetail } from "@/lib/api";
+import { focusRing, inputClass } from "@/components/admin/ui";
+import { Icon, type IconName } from "@/components/icons/Icon";
+import { Button, buttonClass, Card, ConfirmDialog, EmptyState, ScreenTitle, SkeletonCard, StatusBadge, TeamDot, useToast } from "@/components/ui";
+import { api, type Draw, type DrawTeam, type MatchDetail } from "@/lib/api";
+import { buildWhatsAppSummary } from "@/lib/matchSummary";
+import { cascadeDelays } from "@/lib/motion";
 import { playerDisplayName } from "@/lib/playerDisplayName";
 import { deriveRoundStep, MIN_PLAYERS_TO_DRAW } from "@/lib/roundStep";
 import {
   buildTeamsSummary,
   formatScore,
   isGoalkeeper,
-  lineRange,
   nextSwapSelection,
   orderedMembers,
   ratingBarPercent,
@@ -27,8 +26,10 @@ import { matchStatusLabel, useSession } from "@/lib/useSession";
 
 type Selected = { playerProfileId: string; teamId: string; role: string; name: string; color: string } | null;
 
+/** Sorteio 3 cores: equilíbrio da linha, troca em dois toques e revelação em cascata dos três times. */
 export default function SorteioPage() {
   const { group, isAdmin } = useSession();
+  const toast = useToast();
   const [match, setMatch] = useState<MatchDetail | null>(null);
   const [draw, setDraw] = useState<Draw | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -36,7 +37,7 @@ export default function SorteioPage() {
   const [selected, setSelected] = useState<Selected>(null);
   /** Troca proposta pelo segundo toque: só grava após "Confirmar troca". */
   const [pending, setPending] = useState<SwapPreview | null>(null);
-  const confirmSwapRef = useRef<HTMLButtonElement>(null);
+  const [redoOpen, setRedoOpen] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -69,11 +70,6 @@ export default function SorteioPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [selected, pending]);
 
-  // A prévia da troca recebe o foco para o teclado e o leitor de tela.
-  useEffect(() => {
-    if (pending) confirmSwapRef.current?.focus();
-  }, [pending]);
-
   async function run(action: () => Promise<Draw | null>, success: string) {
     setBusy(true);
     setMsg(null);
@@ -94,6 +90,12 @@ export default function SorteioPage() {
   }
 
   const locked = draw?.isLocked ?? false;
+  const confirmedCount = match?.confirmed.length ?? 0;
+  const drawConfirmed = draw?.status === "Confirmed";
+  const step = match
+    ? deriveRoundStep({ status: match.match.status, confirmedCount: match.match.confirmedCount, draw })
+    : deriveRoundStep({ status: null, confirmedCount: 0, draw: null });
+  const startCta = step.cta?.kind === "transition" && step.cta.to === "InProgress" ? step.cta : null;
 
   function pick(team: DrawTeam, playerProfileId: string, role: string, name: string) {
     if (!draw || !match || locked || busy || pending) return;
@@ -114,162 +116,162 @@ export default function SorteioPage() {
     );
   }
 
-  const step = match
-    ? deriveRoundStep({ status: match.match.status, confirmedCount: match.match.confirmedCount, draw })
-    : deriveRoundStep({ status: null, confirmedCount: 0, draw: null });
-  const teamsText = draw ? buildTeamsSummary(draw) : null;
+  function redoDraw() {
+    if (!match) return;
+    setRedoOpen(false);
+    run(() => api.createDraw(match.match.id, seed.trim() || undefined), "Sorteio gerado. Revise antes de confirmar.");
+  }
+
+  async function copyList() {
+    if (!match) return;
+    const text = buildWhatsAppSummary(match, {
+      link: `${window.location.origin}/partida`,
+      now: new Date(),
+      timeZone: group?.timeZoneId ?? "America/Sao_Paulo",
+      teams: draw ? buildTeamsSummary(draw) : null,
+    });
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.show("Lista copiada. Cole no grupo do WhatsApp.", "success");
+    } catch {
+      toast.show("Não foi possível copiar automaticamente. Selecione o texto no resumo.", "error");
+    }
+  }
+
+  type PrimaryAction = { label: string; disabled: boolean; icon?: IconName; trailingIcon?: IconName; onClick: () => void };
+  let primary: PrimaryAction | null = null;
+  if (match && !locked) {
+    if (!draw) {
+      primary = {
+        label: "Sortear times",
+        icon: "shuffle",
+        disabled: busy || confirmedCount < MIN_PLAYERS_TO_DRAW,
+        onClick: () => run(() => api.createDraw(match.match.id, seed.trim() || undefined), "Sorteio gerado. Revise antes de confirmar."),
+      };
+    } else if (!drawConfirmed) {
+      primary = {
+        label: "Confirmar escalação",
+        icon: "check",
+        disabled: busy || !draw.canConfirm || draw.rosterChanged,
+        onClick: () => run(() => api.confirmDraw(match.match.id, draw.id), "Escalação confirmada."),
+      };
+    } else {
+      primary = {
+        label: "Iniciar partida",
+        trailingIcon: "arrow_forward",
+        disabled: busy || !startCta,
+        onClick: () =>
+          run(async () => {
+            await api.transitionMatch(match.match.id, "InProgress");
+            return null;
+          }, "Partida iniciada. O elenco está congelado."),
+      };
+    }
+  }
+
+  const badge = draw ? (
+    <StatusBadge tone={draw.rosterChanged ? "warning" : drawConfirmed ? "success" : "warning"}>
+      {draw.rosterChanged ? "Escalação desatualizada" : drawConfirmed ? "Confirmado" : "Não confirmado"}
+    </StatusBadge>
+  ) : match ? (
+    <StatusBadge tone="info">{matchStatusLabel(match.match.status)}</StatusBadge>
+  ) : null;
 
   return (
-    <AdminShell
-      moduleId="sorteio"
-      title="Sorteio 3 Cores"
-      description="Vermelho, Preto e Verde. Primeiro equilibra a linha; depois, os goleiros. Goleiro forte não compensa linha fraca."
-    >
-      {!loaded ? (
-        <AdminLoading label="Carregando sorteio…" />
-      ) : (
-        <>
-          <RoundStepper
-            state={step}
-            busy={busy}
-            hideCtaOn="/admin/sorteio"
-            onTransition={(to) =>
-              match &&
-              run(async () => {
-                await api.transitionMatch(match.match.id, to);
-                return null;
-              }, "Partida iniciada. O elenco está congelado.")
-            }
-          />
-          {msg ? <AdminError>{msg}</AdminError> : null}
-          {notice ? <AdminNotice>{notice}</AdminNotice> : null}
+    <AdminShell moduleId="sorteio" title="">
+      <div className="flex flex-col gap-4">
+        <header className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <ScreenTitle overline="ETAPA 2 DE 4 · SORTEIO" title="SORTEIO" highlight="3 CORES" />
+            {badge}
+          </div>
+          <p className="text-caption text-fg-muted">
+            {confirmedCount} confirmados · Primeiro equilibra a linha, depois os goleiros. Toque em dois jogadores para trocar.
+          </p>
+        </header>
 
-          {!match ? (
-            <AdminEmpty
-              action={
-                <Link href="/partida" className={primaryButton}>
+        {msg ? <Notice tone="danger">{msg}</Notice> : null}
+        {notice ? <Notice tone="success">{notice}</Notice> : null}
+
+        {!loaded ? (
+          <SkeletonCard lines={6} label="Carregando sorteio" />
+        ) : (
+          <>
+            {!match ? (
+              <EmptyState icon="calendar_month" title="Nenhuma partida disponível para sortear">
+                <Link href="/partida" className={buttonClass("primary")}>
                   Criar partida
                 </Link>
-              }
-            >
-              Nenhuma partida disponível para sortear.
-            </AdminEmpty>
-          ) : (
-            <div className="flex flex-col gap-lg">
-              <section aria-labelledby="controle-titulo" className="rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 id="controle-titulo" className="text-headline-md">
-                    {match.match.title || "Partida"}
-                  </h2>
-                  <StatusBadge tone="info">
-                    {match.confirmed.length} confirmados · {matchStatusLabel(match.match.status)}
-                  </StatusBadge>
-                </div>
-                {locked ? (
-                  <p className="mt-sm text-body-md">Partida em andamento ou encerrada: o elenco sorteado está preservado e não pode mais ser alterado.</p>
+              </EmptyState>
+            ) : (
+              <>
+                <Card className="flex flex-col gap-3">
+                  {locked ? (
+                    <p className="flex items-start gap-2 text-body text-fg-secondary">
+                      <Icon name="lock" className="mt-0.5 shrink-0 text-fg-muted" />
+                      Partida em andamento ou encerrada: o elenco sorteado está preservado e não pode mais ser alterado.
+                    </p>
+                  ) : null}
+                  {primary ? (
+                    <Button fullWidth variant="primary" icon={primary.icon} trailingIcon={primary.trailingIcon} disabled={primary.disabled} loading={busy} onClick={primary.onClick}>
+                      {primary.label}
+                    </Button>
+                  ) : null}
+                  {primary?.label === "Iniciar partida" && primary.disabled && !busy && !locked ? (
+                    <p className="text-caption text-fg-muted">
+                      {draw?.rosterChanged ? "Refaça o sorteio para liberar o início da partida." : step.blocker ?? "Confirme a escalação para liberar o início da partida."}
+                    </p>
+                  ) : null}
+                  {draw ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button variant="secondary" icon="content_copy" disabled={busy} onClick={copyList}>
+                        Copiar lista
+                      </Button>
+                      <Button variant="secondary" icon="shuffle" disabled={busy || locked} onClick={() => setRedoOpen(true)}>
+                        Refazer
+                      </Button>
+                    </div>
+                  ) : null}
+                </Card>
+
+                {!draw ? (
+                  <EmptyState icon="shuffle" title="Nenhum sorteio ainda">
+                    Toque em “Sortear times” para gerar a prévia dos três times.
+                  </EmptyState>
                 ) : (
-                  <div className="mt-md flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
-                    <label className="flex flex-col gap-1 text-label-md">
-                      Semente (opcional, para repetir um sorteio)
-                      <input
-                        className={`${inputClass} w-full sm:w-56`}
-                        value={seed}
-                        maxLength={80}
-                        onChange={(e) => setSeed(e.target.value)}
-                        placeholder="gerada automaticamente"
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      disabled={busy || match.confirmed.length < MIN_PLAYERS_TO_DRAW}
-                      className={draw ? secondaryButton : primaryButton}
-                      onClick={() => run(() => api.createDraw(match.match.id, seed.trim() || undefined), "Sorteio gerado. Revise antes de confirmar.")}
-                    >
-                      {draw ? "Refazer sorteio" : "Sortear times"}
-                    </button>
-                    {draw && draw.status !== "Confirmed" ? (
-                      <button
-                        type="button"
-                        disabled={busy || !draw.canConfirm}
-                        className={primaryButton}
-                        onClick={() => run(() => api.confirmDraw(match.match.id, draw.id), "Escalação confirmada.")}
-                      >
-                        Confirmar escalação
-                      </button>
-                    ) : null}
-                  </div>
+                  <DrawReview draw={draw} selected={selected} locked={locked || busy} onPick={pick} onCancelSelection={() => setSelected(null)} />
                 )}
-                {match.confirmed.length < MIN_PLAYERS_TO_DRAW ? (
-                  <p className="mt-sm text-body-md text-on-surface-variant">São necessários ao menos {MIN_PLAYERS_TO_DRAW} confirmados para sortear.</p>
-                ) : null}
-              </section>
 
-              {!draw ? (
-                <AdminEmpty>Nenhum sorteio ainda. Toque em “Sortear times” para gerar a prévia.</AdminEmpty>
-              ) : (
-                <DrawReview draw={draw} selected={selected} locked={locked || busy} onPick={pick} />
-              )}
+                <SeedAudit draw={draw} seed={seed} onSeedChange={setSeed} />
+              </>
+            )}
+          </>
+        )}
+      </div>
 
-              {draw && teamsText ? (
-                <WhatsAppSummary
-                  detail={match}
-                  teams={teamsText}
-                  timeZone={group?.timeZoneId ?? "America/Sao_Paulo"}
-                  title="Escalação para o WhatsApp"
-                  description="Lista e times confirmados, só com nomes e quem vai no gol. Sem telefone, nota ou pagamento."
-                />
-              ) : draw ? (
-                <p className="text-body-md text-on-surface-variant">O resumo com a escalação fica disponível depois de confirmar o sorteio.</p>
-              ) : null}
-            </div>
-          )}
+      <ConfirmDialog open={redoOpen} title="Refazer o sorteio?" confirmLabel="Refazer" busy={busy} onConfirm={redoDraw} onCancel={() => setRedoOpen(false)}>
+        <p>
+          {draw?.status === "Confirmed"
+            ? "A escalação confirmada volta a prévia e precisa ser confirmada de novo antes de iniciar a partida."
+            : "O sorteio atual será substituído por um novo."}
+        </p>
+        <p className="mt-2 text-caption text-fg-muted">Semente em uso: {draw?.seed ?? "gerada automaticamente"}.</p>
+      </ConfirmDialog>
 
-          {pending ? (
-            <div
-              role="dialog"
-              aria-modal="false"
-              aria-labelledby="troca-titulo"
-              aria-describedby="troca-detalhe"
-              className="fixed inset-x-0 top-16 z-40 mx-auto flex w-[calc(100%-2rem)] max-w-xl flex-col gap-2 rounded-xl border-2 border-pitch-green-container bg-surface-container-lowest p-3 shadow-elevation-3 animate-rise-in"
-            >
-              <p id="troca-titulo" className="text-body-md font-semibold">
-                Prévia da troca
-              </p>
-              <ul id="troca-detalhe" className="list-disc pl-5 text-body-md">
-                {pending.moves.map((m) => (
-                  <li key={m}>{m}.</li>
-                ))}
-              </ul>
-              {pending.invalidatesConfirmation ? (
-                <p role="alert" className="rounded-lg border border-amber-700 bg-amber-50 p-2 text-body-md text-amber-900">
-                  A escalação está confirmada. Ao trocar, ela volta a prévia e precisa ser confirmada de novo antes de iniciar a partida.
-                </p>
-              ) : null}
-              <div className="flex flex-wrap gap-2">
-                <button ref={confirmSwapRef} type="button" disabled={busy} onClick={confirmSwap} className={primaryButton}>
-                  Confirmar troca
-                </button>
-                <button type="button" onClick={() => setPending(null)} className={secondaryButton}>
-                  Cancelar
-                </button>
-              </div>
-            </div>
-          ) : selected ? (
-            <div
-              role="status"
-              aria-live="polite"
-              className="fixed inset-x-0 top-16 z-40 mx-auto flex w-[calc(100%-2rem)] max-w-xl flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-pitch-green-container bg-surface-container-lowest p-3 shadow-elevation-3 animate-rise-in"
-            >
-              <p className="text-body-md">
-                Trocando <strong>{playerDisplayName(selected.name)}</strong> ({selected.color}). Toque no jogador de destino para ver a prévia da troca.
-              </p>
-              <button type="button" onClick={() => setSelected(null)} className={secondaryButton}>
-                Cancelar
-              </button>
-            </div>
-          ) : null}
-        </>
-      )}
+      <ConfirmDialog open={pending !== null} title="Prévia da troca" confirmLabel="Confirmar troca" busy={busy} onConfirm={confirmSwap} onCancel={() => setPending(null)}>
+        {pending ? (
+          <ul className="list-disc pl-5">
+            {pending.moves.map((m) => (
+              <li key={m}>{m}.</li>
+            ))}
+          </ul>
+        ) : null}
+        {pending?.invalidatesConfirmation ? (
+          <p role="alert" className="mt-2 rounded-control bg-warning-bg p-2 text-caption text-warning">
+            A escalação está confirmada. Ao trocar, ela volta a prévia e precisa ser confirmada de novo antes de iniciar a partida.
+          </p>
+        ) : null}
+      </ConfirmDialog>
     </AdminShell>
   );
 }
@@ -279,31 +281,26 @@ function DrawReview({
   selected,
   locked,
   onPick,
+  onCancelSelection,
 }: {
   draw: Draw;
   selected: Selected;
   locked: boolean;
   onPick: (team: DrawTeam, playerProfileId: string, role: string, name: string) => void;
+  onCancelSelection: () => void;
 }) {
   const teams = [...draw.teams].sort((a, b) => a.sortOrder - b.sortOrder);
-  return (
-    <section aria-labelledby="escalacao-titulo" className="flex flex-col gap-md">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="escalacao-titulo" className="flex items-center gap-2 text-headline-md">
-          {draw.status === "Confirmed" ? "Escalação confirmada" : "Prévia do sorteio"}
-          <StatusBadge tone={draw.status === "Confirmed" && !draw.rosterChanged ? "success" : "warning"}>
-            {draw.status === "Confirmed" && !draw.rosterChanged ? "Confirmado" : "Não confirmado"}
-          </StatusBadge>
-        </h2>
-        <p className="text-label-md text-on-surface-variant">
-          Semente {draw.seed} · {draw.algorithmVersion ?? "sorteio antigo"}
-        </p>
-      </div>
+  const delays = cascadeDelays(teams.length);
 
+  return (
+    <div className="flex flex-col gap-4">
       {draw.rosterChanged ? (
-        <div role="alert" className="rounded-lg border border-error bg-error-container p-3 text-on-error-container">
-          <p className="font-semibold">A lista mudou depois do sorteio. Refaça o sorteio antes de confirmar.</p>
-          <ul className="mt-1 list-disc pl-5">
+        <div role="alert" className="rounded-card border border-danger/40 bg-danger-bg p-3 text-danger">
+          <p className="flex items-center gap-2 text-body-strong">
+            <Icon name="warning" />
+            A lista mudou depois do sorteio. Refaça o sorteio antes de confirmar.
+          </p>
+          <ul className="mt-1 list-disc pl-5 text-body">
             {draw.rosterChanges.map((c) => (
               <li key={c}>{c}</li>
             ))}
@@ -311,9 +308,12 @@ function DrawReview({
         </div>
       ) : null}
       {draw.blockers.length > 0 ? (
-        <div role="alert" className="rounded-lg bg-error-container p-3 text-on-error-container">
-          <p className="font-semibold">Não é possível confirmar:</p>
-          <ul className="mt-1 list-disc pl-5">
+        <div role="alert" className="rounded-card border border-danger/40 bg-danger-bg p-3 text-danger">
+          <p className="flex items-center gap-2 text-body-strong">
+            <Icon name="warning" />
+            Não é possível confirmar:
+          </p>
+          <ul className="mt-1 list-disc pl-5 text-body">
             {draw.blockers.map((b) => (
               <li key={b}>{b}</li>
             ))}
@@ -321,134 +321,163 @@ function DrawReview({
         </div>
       ) : null}
       {draw.warnings.length > 0 ? (
-        <ul className="rounded-lg border border-amber-700 bg-amber-50 p-3 text-body-md text-amber-900">
+        <ul className="rounded-card border border-warning/40 bg-warning-bg p-3 text-body text-warning">
           {draw.warnings.map((w) => (
             <li key={w}>Atenção: {w}</li>
           ))}
         </ul>
       ) : null}
 
-      <BalanceComparator draw={draw} teams={teams} />
+      <BalanceCard draw={draw} teams={teams} />
 
-      {!locked ? (
-        <p className="text-body-md text-on-surface-variant">
-          Troca: toque em um jogador e depois em outro de outro time (ou no goleiro do mesmo time); confira a prévia e toque em
-          “Confirmar troca”. Só quem é apto ao gol pode assumir o gol. Esc ou “Cancelar” desfaz.
-        </p>
-      ) : null}
+      {selected ? <SwapBanner selected={selected} onCancel={onCancelSelection} /> : null}
 
-      <div className="grid gap-md md:grid-cols-3">
-        {teams.map((team) => {
-          const style = teamStyle(team);
-          return (
-            <section key={team.id} aria-label={`Time ${style.label}`} className={`rounded-xl border-2 ${style.border} bg-surface-container-lowest p-md`}>
-              <h3 className="flex items-center gap-2 text-headline-md">
-                <span aria-hidden="true" className={`inline-block h-4 w-4 rounded-full ${style.swatch}`} />
-                {style.label}
-              </h3>
-              <ul className="mt-sm flex flex-col gap-1">
-                {orderedMembers(team).map((m, idx) => {
-                  const isSelected = selected?.playerProfileId === m.playerProfileId;
-                  const name = playerDisplayName(m.displayName);
-                  return (
-                    // Times sorteados: cascata de 40 ms limitada para terminar em ≤ 300 ms; sem cascata com menos movimento.
-                    <li key={m.playerProfileId} className="animate-rise-in" style={{ animationDelay: `${staggerDelayMs(idx)}ms` }}>
-                      <button
-                        type="button"
-                        disabled={locked}
-                        aria-pressed={isSelected}
-                        aria-label={`${name}, ${isGoalkeeper(m) ? "goleiro" : "linha"} do ${style.label}${isSelected ? ", selecionado para troca" : ""}`}
-                        onClick={() => onPick(team, m.playerProfileId, m.role, m.displayName)}
-                        className={`flex min-h-11 w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-body-md ${
-                          isSelected ? "border-2 border-pitch-green-container bg-secondary-container font-semibold" : "border-outline-variant"
-                        } disabled:cursor-default ${focusRing}`}
-                      >
-                        <span>
-                          {isGoalkeeper(m) ? <strong className="mr-1 text-label-md">GOL</strong> : null}
-                          {name}
-                        </span>
-                        <span className="text-label-md text-on-surface-variant">
-                          {isGoalkeeper(m) ? `gol ${formatScore(m.goalkeeperRating)}` : `linha ${formatScore(m.skillRating)}`}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          );
-        })}
-      </div>
-    </section>
+      <section aria-label="Times do sorteio" className="flex flex-col gap-3">
+        {teams.map((team, index) => (
+          <TeamCard key={team.id} team={team} delay={delays[index] ?? 0} selectedId={selected?.playerProfileId ?? null} locked={locked} onPick={onPick} />
+        ))}
+      </section>
+    </div>
   );
 }
 
-/** Comparador de equilíbrio: linha (qtd, soma, média, amplitude) separada do gol, barras em escala fixa 0–10. */
-function BalanceComparator({ draw, teams }: { draw: Draw; teams: DrawTeam[] }) {
+/** Comparador de equilíbrio: média de linha por time (barra em escala fixa 0–10) e diferença das médias. */
+function BalanceCard({ draw, teams }: { draw: Draw; teams: DrawTeam[] }) {
   return (
-    <section aria-labelledby="equilibrio-titulo" className="flex flex-col gap-sm">
-      <h3 id="equilibrio-titulo" className="text-headline-md">
-        Equilíbrio
-      </h3>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Metric label="Linha: diferença das médias" value={formatScore(draw.lineAverageSpread, 2)} />
-        <Metric label="Linha: diferença das somas" value={formatScore(draw.lineSumSpread)} />
-        <Metric label="Goleiros escalados" value={`${draw.goalkeepersAssigned} de ${draw.teams.length}`} />
-        <Metric label="Goleiros: diferença das notas" value={formatScore(draw.goalkeeperSpread)} />
-      </dl>
-      <div className="grid gap-sm md:grid-cols-3">
+    <Card className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-subtitle text-fg">Equilíbrio da linha</h2>
+        <span className="text-caption text-success">Dif. médias: {formatScore(draw.lineAverageSpread, 2)}</span>
+      </div>
+      <ul className="flex flex-col gap-2">
         {teams.map((team) => {
           const style = teamStyle(team);
-          const range = lineRange(team);
           return (
-            <div key={team.id} className={`rounded-xl border-2 border-t-8 ${style.border} bg-surface-container-lowest p-md`}>
-              <p className="flex items-center gap-2 text-body-lg font-semibold">
-                <span aria-hidden="true" className={`inline-block h-3 w-3 rounded-full ${style.swatch}`} />
-                {style.label}
-              </p>
-              <p className="mt-sm text-label-md uppercase text-on-surface-variant">Linha</p>
-              <div className="mt-1 flex items-baseline justify-between gap-2">
-                <span className="text-headline-md">{formatScore(team.lineAverage, 2)}</span>
-                <span className="text-label-md text-on-surface-variant">média</span>
-              </div>
+            <li key={team.id} className="flex items-center gap-3">
+              <TeamDot team={team} size={10} className="w-24 shrink-0 text-label" />
               <div
                 role="meter"
                 aria-label={`Média de linha do ${style.label}`}
                 aria-valuemin={0}
                 aria-valuemax={10}
                 aria-valuenow={team.lineAverage ?? 0}
-                className="mt-1 h-2 w-full rounded-full bg-surface-container"
+                className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-subtle"
               >
-                <div className={`h-2 rounded-full ${style.swatch}`} style={{ width: `${ratingBarPercent(team.lineAverage)}%` }} />
+                <div className={`h-full rounded-full ${style.swatch}`} style={{ width: `${ratingBarPercent(team.lineAverage)}%` }} />
               </div>
-              <p className="mt-1 text-label-md text-on-surface-variant">
-                {team.lineCount} na linha · soma {formatScore(team.lineSum)}
-                {range ? ` · de ${formatScore(range.min)} a ${formatScore(range.max)}` : ""}
-              </p>
-              <p className="mt-sm text-label-md uppercase text-on-surface-variant">Gol</p>
-              <p className="text-body-md">
-                {team.goalkeeperName ? (
-                  <>
-                    {playerDisplayName(team.goalkeeperName)} · nota {formatScore(team.goalkeeperRating)}
-                  </>
-                ) : (
-                  "Sem goleiro (rodízio)"
-                )}
-              </p>
-            </div>
+              <span className="w-12 shrink-0 text-right font-display text-subtitle tabular-nums text-fg">{formatScore(team.lineAverage, 2)}</span>
+            </li>
           );
         })}
-      </div>
-      <p className="text-label-md text-on-surface-variant">Barras em escala fixa de 0 a 10. Diferenças pequenas são normais; notas são estimativas.</p>
-    </section>
+      </ul>
+    </Card>
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+function TeamCard({
+  team,
+  delay,
+  selectedId,
+  locked,
+  onPick,
+}: {
+  team: DrawTeam;
+  delay: number;
+  selectedId: string | null;
+  locked: boolean;
+  onPick: (team: DrawTeam, playerProfileId: string, role: string, name: string) => void;
+}) {
+  const style = teamStyle(team);
+  // O Preto usa a borda sutil do card; Laranja e Verde ganham a borda na cor do time.
+  const border = team.color === "Preto" ? "" : style.border;
   return (
-    <div className="rounded-lg bg-surface-container-low px-3 py-2">
-      <dt className="text-label-md text-on-surface-variant">{label}</dt>
-      <dd className="text-headline-md">{value}</dd>
+    <Card as="article" aria-label={`Time ${style.label}`} className={`fa-cascade-item flex flex-col gap-3 ${border}`} style={{ animationDelay: `${delay}ms` }}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-subtitle text-fg">
+          <TeamDot team={team} size={12} showLabel={false} />
+          {style.label}
+        </h3>
+        <span className="text-caption text-fg-muted tabular-nums">
+          {team.lineCount} na linha · média {formatScore(team.lineAverage, 2)}
+        </span>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {orderedMembers(team).map((m) => {
+          const isSelected = selectedId === m.playerProfileId;
+          const name = playerDisplayName(m.displayName);
+          return (
+            <button
+              key={m.playerProfileId}
+              type="button"
+              disabled={locked}
+              aria-pressed={isSelected}
+              aria-label={`${name}, ${isGoalkeeper(m) ? "goleiro" : "linha"} do ${style.label}${isSelected ? ", selecionado para troca" : ""}`}
+              onClick={() => onPick(team, m.playerProfileId, m.role, m.displayName)}
+              className={`flex min-h-touch w-full items-center justify-between gap-2 rounded-control border px-3 py-2 text-left transition-colors duration-fast ease-standard disabled:cursor-default disabled:opacity-60 ${
+                isSelected ? "border-action bg-selected" : "border-line-subtle bg-subtle hover:bg-raised"
+              } ${focusRing}`}
+            >
+              <span className="min-w-0 text-body-strong text-fg">{name}</span>
+              <span className={`shrink-0 tabular-nums ${isGoalkeeper(m) ? "text-overline uppercase text-fg-brand" : "text-caption text-fg-muted"}`}>
+                {isGoalkeeper(m) ? `GOL ${formatScore(m.goalkeeperRating)}` : formatScore(m.skillRating)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
+function SwapBanner({ selected, onCancel }: { selected: NonNullable<Selected>; onCancel: () => void }) {
+  return (
+    <div role="status" aria-live="polite" className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-action/50 bg-selected px-3 py-2">
+      <div className="flex min-w-0 flex-col">
+        <span className="text-caption text-fg-brand">Selecione outro jogador para trocar</span>
+        <span className="text-label text-fg-secondary">
+          Trocando {playerDisplayName(selected.name)} ({selected.color})
+        </span>
+      </div>
+      <button type="button" onClick={onCancel} className={`min-h-touch rounded-full px-3 text-label text-fg hover:bg-raised ${focusRing}`}>
+        Cancelar
+      </button>
+    </div>
+  );
+}
+
+function SeedAudit({ draw, seed, onSeedChange }: { draw: Draw | null; seed: string; onSeedChange: (value: string) => void }) {
+  return (
+    <details className="rounded-card border border-line-subtle bg-subtle px-4 py-3">
+      <summary className={`flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-label text-fg-secondary ${focusRing}`}>
+        <span>Semente do sorteio ({draw?.seed ?? "opcional"})</span>
+        <Icon name="expand_more" className="text-fg-muted" />
+      </summary>
+      <div className="flex flex-col gap-2 pt-3">
+        <label className="flex flex-col gap-1 text-label text-fg-secondary">
+          Semente (opcional, para repetir um sorteio)
+          <input
+            className={inputClass}
+            value={seed}
+            maxLength={80}
+            onChange={(e) => onSeedChange(e.target.value)}
+            placeholder="gerada automaticamente"
+          />
+        </label>
+        <p className="text-caption text-fg-muted">
+          {draw ? `Algoritmo ${draw.algorithmVersion ?? "sorteio antigo"}. A semente fica registrada para auditoria.` : "A semente fica registrada para auditoria do sorteio."}
+        </p>
+      </div>
+    </details>
+  );
+}
+
+function Notice({ tone, children }: { tone: "danger" | "warning" | "success"; children: ReactNode }) {
+  const style =
+    tone === "danger" ? "border-danger/40 bg-danger-bg text-danger" : tone === "warning" ? "border-warning/40 bg-warning-bg text-warning" : "border-success/40 bg-success-bg text-success";
+  return (
+    <div role={tone === "success" ? "status" : "alert"} className={`flex items-start gap-2 rounded-card border p-3 text-body ${style}`}>
+      <Icon name={tone === "success" ? "check_circle" : "warning"} className="mt-0.5 shrink-0" />
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }

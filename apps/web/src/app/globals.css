@@ -8,69 +8,82 @@
  * Telas usam os nomes semânticos; os nomes Material 3 antigos continuam como aliases.
  */
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 
   /* Primitivos */
-  --green-950: #002d1f;
-  --green-800: #065f46;
-  --green-700: #15803d;
-  --green-600: #16a34a;
-  --green-100: #dcfce7;
-  --ink-900: #0b1c30;
-  --neutral-900: #171717;
-  --gray-700: #404944;
-  --slate-600: #586377;
-  --gray-500: #707974;
-  --gray-450: #848e8a;
-  --gray-400: #9ca3af;
-  --gray-300: #bfc9c2;
+  --ink-1000: #050506;
+  --ink-950: #0a0a0b;
+  --ink-900: #121214;
+  --ink-850: #1c1c20;
+  --ink-800: #27272c;
+  --ink-700: #3a3a41;
+  --ink-600: #6e6e78;
+  --gray-500: #8a8a94;
+  --gray-400: #a1a1aa;
+  --gray-300: #c8c8d0;
+  --gray-200: #d4d4d8;
+  --gray-50: #f5f5f4;
   --white: #ffffff;
-  --blue-50: #f8f9ff;
-  --blue-100: #eff4ff;
-  --blue-150: #e5eeff;
-  --blue-200: #d5e0f8;
-  --blue-600: #0166d6;
-  --amber-900: #78350f;
-  --amber-700: #b45309;
-  --amber-100: #fef3c7;
-  --amber-50: #fffbeb;
-  --red-600: #dc2626;
-  --red-700: #ba1a1a;
-  --red-900: #93000a;
-  --red-50: #fef2f2;
+  --black: #0a0a0a;
+  --gold-300: #ffdf5e;
+  --gold-500: #ffc20e;
+  --gold-600: #f0a800;
+  --gold-700: #c98500;
+  --gold-950: #2b2105;
+  --orange-400: #ffa94d;
+  --orange-500: #f08c1a;
+  --orange-600: #ff6a13;
+  --orange-950: #2e1b07;
+  --silver-300: #c9cdd2;
+  --green-400: #4ade80;
+  --green-500: #22c55e;
+  --green-950: #0d2617;
+  --red-400: #f87171;
+  --red-500: #dc2626;
+  --red-950: #2d1113;
 
   /* Semânticos */
-  --bg-page: var(--blue-50);
-  --surface: var(--white);
-  --surface-subtle: var(--blue-100);
-  --surface-selected: var(--blue-200);
-  --text-primary: var(--ink-900);
-  --text-secondary: var(--gray-700);
-  --text-muted: var(--slate-600);
-  --text-placeholder: var(--gray-400);
-  --text-on-brand: var(--white);
-  --text-brand: var(--green-800);
-  --border-subtle: var(--gray-300);
-  --border-control: var(--gray-450);
-  --focus-ring: var(--green-700);
-  --action-primary: var(--green-800);
-  --action-primary-pressed: var(--green-950);
-  --action-danger: var(--red-700);
-  --success-text: var(--green-800);
-  --success-bg: var(--green-100);
-  --warning-text: var(--amber-700);
-  --warning-text-strong: var(--amber-900);
-  --warning-bg: var(--amber-100);
-  --warning-subtle: var(--amber-50);
-  --danger-text: var(--red-700);
-  --danger-text-strong: var(--red-900);
-  --danger-bg: var(--red-50);
-  --info-text: var(--blue-600);
-  --info-bg: var(--blue-150);
-  --team-red: var(--red-600);
-  --team-black: var(--neutral-900);
-  --team-green: var(--green-600);
-  --team-green-text: var(--green-700);
+  --bg-page: var(--ink-950);
+  --surface: var(--ink-850);
+  --surface-subtle: var(--ink-900);
+  --surface-raised: var(--ink-800);
+  --surface-selected: var(--gold-950);
+  --text-primary: var(--gray-50);
+  --text-secondary: var(--gray-300);
+  --text-muted: var(--gray-400);
+  --text-placeholder: var(--gray-500);
+  --text-on-brand: var(--ink-1000);
+  --text-on-color: var(--white);
+  --text-brand: var(--gold-500);
+  --border-subtle: var(--ink-700);
+  --border-control: var(--ink-600);
+  --focus-ring: var(--gold-300);
+  --action-primary: var(--gold-500);
+  --action-primary-pressed: var(--gold-600);
+  --action-danger: var(--red-500);
+  --brand-highlight: var(--gold-300);
+  --brand-deep: var(--gold-700);
+  --glow-brand: #ffc20e61;
+  --success-text: var(--green-400);
+  --success-bg: var(--green-950);
+  --warning-text: var(--orange-400);
+  --warning-text-strong: var(--orange-400);
+  --warning-bg: var(--orange-950);
+  --warning-subtle: var(--orange-950);
+  --danger-text: var(--red-400);
+  --danger-text-strong: var(--red-400);
+  --danger-bg: var(--red-950);
+  --info-text: var(--gray-200);
+  --info-bg: var(--ink-800);
+  --team-orange: var(--orange-600);
+  --team-orange-text: var(--orange-400);
+  /* Time vermelho não existe mais (team-colors); aponta para o laranja até a tarefa de cores de time. */
+  --team-black: var(--black);
+  --team-green: var(--green-500);
+  --team-green-text: var(--green-400);
+  --podium-gold: var(--gold-500);
+  --podium-silver: var(--silver-300);
+  --podium-bronze: var(--orange-500);
 
   /* Espaço, raio e toque */
   --space-1: 4px;
@@ -88,17 +101,24 @@
   --touch-game: 56px;
   --icon-md: 20px;
 
-  /* Véu atrás de folhas e diálogos (revisão 27/11) */
-  --scrim: rgba(11, 28, 48, 0.48);
+  /* Véu atrás de folhas e diálogos (tema escuro) */
+  --scrim: #000000a3;
 
-  /* Sombras: no máximo um elevation-2 por tela; cards elevados mantêm borda sutil */
-  --elevation-0: none;
-  --elevation-1: 0 1px 2px rgba(11, 28, 48, 0.06), 0 1px 3px rgba(11, 28, 48, 0.08);
-  --elevation-2: 0 2px 4px rgba(11, 28, 48, 0.06), 0 6px 16px rgba(11, 28, 48, 0.1);
-  --elevation-3: 0 4px 8px rgba(11, 28, 48, 0.08), 0 12px 28px rgba(11, 28, 48, 0.14);
-  --elevation-sheet: 0 -2px 6px rgba(11, 28, 48, 0.06), 0 -12px 32px rgba(11, 28, 48, 0.16);
-  --elevation-bar: 0 -1px 0 rgba(11, 28, 48, 0.08), 0 -4px 12px rgba(11, 28, 48, 0.06);
-  --elevation-bar-top: 0 1px 0 rgba(11, 28, 48, 0.08), 0 4px 12px rgba(11, 28, 48, 0.06);
+  /*
+   * Sombras do design system: no máximo um glow/elevation-2 por tela.
+   * elevation-bar e elevation-bar-top guardam só a sombra; o backdrop-blur
+   * fica em classe utilitária (backdrop-blur-*).
+   */
+  --elevation-0: inset 0 1px 0 #ffffff0a;
+  --elevation-1: 0 12px 28px -8px #00000080, inset 0 1px 0 #ffffff0d;
+  --elevation-2: 0 18px 40px -10px #00000099, 0 0 40px -6px #ffc20e1a;
+  --elevation-3: 0 24px 56px -12px #000000b2, inset 0 1px 0 #ffffff0f;
+  --elevation-sheet: 0 -16px 40px -6px #000000b2, inset 0 1px 0 #ffffff12;
+  --elevation-bar: 0 -10px 30px #0000008c;
+  --elevation-bar-top: 0 8px 24px #00000080;
+  --glow-primary: 0 8px 22px -6px #ffc20e61, inset 0 1px 0 #ffffff73, inset 0 -2px 0 #0000002e;
+  --glow-active: 0 6px 18px -2px #ffc20e73, inset 0 1px 0 #ffffff66;
+  --glow-brand-ring: 0 16px 30px -6px #000000b2, 0 0 24px #ffc20e59;
 
   /* Movimento: o dado muda na hora; a animação só acompanha */
   --duration-instant: 80ms;
@@ -108,6 +128,12 @@
   --duration-exit: 160ms;
   /* Comemoração fora da Súmula (Pix confirmado). Na Súmula nada passa de 300 ms (decisão 27/11). */
   --duration-celebrate: 480ms;
+  /* Loops e cascata (revisão Stitch 12/2026) */
+  --duration-ambient: 2400ms;
+  --duration-shimmer: 1400ms;
+  --duration-stagger: 40ms;
+  /* Luz do estádio do Hero: respira entre 0,24 e 0,34 (0,28 fixo com menos movimento). */
+  --stadium-light-opacity: 0.24;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-enter: cubic-bezier(0, 0, 0, 1);
   --ease-exit: cubic-bezier(0.3, 0, 1, 1);
@@ -159,11 +185,15 @@ body {
   to { transform: translateY(0); opacity: 1; }
 }
 @keyframes fa-toast-in {
-  from { transform: translateY(16px); opacity: 0; }
+  from { transform: translateY(8px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
+@keyframes fa-toast-out {
+  from { transform: translateY(0); opacity: 1; }
+  to { transform: translateY(-4px); opacity: 0; }
+}
 @keyframes fa-menu-in {
-  from { transform: scale(0.96); opacity: 0; }
+  from { transform: scale(0.94); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
 }
 @keyframes fa-check-draw {
@@ -175,11 +205,181 @@ body {
   50% { opacity: 0.3; }
 }
 
+/* Placar eletrônico: o dígito antigo sobe/desce e o novo entra de +10 px com scale 1.12 (≤ 280 ms). */
+@keyframes fa-score-digit-up {
+  from { opacity: 0; transform: translateY(10px) scale(1.12); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes fa-score-digit-down {
+  from { opacity: 0; transform: translateY(-10px) scale(1.12); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Flash na cor do time ao lançar gol; some sozinho em 280 ms. */
+@keyframes fa-team-flash {
+  0% { transform: scale(0.97); box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--team-flash, transparent) 45%, transparent); }
+  40% { transform: scale(1); filter: brightness(1.18); }
+  100% { transform: scale(1); filter: none; box-shadow: inset 0 0 0 999px transparent; }
+}
+
+/* Cascata do sorteio de 3 cores e do pódio: 10 px + scale 0.97, 40 ms entre itens. */
+@keyframes fa-cascade-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Celebração fora da Súmula (Pix confirmado / Concluir dia): ícone até 1.12 e anel até 1.5. */
+@keyframes fa-celebrate-pop {
+  0% { opacity: 0; transform: scale(0.75); }
+  60% { opacity: 1; transform: scale(1.12); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes fa-celebrate-ring {
+  0% { opacity: 0.9; transform: scale(0.6); }
+  100% { opacity: 0; transform: scale(1.5); }
+}
+
+/* Erro de validação: tremor horizontal curto de ±4 px. */
+@keyframes fa-field-shake {
+  0%, 100% { transform: translateX(0); }
+  30% { transform: translateX(-4px); }
+  70% { transform: translateX(4px); }
+}
+
+/* Luz do estádio do Hero: ciclo contínuo entre 0,24 e 0,34. */
+@keyframes fa-stadium-light {
+  0%, 100% { opacity: var(--stadium-light-opacity, 0.24); }
+  50% { opacity: calc(var(--stadium-light-opacity, 0.24) + 0.1); }
+}
+
+/* Skeleton: varredura diagonal discreta em 1400 ms, sem competir com transições de UI. */
+@keyframes fa-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* Ponto de verificação do Pix respirando suave. */
+@keyframes fa-verify-dot {
+  0%, 100% { opacity: 0.45; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+/* Linha do pódio entrando. */
+@keyframes fa-row-move {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Selo de vagas/fila pulsando uma vez (1 → 1.06 → 1). */
+@keyframes fa-pop-bump {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+/* Troca de etapa da Home: crossfade + deslocamento curto de 8 px. */
+@keyframes fa-stage-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Promovido da fila: brilho dourado transitório na borda do card. */
+@keyframes fa-promote-glow {
+  0% { box-shadow: 0 0 0 0 #ffc20e00; }
+  35% { box-shadow: 0 0 0 2px #ffc20e66, 0 0 20px #ffc20e40; }
+  100% { box-shadow: 0 0 0 0 #ffc20e00; }
+}
+
+/* Menos movimento: único movimento permitido, um fade de opacidade de 120 ms. */
+@keyframes fa-reduced-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/*
+ * Classes utilitárias de motion (revisão Stitch 12/2026). Sempre com os tokens de duração/curva;
+ * a classe só escolhe o momento e o keyframe, nunca uma duração solta.
+ */
+@layer components {
+  .fa-score-digit-up {
+    animation: fa-score-digit-up var(--duration-base) var(--ease-enter) both;
+  }
+  .fa-score-digit-down {
+    animation: fa-score-digit-down var(--duration-base) var(--ease-enter) both;
+  }
+  .fa-team-flash {
+    animation: fa-team-flash var(--duration-slow) var(--ease-standard) both;
+  }
+  .fa-cascade-item {
+    animation: fa-cascade-in var(--duration-base) var(--ease-emphasis) both;
+  }
+  .fa-cascade-item:nth-child(2) {
+    animation-delay: calc(var(--duration-stagger) * 1);
+  }
+  .fa-cascade-item:nth-child(3) {
+    animation-delay: calc(var(--duration-stagger) * 2);
+  }
+  /* Teto da Súmula: 100 ms de atraso + 200 ms de animação = 300 ms. */
+  .fa-cascade-item:nth-child(n + 4) {
+    animation-delay: calc(var(--duration-stagger) * 2.5);
+  }
+  .fa-shake {
+    animation: fa-field-shake var(--duration-exit) var(--ease-standard) both;
+  }
+  .fa-skeleton {
+    border-radius: var(--radius-sm);
+    background-color: var(--ink-800);
+    background-image: linear-gradient(90deg, transparent 0%, var(--ink-700) 50%, transparent 100%);
+    background-repeat: no-repeat;
+    background-size: 200% 100%;
+    animation: fa-shimmer var(--duration-shimmer) linear infinite;
+  }
+  .fa-stadium-light {
+    opacity: var(--stadium-light-opacity);
+    animation: fa-stadium-light var(--duration-ambient) ease-in-out infinite;
+  }
+  .fa-verify-dot {
+    animation: fa-verify-dot var(--duration-ambient) ease-in-out infinite;
+  }
+  .fa-toast-in {
+    animation: fa-toast-in var(--duration-base) var(--ease-enter) both;
+  }
+  .fa-toast-out {
+    animation: fa-toast-out var(--duration-exit) var(--ease-exit) both;
+  }
+  .fa-menu-in {
+    transform-origin: top right;
+    animation: fa-menu-in var(--duration-fast) var(--ease-enter) both;
+  }
+  .fa-celebrate {
+    animation: fa-celebrate-pop var(--duration-celebrate) var(--ease-emphasis) both;
+  }
+  .fa-celebrate-ring {
+    animation: fa-celebrate-ring var(--duration-celebrate) var(--ease-emphasis) both;
+  }
+  .fa-stage-in {
+    animation: fa-stage-in var(--duration-slow) var(--ease-emphasis) both;
+  }
+  .fa-promote-glow {
+    animation: fa-promote-glow var(--duration-slow) var(--ease-emphasis) both;
+  }
+  .fa-row-move {
+    animation: fa-row-move var(--duration-base) var(--ease-enter) both;
+  }
+  .fa-pop-bump {
+    animation: fa-pop-bump var(--duration-base) var(--ease-emphasis) both;
+  }
+}
+
 /*
  * Menos movimento (obrigatório). Preserva o bloco anterior (mais completo que o do plano) e o amplia:
  * sem deslocamento, pulso, cascata ou escala; estado e feedback (texto, cor, ícone) continuam visíveis.
  */
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    /* Luz do estádio permanece fixa em 0,28; sem respiração. */
+    --stadium-light-opacity: 0.28;
+  }
   *,
   *::before,
   *::after {
@@ -192,5 +392,59 @@ body {
   }
   .press:active:not(:disabled) {
     transform: none;
+  }
+
+  /*
+   * Todos os momentos de assinatura viram um fade de 120 ms (`duration/fast`), sem deslocamento,
+   * escala, pulso, brilho ou cascata. A regra de classe vence a duração global acima.
+   */
+  .fa-score-digit-up,
+  .fa-score-digit-down,
+  .fa-team-flash,
+  .fa-cascade-item,
+  .fa-shake,
+  .fa-toast-in,
+  .fa-toast-out,
+  .fa-menu-in,
+  .fa-celebrate,
+  .fa-celebrate-ring,
+  .fa-stage-in,
+  .fa-promote-glow,
+  .fa-row-move,
+  .fa-pop-bump {
+    animation: fa-reduced-fade var(--duration-fast) var(--ease-standard) both !important;
+    animation-delay: 0ms !important;
+    transform: none;
+  }
+
+  /* Loops param: skeleton estático e luz do estádio fixa (sem varredura, sem respiração). */
+  .fa-skeleton,
+  .fa-stadium-light,
+  .fa-verify-dot {
+    animation: none !important;
+    transform: none;
+  }
+  .fa-stadium-light {
+    opacity: var(--stadium-light-opacity);
+  }
+}
+
+/* app-navigation / ui-motion: faixa offline desliza do topo; cápsula da barra inferior desliza entre as abas. */
+@keyframes fa-offline-in {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(0); }
+}
+.fa-offline-in {
+  animation: fa-offline-in var(--duration-base) var(--ease-enter) both;
+}
+.fa-nav-capsule {
+  transition: transform var(--duration-base) var(--ease-standard);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fa-offline-in {
+    animation: fa-reduced-fade var(--duration-fast) var(--ease-standard) both;
+  }
+  .fa-nav-capsule {
+    transition: opacity var(--duration-fast) var(--ease-standard);
   }
 }

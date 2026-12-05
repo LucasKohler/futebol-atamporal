@@ -56,6 +56,12 @@ public class Match
     public int Version { get; set; }
     public DateTimeOffset? MonthlyRegistrationOpensAt { get; set; }
     public DateTimeOffset? CasualRegistrationOpensAt { get; set; }
+    /// <summary>registration-openings: data local ("yyyy-MM-dd") da ocorrência da agenda que criou a partida; null se criada à mão.</summary>
+    public string? ScheduleLocalDate { get; set; }
+    /// <summary>Quando o aviso "Lista da pelada liberada" da janela de mensalistas foi enfileirado.</summary>
+    public DateTimeOffset? MonthlyOpenNotifiedAt { get; set; }
+    /// <summary>Quando o aviso da janela de avulsos foi enfileirado.</summary>
+    public DateTimeOffset? CasualOpenNotifiedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? UpdatedAt { get; set; }
 
@@ -248,6 +254,29 @@ public class MatchFeePayment
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+/// <summary>cancellation-fine: multa por sair da lista confirmada depois do horário-limite do dia do jogo.</summary>
+public class CancellationFine
+{
+    public Guid Id { get; set; }
+    public Guid GroupId { get; set; }
+    public FootballGroup Group { get; set; } = null!;
+    public Guid MatchId { get; set; }
+    public Match Match { get; set; } = null!;
+    public Guid PlayerProfileId { get; set; }
+    public PlayerProfile PlayerProfile { get; set; } = null!;
+    public decimal Amount { get; set; }
+    /// <summary>Pending, Paid ou Exempt (dispensada pelo admin). Overdue é calculado pelo vencimento.</summary>
+    public PaymentStatus Status { get; set; } = PaymentStatus.Pending;
+    public PaymentSource PaymentSource { get; set; } = PaymentSource.None;
+    public DateTimeOffset LeftAt { get; set; }
+    public DateTimeOffset DueAt { get; set; }
+    public DateTimeOffset? PaidAt { get; set; }
+    public Guid? WaivedByUserId { get; set; }
+    public string? WaiverReason { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 /// <summary>Tentativa de cobrança Pix no Mercado Pago, separada da obrigação (mensalidade ou diária).</summary>
 public class PixCharge
 {
@@ -261,6 +290,8 @@ public class PixCharge
     public MembershipPayment? MembershipPayment { get; set; }
     public Guid? MatchFeePaymentId { get; set; }
     public MatchFeePayment? MatchFeePayment { get; set; }
+    public Guid? CancellationFineId { get; set; }
+    public CancellationFine? CancellationFine { get; set; }
     public Guid? MatchId { get; set; }
     public Match? Match { get; set; }
     public decimal Amount { get; set; }

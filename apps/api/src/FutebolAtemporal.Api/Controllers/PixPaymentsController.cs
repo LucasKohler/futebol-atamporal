@@ -41,6 +41,22 @@ public class PixPaymentsController : ControllerBase
     public async Task<ActionResult<PixVerifyResultDto>> SimulateApprove(Guid pixChargeId, CancellationToken ct)
         => Ok(await _pix.SimulateApproveAsync(CurrentUserId(), pixChargeId, ct));
 
+    [HttpPost("api/payments/multas/{fineId:guid}/pix")]
+    public async Task<ActionResult<PixChargeDto>> CreateFinePix(Guid fineId, CancellationToken ct)
+        => Ok(await _pix.CreateOrReuseFinePixAsync(CurrentUserId(), fineId, ct));
+
+    [HttpGet("api/groups/{groupId:guid}/matches/{matchId:guid}/fines")]
+    public async Task<ActionResult<IReadOnlyList<AdminFineDto>>> ListFines(Guid groupId, Guid matchId, CancellationToken ct)
+        => Ok(await _pix.ListMatchFinesAsync(CurrentUserId(), groupId, matchId, ct));
+
+    [HttpPost("api/groups/{groupId:guid}/fines/{fineId:guid}/waive")]
+    public async Task<ActionResult<AdminFineDto>> WaiveFine(Guid groupId, Guid fineId, [FromBody] WaiveFineRequest request, CancellationToken ct)
+        => Ok(await _pix.WaiveFineAsync(CurrentUserId(), groupId, fineId, request, ct));
+
+    [HttpPost("api/payments/pix/{pixChargeId:guid}/simulate-expire")]
+    public async Task<ActionResult<PixVerifyResultDto>> SimulateExpire(Guid pixChargeId, CancellationToken ct)
+        => Ok(await _pix.SimulateExpireAsync(CurrentUserId(), pixChargeId, ct));
+
     [HttpGet("api/groups/{groupId:guid}/payments/settings")]
     public async Task<ActionResult<GatewayStatusDto>> GetSettings(Guid groupId, CancellationToken ct)
         => Ok(await _pix.GetPaymentSettingsAsync(CurrentUserId(), groupId, ct));
