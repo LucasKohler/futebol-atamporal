@@ -34,6 +34,7 @@ describe("tokens de movimento (revisão Stitch 12/2026)", () => {
     ["duration-shimmer", "1400ms"],
     ["duration-stagger", "40ms"],
   ])("--%s existe no :root com %s", (name, value) => {
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- nome e valor vêm da tabela fixa deste teste.
     expect(css).toMatch(new RegExp(`--${name}:\\s*${value};`));
   });
 

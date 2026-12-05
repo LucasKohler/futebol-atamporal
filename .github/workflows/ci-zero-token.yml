@@ -164,7 +164,7 @@ jobs:
           echo "gitleaks=$?" >> ci-reports/security/status.env
           docker run --rm -v "$PWD:/src:ro" -v "$PWD/ci-reports/security:/reports" \
             semgrep/semgrep:1.187.0 semgrep scan --config p/default --metrics=off \
-            --exclude references/stitch-export \
+            --exclude 'references/stitch-export*' \
             --error --json --output /reports/semgrep.json /src
           echo "semgrep=$?" >> ci-reports/security/status.env
           docker run --rm -v "$PWD:/src:ro" -v "$PWD/ci-reports/security:/reports" \
