@@ -45,7 +45,7 @@ Validador web: `npm --prefix apps/web ci` (worktree novo) e depois `cd apps/web 
 
 ## 5. Lote 5: telas do admin (gestão)
 
-- [ ] 5.1 [opencode] Central do admin (`08`): sem trilha e sem chips, KPIs com StatCard, stepper, par de botões em uma linha, descrições dos módulos do Stitch sem emoji (Aberturas: "Abertura automática, vagas e multa"; Reordenar fila: "Ordem da fila de espera e promoções"), sem o chip "Modo simulador" no topo. TESTES: cenário "Descrição de módulo da Central". ALVOS: `app/admin/page.tsx`. VALIDADOR: web + par `08`.
+- [x] 5.1 [opencode] Central do admin (`08`): sem trilha e sem chips, KPIs com StatCard, stepper, par de botões em uma linha, descrições dos módulos do Stitch sem emoji (Aberturas: "Abertura automática, vagas e multa"; Reordenar fila: "Ordem da fila de espera e promoções"), sem o chip "Modo simulador" no topo. TESTES: cenário "Descrição de módulo da Central". ALVOS: `app/admin/page.tsx`. VALIDADOR: web + par `08`.
 - [ ] 5.2 [opencode] Elenco (`09`) com celular mascarado. Mensalidades, Diárias e Transações Pix (`10`, `11`, `12`) com chips "Cobranças mensais / Diárias / Pix / Vínculos" e cards do Stitch. Notificações do admin (`14`). ALVOS: `app/admin/elenco`, `app/admin/mensalistas`, `components/admin/pix/*`, `app/admin/notificacoes`. VALIDADOR: web + pares.
 - [ ] 5.3 [opencode] Gerenciar lista (`04a`): contadores, atalhos Aberturas e Reordenar fila, linhas com função e vínculo, e menu "⋯". ALVOS: `app/partida/page.tsx` (ramo do admin), `components/admin/RegistrationControls.tsx`. VALIDADOR: web + par `04a`.
 
