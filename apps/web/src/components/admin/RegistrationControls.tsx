@@ -279,7 +279,7 @@ export function RegistrationControls({ detail: rawDetail, ownId, locked, onChang
     if (locked || version === undefined || !registrationWindows) return null;
     return (
       <div className="flex flex-col items-end gap-1">
-        <button type="button" className={`${textButton} text-fg-brand`} onClick={() => void open("enroll")}>
+        <button type="button" className={`${textButton} text-label text-fg-brand`} onClick={() => void open("enroll")}>
           + Inscrever exceção
         </button>
         {feedback}

@@ -377,6 +377,19 @@ describe("Partida do jogador", () => {
     expect(screen.getByRole("link", { name: /Gerenciar rodada/ }).getAttribute("href")).toBe("/admin");
   });
 
+  it("admin vê o gerenciar lista no padrão do 04a", async () => {
+    setup({ admin: true });
+    await renderPage();
+
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("GERENCIAR LISTA");
+    expect(screen.getByText("LISTA").className).toContain("text-fg-brand");
+    expect(screen.getByLabelText("Buscar na lista ou fila")).toBeTruthy();
+
+    const pair = screen.getByRole("link", { name: "Aberturas" }).parentElement!;
+    expect(pair.className).toContain("grid-cols-2");
+    expect(screen.getByRole("link", { name: "Reordenar fila" }).getAttribute("href")).toBe("/admin/fila");
+  });
+
   it("admin vê os estados vazios quando confirmados e fila vêm nulos", async () => {
     const detail = { ...baseDetail, confirmed: null, waitlist: undefined } as unknown as MatchDetail;
     setup({ detail, admin: true });

@@ -185,6 +185,7 @@ describe("Partida do admin", () => {
 
     expect(screen.getByText("ETAPA 1 DE 4 · LISTA E FILA")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("GERENCIAR LISTA");
+    expect(screen.getByText("LISTA").className).toContain("text-fg-brand");
     expect(screen.getByText("3/3 vagas")).toBeTruthy();
     expect(screen.getByText(/26 de nov\., 20:00 · Arena Pombal/)).toBeTruthy();
 
@@ -198,7 +199,25 @@ describe("Partida do admin", () => {
     expect(screen.getByRole("link", { name: "Sortear 3 cores" }).getAttribute("href")).toBe("/admin/sorteio");
     expect(screen.getByRole("link", { name: "Aberturas" }).getAttribute("href")).toBe("/admin/aberturas");
     expect(screen.getByRole("link", { name: "Reordenar fila" }).getAttribute("href")).toBe("/admin/fila");
-    expect(screen.getByLabelText("Buscar na lista e na fila")).toBeTruthy();
+    expect(screen.getByLabelText("Buscar na lista ou fila")).toBeTruthy();
+  });
+
+  it("segue o 04a: só a fila em dourado e atalhos compactos lado a lado", async () => {
+    await renderAdmin();
+
+    // 04a: CONFIRMADOS e LIVRES no texto primário; NA FILA no dourado do tema.
+    expect(screen.getByText("CONFIRMADOS").parentElement!.querySelector(".text-fg")).toBeTruthy();
+    expect(screen.getByText("LIVRES").parentElement!.querySelector(".text-fg")).toBeTruthy();
+    expect(screen.getByText("NA FILA").parentElement!.querySelector(".text-fg")).toBeNull();
+
+    const aberturas = screen.getByRole("link", { name: "Aberturas" });
+    const pair = aberturas.parentElement!;
+    expect(pair.className).toContain("grid-cols-2");
+    for (const link of [aberturas, screen.getByRole("link", { name: "Reordenar fila" })]) {
+      expect(link.className).toContain("whitespace-nowrap");
+      expect(link.className).toContain("text-label");
+      expect(link.querySelector("svg")?.getAttribute("width")).toBe("18");
+    }
   });
 
   it("numera os confirmados com função e vínculo e a fila com posição ordinal", async () => {

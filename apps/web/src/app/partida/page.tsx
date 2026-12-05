@@ -19,6 +19,7 @@ import { api, Draw, MatchDetail, MatchSummary, type RegistrationPlayer, type Wai
 import { Icon } from "@/components/icons/Icon";
 import {
   Button,
+  ButtonPair,
   buttonClass,
   Card,
   ConfirmDialog,
@@ -674,7 +675,7 @@ function AdminMatchView({
         </div>
         <ScreenTitle title="GERENCIAR" highlight="LISTA" highlightBrand />
         <p className="text-caption text-fg-muted">
-          <span className="text-body-strong text-fg">{match.title || "Partida"}</span>
+          <span>{match.title || "Partida"}</span>
           {" · "}
           {formatWhen(match.startsAt, zone)} · {match.location}
         </p>
@@ -682,8 +683,9 @@ function AdminMatchView({
 
       <Card className="flex flex-col gap-3">
         <div className="grid grid-cols-3 gap-2">
-          <StatCard value={match.confirmedCount} label="CONFIRMADOS" />
-          <StatCard value={match.spotsRemaining} label="LIVRES" />
+          {/* 04a: só a fila usa o dourado; confirmados e vagas ficam no texto primário. */}
+          <StatCard value={<span className="text-fg">{match.confirmedCount}</span>} label="CONFIRMADOS" />
+          <StatCard value={<span className="text-fg">{match.spotsRemaining}</span>} label="LIVRES" />
           <StatCard value={match.waitlistCount} label="NA FILA" />
         </div>
 
@@ -701,53 +703,20 @@ function AdminMatchView({
           </p>
         ) : null}
 
-        <div className="grid grid-cols-2 gap-2">
-          <Link href="/admin/aberturas" className={buttonClass("secondary")}>
+        <ButtonPair>
+          <Link href="/admin/aberturas" className={buttonClass("secondary-compact")}>
             <Icon name="schedule" size={18} />
             Aberturas
           </Link>
-          <Link href="/admin/fila" className={buttonClass("secondary")}>
+          <Link href="/admin/fila" className={buttonClass("secondary-compact")}>
             <Icon name="swap_vert" size={18} />
             Reordenar fila
           </Link>
-        </div>
-      </Card>
-
-      <Card className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-subtitle text-fg">Sua presença</h2>
-          {detail.myStatus === "Confirmed" ? (
-            <StatusBadge tone="success">
-              <Icon name="check_circle" size={14} />
-              Confirmado
-            </StatusBadge>
-          ) : detail.myStatus === "Waitlisted" ? (
-            <StatusBadge tone="warning">
-              Na fila{detail.myWaitlistPosition ? ` · ${detail.myWaitlistPosition}º` : ""}
-            </StatusBadge>
-          ) : (
-            <StatusBadge tone="info">Fora da lista</StatusBadge>
-          )}
-        </div>
-        {frozen ? (
-          <p className="text-caption text-fg-muted">Elenco fechado após o início. Não vai jogar? Avise o admin.</p>
-        ) : null}
-        <div className="flex flex-col gap-2">
-          {canJoin ? (
-            <Button variant="secondary" fullWidth disabled={busy || !canJoinNow} onClick={onJoin}>
-              {windows?.isAdminEarlyBypass ? "Entrar antes na fila" : "Entrar na lista"}
-            </Button>
-          ) : null}
-          {!canJoin && !frozen ? (
-            <Button variant="secondary" fullWidth disabled={busy} onClick={onLeave}>
-              Sair da lista
-            </Button>
-          ) : null}
-        </div>
+        </ButtonPair>
       </Card>
 
       <AdminSearch
-        label="Buscar na lista e na fila"
+        label="Buscar na lista ou fila"
         placeholder="Nome ou apelido"
         value={query}
         onChange={onQueryChange}
@@ -852,6 +821,40 @@ function AdminMatchView({
           </ol>
         )}
       </section>
+
+      {/* Card do app (não existe no 04a): fica depois das listas para o topo seguir o Stitch. */}
+      <Card className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-subtitle text-fg">Sua presença</h2>
+          {detail.myStatus === "Confirmed" ? (
+            <StatusBadge tone="success">
+              <Icon name="check_circle" size={14} />
+              Confirmado
+            </StatusBadge>
+          ) : detail.myStatus === "Waitlisted" ? (
+            <StatusBadge tone="warning">
+              Na fila{detail.myWaitlistPosition ? ` · ${detail.myWaitlistPosition}º` : ""}
+            </StatusBadge>
+          ) : (
+            <StatusBadge tone="info">Fora da lista</StatusBadge>
+          )}
+        </div>
+        {frozen ? (
+          <p className="text-caption text-fg-muted">Elenco fechado após o início. Não vai jogar? Avise o admin.</p>
+        ) : null}
+        <div className="flex flex-col gap-2">
+          {canJoin ? (
+            <Button variant="secondary" fullWidth disabled={busy || !canJoinNow} onClick={onJoin}>
+              {windows?.isAdminEarlyBypass ? "Entrar antes na fila" : "Entrar na lista"}
+            </Button>
+          ) : null}
+          {!canJoin && !frozen ? (
+            <Button variant="secondary" fullWidth disabled={busy} onClick={onLeave}>
+              Sair da lista
+            </Button>
+          ) : null}
+        </div>
+      </Card>
 
       <RegistrationControls
         key={`admin-${match.id}`}
