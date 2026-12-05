@@ -1,7 +1,7 @@
 # Notas de orquestração: fidelidade-stitch-telas
 Sessão 1 | Claude (Opus 5.5) | 2026-12-05 | ADE: Orca run_c805f3df981b | branch: LucasKohler/feat/review-design
 Lote 1 fechado (1.1, 1.2, 1.3, 1.4 aceitas; 3/3 de código vindas de worker, 1ª tentativa).
-Próxima tarefa: conferir 3.1, 2.3, 6.5 (em andamento); depois 3.2 (dep. 3.1) e lotes 4-5. Feitas: 2.1, 2.2, 6.4.
+Próxima tarefa: conferir 2.3, 6.5, 3.2, 4.1 (em andamento). Feitas: 2.1, 2.2, 3.1, 6.4. Fila: 4.2, 4.4, 4.5, 5.1, 6.1, 6.2 (sem dep. de 3.2); 4.3, 5.2, 6.3 após 3.2; 5.3 após 4.2 (mesmo app/partida/page.tsx).
 
 ## Decisões (com o porquê)
 - Workers só têm shell `npm --prefix apps/web*` e git: playwright via `npm --prefix apps/web exec -- playwright ...`.
@@ -24,7 +24,9 @@ Próxima tarefa: conferir 3.1, 2.3, 6.5 (em andamento); depois 3.2 (dep. 3.1) e 
 - Recall no Hindsight da sessão 1 foi interrompido (sem resultado).
 
 ## Workers em andamento (dispatch: tarefa)
-- ctx_0a7ecfec82bc: 3.1 (task_c54a543d92d1), fst-3-1-ui-base
 - ctx_b8e739354678: 2.3 (task_bae1629696dd), fst-2-3-avisos
-- ctx_742da45a40f1: 6.5 (task_ff2226c9282f), fst-6-5-fila (adiantada: deps 6.4 e 2.1 prontas)
+- ctx_742da45a40f1: 6.5 (task_ff2226c9282f), fst-6-5-fila
+- ctx_810c3978d35b: 3.2 (task_2728cc317f6d), fst-3-2-controles
+- ctx_4321dc47e64c: 4.1 (task_661ecf673930), fst-4-1-home
 - Briefings em %TEMP%/fst (common.md + tNN.md)
+- 3.1: ScreenTitle com `highlightBrand` opt-in; novos RankList, RoleBadge, ButtonPair, Button secondary-compact.
