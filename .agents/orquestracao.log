@@ -76,3 +76,5 @@
 2026-12-05 | 3.1 sorteio | aceita | ok (npm --prefix apps/web run test:integration -- --grep sorteio, 2/2) | - | 1 | ctx_4602c59e3b9f | Codex
 2026-12-05 | 3.2 dia de jogo e fechamento | aceita | ok (npm --prefix apps/web run test:integration, 63/63; typecheck) | - | 1 | ctx_8f748e28f5f4 | Codex
 2026-12-05 | 3.3 rankings e histórico | aceita | ok (test:integration -- --grep rankings ou histórico, 3/3; worker reportou 65/65 na suíte completa) | - | 1 | ctx_4081fd5b8ad7 | Codex
+2026-12-05 | 4.1 pagamentos e Pix | rejeitada | ok (test:integration -- --grep INT-PAYMENTS, 3/3) | limpeza sem verificação e evidência de auditoria insuficiente | 1 | ctx_d6dc614f8f43 | Codex
+2026-12-05 | 4.1 pagamentos e Pix | aceita | ok (test:integration -- --grep INT-PAYMENTS, 3/3; worker reportou 68/68 na suíte completa) | - | 2 | ctx_6b8922d30715 | Codex

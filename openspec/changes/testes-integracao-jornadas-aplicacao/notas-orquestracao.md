@@ -1,6 +1,6 @@
 ﻿# Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Estado: 3.3 aceita. Próxima: 4.1 mensalidade, diária, multa e Pix simulado.
+Estado: 4.1 aceita após revisão integral e 3/3 no filtro. Próxima: 4.2 avisos e inscrição push.
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
@@ -18,12 +18,14 @@ Estado: 3.3 aceita. Próxima: 4.1 mensalidade, diária, multa e Pix simulado.
 - Pediu pull da `main`; feito por fast-forward até `e90ced6` antes da aplicação.
 
 ## Tentativas rejeitadas (tarefa: motivo)
+- 4.1 tentativa 1: falhas de limpeza eram ignoradas; matriz atribuía cobertura de auditoria sem assert da entrada. Filtro 3/3 verde.
 - 2.5 tentativa 2: worker reportou 59/59 e confirmou promoção pela Home. O cenário sem partida alterava uma partida alheia e o Hero sem dados exigia rodar antes de qualquer fechamento. Terceira tentativa inclui exclusivamente a limpeza na origem em fixtures.spec.ts e remove a suposição de zero rodadas.
 - 2.5 tentativa 1: 18/18 no filtro confirmados pelo orquestrador. Na suíte total INT-HOME-01 é ignorado devido a outra spec, e o caminho de atualização da Home para promoção precisa ser verificado.
 - 2.3 tentativa 1: agenda ativa e partidas remanescentes no grupo compartilhado podem alterar a próxima partida dos outros cenários. Corrigir isolamento antes do aceite.
 - 2.1 tentativa 1: executor fora dos alvos e reutilização da senha anterior. Tentativa 2: 22/22, mas recuperação ativa ausente. Lucas autorizou ampliar o escopo do executor para a tentativa 3.
 
 ## Pendências e dúvidas abertas
+- 4.1: modo sem simulador, auditoria da dispensa, lembrete, devolução, atualização de Pix e casos negativos da multa seguem com cobertura parcial ou planejada na matriz. Pagamentos simulados deixam registros no SQLite descartável.
 - 3.3: liderança isolada e empate em prêmios seguem sem cenário integrado, assim como as estatísticas específicas do Hero PLAYER-HOME-01/-02. Cor sem rodada aparece com zero; a mensagem vazia aparece em Últimas rodadas.
 - 3.2 acrescenta uma rodada concluída e uma mensalista. Em 3.3 medir deltas em relação ao baseline de temporada e isolar o estado vazio por período sem dados. O painel de pênaltis já aparece no empate, divergência registrada; falha de rede e animações continuam lacunas da matriz.
 - Home: PLAYER-HOME-01/-02 dependem de dados de temporada e seguem planejados para rankings/histórico. -06 tem divergência de apresentação de time/placar; -08 exige controle de tempo da API para gerar atraso. A rodada concluída da Home permanece no SQLite, use baseline ao testar rankings.
@@ -32,6 +34,7 @@ Estado: 3.3 aceita. Próxima: 4.1 mensalidade, diária, multa e Pix simulado.
 - PLAYER-PROFILE-UI-02 segue pendente para 4.2 (ativação com push simulado e API real).
 
 ## Workers em andamento (dispatch: tarefa)
+- 4.1 aceita na segunda tentativa (ctx_6b8922d30715). Worker reportou 68/68 sem skips; orquestrador confirmou 3/3 no filtro. Limpeza verifica agenda, vínculo e conjunto ativo.
 - 3.3 aceita na primeira tentativa (ctx_4081fd5b8ad7). Worker retornou 65/65 na suíte completa após a escalada; orquestrador confirmou 3/3 no filtro. Rodada de rankings e estado vazio usam meses separados; totais comparam baseline e delta.
 - 3.2 aceita na primeira tentativa (ctx_8f748e28f5f4). O checklist do worker não foi importado; o gate marcou 3.2 após verificar 63/63 e typecheck.
 - 2.1 aceita na terceira tentativa (ctx_8b6ff6048165). 24/24 integrados, em dois bancos isolados. Correção pequena no executor preserva filtro por arquivo, revalidado com 6/6.
