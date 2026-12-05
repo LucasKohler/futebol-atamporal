@@ -1,6 +1,6 @@
-﻿# Notas de orquestração: testes-integracao-jornadas-aplicacao
+# Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Estado: 4.2 aceita. Próxima: 4.3 central administrativa.
+Estado: 4.3 aceita. Próxima tarefa: 5.1 integração no CI.
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
@@ -34,6 +34,7 @@ Estado: 4.2 aceita. Próxima: 4.3 central administrativa.
 - 4.2 cobre PLAYER-PROFILE-UI-02 com inscrição e desativação pela API real, navegador e transporte simulados. Aviso da janela agendada REGISTRATION-OPENINGS-07 permanece planejado.
 
 ## Workers em andamento (dispatch: tarefa)
+- 4.3 aceita no despacho ctx_f608a99ab9f5. 15/15 no filtro admin confirmados pelo orquestrador, incluindo os quatro novos cenários. Worker reportou 76/76 na suíte completa. A matriz registra o feedback ausente em Aberturas e a auditoria sem leitura pública.
 - 4.2 aceita no despacho ctx_098a87c53320. 4/4 no filtro confirmados pelo orquestrador; worker reportou 72/72 na suíte completa, sem skips.
 - 4.1 aceita na segunda tentativa (ctx_6b8922d30715). Worker reportou 68/68 sem skips; orquestrador confirmou 3/3 no filtro. Limpeza verifica agenda, vínculo e conjunto ativo.
 - 3.3 aceita na primeira tentativa (ctx_4081fd5b8ad7). Worker retornou 65/65 na suíte completa após a escalada; orquestrador confirmou 3/3 no filtro. Rodada de rankings e estado vazio usam meses separados; totais comparam baseline e delta.
