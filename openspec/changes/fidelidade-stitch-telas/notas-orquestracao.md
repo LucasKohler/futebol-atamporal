@@ -34,4 +34,4 @@ Próxima tarefa: anexar pares antes/depois ao PR #10; depois do merge, arquivar 
 - 4.1 P2 sem cards "Seu time/Partida #3"; 4.3 filtros em Cores/Prêmios (spec); 4.4 card Avisos do Perfil com PushToggle e aviso de modo de teste no 07d; 5.2 chips de módulos acima do segmentado financeiro e extras em Notificações; 2.3 contador à direita e seção "Anteriores"; 6.3 dias abreviados; 6.2 seletor Dia da pelada.
 
 ## Workers em andamento
-- nenhum. Linha de base "antes" em `antes/` e "depois" em apps/web/stitch-review/pairs (fora do git).
+- ctx_df4cdaa9de12: revisão agy (Gemini) dos commits bf30538..ca6dee2 (pedido do Lucas). Linha de base "antes" em `antes/` e "depois" em apps/web/stitch-review/pairs (fora do git).
