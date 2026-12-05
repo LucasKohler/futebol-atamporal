@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --dir src",
     "test:e2e": "playwright test",
+    "test:integration": "node scripts/run-integration.mjs",
     "icons": "node scripts/gen-icons.mjs"
   },
   "dependencies": {

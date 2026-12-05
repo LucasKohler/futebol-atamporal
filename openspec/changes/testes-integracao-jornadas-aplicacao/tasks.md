@@ -3,7 +3,7 @@
 ## 1. Contrato de cobertura e ambiente
 
 - [x] 1.1 [codex] Inventariar comportamentos atuais a partir das rotas web, endpoints, testes de API, `openspec/specs/` e `docs/DOMAIN_RULES.md`; criar `apps/web/e2e/integration/coverage.md` com IDs, papéis, estados, variações e teste correspondente. Verificar: cada área da matriz em `design.md` tem linhas rastreadas ou exclusão justificada, e divergências do PRD histórico estão sinalizadas.
-- [ ] 1.2 [codex] Definir e implementar executor da suíte com Next.js, API real, SQLite temporário, simuladores Pix/push e espera por `/health/ready`; configurar isolamento/limpeza sem `.env` ou credenciais reais. Verificar: dois cenários vazios em execuções consecutivas não compartilham estado e falha de inicialização retorna código não zero.
+- [x] 1.2 [codex] Definir e implementar executor da suíte com Next.js, API real, SQLite temporário, simuladores Pix/push e espera por `/health/ready`; configurar isolamento/limpeza sem `.env` ou credenciais reais. Verificar: dois cenários vazios em execuções consecutivas não compartilham estado e falha de inicialização retorna código não zero.
 - [ ] 1.3 [codex] Criar fixtures determinísticas de admin, jogadores, grupo e partida por APIs existentes; permitir seed de banco somente para pré-condições sem API e documentar limites. Verificar: recarga/nova sessão lêem os dados persistidos e nenhum fixture escreve o resultado testado.
 - [ ] 1.4 [codex] Separar projeto/comando Playwright `integration` do teste `jornada-principal.spec.ts` com API simulada e documentar os dois comandos. Verificar: a suíte integrada falha se a API é desligada e não possui interceptação de `/api/*`.
 

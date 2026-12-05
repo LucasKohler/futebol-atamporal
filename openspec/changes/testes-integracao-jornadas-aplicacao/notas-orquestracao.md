@@ -1,6 +1,6 @@
 # Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Próxima tarefa: 1.2 executor da suíte integrada
+Próxima tarefa: 1.3 fixtures determinísticas
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
@@ -8,6 +8,7 @@ Próxima tarefa: 1.2 executor da suíte integrada
 - Não iniciar workers antes do executor e fixtures da suíte: os validadores das tarefas dependem das tarefas 1.2–1.4. Não rodar workers simultâneos que editem `coverage.md`.
 - A suíte integrada usa web + API reais e SQLite exclusivo; Pix/push nos simuladores. `page.route('**/api/**')` fica apenas na suíte de apresentação.
 - 1.1 aceita: matriz com 132 cenários das 14 specs e 4 invariantes de domínio, mais mapa de rotas, controllers e testes de API. As linhas começam como Planejado/Apresentação; só mudam para Validado após execução real.
+- 1.2 aceita: executor sobe API .NET 10 em Docker (SDK local 9), web Next e SQLite temporário, espera `/health/ready`, encerra processos/container e apaga diretório temporário. Dois smoke tests web+API passaram em duas execuções; timeout forçado retornou exit 1 e não deixou container.
 
 ## Preferências e correções do Lucas
 - Confirmou integração web + API + banco de teste com dados fictícios.
