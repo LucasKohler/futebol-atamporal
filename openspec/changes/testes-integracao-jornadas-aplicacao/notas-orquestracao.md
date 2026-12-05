@@ -1,6 +1,6 @@
 # Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Estado: revisão cruzada Gemini apontou seis correções. 5.1 aguarda CI do PR; 5.2 requer revalidação após os ajustes.
+Estado: correções da revisão integradas localmente. Segunda revisão e revalidação ainda pendentes. 5.1 aguarda CI do PR.
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
@@ -18,6 +18,7 @@ Estado: revisão cruzada Gemini apontou seis correções. 5.1 aguarda CI do PR; 
 - Pediu pull da `main`; feito por fast-forward até `e90ced6` antes da aplicação.
 
 ## Tentativas rejeitadas (tarefa: motivo)
+- Revisão, correções tentativa 1: prazo de 20 s do coordenador pode interromper a limpeza do filho (até 3 grupos, busca e parada Docker); segundo sinal pode desligar handler único. Playwright padrão listou apenas os 6 testes de apresentação; resumo CI passou verde e rejeitou ausente, vazio, all-skipped e falha relatada.
 - 5.1 tentativa 1 (ctx_35f71564bd79): commit ceb169e mexe no config e no gitignore fora dos alvos. O resumo procura JSON na raiz, mas Playwright grava em apps/web/ci-reports/integration. Um CI saudável falharia na etapa de resumo.
 - 4.1 tentativa 1: falhas de limpeza eram ignoradas; matriz atribuía cobertura de auditoria sem assert da entrada. Filtro 3/3 verde.
 - 2.5 tentativa 2: worker reportou 59/59 e confirmou promoção pela Home. O cenário sem partida alterava uma partida alheia e o Hero sem dados exigia rodar antes de qualquer fechamento. Terceira tentativa inclui exclusivamente a limpeza na origem em fixtures.spec.ts e remove a suposição de zero rodadas.
@@ -26,6 +27,7 @@ Estado: revisão cruzada Gemini apontou seis correções. 5.1 aguarda CI do PR; 
 - 2.1 tentativa 1: executor fora dos alvos e reutilização da senha anterior. Tentativa 2: 22/22, mas recuperação ativa ausente. Lucas autorizou ampliar o escopo do executor para a tentativa 3.
 
 ## Pendências e dúvidas abertas
+- Revalidação após as seis correções: %TEMP%/fa-final-review-a422597529e74cbc8ee4bba0f9a2bf11 (canônica e shards 2/2 e 1/2, conferindo novos resíduos).
 - Gate web em 71baaef: lint, typecheck, 642 testes e build aprovados. API com SDK 10 via Docker: 226 testes de domínio e 147 da API aprovados. A matriz registra os casos de agenda comprovados em nível de API e os limites das jornadas web.
 - Rodadas finais 5.2: execução canônica 74 normal + 2 recovery, sem falhas ou skips e sem novos resíduos. Shards em ordem inversa passaram 30 + 44 normal e 2 recovery, sem novos resíduos. Repetir no código posterior à revisão. Logs em %TEMP%/fa-52-final-730fb685ec3c42e1a90947b6a585feaf. Publicação do PR aguarda aval do Lucas conforme REVIEW.md.
 - 5.2 em bac1296: execução canônica 74 + 2 verdes. Ordem alternativa começou pelo shard 2 (29/30, INT-PAYMENTS-02 falhou aguardando a linha da diária após troca de rodada); shard 1 passou 44 + 2. Logs em %TEMP%/fa-52-bac1296-f18fac267be24c3c88130f009dcff0e4.
@@ -38,6 +40,7 @@ Estado: revisão cruzada Gemini apontou seis correções. 5.1 aguarda CI do PR; 
 - 4.2 cobre PLAYER-PROFILE-UI-02 com inscrição e desativação pela API real, navegador e transporte simulados. Aviso da janela agendada REGISTRATION-OPENINGS-07 permanece planejado.
 
 ## Workers em andamento (dispatch: tarefa)
+- Correções da revisão integradas do despacho ctx_5f947597c2f6. Worker testou INT-PAYMENTS 3/3, sinais repetidos no Windows e fluxo POSIX no WSL com Docker descartável, inclusive limpeza de 25,9 s. CI real Ubuntu e execução real do SDK 10 nativo seguem pendentes.
 - Revisão Gemini 1 (ctx_2fbdd3509338, e90ced6...d4c4414): seis achados. Apresentação carrega testes de integração (reproduzido com Playwright --list), fase inteira ignorada aceita pelo resumo, corrida de rodada também na multa, ambiente herdado na API local, título abreviado perde ID e cancelamento POSIX deixa processos/banco.
 - Correção de INT-PAYMENTS-02 (ctx_0029fb318e6b): worker validou 30/30 em duas execuções do shard 2 e 1/1 no filtro. Orquestrador confirmou o cenário na suíte canônica em andamento. A corrida de respostas no produto segue registrada na matriz.
 - 5.1 segunda tentativa (ctx_c245a1413112, ddb1327) trouxe só o workflow, com fases e relatórios separados. O aceite depende do CI do PR; checklist segue aberto.

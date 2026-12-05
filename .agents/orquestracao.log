@@ -84,3 +84,4 @@
 2026-12-05 | 5.1 integração no CI | pendente | não rodou (CI do PR pendente) | workflow revisado; falta evidência remota | 2 | ctx_c245a1413112 | Codex
 2026-12-05 | 5.2 correção de INT-PAYMENTS-02 | aceita | ok (cenário na suíte canônica confirmado; worker reportou shard 2/2 com 30/30 em duas execuções) | - | 1 | ctx_0029fb318e6b | Codex
 2026-12-05 | revisão cruzada Gemini | revisão | ok (d4c4414; 6 achados com evidência) | ajustes delegados, segunda rodada após correção | 1 | ctx_2fbdd3509338 | Codex
+2026-12-05 | correções da revisão Gemini | pendente | ok (node --check; Playwright apresentação --list, 6; resumo CI com fixtures; worker reportou INT-PAYMENTS 3/3 e provas de cancelamento) | suite final e revisão de correções pendentes | 2 | ctx_5f947597c2f6 | Codex

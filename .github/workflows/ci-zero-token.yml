@@ -213,13 +213,34 @@ jobs:
               'normal': os.environ.get('INTEGRATION_NORMAL_OUTCOME', 'unknown'),
               'recovery': os.environ.get('INTEGRATION_RECOVERY_OUTCOME', 'unknown'),
           }
-          # Só extrai IDs completos. O lookahead rejeita o primeiro item de faixas como
-          # UI-04/05, que não pode ser creditado como cobertura dos demais IDs.
-          matrix_id = re.compile(r'(?<![\w-])([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+)(?![\w/-])')
+          # IDs completos podem vir seguidos de sufixo abreviado (INT-RANKINGS-01/02): só o
+          # primeiro é um ID completo e os números soltos nunca viram IDs. IDs completos
+          # separados por espaço ou barra (INT-A-01/INT-B-02) continuam sendo extraídos.
+          matrix_id = re.compile(r'(?<![\w-])([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+)(?![\w-])')
           lines = ['## Jornadas integradas web + API', '']
           problems = []
           failures = []
           all_ids = set()
+
+          def collect_specs(report):
+              specs = []
+              stack = list(report.get('suites', []) or [])
+              while stack:
+                  suite = stack.pop()
+                  stack.extend(suite.get('suites', []) or [])
+                  specs.extend(suite.get('specs', []) or [])
+              return specs
+
+          def test_ran(test):
+              # No JSON real do Playwright, test.status é expected/unexpected/skipped/flaky e
+              # results[].status é passed/failed/timedOut/skipped/interrupted.
+              if test.get('status') == 'skipped':
+                  return False
+              results = test.get('results')
+              if results is None:
+                  return test.get('status') not in (None, 'skipped')
+              return any(result.get('status') != 'skipped' for result in results)
+
           for phase in ('normal', 'recovery'):
               outcome = outcomes[phase]
               path = report_dir / f'{phase}.json'
@@ -233,35 +254,40 @@ jobs:
                   problems.append(f'fase {phase}: relatório inválido')
                   lines.append(f'- Fase `{phase}` ({outcome}): relatório JSON inválido.')
                   continue
-              specs = []
-              stack = list(report.get('suites', []) or [])
-              while stack:
-                  suite = stack.pop()
-                  stack.extend(suite.get('suites', []) or [])
-                  specs.extend(suite.get('specs', []) or [])
+              specs = collect_specs(report)
               if not specs:
                   problems.append(f'fase {phase}: relatório sem testes')
                   lines.append(f'- Fase `{phase}` ({outcome}): relatório válido, mas sem testes.')
                   continue
               passed = failed = skipped = 0
+              executed = total_tests = executed_tests = 0
               phase_ids = set()
               for spec in specs:
                   title = spec.get('title', '')
-                  phase_ids.update(matrix_id.findall(title))
-                  statuses = [test.get('status') for test in spec.get('tests', []) or []]
-                  if statuses and all(status == 'skipped' for status in statuses):
+                  tests = spec.get('tests', []) or []
+                  total_tests += len(tests)
+                  ran = [test for test in tests if test_ran(test)]
+                  if not ran:
+                      # Cenário ignorado não executa nem credita IDs da matriz.
                       skipped += 1
-                  elif spec.get('ok'):
+                      continue
+                  executed += 1
+                  executed_tests += len(ran)
+                  phase_ids.update(matrix_id.findall(title))
+                  if spec.get('ok'):
                       passed += 1
                   else:
                       failed += 1
                       failures.append((phase, title, matrix_id.findall(title)))
               all_ids.update(phase_ids)
+              if executed == 0:
+                  problems.append(f'fase {phase}: todos os {len(specs)} casos foram ignorados; nenhum teste executou')
               if failed:
                   problems.append(f'fase {phase}: {failed} cenário(s) falharam no relatório')
               lines.append(
-                  f'- Fase `{phase}` ({outcome}): {passed} passaram, {failed} falharam, '
-                  f'{skipped} ignorados; {len(phase_ids)} IDs completos extraídos.'
+                  f'- Fase `{phase}` ({outcome}): {executed} de {len(specs)} specs com execução; '
+                  f'aprovados={passed}, falhas={failed}, ignorados={skipped}; '
+                  f'{executed_tests} de {total_tests} testes executados; {len(phase_ids)} IDs completos extraídos.'
               )
           lines.append(f'- IDs completos extraídos nos títulos: {len(all_ids)}.')
           if failures:
