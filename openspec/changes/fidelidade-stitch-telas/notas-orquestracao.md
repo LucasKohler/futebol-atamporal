@@ -1,7 +1,7 @@
 # Notas de orquestração: fidelidade-stitch-telas
 Sessão 1 | Claude (Opus 5.5) | 2026-12-05 | ADE: Orca run_c805f3df981b | branch: LucasKohler/feat/review-design
 Lote 1 fechado (1.1, 1.2, 1.3, 1.4 aceitas; 3/3 de código vindas de worker, 1ª tentativa).
-Próxima tarefa: conferir 4.2, 4.3, 4.4, 6.3 (em andamento). Fila: 4.5, 5.1, 5.2, 6.1, 6.2; 5.3 após 4.2.
+Próxima tarefa: conferir 4.2, 4.4, 4.5, 6.3 (em andamento). Fila: 5.1, 5.2, 6.1, 6.2; 5.3 após 4.2.
 
 ## Decisões (com o porquê)
 - Workers só têm shell `npm --prefix apps/web*` e git: playwright via `npm --prefix apps/web exec -- playwright ...`.
@@ -22,13 +22,14 @@ Próxima tarefa: conferir 4.2, 4.3, 4.4, 6.3 (em andamento). Fila: 4.5, 5.1, 5.2
 ## Pendências e dúvidas abertas
 - Na captura fullPage a barra inferior fixa aparece no meio da imagem (ex.: pares 10 e 16b). Avaliar no lote 2 (AppShell) ou no spec de capturas, escondendo elementos fixos ou capturando com a barra no fim.
 - Revisão: `homeStage.feeDueText` troca 00:00 por "23:59" (fim do dia anterior); conferir se é aceitável. 4.1: P2 sem cards "Seu time/Partida #3" (MatchDetail não traz sorteio/placar).
+- 4.3: filtros Mês/Ano aparecem em Cores e Prêmios (spec exige, Stitch 21/22 não mostra); 05b com valores fora de ordem por causa da simulação.
 - 2.3: linha da seção com rótulo à esquerda e contador à direita (Stitch invertido); seção "Anteriores" extra.
 - Recall no Hindsight da sessão 1 foi interrompido (sem resultado).
 
 ## Workers em andamento (dispatch: tarefa)
 - ctx_95c3533ce382: 4.2 (task_4f8f8915c141), fst-4-2-partida
 - ctx_e13bf677ab4a: 4.4 (task_cb594db545f3), fst-4-4-perfil-pagamentos
-- ctx_53c5a2a7e6b1: 4.3 (task_26d055dc2336), fst-4-3-rankings
+- ctx_113fae24a4ef: 4.5 (task_7cebccd67412), fst-4-5-acesso
 - ctx_b2de87fba681: 6.3 (task_ea42e1c3c892), fst-6-3-aberturas
 - Briefings em %TEMP%/fst (common.md + tNN.md)
 - 3.1: ScreenTitle com `highlightBrand` opt-in; novos RankList, RoleBadge, ButtonPair, Button secondary-compact. 3.2: Select, TimeField, ToggleBadge, formatPhone em lib/phone.ts.
