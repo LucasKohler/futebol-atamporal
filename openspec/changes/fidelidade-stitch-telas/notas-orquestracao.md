@@ -1,6 +1,6 @@
 # Notas de orquestração: fidelidade-stitch-telas
 Sessão 1 | Claude (Opus 5.5) | 2026-12-05 | ADE: Orca run_c805f3df981b | branch: LucasKohler/feat/review-design
-Próxima tarefa: conferir 1.1 e 1.3 (gate 3); depois lançar 1.2 (task_e472990620ca, dep. de 1.1).
+Próxima tarefa: conferir 1.2 (ctx_1dbdd0fb972a); depois 1.4 (verificação, orquestrador).
 
 ## Decisões (com o porquê)
 - Lote 1 = 1.1, 1.2, 1.3 por worker; 1.4 é verificação do orquestrador.
@@ -18,6 +18,6 @@ Próxima tarefa: conferir 1.1 e 1.3 (gate 3); depois lançar 1.2 (task_e47299062
 - Recall no Hindsight da sessão 1 foi interrompido (sem resultado).
 
 ## Workers em andamento (dispatch: tarefa)
-- ctx_4e2ca6ff59c3: 1.1 (task_a127fafac477), worktree fst-1-1-mock-api
+- (1.1 aceita: presets createState({stage, live, rankingPosition}))
 - (1.3 aceita, commit trazido e worker liberado)
-- 1.2: task_e472990620ca pendente (deps 1.1); iniciar com worker-start após aceitar 1.1
+- ctx_1dbdd0fb972a: 1.2 (task_e472990620ca), worktree fst-1-2-capturas
