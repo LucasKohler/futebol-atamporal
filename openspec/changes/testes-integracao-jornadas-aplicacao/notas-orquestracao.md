@@ -1,6 +1,6 @@
 ﻿# Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Estado: implementação pausada a pedido do Lucas após aceitar a tarefa 2.2. Ao retomar, seguir pela tarefa 2.1 no OpenSpec.
+Estado: 2.1 em terceira tentativa com executor autorizado pelo Lucas. Ajuste independente do OpenSpec aceito.
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
@@ -21,13 +21,15 @@ Estado: implementação pausada a pedido do Lucas após aceitar a tarefa 2.2. Ao
 - Nenhuma.
 
 ## Pendências e dúvidas abertas
+- 2.1 segue aberta. A segunda entrega removeu a alteração fora de escopo. Sem configuração de recuperação, o teste web confirma apenas 404 recovery_disabled. Código inválido com recuperação ativa e troca efetiva de senha pela web seguem pendentes.
 - `dotnet` local é 9.0.101; Docker 29.9.3 está disponível. Usar container SDK 10 para validações da API.
 - PLAYER-PROFILE-UI-02 segue pendente para 4.2 (ativação com push simulado e API real).
 
 ## Workers em andamento (dispatch: tarefa)
+- ctx_8b6ff6048165: 2.1, terceira tentativa. Comprovar troca de senha e revogação de sessão em banco isolado. Segunda tentativa com 22/22 confirmados pelo orquestrador, sem cobrir recuperação ativa.
 - Nenhum.
 
 ## Tarefas registradas no Run
 - 2.2: task_e7dfc7f3ecfe; 2.5: task_4c6098a73534; 3.1: task_de0bf4dda5fe; 3.3: task_753ed1fbd8b4; 4.3: task_4083f8ea0e5c.
-- Novas tarefas prontas, com despacho suspenso durante a pausa: 2.1: task_da0f6593b585; 2.3: task_8c0a9976ea32; 2.4: task_18b891d57933; 3.2: task_0fc9da5f6c61; 4.1: task_2476bb3f6ce0; 4.2: task_d65135090ce7; 5.1: task_2dc483723a96; config: task_4504df71eacb.
+- Tarefas registradas após reclassificação: 2.1: task_da0f6593b585; 2.3: task_8c0a9976ea32; 2.4: task_18b891d57933; 3.2: task_0fc9da5f6c61; 4.1: task_2476bb3f6ce0; 4.2: task_d65135090ce7; 5.1: task_2dc483723a96; config: task_4504df71eacb.
 - O ajuste de openspec/config.yaml é uma tarefa auxiliar do Run e não altera a contagem do OpenSpec. Se o ajuste ultrapassar o briefing, aplicar a exceção solicitada pelo Lucas e registrar como correção pequena.

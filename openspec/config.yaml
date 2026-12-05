@@ -6,7 +6,7 @@ context: |
   Keep OpenSpec structural headings and SHALL/MUST keywords in English.
   Fluxo do plano v10: um orquestrador (Codex, ou Claude em features de UI) delega
   tarefas repetitivas a workers DeepSeek (Orca orchestration ou `opencode run`),
-  com gates de build/testes e revisão de diff. Validador deste repositório: `cd apps/web {{VALIDADOR}}{{VALIDADOR}} npm run lint {{VALIDADOR}}{{VALIDADOR}} npm run typecheck {{VALIDADOR}}{{VALIDADOR}} npm test {{VALIDADOR}}{{VALIDADOR}} npm run build; dotnet test apps/api/FutebolAtemporal.slnx`.
+  com gates de build/testes e revisão de diff. Validador deste repositório: `cd apps/web && npm run lint && npm run typecheck && npm test && npm run build; dotnet test apps/api/FutebolAtemporal.slnx`.
 
 rules:
   proposal:
@@ -18,10 +18,10 @@ rules:
   design:
     - Em repositório grande ou legado, comece com um mapa de contexto (arquivos, dependências, riscos) antes das decisões.
   tasks:
-    - "Toda tarefa começa com um rótulo: [opencode] (delegável ao DeepSeek), [codex] ou [claude] (fica com o orquestrador)."
-    - "[opencode] só quando houver validador E (arquivo de referência OU testes escritos antes pelo orquestrador); cite REF/TESTES, ALVOS e VALIDADOR na tarefa."
-    - "Fica com o orquestrador ([codex]/[claude]): regra ambígua, arquitetura, segurança/autenticação, dinheiro/integridade de dados e mudanças espalhadas por muitos arquivos."
-    - Para back-end novo ou regra de negócio bem especificada, crie antes uma tarefa do orquestrador para escrever contrato e testes, e depois a tarefa [opencode] de implementação (modo testes primeiro).
+    - "Delegar por padrão: toda tarefa de código (produção, testes, fixtures, CI) é [opencode]. [codex]/[claude] só em tarefa de verificação (conferir cobertura, rodar a suíte completa, auditar), nunca de código."
+    - "Toda tarefa [opencode] cita ALVOS, VALIDADOR e REF, TESTES ou o esqueleto/cenários que o worker deve seguir. Decisões de arquitetura ou regra ambígua ficam escritas na tarefa ou no design.md, não reservam a tarefa ao orquestrador."
+    - "Área sensível (autenticação, dinheiro, integridade de dados): duas tarefas [opencode], uma que escreve os testes a partir dos cenários do spec e outra que implementa sem alterar esses testes."
+    - "Meta: 80% ou mais das tarefas [opencode]."
 
 operations:
   apply:
