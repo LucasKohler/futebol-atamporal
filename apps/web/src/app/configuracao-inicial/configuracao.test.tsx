@@ -65,7 +65,7 @@ describe("configuração inicial do admin", () => {
     expect(screen.getByLabelText("Celular do admin")).toBeTruthy();
     expect(screen.getByLabelText("Senha do admin")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Criar acesso do admin" })).toBeTruthy();
-    expect(screen.getByText(/de uso único e fornecido por quem opera o servidor/)).toBeTruthy();
+    expect(screen.getByText(/O código é fornecido por quem opera o servidor/)).toBeTruthy();
   });
 
   it("abre direto em Esqueci a senha com ?aba=recuperar", async () => {

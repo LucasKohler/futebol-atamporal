@@ -48,7 +48,7 @@ describe("login no visual novo", () => {
     expect(title.className).toContain("uppercase");
     expect(screen.getByText("ATEMPORAL").className).toContain("text-fg-brand");
 
-    expect(screen.getByText("Pelada de quinta")).toBeTruthy();
+    expect(screen.getByText("Pelada de quinta · Arena Pombal")).toBeTruthy();
     expect(screen.getByLabelText("Celular")).toBeTruthy();
     expect(screen.getByLabelText("Senha")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Entrar" })).toBeTruthy();
