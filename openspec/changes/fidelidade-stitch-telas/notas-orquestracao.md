@@ -1,45 +1,37 @@
 # Notas de orquestração: fidelidade-stitch-telas
-Sessão 1 | Claude (Opus 5.5) | 2026-12-05 | ADE: Orca run_c805f3df981b | branch: LucasKohler/feat/review-design
-Todas as tarefas aceitas, 7.1 verde (integração 74/74 após 7.1a).
-Próxima tarefa: tratar achados da revisão rodada 2 (Codex ctx_906f42bebf56, intervalo acd4503..bf30538). Rodada 1 resolvida.
+Sessão 1 | Claude (Opus 5.5) | 2026-12-05 | ADE: Orca run_c805f3df981b | branch: LucasKohler/feat/review-design | PR #10 (rascunho)
+Change implementado e verificado; revisão cruzada concluída (2 rodadas, Codex).
+Próxima tarefa: decisão do Lucas no PR #10 sobre os 2 achados restantes; anexar pares antes/depois; depois do merge, arquivar o change.
 
-## Estado da 7.1
-- ok: 31 pares, 320 px, jornada, web (708), API, integração 74/74. 7.1a: selo Expirado/Cancelado restaurado na folha Pix; vencimento com data e horário real.
-- Integração local sob carga tem instabilidade de navegação no next dev (cliques da Home); rodando o spec sozinho passa; a rodada final completa passou 74/74.
+## Resumo das delegações
+- Aceitas vindas de worker: 24 (1.1-1.3, 2.1-2.3, 3.1-3.2, 4.1-4.5, 5.1-5.3, 6.1-6.3, 6.5, 7.1a, correções e2e r1, testes e implementação web-src r1). Todas na 1ª tentativa; nenhuma rejeitada.
+- Assumidas: 5 (6.4 API sem acesso a dotnet; correções pequenas: celular do Elenco, teste de reordenar EnteredAt, ponto decimal na multa, milhar malformado + PNG antigo de par).
+- Verificações do orquestrador: 1.4, 7.1. % vinda de worker: 83%.
+
+## Verificação final
+- Web: lint, typecheck, 722 testes, build. API: dotnet test (Docker sdk:10.0) 226+148.
+- E2E: integração 74/74 (+2 recovery), jornada-principal, 31 capturas e 31 pares, sem rolagem horizontal em 320 px.
+- Integração local sob carga às vezes falha cliques da Home (next dev); rodando o spec sozinho passa.
 
 ## Decisões (com o porquê)
-- Workers só têm shell `npm --prefix apps/web*` e git: playwright via `npm --prefix apps/web exec -- playwright ...`; integração via `npm --prefix apps/web run test:integration` (API em Docker).
-- Simulação: `e2e/fixtures/mock-api.ts`, presets `createState({ stage, live, rankingPosition, authenticated })`.
-- Capturas (em apps/web): `STITCH_REVIEW_DIR=stitch-review E2E_BASE_URL=http://127.0.0.1:<porta> npx playwright test stitch-review --project=mobile-375` e `npm run stitch:pairs -- stitch-review`, com `next dev` próprio em porta livre.
-- Linha de base "antes": 31 pares em `antes/` (fora do git). "Depois" em apps/web/stitch-review/pairs (fora do git). Anexar ao PR.
-- 6.4: coluna nova WaitlistedAt (decisão do Lucas, design 7 atualizado); migração RegistrationWaitlistedAt em SQLite e Postgres.
-- 5.2: celular do Elenco em formato compacto "11 99999-1012" (spec); correção minha (8d0af50) porque o briefing da 3.2 tinha lido o spec errado.
+- 6.4: coluna nova WaitlistedAt (decisão do Lucas; design 7 atualizado); migração RegistrationWaitlistedAt em SQLite e Postgres.
+- Celular do Elenco "11 99999-1012" (spec); demais telas "(11) 98888-0000".
+- Multa em Aberturas: aceita "1250,50", "1.250,50" (milhar em grupos de 3) e "15.50"; o resto bloqueia o salvar.
+- Voltar da subpágina: router.back() só com navegação interna marcada em sessionStorage; senão backHref.
+- Desfazer da Súmula remove o último gol da partida (Stitch 16b).
+- Capturas com relógio fixo 04/12/2026; pares abortam se o CDN/fontes falharem.
+
+## Revisão cruzada
+- Rodada 1 (acd4503): api sem defeito (1 teste acrescentado; nome da coluna no Up do Postgres justificado: migração gerada pelo EF + teste modelo×snapshot); e2e 5 achados corrigidos; web-src 4 achados corrigidos (testes primeiro, depois implementação).
+- Rodada 2 (acd4503..bf30538): 4 achados; 2 corrigidos por mim (63931f1); 2 para o Lucas no PR (comentário publicado):
+  1. Voltar: Home → site externo → link direto para subpágina na mesma aba ainda usa router.back() (a marca vale para a aba).
+  2. mock-api: aprovação simulada do Pix usa a data real, não o relógio fixo da simulação (só afeta capturas).
 
 ## Preferências e correções do Lucas
-- Usar a orquestração do Orca (Run, task-create, worker-start new-child com --base-branch).
-- Seguir todos os lotes nesta conversa, sem parar na virada, até a revisão cruzada.
+- Usar a orquestração do Orca. Seguir todos os lotes na mesma conversa até a revisão cruzada.
 
-## Tentativas rejeitadas (tarefa: motivo)
-- nenhuma rejeição (2.2: script `worker:done` no package.json descartado no aceite).
+## Divergências aceitas em relação ao Stitch
+- 4.1 P2 sem cards "Seu time/Partida #3"; 4.3 filtros em Cores/Prêmios (spec); 4.4 card Avisos do Perfil com PushToggle e aviso de modo de teste no 07d; 5.2 chips de módulos acima do segmentado financeiro e extras em Notificações; 2.3 contador à direita e seção "Anteriores"; 6.3 dias abreviados; 6.2 seletor Dia da pelada.
 
-## Pendências para a revisão cruzada (divergências aceitas)
-- 6.2: "Desfazer" da Súmula remove o último gol da partida (antes: o último do lado), como no Stitch 16b.
-- 4.1: P2 sem cards "Seu time/Partida #3" (MatchDetail não traz sorteio/placar).
-- 4.3: filtros Mês/Ano em Cores e Prêmios (spec exige); 05b fora de ordem pela simulação.
-- 4.4: card Avisos do Perfil usa o PushToggle; 07d mantém aviso de modo de teste.
-- 5.2: chips de módulos acima do segmentado financeiro; extras em Notificações.
-- 2.3: contador à direita (Stitch invertido); seção "Anteriores" extra.
-- 6.3: dias abreviados no Select.
-- Recall no Hindsight da sessão 1 foi interrompido (sem resultado).
-
-## Revisão cruzada (rodada 1, commit revisado acd4503)
-- api (ctx_61673a607e62): sem defeito. Achado 1 (move não coberto) corrigido por mim no teste. Achado 2 (nome da coluna no Up do Postgres) justificado: migração gerada pelo EF e teste compara modelo × snapshot nos dois provedores.
-- web-e2e (ctx_2b1946dda874): 5 achados procedentes, delegados (ctx_894d78e3361f, fst-rev-e2e).
-- web-src (ctx_1c84ad94f5f1): 4 achados procedentes (ALTA: multa 1.250,50 vira 0 ao salvar em Aberturas; Voltar com histórico externo; ícone como QR sem qrCodeBase64; dados do estado confirmado do Pix) + cobertura do Desfazer. Área sensível: testes (task_25dac1245bbf, ctx_6b8fcd0b63b3) e depois implementação (task_0636ae7d4c9d, iniciar após aceitar os testes).
-
-- Rodada 1 resolvida: web-src implementado (530f518) + ponto decimal na multa por mim; e2e (3ad487b); api (teste). Validação: web 719, integração 74/74, 31 pares, jornada.
-- Ressalva conhecida: a marca de navegação interna (sessionStorage) vale para a aba inteira; sair do app e voltar por link direto na mesma aba ainda usa router.back().
-
-## Workers em andamento (dispatch: tarefa)
-- ctx_906f42bebf56: revisão Codex rodada 2 (só leitura), commit revisado bf30538
-- PR em rascunho: #10. Pares antes/depois a anexar manualmente.
+## Workers em andamento
+- nenhum. Linha de base "antes" em `antes/` e "depois" em apps/web/stitch-review/pairs (fora do git).
