@@ -1,6 +1,6 @@
 ﻿# Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Estado: 3.2 aceita com 63/63. Próxima: 3.3 rankings e histórico.
+Estado: 3.3 aceita. Próxima: 4.1 mensalidade, diária, multa e Pix simulado.
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
@@ -24,6 +24,7 @@ Estado: 3.2 aceita com 63/63. Próxima: 3.3 rankings e histórico.
 - 2.1 tentativa 1: executor fora dos alvos e reutilização da senha anterior. Tentativa 2: 22/22, mas recuperação ativa ausente. Lucas autorizou ampliar o escopo do executor para a tentativa 3.
 
 ## Pendências e dúvidas abertas
+- 3.3: liderança isolada e empate em prêmios seguem sem cenário integrado, assim como as estatísticas específicas do Hero PLAYER-HOME-01/-02. Cor sem rodada aparece com zero; a mensagem vazia aparece em Últimas rodadas.
 - 3.2 acrescenta uma rodada concluída e uma mensalista. Em 3.3 medir deltas em relação ao baseline de temporada e isolar o estado vazio por período sem dados. O painel de pênaltis já aparece no empate, divergência registrada; falha de rede e animações continuam lacunas da matriz.
 - Home: PLAYER-HOME-01/-02 dependem de dados de temporada e seguem planejados para rankings/histórico. -06 tem divergência de apresentação de time/placar; -08 exige controle de tempo da API para gerar atraso. A rodada concluída da Home permanece no SQLite, use baseline ao testar rankings.
 - DOM-02: o documento de domínio (seção 4, item 5) prevê prioridade ao mensalista na promoção. Spec de aberturas e código promovem pela posição publicada. A matriz preserva a divergência, e a 5.2 deve reportá-la. A entrega de Web Push real e a paridade PostgreSQL seguem fora da evidência da suíte.
@@ -31,6 +32,7 @@ Estado: 3.2 aceita com 63/63. Próxima: 3.3 rankings e histórico.
 - PLAYER-PROFILE-UI-02 segue pendente para 4.2 (ativação com push simulado e API real).
 
 ## Workers em andamento (dispatch: tarefa)
+- 3.3 aceita na primeira tentativa (ctx_4081fd5b8ad7). Worker retornou 65/65 na suíte completa após a escalada; orquestrador confirmou 3/3 no filtro. Rodada de rankings e estado vazio usam meses separados; totais comparam baseline e delta.
 - 3.2 aceita na primeira tentativa (ctx_8f748e28f5f4). O checklist do worker não foi importado; o gate marcou 3.2 após verificar 63/63 e typecheck.
 - 2.1 aceita na terceira tentativa (ctx_8b6ff6048165). 24/24 integrados, em dois bancos isolados. Correção pequena no executor preserva filtro por arquivo, revalidado com 6/6.
 - 2.3 aceita na segunda tentativa (ctx_190537104b28). 31/31 confirmados. O cleanup restaura a agenda e cancela as novas partidas ativas; agenda originalmente sem local volta desativada com local fictício exigido pela API. Na 5.2, alterar a ordem mantendo isolados os cenários que alteram configurações do mesmo grupo. A matriz preserva as lacunas de materialização e aviso da agenda, redução de limite e promoção.

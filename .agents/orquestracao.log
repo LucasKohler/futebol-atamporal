@@ -75,3 +75,4 @@
 2026-12-05 | 2.5 Home e navegação | aceita | ok (npm --prefix apps/web run test:integration, 59/59 sem skips; typecheck) | - | 3 | ctx_f35cc1a538e2 | Codex
 2026-12-05 | 3.1 sorteio | aceita | ok (npm --prefix apps/web run test:integration -- --grep sorteio, 2/2) | - | 1 | ctx_4602c59e3b9f | Codex
 2026-12-05 | 3.2 dia de jogo e fechamento | aceita | ok (npm --prefix apps/web run test:integration, 63/63; typecheck) | - | 1 | ctx_8f748e28f5f4 | Codex
+2026-12-05 | 3.3 rankings e histórico | aceita | ok (test:integration -- --grep rankings ou histórico, 3/3; worker reportou 65/65 na suíte completa) | - | 1 | ctx_4081fd5b8ad7 | Codex
