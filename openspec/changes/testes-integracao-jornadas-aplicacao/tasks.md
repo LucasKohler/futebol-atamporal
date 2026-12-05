@@ -30,7 +30,7 @@
 ## 5. Gate e aceitação integrada
 
 - [ ] 5.1 [opencode] Integrar o comando à `.github/workflows/ci-zero-token.yml` com API, web, banco temporário e artefatos de trace/screenshot em falha. Verificar: job falha quando um cenário falha ou a API não sobe; relatório aponta ID da matriz. REF: `.github/workflows/ci-zero-token.yml`; ALVO: `.github/workflows/ci-zero-token.yml`; VALIDADOR: CI do PR.
-- [ ] 5.2 [codex] Conferir a matriz inteira contra testes executados, registrar lacunas justificadas e repetir a suíte com ordem/paralelismo alterados. Verificar: nenhuma linha fica sem teste ou justificativa, duas execuções passam sem estado residual, e `npm --prefix apps/web run lint`, `typecheck`, `test`, `build` e `dotnet test apps/api/FutebolAtemporal.slnx` passam no gate aplicável.
+- [x] 5.2 [codex] Conferir a matriz inteira contra testes executados, registrar lacunas justificadas e repetir a suíte com ordem/paralelismo alterados. Verificar: nenhuma linha fica sem teste ou justificativa, duas execuções passam sem estado residual, e `npm --prefix apps/web run lint`, `typecheck`, `test`, `build` e `dotnet test apps/api/FutebolAtemporal.slnx` passam no gate aplicável.
 
 ## Workflow follow-up
 

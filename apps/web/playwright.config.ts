@@ -6,7 +6,7 @@ export default defineConfig({
   testDir: './e2e',
   // A suíte integrada tem config própria (playwright.integration.config.ts) e exige API real.
   // Sem este ignore, `playwright test`/`--list` carrega e2e/integration e a fixture lança.
-  testIgnore: /[\\/]integration[\\/]/,
+  testIgnore: /[\\/]e2e[\\/]integration[\\/]/,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,

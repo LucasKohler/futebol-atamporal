@@ -376,3 +376,9 @@ Validação da task 3.1 executada em 2026-12-05: `npm --prefix apps/web run test
 - `docs/DOMAIN_RULES.md` §4.5 diz que mensalistas elegíveis sobem antes dos avulsos na promoção da fila; a implementação atual (`WaitlistLogic.QueueOrder`) mantém a posição persistida e `WaitlistRebalanceTests.Persisted_position_wins_over_monthly_category` fixa esse comportamento. A matriz valida o comportamento implementado e `INT-WAITLIST-07` deixa a divergência explícita; a decisão de produto fica para mudança própria, sem alterar regras nesta task.
 - Estados visuais, tokens e tempos de animação ficam na suíte de apresentação, salvo quando afetam ação, foco, acessibilidade ou feedback funcional.
 - SQLite não comprova paridade com PostgreSQL; serviço Mercado Pago e entrega Web Push reais estão excluídos da suíte.
+
+## Aceitação local da suíte integrada
+
+A matriz tem 189 linhas: 124 validadas em integração, 2 validadas na API, 25 de apresentação, 30 planejadas e 8 lacunas registradas. A execução canônica de `npm --prefix apps/web run test:integration` passou com 74 testes na fase normal e 2 na fase de recuperação. A repetição em SQLite novo, com `-- --shard=2/2` antes de `-- --shard=1/2`, executou os mesmos 76 testes em outra ordem. Nenhuma das execuções teve falhas, testes ignorados ou resíduo novo de diretório temporário ou contêiner.
+
+Lint, typecheck, 642 testes web e build passaram. `dotnet test apps/api/FutebolAtemporal.slnx` passou no SDK 10 via Docker, com 226 testes de domínio e 147 testes de API. A execução no CI do PR continua pendente.

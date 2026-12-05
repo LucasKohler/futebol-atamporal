@@ -1,6 +1,6 @@
 # Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Estado: correções da revisão integradas localmente. Segunda revisão e revalidação ainda pendentes. 5.1 aguarda CI do PR.
+Estado: 16/17 tarefas aceitas. 5.2 aceita e revisão cruzada concluída. 5.1 aguarda publicação autorizada e CI do PR.
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
@@ -27,7 +27,7 @@ Estado: correções da revisão integradas localmente. Segunda revisão e revali
 - 2.1 tentativa 1: executor fora dos alvos e reutilização da senha anterior. Tentativa 2: 22/22, mas recuperação ativa ausente. Lucas autorizou ampliar o escopo do executor para a tentativa 3.
 
 ## Pendências e dúvidas abertas
-- Revalidação após as seis correções: %TEMP%/fa-final-review-a422597529e74cbc8ee4bba0f9a2bf11 (canônica e shards 2/2 e 1/2, conferindo novos resíduos).
+- 5.2 aceita. Após as seis correções, canônica 74 + 2 e shards 2/2 (30) depois 1/2 (44 + 2), mesmos 76 cenários em ordem diferente, sem falhas, skips ou novos resíduos. Logs em %TEMP%/fa-final-review-a422597529e74cbc8ee4bba0f9a2bf11. Lint, typecheck, 642 testes web e build repetidos; 373 testes .NET aprovados via Docker no gate anterior, sem mudança na API.
 - Gate web em 71baaef: lint, typecheck, 642 testes e build aprovados. API com SDK 10 via Docker: 226 testes de domínio e 147 da API aprovados. A matriz registra os casos de agenda comprovados em nível de API e os limites das jornadas web.
 - Rodadas finais 5.2: execução canônica 74 normal + 2 recovery, sem falhas ou skips e sem novos resíduos. Shards em ordem inversa passaram 30 + 44 normal e 2 recovery, sem novos resíduos. Repetir no código posterior à revisão. Logs em %TEMP%/fa-52-final-730fb685ec3c42e1a90947b6a585feaf. Publicação do PR aguarda aval do Lucas conforme REVIEW.md.
 - 5.2 em bac1296: execução canônica 74 + 2 verdes. Ordem alternativa começou pelo shard 2 (29/30, INT-PAYMENTS-02 falhou aguardando a linha da diária após troca de rodada); shard 1 passou 44 + 2. Logs em %TEMP%/fa-52-bac1296-f18fac267be24c3c88130f009dcff0e4.
@@ -37,9 +37,10 @@ Estado: correções da revisão integradas localmente. Segunda revisão e revali
 - Home: PLAYER-HOME-01/-02 dependem de dados de temporada e seguem planejados para rankings/histórico. -06 tem divergência de apresentação de time/placar; -08 exige controle de tempo da API para gerar atraso. A rodada concluída da Home permanece no SQLite, use baseline ao testar rankings.
 - DOM-02: o documento de domínio (seção 4, item 5) prevê prioridade ao mensalista na promoção. Spec de aberturas e código promovem pela posição publicada. A matriz preserva a divergência, e a 5.2 deve reportá-la. A entrega de Web Push real e a paridade PostgreSQL seguem fora da evidência da suíte.
 - `dotnet` local é 9.0.101; Docker 29.9.3 está disponível. Usar container SDK 10 para validações da API.
-- 4.2 cobre PLAYER-PROFILE-UI-02 com inscrição e desativação pela API real, navegador e transporte simulados. Aviso da janela agendada REGISTRATION-OPENINGS-07 permanece planejado.
+- 4.2 cobre PLAYER-PROFILE-UI-02 com inscrição e desativação pela API real, navegador e transporte simulados. Aviso da janela agendada REGISTRATION-OPENINGS-07 validado na API isolada, sem jornada web.
 
 ## Workers em andamento (dispatch: tarefa)
+- Revisão Gemini 2 (ctx_ba2fc88a4640, d4c4414..499541d): seis achados originais resolvidos. Ajuste de uma linha restringiu o filtro de apresentação a e2e/integration; validado com ancestral integration em caminhos Windows e POSIX e Playwright --list.
 - Correções da revisão integradas do despacho ctx_5f947597c2f6. Worker testou INT-PAYMENTS 3/3, sinais repetidos no Windows e fluxo POSIX no WSL com Docker descartável, inclusive limpeza de 25,9 s. CI real Ubuntu e execução real do SDK 10 nativo seguem pendentes.
 - Revisão Gemini 1 (ctx_2fbdd3509338, e90ced6...d4c4414): seis achados. Apresentação carrega testes de integração (reproduzido com Playwright --list), fase inteira ignorada aceita pelo resumo, corrida de rodada também na multa, ambiente herdado na API local, título abreviado perde ID e cancelamento POSIX deixa processos/banco.
 - Correção de INT-PAYMENTS-02 (ctx_0029fb318e6b): worker validou 30/30 em duas execuções do shard 2 e 1/1 no filtro. Orquestrador confirmou o cenário na suíte canônica em andamento. A corrida de respostas no produto segue registrada na matriz.
