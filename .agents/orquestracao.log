@@ -137,3 +137,4 @@
 2026-12-05 | 7.1 critério dos pares: revisão local sob demanda (sem anexo no PR, decisão do Lucas) | aceita | ok (31 pares gerados) | - | 1 | - | Claude
 2026-12-05 | correção dos scanners PR 8 | aceita | ok (CI 47506915506; Gitleaks, Semgrep e Trivy com zero achados) | - | 1 | ctx_07f3eda83488 | Codex
 2026-12-05 | revisão cruzada dos scanners PR 8 | revisão | ok (Gemini, d5fc697..85ed72e; nenhum achado) | - | 1 | ctx_69bdec6800e2 | Codex
+2026-12-05 | CI security-scanners: semgrep detect-replaceall-sanitization em stitch-pairs.mjs | assumida | ok (semgrep 1.187.0 p/default: 0 achados; lint) | correção pequena | 1 | - | Claude

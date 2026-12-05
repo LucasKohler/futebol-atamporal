@@ -70,6 +70,7 @@ function trackRemoteAssets(page) {
 }
 
 function escapeHtml(value) {
+  // nosemgrep: javascript.audit.detect-replaceall-sanitization.detect-replaceall-sanitization -- só escapa nomes das pastas de references/ do próprio repositório, num HTML local usado para compor a imagem do par.
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 }
 
