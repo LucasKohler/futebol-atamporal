@@ -69,3 +69,4 @@
 2026-12-05 | 2.1 acesso e sessão | aceita | ok (npm --prefix apps/web run test:integration, 24/24; typecheck) | - | 3 | ctx_8b6ff6048165 | Codex
 2026-12-05 | 2.3 abertura e inscrição | rejeitada | ok (npm --prefix apps/web run test:integration, 31/31) | estado compartilhado da agenda e partidas sem limpeza | 1 | ctx_de88142c6eda | Codex
 2026-12-05 | 2.3 abertura e inscrição | aceita | ok (npm --prefix apps/web run test:integration, 31/31) | - | 2 | ctx_190537104b28 | Codex
+2026-12-05 | 2.4 fila e promoção | aceita | ok (npm --prefix apps/web run test:integration, 40/40) | - | 1 | ctx_a2dcec0462e3 | Codex
