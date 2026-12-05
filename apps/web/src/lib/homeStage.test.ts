@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MatchDetail, MyMatchDayPayment } from "./api";
-import { homePlan, spotsText, whenText } from "./homeStage";
+import { feeDueText, homePlan, paymentsShortcut, spotsText, whenText } from "./homeStage";
 import { dueAtText, isLaunchedOpenFee, isSettled, matchFeeBadge } from "./pix";
 
 const match = (status: string, myStatus: string | null = null): MatchDetail => ({
@@ -77,10 +77,27 @@ describe("Home por etapa", () => {
 });
 
 describe("textos da Home e da diária", () => {
-  it("vagas com rótulo em vez de 18/18", () => {
-    expect(spotsText({ playerLimit: 18, spotsRemaining: 3, waitlistCount: 0 })).toBe("3 vagas livres de 18");
-    expect(spotsText({ playerLimit: 18, spotsRemaining: 1, waitlistCount: 0 })).toBe("1 vaga livre de 18");
-    expect(spotsText({ playerLimit: 18, spotsRemaining: 0, waitlistCount: 2 })).toBe("Lista cheia · 2 na fila");
+  it("selo de vagas no formato do Stitch (confirmados/limite)", () => {
+    expect(spotsText({ playerLimit: 18, confirmedCount: 11, waitlistCount: 0 })).toBe("11/18 vagas");
+    expect(spotsText({ playerLimit: 18, confirmedCount: 18, waitlistCount: 2 })).toBe("18/18 vagas · 2 na fila");
+  });
+
+  it("atalho de Pagamentos com os textos de cada etapa", () => {
+    expect(paymentsShortcut(homePlan(match("RegistrationOpen"), []))).toEqual({
+      title: "Pagamentos & Pix",
+      text: "Diárias só são lançadas após o jogo.",
+    });
+    expect(paymentsShortcut(homePlan(match("InProgress"), []))?.text).toBe("A diária desta rodada abre após o fechamento.");
+    const closed = homePlan(null, [fee("closed", "Pending", "2026-11-27T23:00:00Z", "2026-11-28T03:00:00Z")]);
+    expect(paymentsShortcut(closed)).toEqual({ title: "Histórico de pagamentos", text: "Veja diárias pagas e comprovantes Pix." });
+    const overdue = homePlan(null, [fee("late", "Overdue", "2026-11-20T23:00:00Z", "2026-11-21T03:00:00Z")]);
+    expect(paymentsShortcut(overdue)).toBeNull();
+  });
+
+  it("vencimento como no Stitch (só o horário)", () => {
+    expect(feeDueText("2026-11-28T03:00:00Z", "America/Sao_Paulo", false)).toBe("pague até 23:59");
+    expect(feeDueText("2026-11-28T03:00:00Z", "America/Sao_Paulo", true)).toBe("venceu às 23:59");
+    expect(feeDueText("data-invalida", "America/Sao_Paulo", false)).toBe("");
   });
 
   it("data sem segundos e relativa", () => {

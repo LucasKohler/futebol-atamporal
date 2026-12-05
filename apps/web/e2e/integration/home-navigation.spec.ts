@@ -472,8 +472,8 @@ test.describe('Home e navegação', () => {
 
       const card = matchCard(page, match.title);
       await expect(card.getByText('Inscrições abertas', { exact: true })).toBeVisible();
-      await expect(card.getByText('3 vagas livres de 3', { exact: true })).toBeVisible();
-      await expect(card.getByText('Vai jogar? Confirme sua presença.', { exact: true })).toBeVisible();
+      await expect(card.getByText('0/3 vagas', { exact: true })).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Confirmar presença' })).toBeVisible();
       await expect(card.getByRole('link', { name: 'Ver lista' })).toBeVisible();
 
       const joinResponse = page.waitForResponse(
@@ -483,7 +483,7 @@ test.describe('Home e navegação', () => {
       await requireOk(await joinResponse, 'Confirmar presença pela Home');
 
       await expect(card.getByText(/Você está\s+Confirmado/)).toBeVisible();
-      await expect(card.getByText('2 vagas livres de 3', { exact: true })).toBeVisible();
+      await expect(card.getByText('1/3 vagas', { exact: true })).toBeVisible();
       await expect(card.getByRole('link', { name: 'Ver lista e fila' })).toBeVisible();
       await expect(card.getByRole('button', { name: 'Sair da lista' })).toBeVisible();
 
@@ -523,7 +523,7 @@ test.describe('Home e navegação', () => {
       await gotoHome(page);
 
       const card = matchCard(page, match.title);
-      await expect(card.getByText('Lista cheia', { exact: true })).toBeVisible();
+      await expect(card.getByText('2/2 vagas', { exact: true })).toBeVisible();
       await expect(card.getByRole('button', { name: 'Entrar na fila' })).toBeVisible();
 
       const joinResponse = page.waitForResponse(
@@ -532,14 +532,14 @@ test.describe('Home e navegação', () => {
       await card.getByRole('button', { name: 'Entrar na fila' }).click();
       await requireOk(await joinResponse, 'Entrar na fila pela Home');
 
-      await expect(card.getByText(/Na fila · 1º na fila/)).toBeVisible();
-      await expect(card.getByText('Lista cheia · 1 na fila', { exact: true })).toBeVisible();
+      await expect(card.getByText(/Na fila · posição #1/)).toBeVisible();
+      await expect(card.getByText('2/2 vagas · 1 na fila', { exact: true })).toBeVisible();
       await expect(card.getByRole('button', { name: 'Sair da lista' })).toBeVisible();
 
       await page.reload();
       await expect(page.locator('section[aria-label="Seu resumo"]')).toBeVisible();
       const reloaded = matchCard(page, match.title);
-      await expect(reloaded.getByText(/Na fila · 1º na fila/)).toBeVisible();
+      await expect(reloaded.getByText(/Na fila · posição #1/)).toBeVisible();
 
       const detail = await getJson<MatchDetail>(player.client, `/api/matches/${match.id}`);
       expect(detail.myStatus).toBe('Waitlisted');
@@ -572,7 +572,7 @@ test.describe('Home e navegação', () => {
 
       const card = matchCard(page, match.title);
       await expect(card.getByText('Inscrições abertas', { exact: true })).toBeVisible();
-      await expect(card.getByText('3 vagas livres de 4', { exact: true })).toBeVisible();
+      await expect(card.getByText('1/4 vagas', { exact: true })).toBeVisible();
       await expect(card.getByText(/Você está\s+Confirmado/)).toBeVisible();
       await expect(card.getByRole('link', { name: 'Ver lista e fila' })).toBeVisible();
       await expect(card.getByRole('button', { name: 'Sair da lista' })).toBeVisible();
@@ -617,7 +617,7 @@ test.describe('Home e navegação', () => {
       await dialog.getByRole('button', { name: 'Confirmar saída' }).click();
       await requireOk(await leaveResponse, 'Sair da lista pela Home');
 
-      await expect(card.getByText('Vai jogar? Confirme sua presença.', { exact: true })).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Confirmar presença' })).toBeVisible();
       await expect(card.getByRole('button', { name: 'Sair da lista' })).toHaveCount(0);
 
       const detail = await getJson<MatchDetail>(player.client, `/api/matches/${match.id}`);
@@ -718,7 +718,7 @@ test.describe('Home e navegação', () => {
       await login(page, player.phone);
       await gotoHome(page);
       const card = matchCard(page, match.title);
-      await expect(card.getByText(/Na fila · 1º na fila/)).toBeVisible();
+      await expect(card.getByText(/Na fila · posição #1/)).toBeVisible();
 
       // Primeiro retorno: prova que o listener de visibilitychange está ativo e
       // recarrega o detalhe real da partida.
@@ -728,7 +728,7 @@ test.describe('Home e navegação', () => {
       expect(await page.evaluate(() => document.visibilityState)).toBe('visible');
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
       await requireOk(await firstRefresh, 'Atualizar a Home pela janela futura');
-      await expect(card.getByText(/Na fila · 1º na fila/)).toBeVisible();
+      await expect(card.getByText(/Na fila · posição #1/)).toBeVisible();
 
       // Operação normal: um confirmado sai e a promoção automática sobe o 1º da fila.
       await leaveViaApi(confirmedOne.client, match.id);

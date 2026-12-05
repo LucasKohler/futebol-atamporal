@@ -76,6 +76,10 @@ const SCREENS: Screen[] = [
     folder: "03_p1_home_inscri_o_aberta_refinada",
     route: "/",
     state: { authenticated: true, stage: "registration-open" },
+    // A referência P1 mostra o jogador já confirmado na lista cheia.
+    setup: (s) => {
+      s.match.myStatus = "Confirmed";
+    },
     ready: "Inscrições abertas",
   },
   {
@@ -88,12 +92,22 @@ const SCREENS: Screen[] = [
     folder: "03_p3_home_rodada_fechada_refinada",
     route: "/",
     state: { authenticated: true, stage: "round-closed" },
+    // Rodada concluída sem próxima lista aberta, como na referência P3.
+    setup: (s) => {
+      s.upcomingGone = true;
+    },
     ready: "Pelada encerrada",
   },
   {
     folder: "03_p4_home_di_ria_atrasada_refinada",
     route: "/",
     state: { authenticated: true, stage: "overdue" },
+    // Referência P4: próxima lista com vaga livre e sem fila.
+    setup: (s) => {
+      s.match.match.confirmedCount = 11;
+      s.match.match.spotsRemaining = 4;
+      s.match.match.waitlistCount = 0;
+    },
     ready: "Diária em atraso",
   },
 

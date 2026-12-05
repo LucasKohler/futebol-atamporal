@@ -54,10 +54,35 @@ export function homePlan(detail: MatchDetail | null, fees: MyMatchDayPayment[] |
   };
 }
 
-/** "18/18" vira texto rotulado: "3 vagas livres de 18" / "Lista cheia · 2 na fila". */
-export function spotsText(m: { playerLimit: number; spotsRemaining: number; waitlistCount: number }): string {
-  if (m.spotsRemaining > 0) return `${m.spotsRemaining} ${m.spotsRemaining === 1 ? "vaga livre" : "vagas livres"} de ${m.playerLimit}`;
-  return m.waitlistCount > 0 ? `Lista cheia · ${m.waitlistCount} na fila` : "Lista cheia";
+/**
+ * Selo de vagas no formato das telas 03-P1/P4: "11/18 vagas" e, com fila, "18/18 vagas · 2 na fila".
+ * O Stitch sempre mostra confirmados/limite (nunca "vagas livres").
+ */
+export function spotsText(m: { playerLimit: number; confirmedCount: number; waitlistCount: number }): string {
+  const base = `${m.confirmedCount}/${m.playerLimit} vagas`;
+  return m.waitlistCount > 0 ? `${base} · ${m.waitlistCount} na fila` : base;
+}
+
+/** Vencimento da diária como nas telas 03-P3/P4: "pague até 23:59" / "venceu às 23:59" no fuso do grupo. */
+export function feeDueText(dueAt: string, timeZone: string | undefined, overdue: boolean): string {
+  const due = new Date(dueAt);
+  if (Number.isNaN(due.getTime())) return "";
+  // O vencimento é a virada do dia (00:00 do dia seguinte): a tela mostra o último minuto, 23:59.
+  const clock = due.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone });
+  const time = clock === "00:00" ? "23:59" : clock;
+  return overdue ? `venceu às ${time}` : `pague até ${time}`;
+}
+
+/**
+ * Atalho de Pagamentos da Home com os textos de cada etapa do Stitch:
+ * P1 "Diárias só são lançadas após o jogo.", P2 "A diária desta rodada abre após o fechamento.",
+ * P3 "Histórico de pagamentos" / "Veja diárias pagas e comprovantes Pix.". Na P4 (atraso) não há atalho.
+ */
+export function paymentsShortcut(plan: HomePlan): { title: string; text: string } | null {
+  if (plan.overdueFee) return null;
+  if (plan.pendingFee) return { title: "Histórico de pagamentos", text: "Veja diárias pagas e comprovantes Pix." };
+  if (plan.stage.kind === "play") return { title: "Pagamentos & Pix", text: "A diária desta rodada abre após o fechamento." };
+  return { title: "Pagamentos & Pix", text: "Diárias só são lançadas após o jogo." };
 }
 
 /** Data sem segundos e relativa quando é hoje/amanhã: "Hoje · 20:00", "sáb., 29 nov. · 20:00". */
