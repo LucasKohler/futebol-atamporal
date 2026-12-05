@@ -165,6 +165,20 @@ describe("Aberturas da lista", () => {
     );
   });
 
+  it.each([
+    ["15.50", 15.5],
+    ["15.5", 15.5],
+    ["1.250", 1250],
+  ])("ponto como decimal ou milhar: %s envia %s", async (typed, expected) => {
+    render(<AberturasPage />);
+    const input = (await screen.findByLabelText("Multa (R$)")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: typed } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
+    await waitFor(() =>
+      expect(api.saveRegistrationSchedule).toHaveBeenCalledWith("g1", expect.objectContaining({ cancellationFineAmount: expected })),
+    );
+  });
+
   it("multa inválida não salva e mostra erro de validação em vez de enviar zero", async () => {
     render(<AberturasPage />);
     const input = (await screen.findByLabelText("Multa (R$)")) as HTMLInputElement;

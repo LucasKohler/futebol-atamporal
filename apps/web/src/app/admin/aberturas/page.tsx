@@ -43,7 +43,8 @@ function fineAmountText(value: unknown): string {
 function parseFineAmount(text: string): number | null {
   const trimmed = text.trim();
   if (!trimmed) return 0;
-  const normalized = trimmed.replace(/\./g, "").replace(",", ".");
+  // Sem vírgula, ponto seguido de 1 ou 2 dígitos é decimal ("15.50"); nos demais casos o ponto é milhar.
+  const normalized = !trimmed.includes(",") && /^-?\d+\.\d{1,2}$/.test(trimmed) ? trimmed : trimmed.replace(/\./g, "").replace(",", ".");
   if (!/^-?\d+(\.\d+)?$/.test(normalized)) return null;
   const n = Number(normalized);
   return Number.isFinite(n) ? n : null;
