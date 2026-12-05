@@ -131,21 +131,28 @@ afterEach(() => {
 });
 
 describe("Rankings em 4 abas", () => {
-  it("mostra o título, as abas na ordem e os chips de mês e ano", async () => {
+  it("mostra o título, as abas em chips que quebram linha e os selects de mês e ano", async () => {
     render(<RankingsPage />);
 
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("RANKINGS");
     const tabs = screen.getAllByRole("tab");
     expect(tabs.map((tab) => tab.textContent)).toEqual(["Artilharia", "Cores e rodadas", "Prêmios", "Histórico"]);
     expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+    const tablist = screen.getByRole("tablist", { name: "Abas de ranking" });
+    expect(tablist.className).toContain("flex-wrap");
+    expect(tablist.className).not.toContain("overflow-x-auto");
 
-    expect(await screen.findByRole("button", { name: "Novembro" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Outubro" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "2026" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "2025" })).toBeTruthy();
+    expect(await screen.findByRole("combobox", { name: "Mês" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Ano" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Novembro" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Outubro" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "2026" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "2025" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("tab", { name: "Prêmios" }));
     expect(h.router.replace).toHaveBeenCalledWith("?aba=premios&mes=2026-11");
+    expect(screen.getByRole("combobox", { name: "Mês" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Ano" })).toBeTruthy();
   });
 
   it("Artilharia: título com o mês em dourado, frase de liderança, pódio em cascata e selo Você", async () => {
@@ -166,11 +173,11 @@ describe("Rankings em 4 abas", () => {
     expect(rows[2].textContent).toContain("Henrique");
   });
 
-  it("troca de mês atualiza a URL e os números sem cascata", async () => {
+  it("troca de mês ou ano pelo select atualiza a URL e os números sem cascata", async () => {
     const { rerender } = render(<RankingsPage />);
     await waitFor(() => expect(document.querySelectorAll(".fa-cascade-item")).toHaveLength(3));
 
-    fireEvent.click(screen.getByRole("button", { name: "Outubro" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Mês" }), { target: { value: "10" } });
     expect(h.router.replace).toHaveBeenCalledWith("?aba=artilharia&mes=2026-10");
 
     h.search = new URLSearchParams("aba=artilharia&mes=2026-10");
@@ -178,6 +185,9 @@ describe("Rankings em 4 abas", () => {
 
     await waitFor(() => expect(document.querySelectorAll(".fa-cascade-item")).toHaveLength(0));
     expect(await screen.findByRole("heading", { level: 2, name: /ARTILHEIRO DE OUTUBRO/ })).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Ano" }), { target: { value: "2025" } });
+    expect(h.router.replace).toHaveBeenCalledWith("?aba=artilharia&mes=2025-10");
   });
 
   it("a cascata roda na primeira exibição da aba e não volta ao retornar a ela", async () => {
@@ -206,7 +216,7 @@ describe("Rankings em 4 abas", () => {
     await waitFor(() => expect(document.querySelectorAll(".fa-cascade-item")).toHaveLength(3));
   });
 
-  it("Cores e rodadas: aproveitamento por cor, campeão do dia e selo Fechada", async () => {
+  it("Cores e rodadas: aproveitamento por cor com borda do time, campeão do dia e selo Fechada", async () => {
     h.search = new URLSearchParams("aba=cores&mes=2026-11");
     render(<RankingsPage />);
 
@@ -214,6 +224,9 @@ describe("Rankings em 4 abas", () => {
     expect(screen.getByText("61% · 14 vitórias")).toBeTruthy();
     expect(screen.getByText("55% · 12 vitórias")).toBeTruthy();
     expect(screen.getByText("45% · 10 vitórias")).toBeTruthy();
+    const laranja = document.querySelector('[data-color-row="Laranja"]');
+    expect(laranja?.className).toContain("border-team-orange");
+    expect(laranja?.querySelector('[role="progressbar"], [role="presentation"]')).toBeNull();
     expect(screen.getByText("29/11/2026 · Quinta")).toBeTruthy();
     expect(screen.getByText("Campeão do dia: Laranja")).toBeTruthy();
     expect(screen.getAllByText("Fechada")).toHaveLength(2);
@@ -230,12 +243,14 @@ describe("Rankings em 4 abas", () => {
     expect(screen.getByText("Sem cores no período")).toBeTruthy();
   });
 
-  it("link direto abre Prêmios com empate no 1º lugar", async () => {
+  it("link direto abre Prêmios filtrado em novembro de 2026 e mantém os selects", async () => {
     h.search = new URLSearchParams("?aba=premios&mes=2026-11");
     render(<RankingsPage />);
 
     expect(screen.getByRole("tab", { name: "Prêmios" }).getAttribute("aria-selected")).toBe("true");
     expect(await screen.findByRole("heading", { level: 2, name: /CRAQUES DE NOVEMBRO/ })).toBeTruthy();
+    expect((screen.getByRole("combobox", { name: "Mês" }) as HTMLSelectElement).value).toBe("11");
+    expect((screen.getByRole("combobox", { name: "Ano" }) as HTMLSelectElement).value).toBe("2026");
     expect(screen.getByText("Melhor Goleiro do mês")).toBeTruthy();
     expect(screen.getByText("Fábio")).toBeTruthy();
     expect(screen.getByText("Gui")).toBeTruthy();
@@ -246,6 +261,25 @@ describe("Rankings em 4 abas", () => {
     expect(rows[1].textContent).toContain("1º");
   });
 
+  it("Histórico não mostra os filtros de Mês e Ano", async () => {
+    h.search = new URLSearchParams("?aba=historico&mes=2026-11");
+    render(<RankingsPage />);
+
+    await screen.findByRole("region", { name: "GERAL · HISTÓRICO" });
+    expect(screen.getByRole("tab", { name: "Histórico" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByRole("combobox", { name: "Mês" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Ano" })).toBeNull();
+  });
+
+  it("Cores e rodadas também mostra os filtros de Mês e Ano", async () => {
+    h.search = new URLSearchParams("?aba=cores&mes=2026-11");
+    render(<RankingsPage />);
+
+    await screen.findByRole("heading", { level: 2, name: /CORES EM NOVEMBRO/ });
+    expect(screen.getByRole("combobox", { name: "Mês" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Ano" })).toBeTruthy();
+  });
+
   it("Histórico: totais gerais e tabela ordenada por vitórias, com a temporada completa", async () => {
     h.search = new URLSearchParams("?aba=historico&mes=2026-11");
     render(<RankingsPage />);
@@ -254,6 +288,9 @@ describe("Rankings em 4 abas", () => {
     expect(screen.getByText("RODADAS").parentElement?.textContent).toContain("4");
     expect(screen.getByText("GOLS").parentElement?.textContent).toContain("97");
     expect(screen.getByText("ATLETAS").parentElement?.textContent).toContain("3");
+    expect(screen.getByText("RODADAS").parentElement?.className).toContain("items-center");
+    expect(screen.getByText("RODADAS").parentElement?.firstElementChild?.className).toContain("text-fg-brand");
+    expect(screen.getByText("GOLS").parentElement?.firstElementChild?.className).not.toContain("text-fg-brand");
 
     const rows = within(region).getAllByRole("row");
     expect(rows.slice(1).map((row) => within(row).getAllByRole("rowheader")[0]?.textContent?.replace("Você", ""))).toEqual([

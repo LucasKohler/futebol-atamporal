@@ -69,7 +69,10 @@ describe("abas e tabelas", () => {
     expect(rail).toContain("items-stretch");
     expect(rail).toContain("overflow-x-auto");
     expect(rail).toContain("text-center");
-    expect(src("app/rankings/page.tsx")).toContain("<TabRail");
+    const rankings = src("app/rankings/page.tsx");
+    // Rankings usa chips que quebram linha (spec rankings-ui); o trilho fica no Admin.
+    expect(rankings).not.toContain("<TabRail");
+    expect(rankings).toContain('role="tablist" aria-label="Abas de ranking" className="flex flex-wrap gap-2"');
     expect(src("components/admin/AdminTabs.tsx")).toContain("<TabRail");
   });
 
