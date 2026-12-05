@@ -44,9 +44,15 @@ export function standingColumns(day: LiveDay): Column<LiveStanding>[] {
       header: "Cor",
       cell: (s) => {
         const team = day.teams.find((t) => t.id === s.teamId);
+        const style = team ? teamStyle(team) : null;
         return (
-          <span className="inline-flex items-center gap-1.5">
-            {team ? <TeamDot team={team} /> : colorOf(s.teamId)}
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <span
+              aria-hidden="true"
+              data-team-dot
+              className={["inline-block h-2.5 w-2.5 shrink-0 rounded-full", style?.swatch ?? "bg-raised"].join(" ")}
+            />
+            <span>{style?.label ?? colorOf(s.teamId)}</span>
             {s.isDayLeader && s.played > 0 ? (
               <Icon name="emoji_events" size={14} label="Líder do dia" className="text-fg-brand" />
             ) : null}
@@ -54,12 +60,23 @@ export function standingColumns(day: LiveDay): Column<LiveStanding>[] {
         );
       },
     },
-    { key: "j", header: "J", numeric: true, cell: (s) => s.played },
-    { key: "v", header: "V", numeric: true, cell: (s) => s.wins },
-    { key: "vp", header: "VP", numeric: true, cell: (s) => s.winsPenalties },
-    { key: "d", header: "D", numeric: true, cell: (s) => s.losses },
-    { key: "sg", header: "SG", numeric: true, cell: (s) => s.goalsFor - s.goalsAgainst },
-    { key: "g", header: "G", numeric: true, cell: (s) => s.goalsFor },
+    // 04s: colunas curtas centralizadas; V em texto primário forte e G dourado para o líder do dia.
+    { key: "j", header: "J", numeric: true, cell: (s) => <span className="text-fg-secondary">{s.played}</span> },
+    { key: "v", header: "V", numeric: true, cell: (s) => <span className="font-semibold text-fg">{s.wins}</span> },
+    { key: "vp", header: "VP", numeric: true, cell: (s) => <span className="text-fg-secondary">{s.winsPenalties}</span> },
+    { key: "d", header: "D", numeric: true, cell: (s) => <span className="text-fg-secondary">{s.losses}</span> },
+    {
+      key: "sg",
+      header: "SG",
+      numeric: true,
+      cell: (s) => <span className="text-fg-secondary">{s.goalsFor - s.goalsAgainst}</span>,
+    },
+    {
+      key: "g",
+      header: "G",
+      numeric: true,
+      cell: (s) => <span className={s.isDayLeader && s.played > 0 ? "font-semibold text-fg-brand" : "text-fg"}>{s.goalsFor}</span>,
+    },
   ];
 }
 
@@ -126,7 +143,12 @@ export function DayStandings({
 
 /** Tabela "Pelada ao vivo" do jogador: `StickyTable` com a primeira coluna fixa e rolagem horizontal. */
 export function PublicStandings({ day, caption = "Pelada ao vivo" }: { day: LiveDay; caption?: string }) {
-  return <StickyTable caption={caption} columns={standingColumns(day)} rows={sortedStandings(day)} rowKey={(s) => s.teamId} />;
+  return (
+    // 04s: J, V, VP, D e SG centralizados, G alinhado à direita.
+    <div className="[&_td]:text-center [&_td:last-child]:text-right [&_thead_th:not(:first-child)]:text-center">
+      <StickyTable caption={caption} columns={standingColumns(day)} rows={sortedStandings(day)} rowKey={(s) => s.teamId} />
+    </div>
+  );
 }
 
 /** Lista das partidas do dia: placar, vencedor nos pênaltis, defesas e autores. `action` adiciona botões (admin). */
