@@ -115,3 +115,5 @@
 2026-12-05 | 5.2 ajuste celular do Elenco (formato compacto do spec) | assumida | ok (npm lint/typecheck/test/build) | correção pequena | 1 | - | Claude
 2026-12-05 | 6.2 Súmula Checagem Fim | aceita | ok (npm lint/typecheck/test/build) | - | 1 | ctx_f241788451b2 | Claude
 2026-12-05 | 7.1 verificação final | pendente | falhou (test:integration 15/74) | regressões Pix e feeDueText + testes desatualizados; 7.1a delegada | 1 | - | Claude
+2026-12-05 | 7.1a E2E de integração e regressões (Pix, vencimento) | aceita | ok (test:integration 74/74 + web) | - | 2 | ctx_964f8847e09f | Claude
+2026-12-05 | 7.1 verificação final | aceita | ok (31 pares, 320 px, jornada, web, API, integração 74/74) | - | 1 | - | Claude
