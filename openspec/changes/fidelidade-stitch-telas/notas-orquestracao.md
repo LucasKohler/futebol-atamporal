@@ -39,5 +39,5 @@ Próxima tarefa: tratar achados da revisão cruzada (Codex, 1ª rodada, commit r
 
 ## Workers em andamento (dispatch: tarefa)
 - ctx_d3ebd05b78c9: implementação dos achados web-src (task_0636ae7d4c9d); testes aceitos (branch local fica com 6 testes vermelhos até aceitar; não fazer push antes)
-- ctx_894d78e3361f: correções e2e/scripts da revisão r1
+- (correções e2e r1 aceitas, 3ad487b)
 - PR em rascunho: #10. Pares antes/depois a anexar manualmente.
