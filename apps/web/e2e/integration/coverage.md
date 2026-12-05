@@ -1,4 +1,4 @@
-# Matriz de cobertura das jornadas
+﻿# Matriz de cobertura das jornadas
 
 Contrato vigente: `openspec/specs/` em `e90ced6` e implementação atual. Cada ID abaixo corresponde a um Scenario de uma spec. `Planejado` não significa coberto; o status muda para `Validado` somente após o teste passar contra web + API + SQLite reais. Para cenários sem interface, a coluna Teste deve apontar o teste de API existente e o status `API validado`. Respostas forjadas com `page.route` não contam.
 
@@ -142,11 +142,11 @@ Contrato vigente: `openspec/specs/` em `e90ced6` e implementação atual. Cada I
 
 | ID | Requirement | Variação | Papel | Condição inicial e ação (WHEN) | Resultado esperado (THEN) | Teste/justificativa | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| PLAYER-PROFILE-UI-01 | Identidade e atalhos | App já instalado | Jogador | o app roda em modo standalone | o card "App no celular" não é exibido | `group-profile.spec.ts` | Planejado |
-| PLAYER-PROFILE-UI-02 | Identidade e atalhos | Ativar push | Jogador | o jogador toca "Ativar notificações" e concede permissão | a inscrição é enviada à API e o card passa a "Ativado" | `group-profile.spec.ts` | Planejado |
-| PLAYER-PROFILE-UI-03 | Identidade e atalhos | Permissão negada | Jogador | o navegador nega a permissão | o card explica como liberar nas configurações e continua "Desativado" | `group-profile.spec.ts` | Planejado |
-| PLAYER-PROFILE-UI-04 | Estatísticas pessoais | Sem nota | Jogador | o jogador ainda não tem nota | "ÚLTIMA NOTA" mostra "—" | `group-profile.spec.ts` | Planejado |
-| PLAYER-PROFILE-UI-05 | Histórico e saída | Sair da conta | Jogador | o jogador toca "Sair da conta" | o app chama o logout, limpa o estado local e abre o login | `group-profile.spec.ts` | Planejado |
+| PLAYER-PROFILE-UI-01 | Identidade e atalhos | App já instalado | Jogador | o app roda em modo standalone | o card "App no celular" não é exibido | `group-profile.spec.ts` (display-mode standalone emulado no navegador) | Validado |
+| PLAYER-PROFILE-UI-02 | Identidade e atalhos | Ativar push | Jogador | o jogador toca "Ativar notificações" e concede permissão | a inscrição é enviada à API e o card passa a "Ativado" | Pendente em 4.2: simular a assinatura no navegador e validar inscrição na API real e estado Ativado. Entrega externa fica fora do escopo. | Lacuna |
+| PLAYER-PROFILE-UI-03 | Identidade e atalhos | Permissão negada | Jogador | o navegador nega a permissão | o card explica como liberar nas configurações e continua "Desativado" | `group-profile.spec.ts` (permissão negada no contexto do navegador) | Validado |
+| PLAYER-PROFILE-UI-04 | Estatísticas pessoais | Sem nota | Jogador | o jogador ainda não tem nota | "ÚLTIMA NOTA" mostra "—" | `group-profile.spec.ts` | Validado |
+| PLAYER-PROFILE-UI-05 | Histórico e saída | Sair da conta | Jogador | o jogador toca "Sair da conta" | o app chama o logout, limpa o estado local e abre o login | `group-profile.spec.ts` | Validado |
 
 ### rankings-ui
 
@@ -234,6 +234,8 @@ Contrato vigente: `openspec/specs/` em `e90ced6` e implementação atual. Cada I
 | DOM-02 | `docs/DOMAIN_RULES.md` §4–5 | Mensalista elegível e avulso aguardam promoção | Prioridade e ordem respeitadas | `registration.spec.ts` + `PresenceQueueTests` | Planejado |
 | DOM-03 | `docs/DOMAIN_RULES.md` §7–8 | Sorteio e fechamento da partida | Sorteio persiste; estatísticas derivam de fechamento único | `draw.spec.ts`, `matchday.spec.ts`, `rankings-history.spec.ts` | Planejado |
 | DOM-04 | `docs/DOMAIN_RULES.md` §9 | Admin executa alteração sensível | Auditoria registra operação; jogador não tem permissão | `admin.spec.ts` + `StateContractTests` | Planejado |
+| DOM-05 | `docs/DOMAIN_RULES.md` §1 e §1.1 | Admin altera apelido e notas de um jogador do grupo | O elenco mostra apelido e notas persistidos. O perfil mostra apelido e fuso do grupo após recarga. | `group-profile.spec.ts` + `PlayerRatingsApiTests` | Validado |
+| DOM-06 | `docs/DOMAIN_RULES.md` §1.1 | Outro jogador tenta alterar apelido, notas ou o próprio nome | A API recusa com 403; o perfil do outro jogador não exibe os dados do primeiro e os valores do admin permanecem | `group-profile.spec.ts` + `PlayerRatingsApiTests` | Validado |
 
 ## Divergências documentais e exclusões
 

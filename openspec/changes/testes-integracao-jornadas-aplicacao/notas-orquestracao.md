@@ -1,6 +1,6 @@
-# Notas de orquestração: testes-integracao-jornadas-aplicacao
+﻿# Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Próxima tarefa: 2.2 grupo e perfil (worker task_e7dfc7f3ecfe)
+Estado: implementação pausada a pedido do Lucas após aceitar a tarefa 2.2. Ao retomar, seguir pela tarefa 2.1 no OpenSpec.
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
@@ -13,6 +13,7 @@ Próxima tarefa: 2.2 grupo e perfil (worker task_e7dfc7f3ecfe)
 - 1.4 aceita: config e comando `test:integration` separados de `test:e2e`, README documentado; suíte inicial com 3/3 testes verdes. O timeout forçado no executor comprovou falha fechada sem API.
 
 ## Preferências e correções do Lucas
+- Lucas pediu pausar após o worker da tarefa 2.2 concluir. Conferir e registrar a entrega, sem iniciar outra tarefa ou tentativa, até Lucas pedir retomada.
 - Confirmou integração web + API + banco de teste com dados fictícios.
 - Pediu pull da `main`; feito por fast-forward até `e90ced6` antes da aplicação.
 
@@ -21,7 +22,7 @@ Próxima tarefa: 2.2 grupo e perfil (worker task_e7dfc7f3ecfe)
 
 ## Pendências e dúvidas abertas
 - `dotnet` local é 9.0.101; Docker 29.9.3 está disponível. Usar container SDK 10 para validações da API.
-- A matriz precisa apontar divergências entre o PRD histórico e `openspec/specs/` sem adotar expectativa antiga.
+- PLAYER-PROFILE-UI-02 segue pendente para 4.2 (ativação com push simulado e API real).
 
 ## Workers em andamento (dispatch: tarefa)
 - Nenhum.
