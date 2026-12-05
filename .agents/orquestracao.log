@@ -90,3 +90,4 @@
 2026-12-05 | 5.2 aceitação local | aceita | ok (76/76 canônica e 76/76 em ordem diferente; lint, typecheck, 642 Vitest, build, 373 .NET) | - | 1 | - | Codex
 2026-12-05 | 5.1 integração sob demanda | pendente | ok (YAML e três combinações de gatilho) | aguardam CI do PR atualizado e despacho manual explícito | 1 | ctx_ab487db154b3 | Codex
 2026-12-05 | 5.1 integração sob demanda | aceita | ok (PR run 47504757554 skipped; despacho 47505604831 com 74+2 aprovados) | - | 1 | ctx_ab487db154b3 | Codex
+2026-12-05 | README visual com 9 screenshots (c1fd2eb) | aceita | ok (lint, typecheck, 642 Vitest, E2E mobile-375) | sem revisão cruzada (push direto na main a pedido do Lucas) | 1 | ctx_d078c8988ef2 | Claude
