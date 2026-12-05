@@ -30,7 +30,7 @@ Validador web: `npm --prefix apps/web ci` (worktree novo) e depois `cd apps/web 
 
 ## 4. Lote 4: telas do jogador
 
-- [ ] 4.1 [opencode] Home P1–P4: Hero, card de próxima ação e atalho Pix iguais a `03_p1`–`03_p4` (stat tiles alinhados à esquerda com divisórias, título da partida em texto normal, selo de vagas e textos fixos). ALVOS: `app/page.tsx`, `lib/homeStage.ts` (só apresentação). TESTES: Vitest atualizado para os textos novos. VALIDADOR: web + pares `03_*`.
+- [x] 4.1 [opencode] Home P1–P4: Hero, card de próxima ação e atalho Pix iguais a `03_p1`–`03_p4` (stat tiles alinhados à esquerda com divisórias, título da partida em texto normal, selo de vagas e textos fixos). ALVOS: `app/page.tsx`, `lib/homeStage.ts` (só apresentação). TESTES: Vitest atualizado para os textos novos. VALIDADOR: web + pares `03_*`.
 - [ ] 4.2 [opencode] Partida do jogador (`04s`): "PRÓXIMA PELADA" toda em `text-primary`, selos e card no padrão do Stitch, e estado ao vivo com times e tabela. ALVOS: `app/partida/page.tsx` (ramo do jogador), `components/live/*`. VALIDADOR: web + par `04s`.
 - [ ] 4.3 [opencode] Rankings (`05`, `05b`, `21`–`23`):
   - filtros Mês e Ano em `Select` lado a lado nas abas Artilharia, Cores e Prêmios, ausentes no Histórico;
