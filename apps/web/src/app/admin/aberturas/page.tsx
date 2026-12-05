@@ -38,18 +38,19 @@ function fineAmountText(value: unknown): string {
 
 /**
  * Lê o valor do campo no formato pt-BR ("1.250,50" ou "1250,50") sem perder centavos.
- * Campo vazio continua salvando zero; texto que não é número devolve `null` para bloquear o salvar.
+ * Campo vazio continua salvando zero; texto que não é número (ou é negativo) devolve `null` para bloquear o salvar.
  */
 function parseFineAmount(text: string): number | null {
   const trimmed = text.trim();
   if (!trimmed) return 0;
-  // Aceita "1250,50", "1.250,50" (milhar em grupos de 3) e "15.50" (ponto decimal sem vírgula); o resto é inválido.
+  // Aceita "1250,50", "1.250,50" (milhar em grupos de 3, começando sem zero à esquerda) e "15.50"
+  // (ponto decimal sem vírgula); sinal negativo e o resto são inválidos.
   let normalized: string;
-  if (/^-?\d+\.\d{1,2}$/.test(trimmed)) normalized = trimmed;
-  else if (/^-?(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?$/.test(trimmed)) normalized = trimmed.replace(/\./g, "").replace(",", ".");
+  if (/^\d+\.\d{1,2}$/.test(trimmed)) normalized = trimmed;
+  else if (/^([1-9]\d{0,2}(\.\d{3})+|\d+)(,\d{1,2})?$/.test(trimmed)) normalized = trimmed.replace(/\./g, "").replace(",", ".");
   else return null;
   const n = Number(normalized);
-  return Number.isFinite(n) ? n : null;
+  return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
 function DayTime({
@@ -105,6 +106,7 @@ export default function AberturasPage() {
   const [saved, setSaved] = useState<RegistrationSchedule | null>(null);
   const [upcoming, setUpcoming] = useState<MatchDetail | null>(null);
   const [fineAmount, setFineAmount] = useState("");
+  const [fineError, setFineError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -149,9 +151,10 @@ export default function AberturasPage() {
     if (!group || !form) return;
     const fineAmountValue = parseFineAmount(fineAmount);
     if (fineAmountValue === null) {
-      setError("Informe um valor de multa válido, como 15,00.");
+      setFineError("Informe um valor de multa válido, como 15,00.");
       return;
     }
+    setFineError(null);
     setSaving(true);
     setError(null);
     try {
@@ -348,17 +351,30 @@ export default function AberturasPage() {
                 value={form.cancellationFineDeadline}
                 onChange={(e) => set("cancellationFineDeadline", e.target.value)}
               />
-              <label className="flex flex-col gap-1 text-label text-fg-secondary">
-                Multa (R$)
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="0,00"
-                  value={fineAmount}
-                  onChange={(e) => setFineAmount(e.target.value)}
-                  className={`${inputClass} tabular-nums`}
-                />
-              </label>
+              <div className="flex flex-col gap-1">
+                <label className="flex flex-col gap-1 text-label text-fg-secondary" htmlFor="multa">
+                  Multa (R$)
+                  <input
+                    id="multa"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    value={fineAmount}
+                    onChange={(e) => {
+                      setFineAmount(e.target.value);
+                      setFineError(null);
+                    }}
+                    aria-invalid={fineError ? true : undefined}
+                    aria-describedby={fineError ? "multa-erro" : undefined}
+                    className={`${inputClass} tabular-nums`}
+                  />
+                </label>
+                {fineError ? (
+                  <p id="multa-erro" role="alert" className="text-caption text-danger">
+                    {fineError}
+                  </p>
+                ) : null}
+              </div>
             </div>
 
             <div className="flex items-center justify-between gap-3 border-t border-line-subtle/60 pt-2">

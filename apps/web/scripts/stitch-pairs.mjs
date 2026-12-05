@@ -113,6 +113,8 @@ async function main() {
     for (const folder of screens) {
       const appCapture = join(reviewDir, `${folder}.png`);
       if (!existsSync(appCapture)) {
+        // Sem captura nova do app, o par de uma execução anterior não pode parecer atual.
+        rmSync(join(pairsDir, `${folder}.png`), { force: true });
         missing.push(folder);
         console.warn(`sem captura do app: ${appCapture}`);
         continue;

@@ -44,14 +44,29 @@ const INTERNAL_NAV_KEY = "fa:internal-nav";
 let internalNavigation: boolean | null = null;
 
 function markFromPageLoad(): boolean {
+  let fromApp = false;
   try {
-    if (window.sessionStorage.getItem(INTERNAL_NAV_KEY) !== "1") return false;
-    const entry = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
-    if (entry?.type === "reload" || entry?.type === "back_forward") return true;
-    return document.referrer.startsWith(window.location.origin);
+    if (window.sessionStorage.getItem(INTERNAL_NAV_KEY) === "1") {
+      const entry = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
+      // Recarga e voltar do navegador mantêm o histórico do app; navegação nova só vale vindo do próprio app.
+      fromApp =
+        entry?.type === "reload" ||
+        entry?.type === "back_forward" ||
+        (Boolean(document.referrer) && new URL(document.referrer).origin === window.location.origin);
+    }
   } catch {
-    return false;
+    // sessionStorage indisponível ou referrer inválido: trata como chegada de fora do app.
+    fromApp = false;
   }
+  if (!fromApp) {
+    // Carga que não veio do app: apaga a marca antiga da aba para uma recarga posterior não ressuscitá-la.
+    try {
+      window.sessionStorage.removeItem(INTERNAL_NAV_KEY);
+    } catch {
+      // sessionStorage indisponível (modo privado): nada a limpar.
+    }
+  }
+  return fromApp;
 }
 
 function hasInternalNavigation(): boolean {
@@ -82,6 +97,12 @@ export function AppShell({
   const edges = useScrollEdges();
   const active = bottomNavIndex(pathname);
   const isSubpage = variant === "subpage";
+
+  // Decide a origem uma vez por carga: chegada de fora do app apaga a marca antiga da aba
+  // (dentro de markFromPageLoad), então uma recarga depois não ressuscita o histórico antigo.
+  useEffect(() => {
+    hasInternalNavigation();
+  }, []);
 
   // Aberto pelo toque num push: ?n={id} marca o aviso como lido e sai da URL (contrato D7).
   // Fica no topo para valer nos dois modos, sem duplicar a lógica.
