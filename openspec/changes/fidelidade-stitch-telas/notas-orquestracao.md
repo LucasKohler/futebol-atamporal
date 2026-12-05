@@ -34,4 +34,4 @@ Próxima tarefa: tratar achados da revisão cruzada (Codex, 1ª rodada, commit r
 
 ## Workers em andamento (dispatch: tarefa)
 - Revisão Codex (só leitura, worktree atual): ctx_61673a607e62 api, ctx_1c84ad94f5f1 web-src, ctx_2b1946dda874 web-e2e. Briefings %TEMP%/fst/rev-*.md
-- PR em rascunho: aguardando OK do Lucas.
+- PR em rascunho: #10 (OK do Lucas em 05/12). Pares antes/depois ainda não anexados (anexar manualmente).
