@@ -5,16 +5,16 @@ import { AdminEmpty, AdminError, AdminLoading, AdminNotice } from "@/components/
 import { AdminShell } from "@/components/admin/AdminShell";
 import { AdminTabs } from "@/components/admin/AdminTabs";
 import { asList } from "@/components/admin/collections";
-import { RoundStepper } from "@/components/admin/RoundStepper";
 import { inputClass } from "@/components/admin/ui";
 import { CloseDayTab, type CloseDayBody } from "@/components/admin/live/CloseDayTab";
 import { DayCheckTab } from "@/components/admin/live/DayCheckTab";
 import { LiveTab, type Mutate } from "@/components/admin/live/LiveTab";
 import { normalizeLiveDay } from "@/components/live/DayBoard";
 import { api, type LiveDay, type MatchSummary, type RoundResult, type RoundSheetV2 } from "@/lib/api";
-import { currentGame, isVersionConflict } from "@/lib/live";
+import { currentGame, isVersionConflict, waitingTeamId } from "@/lib/live";
 import { playerDisplayName } from "@/lib/playerDisplayName";
 import { deriveRoundStep } from "@/lib/roundStep";
+import { teamStyle } from "@/lib/teams";
 import { matchStatusLabel, useSession } from "@/lib/useSession";
 
 const DAY_STATUSES = ["RegistrationClosed", "Drawn", "InProgress", "AwaitingClose", "Completed"];
@@ -186,16 +186,27 @@ export default function RegistroPage() {
   const selected = matches?.find((m) => m.id === matchId);
   const step = selected ? deriveRoundStep({ status: day?.matchStatus ?? selected.status, confirmedCount: day?.players.length ?? 0, draw: null }) : null;
   const live = day ? currentGame(day) : null;
+  const waiting = day && live ? waitingTeamId(day, live.homeTeamId, live.awayTeamId) : null;
+  const waitingTeam = day && waiting ? day.teams.find((t) => t.id === waiting) : undefined;
+  const matchLabel = selected
+    ? `${new Date(selected.startsAt).toLocaleDateString("pt-BR", { timeZone: group?.timeZoneId, day: "2-digit", month: "2-digit" })}${selected.title ? ` · ${selected.title}` : ""}`
+    : undefined;
+  const stageStep = step?.current ?? 3;
+  // Etapa 3 = "Jogo" na aba Ao vivo; checagem e fim usam a etapa da súmula do Stitch (4 · Súmula).
+  const stageLabel = tab === "live" && stageStep < 4 ? "Jogo" : "Súmula";
+  const stageBadge =
+    tab === "live" && live && waitingTeam ? (
+      <span className="inline-flex min-h-6 items-center gap-1.5 rounded-badge border border-line-subtle bg-info-bg px-2.5 py-1 text-label text-info">
+        <span aria-hidden="true" className={`inline-block h-2 w-2 shrink-0 rounded-full ${teamStyle(waitingTeam).swatch}`} />
+        Fora: {teamStyle(waitingTeam).label}
+      </span>
+    ) : undefined;
+  // Título da moldura só na checagem (17 tem o título acima do segmentado); ao vivo (16b) e fim (18b)
+  // mostram o próprio título dentro da aba, logo abaixo do segmentado.
+  const shellTitle = !day ? "Súmula do dia" : tab === "check" ? "Checagem do dia" : "";
 
   return (
-    <AdminShell
-      moduleId="registro"
-      title="Súmula do dia"
-      description="Partidas ao vivo jogo a jogo, checagem do dia inteiro e, no fim da pelada, Melhor Jogador e Melhor Goleiro."
-    >
-      {/* Sem CTA aqui: nesta tela a ação é a própria aba Ao vivo (iniciar a #1 já põe o dia em andamento). */}
-      {step ? <RoundStepper state={{ ...step, cta: null }} compact /> : null}
-
+    <AdminShell moduleId="registro" stage={{ step: stageStep, label: stageLabel, badge: stageBadge }} title={shellTitle}>
       {matches === null ? (
         <AdminLoading label="Carregando dias de pelada…" />
       ) : (
@@ -221,7 +232,7 @@ export default function RegistroPage() {
         <AdminLoading label="Carregando a súmula do dia…" />
       ) : round?.isLegacy ? (
         <section className="rounded-xl bg-subtle p-md">
-          <h2 className="text-title">Rodada antiga (Time A/B)</h2>
+          <h1 className="text-title">Rodada antiga (Time A/B)</h1>
           <p className="mt-1 text-body">
             Placar {round.legacyHomeScore} x {round.legacyAwayScore}. Cores, goleiros e gols não eram registrados e ficam como indisponíveis.
           </p>
@@ -241,15 +252,23 @@ export default function RegistroPage() {
           tabs={[
             { id: "live", label: "Ao vivo", badge: live ? `(#${live.order})` : undefined },
             { id: "check", label: "Checagem", badge: `(${day.games.length})` },
-            { id: "close", label: "Fim & melhores" },
+            { id: "close", label: "Fim" },
           ]}
         >
           {tab === "live" ? (
-            <LiveTab day={day} busy={busy} mutate={mutate} onGoToCheck={() => setTab("check")} />
+            <LiveTab day={day} busy={busy} mutate={mutate} onGoToCheck={() => setTab("check")} matchLabel={matchLabel} />
           ) : tab === "check" ? (
-            <DayCheckTab key={`${day.matchId}-${round?.revision ?? 0}`} day={day} round={round} busy={busy} mutate={mutate} onCorrect={correct} />
+            <DayCheckTab
+              key={`${day.matchId}-${round?.revision ?? 0}`}
+              day={day}
+              round={round}
+              busy={busy}
+              mutate={mutate}
+              onCorrect={correct}
+              onGoToClose={() => setTab("close")}
+            />
           ) : (
-            <CloseDayTab day={day} round={round} busy={busy} mutate={mutate} onClose={closeDay} />
+            <CloseDayTab day={day} round={round} busy={busy} mutate={mutate} onClose={closeDay} onBackToLive={() => setTab("live")} />
           )}
         </AdminTabs>
       )}

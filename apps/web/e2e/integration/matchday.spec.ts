@@ -302,8 +302,7 @@ test.describe('Dia de jogo e súmula', () => {
       );
       await page.getByRole('button', { name: 'Iniciar Partida #1' }).click();
       expect((await startResponsePromise).status()).toBe(201);
-      await expect(page.getByRole('heading', { name: /Partida #1/ })).toBeVisible();
-      await expect(page.getByText('ao vivo', { exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: /Partida #1 · ao vivo/i })).toBeVisible();
 
       let live = await liveOf(admin, match.id);
       expect(live.matchStatus).toBe('InProgress');
@@ -321,7 +320,7 @@ test.describe('Dia de jogo e súmula', () => {
       expect((await liveOf(admin, match.id)).games).toHaveLength(1);
 
       // A web impede concluir o dia com a partida aberta e a API recusa o mesmo fechamento.
-      await page.getByRole('tab', { name: /Fim & melhores/ }).click();
+      await page.getByRole('tab', { name: 'Fim' }).click();
       const conclude = page.getByRole('button', { name: 'Concluir dia e lançar diárias' });
       await expect(conclude).toBeDisabled();
       await expect(page.getByText('Lance ao menos uma partida antes de concluir o dia.')).toBeVisible();
@@ -351,7 +350,7 @@ test.describe('Dia de jogo e súmula', () => {
           (response) =>
             response.request().method() === 'DELETE' && response.url().includes(`/api/matches/${match!.id}/live/games/`),
         );
-        await page.getByRole('button', { name: `Desfazer o último gol do ${color}, de` }).click();
+        await page.getByRole('button', { name: 'Desfazer o último gol de' }).click();
         expect((await responsePromise).status()).toBe(200);
         await expectScore(color, score);
         await expect(page.getByText('Gol desfeito', { exact: true })).toBeVisible();
@@ -360,9 +359,10 @@ test.describe('Dia de jogo e súmula', () => {
       await addGoal(orangeLine.displayName, 'Laranja', 1);
       await addGoal(orangeLine.displayName, 'Laranja', 2);
       await addGoal(blackLine.displayName, 'Preto', 1);
+      // Desfazer global do Stitch 16b: remove o evento mais recente, de qualquer cor.
       await undoGoal('Preto', 0);
-      await addGoal(blackLine.displayName, 'Preto', 1);
       await undoGoal('Laranja', 1);
+      await addGoal(blackLine.displayName, 'Preto', 1);
 
       // Empate: a tela só libera a finalização depois de escolher quem venceu nos pênaltis.
       await expect(page.getByText('Empate · disputa de pênaltis')).toBeVisible();
@@ -440,7 +440,7 @@ test.describe('Dia de jogo e súmula', () => {
       expect(live.games[0].goals).toHaveLength(3);
 
       // Presença: uma avulsa marcada como ausente não recebe diária; a mensalista continua presente.
-      await page.getByRole('tab', { name: /Fim & melhores/ }).click();
+      await page.getByRole('tab', { name: 'Fim' }).click();
       await expect(page.getByText(/5 avulsos presentes receberão diária de R\$\s*25,00/)).toBeVisible();
       await page.getByRole('button', { name: 'Ver todos os 6 jogadores' }).click();
       const presenceButton = page.getByRole('button', { name: `${absentPlayer.displayName} presente` });
@@ -468,7 +468,7 @@ test.describe('Dia de jogo e súmula', () => {
       await page.reload();
       await expect(daySelect).toBeVisible();
       await daySelect.selectOption(match.id);
-      await page.getByRole('tab', { name: /Fim & melhores/ }).click();
+      await page.getByRole('tab', { name: 'Fim' }).click();
       await expect(page.getByText(`${presentAfterAbsence} presentes · ${keepersAfterAbsence} no gol`, { exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Ver todos os 6 jogadores' }).click();
       await expect(page.getByRole('button', { name: `${absentPlayer.displayName} presente` })).toHaveAttribute(
@@ -478,14 +478,8 @@ test.describe('Dia de jogo e súmula', () => {
       await expect(page.getByText(/4 avulsos presentes receberão diária de R\$\s*25,00/)).toBeVisible();
 
       // Melhores do dia e conclusão com lançamento das diárias.
-      await page
-        .getByRole('group', { name: 'Melhor Jogador da Pelada' })
-        .getByText(bestPlayer.displayName, { exact: true })
-        .click();
-      await page
-        .getByRole('group', { name: 'Melhor Goleiro da Pelada' })
-        .getByText(bestKeeper.displayName, { exact: true })
-        .click();
+      await page.getByLabel('Melhor Jogador da Pelada').selectOption(bestPlayer.playerProfileId);
+      await page.getByLabel('Melhor Goleiro da Pelada').selectOption(bestKeeper.playerProfileId);
       const concludeDay = page.getByRole('button', { name: 'Concluir dia e lançar diárias' });
       await expect(concludeDay).toBeEnabled();
       await concludeDay.click();
@@ -546,7 +540,7 @@ test.describe('Dia de jogo e súmula', () => {
       await expect(daySelect).toBeVisible();
       await daySelect.selectOption(match.id);
       await expect(page.getByText('Dia concluído', { exact: true })).toBeVisible();
-      await page.getByRole('tab', { name: /Fim & melhores/ }).click();
+      await page.getByRole('tab', { name: 'Fim' }).click();
       await expect(page.getByText(/Rodada concluída/)).toBeVisible();
       await expect(page.getByText(`Melhor Jogador: ${bestPlayer.displayName}`, { exact: true })).toBeVisible();
       await expect(page.getByText(`Melhor Goleiro: ${bestKeeper.displayName}`, { exact: true })).toBeVisible();

@@ -3,9 +3,13 @@
 import type { LivePlayer } from "@/lib/api";
 import { MAX_SAVES_PER_GAME } from "@/lib/live";
 import { playerDisplayName } from "@/lib/playerDisplayName";
+import { Icon } from "@/components/icons/Icon";
 import { focusRing } from "@/components/admin/ui";
 
-/** Defesas de pênalti por goleiro do jogo, com − / + de 44 px. */
+/**
+ * Defesas de pênalti por goleiro do jogo, no padrão do Stitch 16b: card com o título
+ * "Goleiro defendeu pênalti?", o goleiro com o selo da cor e − / + de 44 px.
+ */
 export function SavesCounter({
   keepers,
   saves,
@@ -13,6 +17,7 @@ export function SavesCounter({
   onAdjust,
   disabled,
   colorOf,
+  swatchOf,
   clamp,
 }: {
   keepers: LivePlayer[];
@@ -23,50 +28,66 @@ export function SavesCounter({
   onAdjust?: (goalkeeperProfileId: string, delta: number) => void;
   disabled?: boolean;
   colorOf: (teamId: string) => string;
+  /** Classe do ponto da cor do time (ex.: "bg-team-green"). Sem ela, o selo fica sem o ponto. */
+  swatchOf?: (teamId: string) => string | undefined;
   clamp: (n: number) => number;
 }) {
   const adjust = (id: string, delta: number) => {
     if (onAdjust) onAdjust(id, delta);
     else onChange?.((prev) => ({ ...prev, [id]: clamp((prev[id] ?? 0) + delta) }));
   };
-  const btn = `flex h-14 w-14 items-center justify-center rounded-full border-2 border-line-control text-title disabled:opacity-40 ${focusRing}`;
+  const btn = `grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line-control bg-subtle text-fg hover:bg-raised disabled:cursor-not-allowed disabled:opacity-40 ${focusRing}`;
   return (
-    <fieldset className="rounded-lg border border-line-subtle p-sm">
-      <legend className="px-1 text-overline uppercase text-fg-muted">Goleiro defendeu pênalti?</legend>
+    <section className="flex flex-col gap-3 rounded-card border border-line-subtle bg-card p-4">
+      <h2 className="flex items-center gap-2 text-body-strong text-fg">
+        <Icon name="sports_handball" size={20} className="text-fg-brand" />
+        Goleiro defendeu pênalti?
+      </h2>
       {keepers.length === 0 ? (
         <p className="text-body text-fg-secondary">Nenhum goleiro marcado nessas cores. Ajuste “atuou no gol” na presença.</p>
       ) : (
-        <ul className="flex flex-col gap-1">
+        <div className="flex flex-col gap-3">
           {keepers.map((k) => {
             const n = saves[k.playerProfileId] ?? 0;
             const name = playerDisplayName(k.displayName);
+            const swatch = swatchOf?.(k.teamId);
             return (
-              <li key={k.playerProfileId} className="flex items-center justify-between gap-2">
-                <span className="text-body">
-                  {name} <span className="text-label text-fg-secondary">({colorOf(k.teamId)})</span>
-                </span>
-                <span className="flex items-center gap-1">
-                  <button type="button" className={btn} aria-label={`Tirar uma defesa de pênalti de ${name}`} disabled={disabled || n <= 0} onClick={() => adjust(k.playerProfileId, -1)}>
-                    −
+              <div key={k.playerProfileId} className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="min-w-0 break-words text-body text-fg">{name}</span>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-badge border border-line-subtle bg-subtle px-2 py-0.5 text-caption text-fg-secondary">
+                    {swatch ? <span aria-hidden="true" className={`inline-block h-2 w-2 shrink-0 rounded-full ${swatch}`} /> : null}
+                    {colorOf(k.teamId)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    className={btn}
+                    aria-label={`Tirar uma defesa de pênalti de ${name}`}
+                    disabled={disabled || n <= 0}
+                    onClick={() => adjust(k.playerProfileId, -1)}
+                  >
+                    <Icon name="remove" size={20} />
                   </button>
-                  <span className="w-8 text-center text-title tabular-nums" aria-live="polite" aria-label={`${n} defesas de ${name}`}>
+                  <span className="w-6 text-center font-display text-display-stat tabular-nums text-fg" aria-live="polite" aria-label={`${n} defesas de ${name}`}>
                     {n}
                   </span>
                   <button
                     type="button"
-                    className={`${btn} border-action text-fg-brand`}
+                    className={`${btn} text-fg-brand`}
                     aria-label={`Mais uma defesa de pênalti de ${name}`}
                     disabled={disabled || n >= MAX_SAVES_PER_GAME}
                     onClick={() => adjust(k.playerProfileId, 1)}
                   >
-                    +
+                    <Icon name="add" size={20} />
                   </button>
-                </span>
-              </li>
+                </div>
+              </div>
             );
           })}
-        </ul>
+        </div>
       )}
-    </fieldset>
+    </section>
   );
 }

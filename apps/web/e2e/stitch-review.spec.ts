@@ -273,13 +273,13 @@ const SCREENS: Screen[] = [
   {
     folder: "18b_fim_e_melhores_refinada",
     route: "/admin/registro",
-    state: { authenticated: true, live: "closed" },
+    state: { authenticated: true, live: "check" },
     setup: asAdmin,
     ready: /Checagem/,
     open: async (page) => {
-      await page.getByRole("tab", { name: "Fim & melhores" }).click();
+      await page.getByRole("tab", { name: "Fim" }).click();
     },
-    settled: "FECHAR RODADA",
+    settled: "Fim da pelada",
   },
 
   // ---------- Avisos e subpáginas do admin ----------

@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import { asList } from "@/components/admin/collections";
 import { focusRing, inputClass } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
-import { colorResolver, DayStandings } from "@/components/live/DayBoard";
-import { Button, Card, ConfirmDialog, EmptyState, Overline, ScreenTitle, StatusBadge } from "@/components/ui";
+import { colorResolver, standingColumns } from "@/components/live/DayBoard";
+import { Button, Card, ConfirmDialog, StatusBadge, StickyTable } from "@/components/ui";
 import { formatMoney } from "@/lib/adminFilters";
 import { api, type LiveDay, type LivePlayer, type RoundResult } from "@/lib/api";
 import { feeLaunchSummary, presenceSummary } from "@/lib/closeDay";
-import { closeDayIssue } from "@/lib/live";
+import { closeDayIssue, sortedStandings } from "@/lib/live";
 import { playerDisplayName } from "@/lib/playerDisplayName";
+import { teamStyle } from "@/lib/teams";
 import { useSession } from "@/lib/useSession";
 import type { Mutate } from "./LiveTab";
 
@@ -35,12 +36,15 @@ export function CloseDayTab({
   busy,
   mutate,
   onClose,
+  onBackToLive,
 }: {
   day: LiveDay;
   round: RoundResult | null;
   busy: boolean;
   mutate: Mutate;
   onClose: (body: CloseDayBody) => Promise<boolean>;
+  /** Volta para a aba "Ao vivo" (o Stitch 18b tem "Voltar para a súmula"). */
+  onBackToLive?: () => void;
 }) {
   const { group } = useSession();
   const groupId = group?.id;
@@ -78,6 +82,11 @@ export function CloseDayTab({
   const feeText = summary.fee !== null ? formatMoney(summary.fee) : "valor configurado";
   const localDay = day.localDate.split("-").reverse().join("/");
 
+  const swatchOf = (teamId: string) => {
+    const team = day.teams.find((t) => t.id === teamId);
+    return team ? teamStyle(team).swatch : "bg-raised";
+  };
+
   function presence(patch: (p: LivePlayer) => Partial<LivePlayer>) {
     return day.players.map((p) => {
       const n = { ...p, ...patch(p) };
@@ -104,14 +113,18 @@ export function CloseDayTab({
   return (
     <section aria-labelledby="fim-titulo" className="flex flex-col gap-5">
       <div>
-        <ScreenTitle title="FECHAR RODADA" overline={localDay} />
-        <h2 id="fim-titulo" className="mt-1 font-display text-display-card uppercase italic text-fg">
-          Fim da pelada & <span className="text-fg-brand">melhores</span>
-        </h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h1 id="fim-titulo" className="font-display text-display-card uppercase tracking-wide text-fg">
+            Fim da pelada & <span className="text-fg-brand">melhores</span>
+          </h1>
+          <span className="text-caption text-fg-muted">{localDay}</span>
+        </div>
         <p className="mt-1 text-caption text-fg-muted">Vitória no tempo normal ou nos pênaltis (VP) vale 1.</p>
       </div>
 
-      <DayStandings day={day} />
+      <Card className="flex flex-col gap-3">
+        <StickyTable caption="Classificação do dia" columns={standingColumns(day)} rows={sortedStandings(day)} rowKey={(s) => s.teamId} />
+      </Card>
 
       {completed || launched !== null ? (
         <Card tone="hero" className="flex flex-col items-center gap-2 text-center" role="status" aria-live="polite">
@@ -131,31 +144,36 @@ export function CloseDayTab({
         </Card>
       ) : null}
 
-      <Card className="flex flex-col gap-3">
+      <section aria-labelledby="presenca-titulo" className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-subtitle text-fg">Conferir presença</h3>
-          <StatusBadge tone="info">{presenceSummary(day.players)}</StatusBadge>
+          <h2 id="presenca-titulo" className="text-subtitle text-fg">Conferir presença</h2>
+          <span className="text-caption text-fg-muted">{presenceSummary(day.players)}</span>
         </div>
-        <ul className="flex flex-col gap-2">
+
+        <div className="divide-y divide-line-subtle rounded-card border border-line-subtle bg-card">
           {rows.map((p) => {
             const name = playerDisplayName(p.displayName);
             return (
-              <li key={p.playerProfileId} className={`flex flex-wrap items-center gap-2 rounded-control bg-subtle px-3 py-2 ${p.present ? "" : "opacity-60"}`}>
-                <span className="min-w-0 flex-1">
-                  <span className={`block break-words text-body-strong ${p.present ? "text-fg" : "text-fg-muted line-through"}`}>
-                    {name} <span className="text-caption text-fg-muted">· {colorOf(p.teamId)}</span>
-                  </span>
-                  <span className="block text-caption text-fg-muted">{statLine(p)}</span>
-                </span>
+              <div key={p.playerProfileId} className={`flex items-center justify-between gap-2 px-4 py-3 ${p.present ? "" : "opacity-60"}`}>
+                <div className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span aria-hidden="true" className={`inline-block h-2 w-2 shrink-0 rounded-full ${swatchOf(p.teamId)}`} />
+                    <span className={`min-w-0 break-words text-body-strong ${p.present ? "text-fg" : "text-fg-muted line-through"}`}>{name}</span>
+                    <span className="shrink-0 text-caption text-fg-muted">· {colorOf(p.teamId)}</span>
+                  </div>
+                  <p className="text-caption text-fg-muted">{statLine(p)}</p>
+                </div>
                 {!completed ? (
-                  <span className="flex gap-2">
+                  <div className="flex shrink-0 items-center gap-2">
                     <button
                       type="button"
                       aria-pressed={p.present}
                       aria-label={`${name} presente`}
                       disabled={busy}
                       onClick={() => setPresence(p.playerProfileId, { present: !p.present }, `${name}: ${!p.present ? "presente" : "ausente"}.`)}
-                      className={`press min-h-touch rounded-full border px-3 text-label ${p.present ? "border-success bg-success-bg text-success" : "border-line-control text-fg-muted"} ${focusRing}`}
+                      className={`press inline-flex min-h-9 items-center rounded-badge border px-2.5 text-caption font-label transition-colors duration-fast ease-standard ${
+                        p.present ? "border-[color:var(--brand-deep)] bg-selected text-fg-brand" : "border-line-subtle bg-subtle text-fg-muted"
+                      } ${focusRing}`}
                     >
                       Veio
                     </button>
@@ -165,61 +183,88 @@ export function CloseDayTab({
                       aria-label={`${name} atuou no gol`}
                       disabled={busy || !p.present}
                       onClick={() => setPresence(p.playerProfileId, { playedGoalkeeper: !p.playedGoalkeeper }, `${name}: ${!p.playedGoalkeeper ? "atuou no gol" : "não atuou no gol"}.`)}
-                      className={`press min-h-touch rounded-full border px-3 text-label disabled:opacity-40 ${p.playedGoalkeeper ? "border-action bg-selected text-fg-brand" : "border-line-control text-fg-muted"} ${focusRing}`}
+                      className={`press inline-flex min-h-9 items-center rounded-badge border px-2.5 text-caption font-label transition-colors duration-fast ease-standard disabled:cursor-not-allowed disabled:opacity-40 ${
+                        p.playedGoalkeeper ? "border-[color:var(--brand-deep)] bg-selected text-fg-brand" : "border-line-subtle bg-subtle text-fg-muted"
+                      } ${focusRing}`}
                     >
                       Gol
                     </button>
-                  </span>
+                  </div>
                 ) : null}
-              </li>
+              </div>
             );
           })}
-        </ul>
-        {!completed && ranked.length > PREVIEW_ROWS ? (
-          <Button variant="ghost" onClick={() => setShowAll((v) => !v)} className="self-center">
-            {showAll ? "Mostrar menos" : `Ver todos os ${ranked.length} jogadores`}
-          </Button>
-        ) : null}
-      </Card>
+          {!completed && ranked.length > PREVIEW_ROWS ? (
+            <button
+              type="button"
+              className={`min-h-11 w-full px-4 py-3 text-center text-label text-fg-secondary transition-colors duration-instant ease-standard hover:bg-raised hover:text-fg ${focusRing}`}
+              onClick={() => setShowAll((v) => !v)}
+            >
+              {showAll ? "Mostrar menos" : `Ver todos os ${ranked.length} jogadores`}
+            </button>
+          ) : null}
+        </div>
+      </section>
 
       {!completed && launched === null ? (
         <>
-          <AwardChips legend="Melhor Jogador da Pelada" name="best-player" candidates={presentPlayers} value={best} onChange={setBest} colorOf={colorOf} />
-          <AwardChips
-            legend="Melhor Goleiro da Pelada"
-            name="best-gk"
-            candidates={presentKeepers}
-            value={bestGk}
-            onChange={setBestGk}
-            colorOf={colorOf}
-            empty="Ninguém marcado como goleiro: use o botão “Gol” na presença."
-          />
-          <label className="flex flex-col gap-1 text-label text-fg-secondary">
-            Observações (opcional, só admins veem)
-            <textarea className={inputClass} rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </label>
-
-          <Card tone="subtle" className="flex gap-3">
-            <Icon name="payments" className="mt-0.5 text-fg-brand" />
-            <div>
-              <Overline brand>Lançamento de diárias ao concluir</Overline>
-              <p className="mt-1 text-body text-fg-secondary">
-                {summary.casual !== null
-                  ? `${summary.casual} ${summary.casual === 1 ? "avulso presente receberá" : "avulsos presentes receberão"} diária de ${feeText} (vencimento hoje às 23:59).`
-                  : `Cada presente que não é mensalista ativo recebe a diária de ${feeText} (vencimento hoje às 23:59).`}{" "}
-                Mensalistas ativos não pagam diária.
-              </p>
-            </div>
+          <Card className="flex flex-col gap-4">
+            <AwardSelect
+              id="best-player"
+              label="Melhor Jogador da Pelada"
+              candidates={presentPlayers}
+              value={best}
+              onChange={setBest}
+              colorOf={colorOf}
+            />
+            <AwardSelect
+              id="best-gk"
+              label="Melhor Goleiro da Pelada"
+              candidates={presentKeepers}
+              value={bestGk}
+              onChange={setBestGk}
+              colorOf={colorOf}
+              empty="Ninguém marcado como goleiro: use o botão “Gol” na presença."
+            />
+            <label className="flex flex-col gap-2 text-body-strong text-fg">
+              Observações (opcional, só admins veem)
+              <textarea className={inputClass} rows={2} maxLength={1000} placeholder="Ex.: jogo encerrado mais cedo por chuva..." value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </label>
           </Card>
 
-          {issue ? (
-            <p role="status" className="text-body text-warning">
-              {issue}
-            </p>
-          ) : null}
-          <Button fullWidth icon="emoji_events" disabled={busy || !!issue || !bestOk || !bestGkOk} onClick={() => setConfirm(true)}>
-            Concluir dia e lançar diárias
-          </Button>
+          <section className="flex flex-col gap-3 rounded-card border border-warning/40 bg-warning-bg p-4">
+            <div className="flex items-start gap-2">
+              <Icon name="payments" size={20} className="mt-0.5 shrink-0 text-warning" />
+              <div>
+                <p className="text-body-strong text-fg">Lançamento de diárias ao concluir</p>
+                <p className="mt-1 text-caption text-fg-secondary">
+                  {summary.casual !== null
+                    ? `${summary.casual} ${summary.casual === 1 ? "avulso presente receberá" : "avulsos presentes receberão"} diária de ${feeText} (vencimento hoje às 23:59).`
+                    : `Cada presente que não é mensalista ativo recebe a diária de ${feeText} (vencimento hoje às 23:59).`}{" "}
+                  Mensalistas ativos não pagam diária.
+                </p>
+              </div>
+            </div>
+
+            {issue ? (
+              <p role="status" className="text-body text-warning">
+                {issue}
+              </p>
+            ) : null}
+
+            <Button fullWidth icon="emoji_events" disabled={busy || !!issue || !bestOk || !bestGkOk} onClick={() => setConfirm(true)}>
+              Concluir dia e lançar diárias
+            </Button>
+            {onBackToLive ? (
+              <button
+                type="button"
+                onClick={onBackToLive}
+                className={`min-h-11 w-full rounded-full px-4 py-2 text-button text-fg-secondary transition-colors duration-instant ease-standard hover:bg-raised hover:text-fg ${focusRing}`}
+              >
+                Voltar para a súmula
+              </button>
+            ) : null}
+          </section>
         </>
       ) : null}
 
@@ -233,48 +278,38 @@ export function CloseDayTab({
   );
 }
 
-function AwardChips({
-  legend,
-  name,
+/** Melhor Jogador/Goleiro no padrão do Stitch 18b: select nativo com "Sem prêmio" e o resumo de cada candidato. */
+function AwardSelect({
+  id,
+  label,
   candidates,
   value,
   onChange,
   colorOf,
-  empty = "Ninguém presente.",
+  empty,
 }: {
-  legend: string;
-  name: string;
+  id: string;
+  label: string;
   candidates: LivePlayer[];
   value: string;
   onChange: (v: string) => void;
   colorOf: (id: string) => string;
   empty?: string;
 }) {
-  const options = [{ id: "", label: "Sem prêmio", sub: "" }, ...candidates.map((p) => ({ id: p.playerProfileId, label: playerDisplayName(p.displayName), sub: `${colorOf(p.teamId)} (${statLine(p)})` }))];
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1 text-subtitle text-fg">{legend}</legend>
-      {candidates.length === 0 ? <EmptyState icon="sports_handball" title={empty} /> : null}
-      <div className="flex flex-col gap-2">
-        {options.map((o) => {
-          const checked = value === o.id;
-          return (
-            <label
-              key={o.id || "none"}
-              className={`press flex min-h-touch cursor-pointer items-center gap-3 rounded-card border px-4 py-2 transition-colors duration-fast ease-standard has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${
-                checked ? "border-action bg-selected" : "border-line-subtle bg-card"
-              }`}
-            >
-              <input type="radio" className="sr-only" name={name} checked={checked} onChange={() => onChange(o.id)} />
-              <Icon name={checked ? "check_circle" : "star"} filled={checked} className={checked ? "text-fg-brand" : "text-fg-muted"} />
-              <span className="min-w-0">
-                <span className="block break-words text-body-strong text-fg">{o.label}</span>
-                {o.sub ? <span className="block text-caption text-fg-muted">{o.sub}</span> : null}
-              </span>
-            </label>
-          );
-        })}
-      </div>
-    </fieldset>
+    <div className="flex flex-col gap-2">
+      <label htmlFor={id} className="text-body-strong text-fg">
+        {label}
+      </label>
+      <select id={id} className={`${inputClass} w-full`} value={value} disabled={candidates.length === 0} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Sem prêmio</option>
+        {candidates.map((p) => (
+          <option key={p.playerProfileId} value={p.playerProfileId}>
+            {`${playerDisplayName(p.displayName)} · ${colorOf(p.teamId)} (${statLine(p)})`}
+          </option>
+        ))}
+      </select>
+      {candidates.length === 0 && empty ? <p className="text-caption text-fg-muted">{empty}</p> : null}
+    </div>
   );
 }

@@ -10,7 +10,6 @@ import {
   Card,
   ConfirmDialog,
   Overline,
-  ScreenTitle,
   StatusBadge,
   StickyTable,
   TeamDot,
@@ -130,9 +129,9 @@ export function DayCheckTab({
       onGoToClose();
       return;
     }
-    // Enquanto a tela não injeta o callback, ativa a aba "Fim & melhores" do trilho existente.
+    // Enquanto a tela não injeta o callback, ativa a aba "Fim" do trilho existente.
     const tabs = document.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-    [...tabs].find((tab) => tab.textContent?.includes("Fim & melhores"))?.click();
+    [...tabs].find((tab) => tab.textContent?.trim() === "Fim")?.click();
   }
 
   const editingGame = day.games.find((g) => g.id === editing);
@@ -164,11 +163,9 @@ export function DayCheckTab({
 
   return (
     <section className="flex flex-col gap-4">
-      <ScreenTitle as="h2" title="CHECAGEM" highlight="DO DIA" />
-
       <Card className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-display text-display-card uppercase italic text-fg">DIA {dateLabel}</h3>
+          <h2 className="font-display text-display-card uppercase italic text-fg">DIA {dateLabel}</h2>
           <StatusBadge tone={completed ? "success" : "warning"}>{completed ? "Dia concluído" : "Dia em andamento"}</StatusBadge>
         </div>
         <StickyTable caption="Tabela do dia" columns={columns} rows={rows} rowKey={(s) => s.teamId} />
@@ -258,7 +255,7 @@ export function DayCheckTab({
                 </div>
               </div>
 
-              <p className="font-display text-subtitle text-fg">{scoreText(g, colorOf)}</p>
+              <p className="text-subtitle text-fg">{scoreText(g, colorOf)}</p>
               <p className="flex flex-wrap items-baseline gap-x-2 text-caption text-fg-secondary">
                 {g.status === "Finished" && g.winnerTeamId ? <span>Vencedor: {colorOf(g.winnerTeamId)}</span> : null}
                 {g.status === "Finished" && g.winnerTeamId ? <span aria-hidden="true">·</span> : null}
