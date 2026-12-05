@@ -39,7 +39,7 @@ export const ADMIN_MODULES: AdminModule[] = [
   {
     id: "lista",
     title: "Lista & Presença",
-    description: "Abrir e encerrar inscrições, confirmados e fila.",
+    description: "Abrir, fechar, fila e ajustes",
     href: "/partida",
     icon: "format_list_bulleted",
     order: 1,
@@ -59,7 +59,7 @@ export const ADMIN_MODULES: AdminModule[] = [
   {
     id: "registro",
     title: "Súmula do dia",
-    description: "Partidas ao vivo, pênaltis e 🧤, checagem do dia e Melhores do dia no fim da pelada.",
+    description: "Placar ao vivo, pênaltis e fechamento",
     href: "/admin/registro",
     icon: "scoreboard",
     order: 3,
@@ -69,7 +69,7 @@ export const ADMIN_MODULES: AdminModule[] = [
   {
     id: "elenco",
     title: "Elenco & Notas",
-    description: "Apelidos, notas de linha e de goleiro, um jogador por vez.",
+    description: "Apelidos, notas de linha e gol",
     href: "/admin/elenco",
     icon: "group",
     order: 1,
@@ -78,7 +78,7 @@ export const ADMIN_MODULES: AdminModule[] = [
   {
     id: "mensalidades",
     title: "Mensalidades & Pix",
-    description: "Mensalidades, diárias dos avulsos, transações Pix do Mercado Pago e vínculos.",
+    description: "Diárias, baixas, devoluções e vínculos",
     href: "/admin/mensalistas",
     icon: "account_balance_wallet",
     order: 1,
@@ -87,7 +87,7 @@ export const ADMIN_MODULES: AdminModule[] = [
   {
     id: "notificacoes",
     title: "Notificações",
-    description: "Lembretes rápidos, comunicados e avisos enviados ao celular e ao sininho do app.",
+    description: "Lembretes rápidos e comunicados",
     href: "/admin/notificacoes",
     icon: "notifications",
     order: 1,

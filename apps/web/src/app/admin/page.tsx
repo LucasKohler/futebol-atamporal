@@ -7,7 +7,7 @@ import { MatchControls } from "@/components/admin/MatchControls";
 import { RoundStepper } from "@/components/admin/RoundStepper";
 import { focusRing } from "@/components/admin/ui";
 import { Icon, type IconName } from "@/components/icons/Icon";
-import { Button, Card, ScreenTitle, Sheet, SkeletonCard, StatCard, StatusBadge, type StatusTone } from "@/components/ui";
+import { Button, ButtonPair, Card, ScreenTitle, Sheet, SkeletonCard, StatCard, StatusBadge, type StatusTone } from "@/components/ui";
 import { formatMoney, summarizePayments } from "@/lib/adminFilters";
 import { ADMIN_MODULES, sortAdminModules } from "@/lib/adminModules";
 import { AdminPixOverview, api, Draw, GroupPlayer, MatchDetail, Payment } from "@/lib/api";
@@ -181,14 +181,12 @@ export default function AdminHubPage() {
     ? deriveRoundStep({ status: data.match?.match.status ?? null, confirmedCount: data.match?.match.confirmedCount ?? 0, draw: data.draw })
     : null;
   const badge = data?.match ? matchBadge(data.match.match.status) : null;
-  const simulated = Boolean(data?.pix?.gateway.isSimulated || data?.pix?.gateway.mode === "Simulator");
 
   return (
-    <AdminShell title="">
+    <AdminShell title="" hideNav>
       <div className="flex flex-col gap-8">
-        <header className="flex flex-wrap items-center justify-between gap-3">
+        <header>
           <ScreenTitle overline="PAINEL DO ADMIN" title="CENTRAL DO" highlight="ADMIN" highlightBrand />
-          {simulated ? <StatusBadge tone="warning">Modo simulador</StatusBadge> : null}
         </header>
 
         {error ? (
@@ -229,14 +227,14 @@ export default function AdminHubPage() {
               {step ? <RoundStepper state={step} onTransition={(to) => transition(to)} busy={busy} /> : null}
 
               {data.match ? (
-                <div className="grid grid-cols-2 gap-2 border-t border-line-subtle pt-4">
-                  <Button variant="secondary" icon="content_copy" onClick={() => copySummary().catch(() => undefined)}>
+                <ButtonPair className="border-t border-line-subtle pt-4">
+                  <Button variant="secondary-compact" icon="content_copy" onClick={() => copySummary().catch(() => undefined)}>
                     Copiar resumo
                   </Button>
-                  <Button variant="secondary" icon="tune" onClick={() => setEditing(true)}>
+                  <Button variant="secondary-compact" icon="tune" onClick={() => setEditing(true)}>
                     Editar partida
                   </Button>
-                </div>
+                </ButtonPair>
               ) : null}
             </Card>
 
@@ -273,6 +271,9 @@ function Indicators({ data }: { data: HubData }) {
   const pending = pay ? Math.max(0, pay.expected - pay.received) : 0;
   const monthlyValue = pay === null || pay.total === 0 ? "—" : `${pay.paid}/${pay.total}`;
   const monthlyHint = pay === null ? "Indisponível" : pay.total === 0 ? "Nenhuma cobrança no mês" : pay.open > 0 ? `${money(pending)} pendente` : "Tudo em dia";
+  // No Stitch o estado do simulador fica como apoio da diária, não como selo no topo.
+  const simulated = Boolean(data.pix?.gateway.isSimulated || data.pix?.gateway.mode === "Simulator");
+  const matchDayHint = !data.pix ? "Pix indisponível" : simulated ? "Modo simulador" : "por jogador avulso";
 
   return (
     <section aria-label="Indicadores da rodada" className="grid grid-cols-2 gap-3">
@@ -284,7 +285,7 @@ function Indicators({ data }: { data: HubData }) {
       <StatCard label="Mensalidades do mês" value={statValue(monthlyValue, monthlyHint)} />
       <StatCard
         label="Diária avulsa"
-        value={statValue(data.pix ? money(data.pix.gateway.defaultMatchDayFee) : "—", data.pix ? "por jogador avulso" : "Pix indisponível")}
+        value={statValue(data.pix ? money(data.pix.gateway.defaultMatchDayFee) : "—", matchDayHint)}
       />
     </section>
   );
@@ -293,7 +294,7 @@ function Indicators({ data }: { data: HubData }) {
 function Modules() {
   return (
     <section aria-labelledby="modulos-titulo" className="flex flex-col gap-2">
-      <h2 id="modulos-titulo" className="text-overline uppercase text-fg-muted">
+      <h2 id="modulos-titulo" className="text-overline uppercase tracking-wider text-fg-muted">
         MÓDULOS DO GRUPO
       </h2>
       <ul className="divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
@@ -301,7 +302,7 @@ function Modules() {
           <li key={m.id}>
             <Link
               href={m.href}
-              className={`press flex min-h-touch items-center justify-between gap-3 px-4 py-3 transition-colors duration-fast ease-standard hover:bg-raised ${focusRing}`}
+              className={`press flex min-h-[56px] items-center justify-between gap-3 px-4 py-3 transition-colors duration-fast ease-standard hover:bg-raised ${focusRing}`}
             >
               <span className="flex min-w-0 items-center gap-3">
                 <Icon name={m.icon} className="text-fg-brand" />
