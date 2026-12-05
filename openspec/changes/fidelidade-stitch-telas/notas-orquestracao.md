@@ -32,6 +32,12 @@ Próxima tarefa: tratar achados da revisão cruzada (Codex, 1ª rodada, commit r
 - 6.3: dias abreviados no Select.
 - Recall no Hindsight da sessão 1 foi interrompido (sem resultado).
 
+## Revisão cruzada (rodada 1, commit revisado acd4503)
+- api (ctx_61673a607e62): sem defeito. Achado 1 (move não coberto) corrigido por mim no teste. Achado 2 (nome da coluna no Up do Postgres) justificado: migração gerada pelo EF e teste compara modelo × snapshot nos dois provedores.
+- web-e2e (ctx_2b1946dda874): 5 achados procedentes, delegados (ctx_894d78e3361f, fst-rev-e2e).
+- web-src (ctx_1c84ad94f5f1): aguardando.
+
 ## Workers em andamento (dispatch: tarefa)
-- Revisão Codex (só leitura, worktree atual): ctx_61673a607e62 api, ctx_1c84ad94f5f1 web-src, ctx_2b1946dda874 web-e2e. Briefings %TEMP%/fst/rev-*.md
-- PR em rascunho: #10 (OK do Lucas em 05/12). Pares antes/depois ainda não anexados (anexar manualmente).
+- ctx_1c84ad94f5f1: revisão Codex web-src (só leitura)
+- ctx_894d78e3361f: correções e2e/scripts da revisão r1
+- PR em rascunho: #10. Pares antes/depois a anexar manualmente.

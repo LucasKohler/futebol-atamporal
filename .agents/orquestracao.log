@@ -118,3 +118,5 @@
 2026-12-05 | 7.1a E2E de integração e regressões (Pix, vencimento) | aceita | ok (test:integration 74/74 + web) | - | 2 | ctx_964f8847e09f | Claude
 2026-12-05 | 7.1 verificação final | aceita | ok (31 pares, 320 px, jornada, web, API, integração 74/74) | - | 1 | - | Claude
 2026-12-05 | revisão cruzada rodada 1 (api, web-src, web-e2e) | revisão | - | - | 1 | ctx_61673a607e62,ctx_1c84ad94f5f1,ctx_2b1946dda874 | Claude
+2026-12-05 | revisão api r1: cobertura de move/EnteredAt | assumida | ok (dotnet test, Docker sdk:10.0: 226+148) | correção pequena | 1 | - | Claude
+2026-12-05 | revisão e2e r1: 5 achados | pendente | - | delegados a ctx_894d78e3361f | 1 | ctx_2b1946dda874 | Claude
