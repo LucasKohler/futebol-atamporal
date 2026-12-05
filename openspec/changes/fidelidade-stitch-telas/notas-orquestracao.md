@@ -1,11 +1,11 @@
 # Notas de orquestração: fidelidade-stitch-telas
 Sessão 1 | Claude (Opus 5.5) | 2026-12-05 | ADE: Orca run_c805f3df981b | branch: LucasKohler/feat/review-design
-Lotes 1 a 6 aceitos (todas as tarefas de código). Em 7.1 (verificação final).
-Próxima tarefa: conferir 7.1a (ctx_964f8847e09f: 15 falhas da suíte de integração); depois fechar 7.1 e revisão cruzada.
+Todas as tarefas aceitas, 7.1 verde (integração 74/74 após 7.1a).
+Próxima tarefa: tratar achados da revisão cruzada (Codex, 1ª rodada, commit revisado acd4503, intervalo main...acd4503).
 
 ## Estado da 7.1
-- ok: 31 capturas + 31 pares (stitch-review), jornada-principal, sem rolagem horizontal em 320 px (20 rotas × 4 estados), web (lint/typecheck/707 testes/build), API (dotnet test em Docker, sem mudança de API após 7927797).
-- falhou: `npm run test:integration` 59 ok / 15 falhas → tarefa 7.1a. Regressões confirmadas: selo "Expirado"/"Cancelado" sumiu da folha Pix (4.4); `feeDueText` sem data e trocando 00:00 por 23:59 (4.1). Demais: testes desatualizados pelo redesign.
+- ok: 31 pares, 320 px, jornada, web (708), API, integração 74/74. 7.1a: selo Expirado/Cancelado restaurado na folha Pix; vencimento com data e horário real.
+- Integração local sob carga tem instabilidade de navegação no next dev (cliques da Home); rodando o spec sozinho passa; a rodada final completa passou 74/74.
 
 ## Decisões (com o porquê)
 - Workers só têm shell `npm --prefix apps/web*` e git: playwright via `npm --prefix apps/web exec -- playwright ...`; integração via `npm --prefix apps/web run test:integration` (API em Docker).
@@ -33,5 +33,5 @@ Próxima tarefa: conferir 7.1a (ctx_964f8847e09f: 15 falhas da suíte de integra
 - Recall no Hindsight da sessão 1 foi interrompido (sem resultado).
 
 ## Workers em andamento (dispatch: tarefa)
-- ctx_964f8847e09f: 7.1a (task_e5341a45b71a), fst-7-1a-integracao
-- Briefings em %TEMP%/fst (common.md + tNN.md)
+- Revisão Codex (só leitura, worktree atual): ctx_61673a607e62 api, ctx_1c84ad94f5f1 web-src, ctx_2b1946dda874 web-e2e. Briefings %TEMP%/fst/rev-*.md
+- PR em rascunho: aguardando OK do Lucas.
