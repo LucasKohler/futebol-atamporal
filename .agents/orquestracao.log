@@ -59,3 +59,5 @@
 2026-12-04 | correcoes da revisao de CI (allowlist por valor, exclude exato, /node_modules/) | assumida (CI) | 1 | Orca | Claude
 2026-12-04 | 1.1 matriz de cobertura | assumida | ok (contagem 132 cenários das specs em 14 capacidades; 136 linhas na matriz; git diff --check) | contrato/testes | 0 | - | Codex
 2026-12-04 | 1.2 executor web API SQLite | assumida | ok (npm --prefix apps/web run test:integration duas vezes; timeout forçado exit 1; npm --prefix apps/web run typecheck) | arquitetura | 0 | - | Codex
+2026-12-04 | 1.3 fixtures deterministicas | assumida | ok (npm --prefix apps/web run test:integration 3/3; npm --prefix apps/web run typecheck) | arquitetura | 0 | - | Codex
+2026-12-04 | 1.4 separar suite integrada | assumida | ok (npm --prefix apps/web run test:integration 3/3; timeout forçado exit 1; npm --prefix apps/web run typecheck) | arquitetura | 0 | - | Codex

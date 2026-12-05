@@ -1,3 +1,15 @@
+# Testes de integração
+
+Na raiz do repositório, instale as dependências com `npm --prefix apps/web ci` e o Chromium do Playwright com `npm --prefix apps/web exec -- playwright install chromium`.
+
+- `npm --prefix apps/web run test:integration`: abre a web e a API reais, usa SQLite temporário e simuladores Pix/push; exige Docker com SDK .NET 10 ou .NET 10 local. O comando remove o banco e encerra os processos ao terminar.
+- `npm --prefix apps/web run test:integration -- --grep <ID>`: executa um cenário específico da matriz em `e2e/integration/coverage.md`.
+- `npm --prefix apps/web run test:e2e`: suíte Playwright de apresentação com respostas de API simuladas em `page.route`; ela não valida integração com a API.
+
+Cada cenário integrado prepara apenas pré-condições pelas APIs reais ou fixtures justificadas. O resultado testado deve vir da ação do usuário e ser conferido depois de recarga ou em outra sessão quando houver persistência. A suíte usa um banco novo por execução e, por enquanto, um worker Playwright para evitar interferência entre cenários; cenários novos devem criar usuários e partidas próprios.
+
+---
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started

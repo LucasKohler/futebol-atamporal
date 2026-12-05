@@ -1,14 +1,16 @@
 # Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Próxima tarefa: 1.3 fixtures determinísticas
+Próxima tarefa: 2.2 grupo e perfil (worker task_e7dfc7f3ecfe)
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
 - Orquestração no Orca com workers DeepSeek em worktrees filhos. Cinco tarefas delegáveis: 2.2, 2.5, 3.1, 3.3, 4.3. As demais ficam com Codex pelo contrato, arquitetura, autenticação, concorrência, dinheiro ou integração espalhada.
-- Não iniciar workers antes do executor e fixtures da suíte: os validadores das tarefas dependem das tarefas 1.2–1.4. Não rodar workers simultâneos que editem `coverage.md`.
+- Executor e fixtures prontos; iniciar workers um por vez porque todos editam `coverage.md`.
 - A suíte integrada usa web + API reais e SQLite exclusivo; Pix/push nos simuladores. `page.route('**/api/**')` fica apenas na suíte de apresentação.
 - 1.1 aceita: matriz com 132 cenários das 14 specs e 4 invariantes de domínio, mais mapa de rotas, controllers e testes de API. As linhas começam como Planejado/Apresentação; só mudam para Validado após execução real.
 - 1.2 aceita: executor sobe API .NET 10 em Docker (SDK local 9), web Next e SQLite temporário, espera `/health/ready`, encerra processos/container e apaga diretório temporário. Dois smoke tests web+API passaram em duas execuções; timeout forçado retornou exit 1 e não deixou container.
+- 1.3 aceita: fixtures preparam admin/jogador/partida por APIs reais. Teste `INT-FIXTURE-01` confirmou login na UI, recarga e nova sessão com dados persistidos. A primeira tentativa recebeu 403 por omitir `groupId` na consulta; corrigido sem alterar produto.
+- 1.4 aceita: config e comando `test:integration` separados de `test:e2e`, README documentado; suíte inicial com 3/3 testes verdes. O timeout forçado no executor comprovou falha fechada sem API.
 
 ## Preferências e correções do Lucas
 - Confirmou integração web + API + banco de teste com dados fictícios.
