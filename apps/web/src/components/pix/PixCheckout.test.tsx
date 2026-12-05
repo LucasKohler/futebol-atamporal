@@ -63,8 +63,22 @@ describe("Folha do Pix (07d)", () => {
     });
     expect(api.simulateExpirePix).toHaveBeenCalledWith("c1");
     expect(container.querySelector("[data-phase]")?.getAttribute("data-phase")).toBe("expired");
+    // Selo de status restaurado no layout novo: "Expirado" ao lado do valor.
+    expect(screen.getByText("Expirado")).toBeTruthy();
+    expect(container.querySelector('[data-tone="danger"]')?.textContent).toBe("Expirado");
     expect(screen.getByText(/Este código Pix expirou/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Gerar novo Pix" }).getAttribute("data-variant")).toBe("primary");
+  });
+
+  it("cancelado: selo Cancelado e renovação disponível", () => {
+    const regenerate = vi.fn(() => Promise.resolve());
+    const { container } = render(<PixCheckout initialCharge={base({ status: "Cancelled" })} onRegenerate={regenerate} />);
+    expect(container.querySelector("[data-phase]")?.getAttribute("data-phase")).toBe("cancelled");
+    expect(screen.getByText("Cancelado")).toBeTruthy();
+    expect(container.querySelector('[data-tone="info"]')?.textContent).toBe("Cancelado");
+    expect(screen.getByText(/Este código Pix foi cancelado/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Gerar novo Pix" }));
+    expect(regenerate).toHaveBeenCalledTimes(1);
   });
 
   it("fora do modo de teste não mostra Simular expiração", () => {

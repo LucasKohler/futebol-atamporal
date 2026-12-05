@@ -94,9 +94,9 @@ describe("textos da Home e da diária", () => {
     expect(paymentsShortcut(overdue)).toBeNull();
   });
 
-  it("vencimento como no Stitch (só o horário)", () => {
-    expect(feeDueText("2026-11-28T03:00:00Z", "America/Sao_Paulo", false)).toBe("pague até 23:59");
-    expect(feeDueText("2026-11-28T03:00:00Z", "America/Sao_Paulo", true)).toBe("venceu às 23:59");
+  it("vencimento real no fuso do grupo (horário e data)", () => {
+    expect(feeDueText("2026-11-28T03:00:00Z", "America/Sao_Paulo", false)).toBe("pague até 00:00 de 28/11");
+    expect(feeDueText("2026-11-28T03:00:00Z", "America/Sao_Paulo", true)).toBe("venceu às 00:00 de 28/11");
     expect(feeDueText("data-invalida", "America/Sao_Paulo", false)).toBe("");
   });
 

@@ -63,14 +63,14 @@ export function spotsText(m: { playerLimit: number; confirmedCount: number; wait
   return m.waitlistCount > 0 ? `${base} · ${m.waitlistCount} na fila` : base;
 }
 
-/** Vencimento da diária como nas telas 03-P3/P4: "pague até 23:59" / "venceu às 23:59" no fuso do grupo. */
+/** Vencimento da diária como nas telas 03-P3/P4: "pague até 00:00 de 28/11" / "venceu às 00:00 de 28/11" no fuso do grupo. */
 export function feeDueText(dueAt: string, timeZone: string | undefined, overdue: boolean): string {
   const due = new Date(dueAt);
   if (Number.isNaN(due.getTime())) return "";
-  // O vencimento é a virada do dia (00:00 do dia seguinte): a tela mostra o último minuto, 23:59.
-  const clock = due.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone });
-  const time = clock === "00:00" ? "23:59" : clock;
-  return overdue ? `venceu às ${time}` : `pague até ${time}`;
+  // Mostra o instante real do vencimento (a virada do dia é 00:00), sem arredondar para o último minuto.
+  const time = due.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone });
+  const day = due.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone });
+  return overdue ? `venceu às ${time} de ${day}` : `pague até ${time} de ${day}`;
 }
 
 /**

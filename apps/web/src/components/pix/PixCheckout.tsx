@@ -240,10 +240,9 @@ export function PixCheckout({
             Expira em {formatCountdown(left)}
           </p>
         ) : (
-          <p className={`inline-flex items-center gap-1 text-label tabular-nums ${phase === "cancelled" ? "text-fg-muted" : "text-danger"}`}>
-            <Icon name={phase === "cancelled" ? "cancel" : "error"} size={16} />
-            {phase === "cancelled" ? "Pix cancelado" : "Pix expirado"}
-          </p>
+          <StatusBadge tone={phase === "cancelled" ? "info" : "danger"}>
+            {phase === "cancelled" ? "Cancelado" : "Expirado"}
+          </StatusBadge>
         )}
       </div>
       <p className="text-caption text-fg-muted">{charge.description}</p>

@@ -784,7 +784,8 @@ test.describe('Home e navegação', () => {
       await expect(card.getByText(/A pelada está rolando\./)).toBeVisible();
       await expect(card.getByText(/Você:\s*Confirmado/)).toBeVisible();
       await expect(card.getByRole('link', { name: 'Ver time e placar' })).toBeVisible();
-      await expect(card.getByText('A diária desta rodada abre após o fechamento.', { exact: true })).toBeVisible();
+      // O atalho de pagamentos é um card irmão do card da partida, como no Stitch 03_p2.
+      await expect(page.getByRole('link', { name: /A diária desta rodada abre após o fechamento\./ })).toBeVisible();
 
       // Antes do fechamento não existe cobrança nem checkout de diária na Home.
       await expect(page.getByRole('link', { name: /Pagar R\$/ })).toHaveCount(0);
@@ -854,7 +855,7 @@ test.describe('Home e navegação', () => {
       await expect(feeCard.getByRole('heading', { level: 3 })).toHaveText(
         new RegExp(`Diária de ${shortDate(match.startsAt, suiteGroup.timeZoneId)} · R\\$\\s*25,00`),
       );
-      await expect(feeCard.getByText(/pague até 23:59 de \d{2}\/\d{2}/)).toBeVisible();
+      await expect(feeCard.getByText(/pague até 00:00 de \d{2}\/\d{2}/)).toBeVisible();
 
       const pixLink = feeCard.getByRole('link', { name: /Pagar R\$\s*25,00 com Pix/ });
       await expect(pixLink).toHaveAttribute('href', `/pagamentos?diaria=${match.id}`);
@@ -947,7 +948,10 @@ test.describe('Home e navegação', () => {
   test('APP-NAVIGATION-04 admin em /admin/sorteio mantém a barra de 4 itens com Partida ativo', async ({ page }) => {
     await login(page, adminPhone);
     await page.goto('/admin/sorteio');
-    await expect(page.getByRole('navigation', { name: 'Módulos do admin' })).toBeVisible();
+    // Etapa do dia usa a trilha de etapa no lugar dos chips de módulos (spec app-navigation).
+    const trail = page.getByRole('navigation', { name: 'Trilha' });
+    await expect(trail).toContainText(/ETAPA \d+ DE 4 · SORTEIO/);
+    await expect(page.getByRole('navigation', { name: 'Módulos do admin' })).toHaveCount(0);
 
     const nav = page.getByRole('navigation', { name: 'Principal' });
     await expect(nav).toBeVisible();
@@ -968,7 +972,7 @@ test.describe('Home e navegação', () => {
 
     await expect(page).toHaveURL(/\/admin$/);
     await expect(page.getByRole('heading', { name: /CENTRAL DO ADMIN/ })).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Início' })).toHaveAttribute(
+    await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Partida' })).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -1004,6 +1008,9 @@ test.describe('Home e navegação', () => {
       await expect(page.locator('button[data-unread]')).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Marcar lidas', exact: true })).toBeDisabled();
 
+      // A Central é subpágina: sem cabeçalho do app, o sino volta na Home já zerado.
+      await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(0);
+      await page.goto('/');
       const bell = page.getByRole('link', { name: 'Avisos', exact: true });
       await expect(bell).toBeVisible();
       await expect(bell.locator('span[aria-hidden="true"]')).toHaveCount(0);
@@ -1012,10 +1019,11 @@ test.describe('Home e navegação', () => {
       expect(apiAfter.unreadCount).toBe(0);
       expect(apiAfter.items.every((item) => item.readAt !== null)).toBe(true);
 
+      await page.goto('/avisos');
       await page.reload();
       await expect(page.getByText('Tudo lido', { exact: true })).toBeVisible();
       await expect(page.locator('button[data-unread]')).toHaveCount(0);
-      await expect(page.getByRole('link', { name: 'Avisos', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: /AVISOS/ })).toBeVisible();
     } finally {
       await player.client.dispose();
     }
@@ -1100,7 +1108,7 @@ test.describe('Home e navegação', () => {
 
     await expect(page).toHaveURL(/\/admin$/);
     await expect(page.getByRole('heading', { name: /CENTRAL DO ADMIN/ })).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Início' })).toHaveAttribute(
+    await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Partida' })).toHaveAttribute(
       'aria-current',
       'page',
     );

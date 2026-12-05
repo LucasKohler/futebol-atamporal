@@ -363,7 +363,8 @@ test.describe('Central administrativa', () => {
       await expect(lancarSumula).toHaveAttribute('href', '/admin/registro');
       await lancarSumula.click();
       await expect(page).toHaveURL(/\/admin\/registro$/);
-      await expect(page.getByRole('heading', { level: 1, name: 'SÚMULA DO DIA' })).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Trilha' })).toContainText(/ETAPA 4 DE 4 · SÚMULA/);
+      await expect(page.getByRole('heading', { level: 1, name: 'Partida #1' })).toBeVisible();
       expect((await getJson<MatchDetail>(admin, `/api/matches/${match.id}`)).match.status).toBe('AwaitingClose');
     } finally {
       try {

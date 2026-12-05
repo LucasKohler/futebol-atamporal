@@ -119,7 +119,7 @@ describe("Home do jogador", () => {
     render(<HomePage />);
     expect(await screen.findByText("Pelada encerrada")).toBeTruthy();
     expect(screen.getByText("Pendente")).toBeTruthy();
-    expect(screen.getByText(/pague até 23:59/)).toBeTruthy();
+    expect(screen.getByText(/pague até 00:00 de 05\/12/)).toBeTruthy();
     expect(screen.getByText("Histórico de pagamentos")).toBeTruthy();
     expect(screen.getByText("Veja diárias pagas e comprovantes Pix.")).toBeTruthy();
     expect(screen.getAllByRole("heading", { level: 3 })[0].textContent).toMatch(/Diária de/);
@@ -135,7 +135,7 @@ describe("Home do jogador", () => {
     render(<HomePage />);
     expect(await screen.findByText("Diária em atraso")).toBeTruthy();
     expect(screen.getByText("11/18 vagas")).toBeTruthy();
-    expect(screen.getByText(/venceu às 23:59/)).toBeTruthy();
+    expect(screen.getByText(/venceu às 00:00 de 30\/11/)).toBeTruthy();
     const pay = screen.getByRole("link", { name: /Pagar R\$\s25,00 com Pix/ });
     expect(pay.className).toContain("bg-action");
     expect(screen.getByRole("button", { name: "Confirmar vaga" }).getAttribute("data-variant")).toBe("secondary-compact");
