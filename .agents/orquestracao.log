@@ -54,3 +54,4 @@
 2026-12-04 | fix P2 validacao da agenda (abertura apos o jogo) | aceita (dotnet nao rodou, SDK 9; corte de 4 dias e heuristica, ver notas) | 1 | Orca ctx_f28d351255a3 | Claude
 2026-12-04 | fix agenda por semana segunda-domingo (2a tentativa apos revisao 2) | aceita (dotnet nao rodou, SDK 9) | 2 | Orca ctx_1222168b0341 | Claude
 2026-12-04 | web: esconder Simular expiracao do jogador | rejeitada (decisao do Lucas: dono ou admin, como no spec; API revertida em 2045624) | 1 | Orca ctx_80aeb4b0feb5 | Claude
+2026-12-04 | 3a revisao Codex (2045624, 5e07702) | ok (cobertura baixa anotada) | 1 | Orca ctx_97fc001f6e1a | Claude
