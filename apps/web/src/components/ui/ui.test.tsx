@@ -12,10 +12,13 @@ import {
   RankRow,
   RoleBadge,
   ScreenTitle,
+  Select,
   StatCard,
   StatusBadge,
   StickyTable,
+  TimeField,
   ToastProvider,
+  ToggleBadge,
   useToast,
 } from "./index";
 
@@ -302,6 +305,78 @@ describe("Toast", () => {
   it("fora do provider não quebra", () => {
     render(<Trigger />);
     fireEvent.click(screen.getByText("a"));
+  });
+});
+
+describe("Select e TimeField", () => {
+  it("Select sem seta nativa: appearance-none, seta do tema e cores do input", () => {
+    render(
+      <Select label="Dia da semana" defaultValue="1" onChange={() => {}}>
+        <option value="1">Terça-feira</option>
+        <option value="2">Quarta-feira</option>
+      </Select>,
+    );
+    const select = screen.getByLabelText("Dia da semana") as HTMLSelectElement;
+    expect(select.tagName).toBe("SELECT");
+    expect(select.value).toBe("1");
+    for (const c of ["appearance-none", "rounded-control", "border-line-control", "bg-subtle", "pr-10"]) {
+      expect(select.className).toContain(c);
+    }
+    const icon = select.parentElement!.querySelector('[data-icon="expand_more"]');
+    expect(icon).not.toBeNull();
+    expect(icon!.getAttribute("class")).toContain("pointer-events-none");
+  });
+
+  it("TimeField usa input type=time, relógio do tema e indicador nativo transparente", () => {
+    render(<TimeField label="Horário" value="12:00" onChange={() => {}} />);
+    const input = screen.getByLabelText("Horário") as HTMLInputElement;
+    expect(input.type).toBe("time");
+    expect(input.value).toBe("12:00");
+    expect(input.className).toContain("[&::-webkit-calendar-picker-indicator]:opacity-0");
+    expect(input.className).toContain("rounded-control");
+    const icon = input.parentElement!.querySelector('[data-icon="schedule"]');
+    expect(icon).not.toBeNull();
+    expect(icon!.getAttribute("class")).toContain("pointer-events-none");
+  });
+
+  it("Valor ausente: campo vazio, sem undefined nem null no texto", () => {
+    const { container } = render(
+      <div>
+        <Select label="Multa (R$)" value="" onChange={() => {}}>
+          <option value="">0,00</option>
+        </Select>
+        <TimeField label="Horário-limite" value="" onChange={() => {}} />
+      </div>,
+    );
+    expect(container.textContent).not.toMatch(/undefined|null/);
+    expect((screen.getByLabelText("Multa (R$)") as HTMLSelectElement).value).toBe("");
+    expect((screen.getByLabelText("Horário-limite") as HTMLInputElement).value).toBe("");
+  });
+});
+
+describe("ToggleBadge", () => {
+  it("Selo clicável alterna estado: verde ligado, neutro desligado e aria-pressed", () => {
+    render(<ToggleBadge defaultPressed onLabel="Ativa" offLabel="Inativa" />);
+    const button = screen.getByRole("button", { name: "Ativa" });
+    expect(button.tagName).toBe("BUTTON");
+    expect(button.getAttribute("type")).toBe("button");
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    expect(button.className).toContain("bg-success-bg");
+    expect(button.className).toContain("py-3.5");
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    expect(button.textContent).toBe("Inativa");
+    expect(button.className).toContain("bg-raised");
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    expect(button.textContent).toBe("Ativa");
+  });
+
+  it("rótulos configuráveis mantêm o gênero do substantivo", () => {
+    render(<ToggleBadge defaultPressed onLabel="Ativo" offLabel="Inativo" />);
+    const button = screen.getByRole("button", { name: "Ativo" });
+    fireEvent.click(button);
+    expect(screen.getByRole("button", { name: "Inativo" })).toBe(button);
   });
 });
 
