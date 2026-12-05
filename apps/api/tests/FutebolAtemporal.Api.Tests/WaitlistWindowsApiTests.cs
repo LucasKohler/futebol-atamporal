@@ -295,6 +295,45 @@ public class WaitlistWindowsApiTests : IClassFixture<WebApplicationFactory<Progr
         Assert.Equal(1, events.GetArrayLength());
     }
 
+    [Fact]
+    public async Task Entered_at_is_the_last_waitlist_entry_and_survives_renumbering()
+    {
+        var (admin, _, route) = await CreateMatchAsync();
+        var (a, _) = await RegisterAsync("11988881231");
+        var (b, _) = await RegisterAsync("11988881232");
+        var (c, cId) = await RegisterAsync("11988881233");
+        var (d, dId) = await RegisterAsync("11988881234");
+        await ConfigureAsync(admin, route);
+        var t0 = Casual.AddMinutes(1);
+        _clock.Now = t0;
+        await ReadAsync(await a.PostAsync($"{route}/join", null));
+        _clock.Now = t0.AddMinutes(1);
+        await ReadAsync(await b.PostAsync($"{route}/join", null));
+        _clock.Now = t0.AddMinutes(2);
+        await ReadAsync(await c.PostAsync($"{route}/join", null));
+        _clock.Now = t0.AddMinutes(3);
+        await ReadAsync(await d.PostAsync($"{route}/join", null));
+
+        // Campo presente na fila: cada item traz o horário de entrada em UTC.
+        var queued = await ReadAsync(await admin.GetAsync(route));
+        Assert.Equal(new[] { cId, dId }, Ids(queued, "waitlist"));
+        Assert.Equal(new[] { t0.AddMinutes(2), t0.AddMinutes(3) }, EnteredAt(queued, "waitlist"));
+        Assert.Equal(t0, EnteredAt(queued, "confirmed")[0]);
+
+        // Renumerar a fila não muda o horário de quem ficou.
+        _clock.Now = t0.AddMinutes(4);
+        await ReadAsync(await c.PostAsync($"{route}/leave", null));
+        // Reentrada: o horário é o da nova entrada, não o da primeira inscrição.
+        _clock.Now = t0.AddMinutes(5);
+        await ReadAsync(await c.PostAsync($"{route}/join", null));
+        var requeued = await ReadAsync(await admin.GetAsync(route));
+        Assert.Equal(new[] { dId, cId }, Ids(requeued, "waitlist"));
+        Assert.Equal(new[] { t0.AddMinutes(3), t0.AddMinutes(5) }, EnteredAt(requeued, "waitlist"));
+    }
+
+    private static DateTimeOffset[] EnteredAt(JsonElement detail, string list)
+        => detail.GetProperty(list).EnumerateArray().Select(r => r.GetProperty("enteredAt").GetDateTimeOffset()).ToArray();
+
     private async Task<(HttpClient Admin, Guid GroupId, string Route)> CreateMatchAsync(int playerLimit = 2)
     {
         var admin = _host.CreateClient();

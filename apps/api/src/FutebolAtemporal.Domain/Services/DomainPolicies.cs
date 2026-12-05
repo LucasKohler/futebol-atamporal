@@ -130,6 +130,8 @@ public static class WaitlistLogic
         if (target < 1 || target > queue.Count + 1)
             throw new DomainException("Posição da fila inválida.");
 
+        if (registration.Status != RegistrationStatus.Waitlisted)
+            registration.WaitlistedAt = now;
         registration.Status = RegistrationStatus.Waitlisted;
         registration.ConfirmedAt = null;
         registration.UpdatedAt = now;

@@ -395,6 +395,9 @@ namespace FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations
                     b.Property<int?>("WaitlistPosition")
                         .HasColumnType("integer");
 
+                    b.Property<DateTimeOffset?>("WaitlistedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("WithdrawnAt")
                         .HasColumnType("timestamp with time zone");
 

@@ -80,6 +80,8 @@ public class MatchRegistration
     public int? WaitlistPosition { get; set; }
     public DateTimeOffset? ConfirmedAt { get; set; }
     public DateTimeOffset? WithdrawnAt { get; set; }
+    /// <summary>Instante da última entrada na fila; reordenar ou renumerar não altera.</summary>
+    public DateTimeOffset? WaitlistedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

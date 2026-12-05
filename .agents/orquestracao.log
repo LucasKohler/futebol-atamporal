@@ -95,3 +95,4 @@
 2026-12-05 | 1.1 simulação mock-api | aceita | ok (npm lint/typecheck/test/build + playwright --list) | - | 1 | ctx_4e2ca6ff59c3 | Claude
 2026-12-05 | 1.2 spec de capturas Stitch e pares | aceita | ok (npm lint/typecheck/test/build + stitch-review 31/31 e 31 pares) | - | 1 | ctx_1dbdd0fb972a | Claude
 2026-12-05 | 1.4 verificação do lote 1 | aceita | ok (stitch-review 31 passed, sem Application error) | - | 1 | - | Claude
+2026-12-05 | 6.4 EnteredAt na API | assumida | ok (dotnet test, Docker sdk:10.0: 226+148) | sem acesso | 1 | - | Claude
