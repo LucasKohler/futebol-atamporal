@@ -229,7 +229,7 @@ const SCREENS: Screen[] = [
     setup: asAdmin,
     ready: "MENSALIDADES & PIX",
     open: async (page) => {
-      await page.getByRole("tab", { name: "Transações Pix" }).click();
+      await page.getByRole("tab", { name: "Pix" }).click();
     },
     settled: "Valores do grupo",
   },

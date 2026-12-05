@@ -5,9 +5,10 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { PlayerEditor } from "@/components/admin/PlayerEditor";
 import { focusRing } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
-import { Button, Card, Chip, ChipGroup, EmptyState, ScreenTitle, SkeletonCard, StatusBadge } from "@/components/ui";
+import { Button, Card, Chip, ChipGroup, EmptyState, SkeletonCard, StatusBadge } from "@/components/ui";
 import { countPlayers, filterPlayers, PLAYER_FILTERS, type PlayerFilter } from "@/lib/adminFilters";
 import { api, GroupPlayer, MonthlyMember } from "@/lib/api";
+import { formatPhone } from "@/lib/phone";
 import { playerDisplayName } from "@/lib/playerDisplayName";
 import { formatRating } from "@/lib/ratings";
 import { useSession } from "@/lib/useSession";
@@ -45,14 +46,13 @@ export default function ElencoPage() {
   }
 
   return (
-    // O AdminShell cuida da trilha e dos módulos; o título da tela segue o design system abaixo.
-    <AdminShell moduleId="elenco" title="">
+    // O AdminShell cuida da trilha, do título, da descrição e dos módulos (09).
+    <AdminShell
+      moduleId="elenco"
+      title="Elenco & Notas"
+      description="Busque um jogador para editar apelido, notas de linha e goleiro e vínculo."
+    >
       <div className="flex flex-col gap-4">
-        <header className="flex flex-col gap-2">
-          <ScreenTitle title="ELENCO & NOTAS" />
-          <p className="max-w-2xl text-body text-fg-muted">Busque um jogador para editar apelido, notas de linha e goleiro e vínculo.</p>
-        </header>
-
         {error ? (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-danger/40 bg-danger-bg p-3 text-danger">
             <p className="flex items-center gap-2 text-body">
@@ -139,16 +139,13 @@ export default function ElencoPage() {
                   const panelId = `editor-${p.playerProfileId}`;
                   return (
                     <Card as="li" key={p.playerProfileId} aria-labelledby={nameId} className="flex flex-col gap-3">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex items-start justify-between gap-3">
                         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                          <div className="flex flex-col">
+                          <div className="flex min-w-0 flex-col">
                             <h2 id={nameId} className="break-words text-body-strong text-fg">
                               {name}
                             </h2>
-                            <p className="text-caption tabular-nums text-fg-muted">
-                              {p.nickname ? `${p.registeredName} · ` : ""}
-                              {p.phone}
-                            </p>
+                            <span className="text-caption tabular-nums text-fg-muted">{formatPhone(p.phone)}</span>
                           </div>
                           <div className="flex flex-wrap gap-1.5">
                             <StatusBadge tone="brand">Linha {formatRating(p.lineRating)}</StatusBadge>

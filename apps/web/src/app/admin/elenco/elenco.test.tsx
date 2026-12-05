@@ -31,7 +31,13 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/elenco",
 }));
 vi.mock("@/components/admin/AdminShell", () => ({
-  AdminShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  AdminShell: ({ title, description, children }: { title?: string; description?: ReactNode; children?: ReactNode }) => (
+    <div>
+      {title ? <h1>{title.toUpperCase()}</h1> : null}
+      {description ? <p>{description}</p> : null}
+      {children}
+    </div>
+  ),
 }));
 
 import ElencoPage from "./page";
@@ -53,7 +59,7 @@ const players: GroupPlayer[] = [
     registeredName: "Bruno Lima",
     nickname: null,
     displayName: "Bruno Lima",
-    phone: "(11) 98888-0002",
+    phone: "11988880002",
     isMonthlyMember: false,
     lineRating: 5,
     canPlayGoalkeeper: false,
@@ -106,6 +112,7 @@ describe("Elenco & Notas", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "ELENCO & NOTAS" })).toBeTruthy();
     expect(screen.getByText("Busque um jogador para editar apelido, notas de linha e goleiro e vínculo.")).toBeTruthy();
+    expect(screen.getByText("(11) 98888-0002")).toBeTruthy();
 
     const search = screen.getByRole("searchbox", { name: "Buscar jogador" });
     expect(search.getAttribute("placeholder")).toBe("Nome, apelido ou celular");
@@ -172,5 +179,23 @@ describe("Elenco & Notas", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Limpar busca e filtros" }));
     expect(screen.getByRole("listitem", { name: "Ana Souza" })).toBeTruthy();
+  });
+
+  it("mostra o celular do elenco com máscara, nunca os dígitos crus", async () => {
+    apiMock.listPlayers.mockResolvedValue([
+      {
+        ...players[0],
+        playerProfileId: "lucas",
+        registeredName: "Lucas 7",
+        displayName: "Lucas 7",
+        phone: "11999991012",
+      },
+    ]);
+
+    render(<ElencoPage />);
+
+    const row = await screen.findByRole("listitem", { name: "Lucas 7" });
+    expect(within(row).getByText("(11) 99999-1012")).toBeTruthy();
+    expect(within(row).queryByText("11999991012")).toBeNull();
   });
 });

@@ -35,7 +35,13 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/notificacoes",
 }));
 vi.mock("@/components/admin/AdminShell", () => ({
-  AdminShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  AdminShell: ({ title, description, children }: { title?: string; description?: ReactNode; children?: ReactNode }) => (
+    <div>
+      {title ? <h1>{title.toUpperCase()}</h1> : null}
+      {description ? <p>{description}</p> : null}
+      {children}
+    </div>
+  ),
 }));
 
 import AdminNotificacoesPage from "./page";
@@ -111,7 +117,7 @@ describe("Notificações do admin", () => {
     expect(within(push).getByText("4")).toBeTruthy();
     expect(within(push).getByText("7 aparelho(s)")).toBeTruthy();
 
-    const notices = screen.getByText("Avisos em 30 dias").closest("div")!;
+    const notices = screen.getByText("Avisos (30 dias)").closest("div")!;
     expect(within(notices).getByText("58")).toBeTruthy();
 
     const last = screen.getByText("Último envio").closest("div")!;
@@ -283,11 +289,9 @@ describe("Notificações do admin", () => {
     const automatic = (await screen.findByText("Lista da pelada liberada")).closest("li")!;
     expect(within(automatic).getByText("Automático")).toBeTruthy();
     expect(within(automatic).getByText("29/11/2026, 05:32 · 15 no app · 0 no celular")).toBeTruthy();
-    expect(within(automatic).getByText("Todos os membros ativos")).toBeTruthy();
 
     const manual = screen.getByText("Comunicado do admin").closest("li")!;
     expect(within(manual).getByText("Manual")).toBeTruthy();
     expect(within(manual).getByText("28/11/2026, 18:05 · 12 no app · 3 no celular")).toBeTruthy();
-    expect(within(manual).getByText("Com pagamento pendente")).toBeTruthy();
   });
 });

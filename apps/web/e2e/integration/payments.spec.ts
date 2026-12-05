@@ -907,7 +907,7 @@ test.describe('Pagamentos e Pix', () => {
       await page.context().clearCookies();
       await login(page, adminPhone);
       await page.goto('/admin/mensalistas');
-      await page.getByRole('tab', { name: 'Transações Pix' }).click();
+      await page.getByRole('tab', { name: 'Pix' }).click();
       const chargeCard = page
         .getByRole('listitem')
         .filter({ hasText: `${playerFine.name} · Multa` })
