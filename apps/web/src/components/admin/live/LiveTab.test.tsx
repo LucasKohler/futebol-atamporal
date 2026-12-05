@@ -71,10 +71,20 @@ function setup(mutate: Mutate, d = day()) {
 }
 
 describe("Súmula ao vivo (16b)", () => {
-  it("placar em Barlow 47, último autor e Desfazer com o nome sempre visível", () => {
+  it("placar em Barlow 47, último autor por cor e Desfazer com o nome sempre visível", () => {
     setup(vi.fn(() => Promise.resolve(true)));
     expect(screen.getByLabelText("Verde 2 gols").className).toContain("text-display-score");
-    expect(screen.getByRole("button", { name: /Desfazer o último gol do Verde, de João/ }).textContent).toContain("Desfazer · João");
+    expect(screen.getByText("Último: João")).toBeTruthy();
+    expect(screen.getByText("Último: Fábio")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Desfazer o último gol de João/ }).textContent).toContain("Desfazer · João");
+  });
+
+  it("título da partida, Desfazer em linha própria e Finalizar fixo no rodapé", () => {
+    setup(vi.fn(() => Promise.resolve(true)));
+    expect(screen.getByRole("heading", { level: 1, name: /Partida #3 · ao vivo/i })).toBeTruthy();
+    const sticky = document.querySelector("[data-sticky-save]");
+    expect(sticky?.className).toContain("sticky");
+    expect(screen.getByRole("button", { name: "Finalizar Partida #3 e preparar #4" })).toBeTruthy();
   });
 
   it("botões de gol têm alvo de 56 px e nome sem corte", () => {
@@ -115,12 +125,52 @@ describe("Súmula ao vivo (16b)", () => {
     expect(api.addLiveGoal.mock.calls[0][2].goalId).toBe(api.addLiveGoal.mock.calls[1][2].goalId);
   });
 
+  it("Desfazer remove o gol mais recente da partida, de qualquer time", async () => {
+    api.removeLiveGoal.mockResolvedValue(day());
+    const mutate = vi.fn<Mutate>(async (fn) => {
+      await fn(7, day());
+      return true;
+    });
+    setup(
+      mutate,
+      day(
+        game({
+          goals: [
+            { id: "g-joao-1", playerProfileId: "joao", displayName: "João", ownGoal: false, teamCreditedId: "V" },
+            { id: "g-joao-2", playerProfileId: "joao", displayName: "João", ownGoal: false, teamCreditedId: "V" },
+            { id: "g-fabio-ultimo", playerProfileId: "fabio", displayName: "Fábio", ownGoal: false, teamCreditedId: "P" },
+          ],
+        }),
+      ),
+    );
+    const undo = screen.getByRole("button", { name: "Desfazer o último gol de Fábio" });
+    await act(async () => {
+      fireEvent.click(undo);
+    });
+    expect(api.removeLiveGoal).toHaveBeenCalledWith("m1", "g3", "g-fabio-ultimo", 7);
+  });
+
   it("desfazer avisa Gol desfeito", async () => {
     setup(vi.fn(() => Promise.resolve(true)));
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /Desfazer o último gol do Verde/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Desfazer o último gol de João/ }));
     });
     expect(await screen.findByText("Gol desfeito")).toBeTruthy();
+  });
+
+  it("gol contra fica armado por cor e credita o adversário", async () => {
+    api.addLiveGoal.mockResolvedValue(day());
+    const mutate = vi.fn<Mutate>(async (fn) => {
+      await fn(7, day());
+      return true;
+    });
+    setup(mutate);
+    fireEvent.click(screen.getByRole("button", { name: "+ Gol contra (Verde)" }));
+    expect(screen.getByText(/o gol conta para Preto/)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Gol contra de João (Verde)" }));
+    });
+    expect(api.addLiveGoal).toHaveBeenCalledWith("m1", "g3", expect.objectContaining({ playerProfileId: "joao", ownGoal: true }));
   });
 
   it("empate mostra o painel de pênaltis com alvos de 56 px", () => {

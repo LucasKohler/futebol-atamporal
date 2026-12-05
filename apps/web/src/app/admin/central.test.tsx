@@ -24,6 +24,8 @@ const sessionMock = vi.hoisted(() => ({
   applyUser: vi.fn(),
 }));
 
+const shellMock = vi.hoisted(() => ({ props: {} as Record<string, unknown> }));
+
 vi.mock("@/lib/api", () => ({ api: apiMock }));
 vi.mock("@/lib/useSession", () => ({ useSession: () => sessionMock }));
 vi.mock("next/navigation", () => ({
@@ -31,7 +33,10 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/admin",
 }));
 vi.mock("@/components/admin/AdminShell", () => ({
-  AdminShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  AdminShell: ({ children, ...props }: { children: ReactNode } & Record<string, unknown>) => {
+    shellMock.props = props;
+    return <div>{children}</div>;
+  },
 }));
 
 import AdminHubPage from "./page";
@@ -156,12 +161,16 @@ describe("Central do admin", () => {
   it("mostra o título, a partida atual com status e as ações secundárias", async () => {
     await renderLoaded();
 
+    expect(shellMock.props.hideNav).toBe(true);
     expect(screen.getByText("PAINEL DO ADMIN")).toBeTruthy();
     expect(screen.getByText("Pelada de quinta")).toBeTruthy();
     expect(screen.getByText(/20:00 · Arena Pombal/)).toBeTruthy();
     expect(screen.getByText("Lista aberta")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Copiar resumo" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Editar partida" })).toBeTruthy();
+    const copy = screen.getByRole("button", { name: "Copiar resumo" });
+    const edit = screen.getByRole("button", { name: "Editar partida" });
+    expect(copy.getAttribute("data-variant")).toBe("secondary-compact");
+    expect(edit.getAttribute("data-variant")).toBe("secondary-compact");
+    expect(copy.parentElement).toBe(edit.parentElement);
   });
 
   it("marca a lista como etapa atual e usa Sortear times como único primário", async () => {
@@ -221,8 +230,8 @@ describe("Central do admin", () => {
 
     const diaria = screen.getByText("Diária avulsa").closest("div")!;
     expect(within(diaria).getByText("R$ 25,00")).toBeTruthy();
-
-    expect(screen.getByText("Modo simulador")).toBeTruthy();
+    // O estado do simulador fica como apoio da diária, não como selo no topo.
+    expect(within(diaria).getByText("Modo simulador")).toBeTruthy();
   });
 
   it("mostra — nos indicadores que não puderam ser carregados", async () => {
@@ -258,8 +267,23 @@ describe("Central do admin", () => {
       expect(screen.getByRole("link", { name: new RegExp(title) }).getAttribute("href")).toBe(href);
     }
 
-    const aberturas = screen.getByRole("link", { name: /Aberturas da lista/ });
-    expect(within(aberturas).getByText("Abertura automática, vagas e multa")).toBeTruthy();
+    const descriptions: [string, string][] = [
+      ["Lista & Presença", "Abrir, fechar, fila e ajustes"],
+      ["Súmula do dia", "Placar ao vivo, pênaltis e fechamento"],
+      ["Elenco & Notas", "Apelidos, notas de linha e gol"],
+      ["Mensalidades & Pix", "Diárias, baixas, devoluções e vínculos"],
+      ["Notificações", "Lembretes rápidos e comunicados"],
+      ["Aberturas da lista", "Abertura automática, vagas e multa"],
+      ["Reordenar fila", "Ordem da fila de espera e promoções"],
+    ];
+    for (const [title, description] of descriptions) {
+      const link = screen.getByRole("link", { name: new RegExp(title) });
+      expect(within(link).getByText(description)).toBeTruthy();
+    }
+
+    // Descrição de módulo da Central: Súmula do dia sem emoji.
+    const sumula = screen.getByRole("link", { name: /Súmula do dia/ });
+    expect(sumula.textContent).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
   });
 
   it("Editar partida abre os controles da partida em uma folha", async () => {

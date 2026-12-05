@@ -4,14 +4,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Icon } from "@/components/icons/Icon";
-import { PaymentsLink } from "@/components/pix/PaymentsLink";
-import { Button, buttonClass, Card, ConfirmDialog, Overline, SkeletonCard, StatusBadge, useToast } from "@/components/ui";
+import { focusRing } from "@/components/admin/ui";
+import { Button, ButtonPair, buttonClass, Card, ConfirmDialog, Overline, RoleBadge, SkeletonCard, StatusBadge, useToast } from "@/components/ui";
 import { formatMoney } from "@/lib/adminFilters";
 import { api, type MatchDetail, type MyMatchDayPayment, type SeasonStats } from "@/lib/api";
 import { greeting, heroStats, isMatchDay, stageKey } from "@/lib/homeHero";
-import { homePlan, spotsText, whenText, type MatchStage } from "@/lib/homeStage";
+import { feeDueText, homePlan, paymentsShortcut, spotsText, whenText, type MatchStage } from "@/lib/homeStage";
 import { shouldAnimateHero } from "@/lib/motion";
-import { dueAtText } from "@/lib/pix";
 import { playerDisplayName } from "@/lib/playerDisplayName";
 import { registrationWindowMessage } from "@/lib/registrationWindows";
 import { groupPeriod } from "@/lib/season";
@@ -151,10 +150,11 @@ export default function HomePage() {
   }
 
   const tz = group?.timeZoneId ?? "America/Sao_Paulo";
-  const stagePrimary = !plan.overdueFee && (plan.stage.kind === "play" || (plan.stage.kind === "confirm" && !plan.stage.joined));
+  const stagePrimary = !plan.overdueFee && (plan.stage.kind === "play" || plan.stage.kind === "confirm");
   const pendingPrimary = !plan.overdueFee && !stagePrimary;
   const name = playerDisplayName(user?.registeredName, user?.nickname);
   const fine = upcoming?.leaveFineAmount;
+  const shortcut = paymentsShortcut(plan);
 
   return (
     <AppShell>
@@ -170,6 +170,9 @@ export default function HomePage() {
         <h2 className="sr-only">Sua próxima ação</h2>
 
         {plan.overdueFee ? <FeeCard fee={plan.overdueFee} extra={plan.overdueCount - 1} primary timeZone={tz} /> : null}
+
+        {/* P3: a diária pendente é a ação principal e vem antes da próxima partida, como no Stitch. */}
+        {plan.pendingFee && pendingPrimary ? <FeeCard fee={plan.pendingFee} primary timeZone={tz} /> : null}
 
         {!upcomingLoaded ? (
           <SkeletonCard lines={3} label="Carregando a próxima partida" />
@@ -192,9 +195,9 @@ export default function HomePage() {
           </div>
         )}
 
-        {plan.pendingFee ? <FeeCard fee={plan.pendingFee} primary={pendingPrimary} timeZone={tz} /> : null}
+        {plan.pendingFee && !pendingPrimary ? <FeeCard fee={plan.pendingFee} primary={false} timeZone={tz} /> : null}
 
-        <PaymentsLink />
+        {shortcut ? <PaymentsShortcut title={shortcut.title} text={shortcut.text} /> : null}
 
         {isAdmin ? (
           <Card tone="subtle">
@@ -230,40 +233,34 @@ export default function HomePage() {
 }
 
 function Hero({ name, greetingText, role, stats, animate }: { name: string; greetingText: string; role: string; stats: { value: string; label: string }[]; animate: boolean }) {
-  const jersey = name.match(/\d+/)?.[0];
   return (
-    <section
+    <Card
+      as="section"
+      tone="hero"
       aria-label="Seu resumo"
-      className={`relative overflow-hidden rounded-card border border-action/40 bg-card p-4 shadow-elevation-2 ${animate ? "fa-stage-in" : ""}`}
+      className={`relative flex flex-col gap-4 overflow-hidden ${animate ? "fa-stage-in" : ""}`}
     >
       {/* Luz do estádio: feixe dourado que respira (estático com menos movimento). */}
       <span aria-hidden="true" className="fa-stadium-light pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[radial-gradient(circle,var(--glow-brand),transparent_70%)]" />
-      {jersey ? (
-        <span aria-hidden="true" className="pointer-events-none absolute -bottom-6 right-2 font-display text-[120px] font-extrabold italic leading-none text-fg/5">
-          {jersey}
-        </span>
-      ) : null}
       <div className="relative flex items-center gap-3">
         <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-action font-display text-display-card italic text-fg-on-brand shadow-glow-brand-ring">
           {initials(name)}
         </span>
-        <div className="min-w-0">
+        <div className="flex min-w-0 flex-col gap-1">
           <Overline brand>{greetingText}</Overline>
           <h1 className="break-words font-display text-display-hero uppercase italic text-fg">{name}</h1>
-          <StatusBadge tone="info" className="mt-1">
-            {role}
-          </StatusBadge>
+          <RoleBadge>{role}</RoleBadge>
         </div>
       </div>
-      <dl className="relative mt-4 grid grid-cols-3 divide-x divide-line-subtle rounded-control bg-subtle py-3">
-        {stats.map((s) => (
-          <div key={s.label} className="flex flex-col items-center gap-1 px-2 text-center">
-            <dd className="font-display text-display-stat text-fg-brand">{s.value}</dd>
+      <dl className="relative grid grid-cols-3 divide-x divide-line-subtle border-t border-line-subtle pt-2">
+        {stats.map((s, i) => (
+          <div key={s.label} className={`flex min-w-0 flex-col gap-1 ${i === 0 ? "pr-2" : i === 1 ? "px-3" : "pl-3"}`}>
+            <dd className={`font-display text-display-stat tabular-nums ${i === 0 ? "text-fg-brand" : "text-fg"}`}>{s.value}</dd>
             <dt className="text-overline uppercase text-fg-muted">{s.label}</dt>
           </div>
         ))}
       </dl>
-    </section>
+    </Card>
   );
 }
 
@@ -272,34 +269,56 @@ function FeeCard({ fee, primary, extra = 0, timeZone }: { fee: MyMatchDayPayment
   const overdue = fee.status === "Overdue";
   const amount = formatMoney(fee.amount);
   const when = new Date(fee.startsAt).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone });
+  const due = fee.dueAt ? feeDueText(fee.dueAt, timeZone, overdue) : "";
+  const shell = overdue
+    ? "rounded-card border border-danger bg-danger-bg p-4"
+    : "rounded-card border border-line-subtle bg-card p-4";
   return (
     <section
       aria-labelledby={`fee-${fee.matchId}`}
-      className={`rounded-card border p-4 ${primary ? "shadow-elevation-2" : "shadow-elevation-1"} ${overdue ? "border-danger/50 bg-danger-bg" : "border-line-subtle bg-card"}`}
+      className={`${shell} flex flex-col gap-3 ${primary ? "shadow-elevation-2" : "shadow-elevation-1"}`}
     >
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
         <Overline className={overdue ? "text-danger" : undefined}>{overdue ? "Diária em atraso" : "Pelada encerrada"}</Overline>
         <StatusBadge tone={overdue ? "danger" : "warning"} pulse={overdue}>
           {overdue ? "Atrasada" : "Pendente"}
         </StatusBadge>
       </div>
-      <h3 id={`fee-${fee.matchId}`} className="mt-1 font-display text-display-card uppercase italic text-fg">
-        Diária de {when} · {amount}
-      </h3>
-      <p className="mt-1 text-body text-fg-muted">
-        {fee.matchTitle || "Pelada"} · {fee.location}
-        {fee.dueAt ? (overdue ? ` · venceu ${dueAtText(fee.dueAt, timeZone)}` : ` · pague ${dueAtText(fee.dueAt, timeZone)}`) : ""}
-      </p>
+      <div className="flex flex-col gap-1">
+        <h3 id={`fee-${fee.matchId}`} className="font-display text-display-card text-fg">
+          Diária de {when} · {amount}
+        </h3>
+        <p className={`text-body text-pretty ${overdue ? "text-fg-secondary" : "text-fg-muted"}`}>
+          {fee.matchTitle || "Pelada"} · {fee.location}
+          {due ? ` · ${due}` : ""}
+        </p>
+      </div>
       {extra > 0 ? (
-        <p className="mt-1 text-body text-danger">
+        <p className="text-body text-danger">
           E mais {extra} {extra === 1 ? "diária atrasada" : "diárias atrasadas"} em Pagamentos.
         </p>
       ) : null}
-      <Link href={`/pagamentos?diaria=${encodeURIComponent(fee.matchId)}`} className={buttonClass(primary ? "primary" : "secondary", true, "mt-4")}>
+      <Link href={`/pagamentos?diaria=${encodeURIComponent(fee.matchId)}`} className={buttonClass(primary ? "primary" : "secondary", true)}>
         <Icon name="qr_code_2" />
         Pagar {amount} com Pix
       </Link>
     </section>
+  );
+}
+
+/** Atalho de Pagamentos & Pix da Home, com o título e o texto de cada etapa do Stitch. */
+function PaymentsShortcut({ title, text }: { title: string; text: string }) {
+  return (
+    <Link
+      href="/pagamentos"
+      className={`flex min-h-11 items-center justify-between gap-3 rounded-card border border-line-subtle bg-card p-4 transition-colors duration-instant ease-standard hover:bg-raised ${focusRing}`}
+    >
+      <span className="flex flex-col gap-1">
+        <span className="text-subtitle text-fg">{title}</span>
+        <span className="text-body text-fg-muted">{text}</span>
+      </span>
+      <Icon name="arrow_forward" className="text-fg-brand" />
+    </Link>
   );
 }
 
@@ -328,93 +347,124 @@ function StageCard({
   onLeave: () => void;
   secondaryFee: boolean;
 }) {
-  const shell = `rounded-card border border-line-subtle bg-card p-4 ${primary ? "shadow-elevation-2" : "shadow-elevation-1"} ${promoted ? "fa-promote-glow" : ""}`;
   const error = msg ? (
-    <p role="alert" className="mt-3 rounded-control bg-danger-bg p-3 text-body text-danger">
+    <p role="alert" className="rounded-control bg-danger-bg p-3 text-body text-danger">
       {msg}
     </p>
   ) : null;
 
   if (stage.kind === "none") {
     return (
-      <section className={shell}>
-        <Overline>Próxima partida</Overline>
-        <p className="mt-1 text-body text-fg-secondary">Nenhuma lista aberta ainda. Você recebe um aviso quando o admin liberar.</p>
+      <Card tone="subtle" className="flex flex-col gap-1">
+        <h3 className="text-subtitle text-fg">Próxima partida</h3>
+        <p className="text-body text-fg-muted">Nenhuma lista aberta ainda. Você recebe um aviso quando o admin liberar.</p>
         {isAdmin ? (
-          <Link href="/partida" className={buttonClass("secondary", false, "mt-3")}>
+          <Link href="/partida" className={buttonClass("secondary", false, "mt-2")}>
             Criar partida
           </Link>
         ) : null}
         {error}
-      </section>
+      </Card>
     );
   }
 
   const { match, myStatus, myWaitlistPosition, registrationWindows, groupTimeZoneId } = stage.detail;
   const windowNotice = registrationWindows ? registrationWindowMessage(registrationWindows, groupTimeZoneId ?? timeZone) : null;
+  const live = stage.kind === "play" && match.status === "InProgress";
+  const slots = stage.kind === "play" ? `${match.confirmedCount}/${match.playerLimit} vagas` : spotsText(match);
   const header = (
     <>
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <Overline brand>{stageEyebrow(stage)}</Overline>
-        <StatusBadge key={pulse} tone={match.spotsRemaining > 0 ? "success" : "warning"} pulse={pulse > 0}>
-          {stage.kind === "play" ? `${match.confirmedCount}/${match.playerLimit} vagas` : spotsText(match)}
+        {live ? (
+          <span className="inline-flex items-center gap-1.5 text-overline uppercase text-fg-brand">
+            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-team-green" />
+            {stageEyebrow(stage)}
+          </span>
+        ) : (
+          <Overline brand>{stageEyebrow(stage)}</Overline>
+        )}
+        <StatusBadge key={pulse} tone={match.spotsRemaining > 0 ? "success" : "info"} pulse={pulse > 0}>
+          {slots}
         </StatusBadge>
       </div>
-      <h3 className="mt-1 font-display text-display-card uppercase italic text-fg">{match.title || "Pelada de quinta"}</h3>
-      <p className="mt-1 flex items-center gap-1 text-body text-fg-muted">
-        <Icon name="schedule" size={16} />
-        {whenText(match.startsAt, timeZone)} · {match.location}
-      </p>
+      <div className="flex flex-col gap-1">
+        <h3 className="font-display text-display-card text-fg">{match.title || "Pelada de quinta"}</h3>
+        <p className="flex items-center gap-1 text-body text-fg-muted">
+          <Icon name="schedule" size={16} />
+          {whenText(match.startsAt, timeZone)} · {match.location}
+        </p>
+      </div>
     </>
   );
 
   if (stage.kind === "confirm") {
     const canJoin = registrationWindows?.canJoinNow !== false;
+    const joinLabel = match.spotsRemaining > 0 ? (secondaryFee ? "Confirmar vaga" : "Confirmar presença") : "Entrar na fila";
     return (
-      <section className={shell}>
+      <Card className={`flex flex-col gap-4 ${promoted ? "fa-promote-glow" : ""}`}>
         {header}
-        <p className="mt-3 text-body text-fg-secondary">
-          {stage.joined ? (
-            <>
-              Você está{" "}
-              <StatusBadge tone={myStatus === "Confirmed" ? "success" : "warning"}>
-                {myStatus === "Confirmed" ? "Confirmado" : registrationStatusLabel(myStatus)}
-                {myWaitlistPosition ? ` · ${myWaitlistPosition}º na fila` : ""}
+        {stage.joined ? (
+          <p className="text-body text-fg-secondary">
+            {myStatus === "Confirmed" ? (
+              <StatusBadge tone="success">
+                <Icon name="check_circle" size={16} />
+                Você está Confirmado
               </StatusBadge>
-            </>
-          ) : (
-            (windowNotice ?? "Vai jogar? Confirme sua presença.")
-          )}
-        </p>
-        <div className="mt-4 flex flex-col gap-2">
+            ) : (
+              <StatusBadge tone="warning">
+                <Icon name="hourglass_top" size={16} />
+                {myWaitlistPosition ? `Na fila · posição #${myWaitlistPosition}` : "Na fila"}
+              </StatusBadge>
+            )}
+          </p>
+        ) : windowNotice ? (
+          <p className="text-body text-fg-secondary">{windowNotice}</p>
+        ) : null}
+        <div className="flex flex-col gap-2">
           {!stage.joined && registrationWindows?.isAdminEarlyBypass ? (
             <Link href="/partida" className={buttonClass(primary ? "primary" : "secondary", true)}>
               Entrar antes na fila
             </Link>
+          ) : !stage.joined && !primary ? (
+            <ButtonPair>
+              <Button variant="secondary-compact" loading={busy} disabled={!canJoin} onClick={onJoin}>
+                {joinLabel}
+              </Button>
+              <Link href="/partida" className={buttonClass("secondary-compact", true)}>
+                Ver lista
+              </Link>
+            </ButtonPair>
           ) : !stage.joined ? (
-            <Button variant={primary && !secondaryFee ? "primary" : "secondary"} fullWidth loading={busy} disabled={!canJoin} onClick={onJoin} trailingIcon="arrow_forward">
-              {match.spotsRemaining > 0 ? (secondaryFee ? "Confirmar vaga" : "Confirmar presença") : "Entrar na fila"}
-            </Button>
-          ) : null}
-          <Link href="/partida" className={buttonClass("secondary", true)}>
-            {stage.joined ? "Ver lista e fila" : "Ver lista"}
-          </Link>
-          {stage.joined ? (
-            <Button variant="ghost" onClick={onLeave} disabled={busy} className="self-center">
-              Sair da lista
-            </Button>
-          ) : null}
+            <>
+              <Button variant="primary" fullWidth loading={busy} disabled={!canJoin} onClick={onJoin} trailingIcon="arrow_forward">
+                {joinLabel}
+              </Button>
+              <Link href="/partida" className={buttonClass("secondary", true)}>
+                Ver lista
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link href="/partida" className={buttonClass(primary ? "primary" : "secondary", true)}>
+                Ver lista e fila
+                <Icon name="arrow_forward" />
+              </Link>
+              <Button variant="ghost" onClick={onLeave} disabled={busy} className="self-center">
+                Sair da lista
+              </Button>
+            </>
+          )}
         </div>
         {error}
-      </section>
+      </Card>
     );
   }
 
   if (stage.kind === "play") {
     return (
-      <section className={shell}>
+      <Card className={`flex flex-col gap-4 ${live ? "!border-team-green" : ""}`}>
         {header}
-        <p className="mt-3 text-body text-fg-secondary">
+        <p className="text-body text-fg-secondary">
           {match.status === "InProgress" ? "A pelada está rolando." : match.status === "AwaitingClose" ? "Jogo encerrado, aguardando a súmula." : "Os times foram sorteados."}
           {myStatus ? (
             <>
@@ -423,22 +473,19 @@ function StageCard({
             </>
           ) : null}
         </p>
-        <Link href="/partida" className={buttonClass(primary ? "primary" : "secondary", true, "mt-4")}>
+        <Link href="/partida" className={buttonClass(primary ? "primary" : "secondary", true)}>
           {match.status === "Drawn" ? "Ver meu time" : "Ver time e placar"}
           <Icon name="arrow_forward" />
         </Link>
-        <p className="mt-3 flex items-center gap-1 text-caption text-fg-muted">
-          <Icon name="info" size={16} />A diária desta rodada abre após o fechamento.
-        </p>
         {error}
-      </section>
+      </Card>
     );
   }
 
   return (
-    <section className={shell}>
+    <Card className="flex flex-col gap-4">
       {header}
-      <p className="mt-3 text-body text-fg-secondary">
+      <p className="text-body text-fg-secondary">
         {matchStatusLabel(match.status)}
         {myStatus ? (
           <>
@@ -447,11 +494,11 @@ function StageCard({
           </>
         ) : null}
       </p>
-      <Link href="/partida" className={buttonClass("secondary", true, "mt-4")}>
+      <Link href="/partida" className={buttonClass("secondary", true)}>
         Ver detalhes
       </Link>
       {error}
-    </section>
+    </Card>
   );
 }
 

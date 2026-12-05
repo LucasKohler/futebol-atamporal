@@ -5,7 +5,7 @@ import { api, type LiveDay } from "@/lib/api";
 import { currentGame } from "@/lib/live";
 import { Icon } from "@/components/icons/Icon";
 import { TeamDot } from "@/components/ui";
-import { colorResolver, DayGamesList, PublicStandings } from "./DayBoard";
+import { colorResolver, DayGamesList, normalizeLiveDay, PublicStandings } from "./DayBoard";
 
 const POLL_MS = 15_000;
 const LIVE_STATUSES = ["Drawn", "InProgress", "AwaitingClose"];
@@ -22,7 +22,7 @@ export function PublicLiveDay({ matchId, matchStatus }: { matchId: string; match
         .getLive(matchId)
         .then((d) => {
           if (!cancelled) {
-            setDay(d);
+            setDay(d ? normalizeLiveDay(d) : null);
             setError(null);
           }
         })

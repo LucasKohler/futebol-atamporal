@@ -374,7 +374,7 @@ test.describe('Avisos e push', () => {
 
       await page.goto('/avisos');
       await expect(page.getByRole('heading', { name: /AVISOS/ })).toBeVisible();
-      await expect(page.getByText('2 não lidos', { exact: true })).toBeVisible();
+      await expect(page.getByText('2 NÃO LIDOS', { exact: true })).toBeVisible();
       await expect(page.locator('button[data-unread]')).toHaveCount(2);
 
       const item = page.getByRole('button').filter({ hasText: 'Times sorteados' }).first();
@@ -389,6 +389,8 @@ test.describe('Avisos e push', () => {
 
       await expect(page).toHaveURL(/\/partida$/);
       await expect(page.getByRole('heading', { name: match.title, exact: true })).toBeVisible();
+      // Fora da subpágina, o sino reflete o aviso restante.
+      await expect(page.getByRole('link', { name: 'Avisos, 1 não lido', exact: true })).toBeVisible();
 
       const afterRead = await notificationsOf(target.client, group.id);
       expect(afterRead.unreadCount, 'contador após a leitura individual').toBe(1);
@@ -396,12 +398,11 @@ test.describe('Avisos e push', () => {
       expect(afterRead.items.find((notice) => notice.id === matchOpen!.id)?.readAt).toBeNull();
 
       await page.goto('/avisos');
-      await expect(page.getByText('1 não lido', { exact: true })).toBeVisible();
+      await expect(page.getByText('1 NÃO LIDO', { exact: true })).toBeVisible();
       await expect(page.locator('button[data-unread]')).toHaveCount(1);
-      await expect(page.getByRole('link', { name: 'Avisos, 1 não lido', exact: true })).toBeVisible();
 
       await page.reload();
-      await expect(page.getByText('1 não lido', { exact: true })).toBeVisible();
+      await expect(page.getByText('1 NÃO LIDO', { exact: true })).toBeVisible();
       await expect(page.locator('button[data-unread]')).toHaveCount(1);
       const afterReload = await notificationsOf(target.client, group.id);
       expect(afterReload.unreadCount, 'contador persistido após recarga').toBe(1);
@@ -452,10 +453,12 @@ test.describe('Avisos e push', () => {
 
       await login(page, reader.phone);
       await page.goto('/');
-      await expect(page.getByRole('link', { name: 'Avisos, 2 não lidos', exact: true })).toBeVisible();
-
-      await page.goto('/avisos');
-      await expect(page.getByText('2 não lidos', { exact: true })).toBeVisible();
+      const bellWithTwoUnread = page.getByRole('link', { name: 'Avisos, 2 não lidos', exact: true });
+      await expect(bellWithTwoUnread).toBeVisible();
+      // Entra pela Central pelo sino do cabeçalho, não por page.goto.
+      await bellWithTwoUnread.click();
+      await expect(page).toHaveURL('/avisos');
+      await expect(page.getByText('2 NÃO LIDOS', { exact: true })).toBeVisible();
       await expect(page.locator('button[data-unread]')).toHaveCount(2);
 
       const broadcastItem = page.getByRole('button').filter({ hasText: title }).first();
@@ -472,8 +475,11 @@ test.describe('Avisos e push', () => {
       expect(afterIndividual.items.find((item) => item.id === broadcastNotice!.id)?.readAt).toBeTruthy();
       expect(afterIndividual.items.find((item) => item.id === matchOpen!.id)?.readAt).toBeNull();
 
-      await page.goto('/avisos');
-      await expect(page.getByText('1 não lido', { exact: true })).toBeVisible();
+      const bellWithOneUnread = page.getByRole('link', { name: 'Avisos, 1 não lido', exact: true });
+      await expect(bellWithOneUnread).toBeVisible();
+      await bellWithOneUnread.click();
+      await expect(page).toHaveURL('/avisos');
+      await expect(page.getByText('1 NÃO LIDO', { exact: true })).toBeVisible();
       await expect(page.locator('button[data-unread]')).toHaveCount(1);
 
       const readAllResponse = page.waitForResponse(
@@ -487,6 +493,9 @@ test.describe('Avisos e push', () => {
       await expect(page.getByText('Tudo lido', { exact: true })).toBeVisible();
       await expect(page.locator('button[data-unread]')).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Marcar lidas', exact: true })).toBeDisabled();
+      // A Central é subpágina: o Voltar retorna ao Perfil e o sino (cabeçalho do app) fica zerado.
+      await page.getByRole('button', { name: 'Voltar' }).click();
+      await expect(page).toHaveURL('/perfil');
       const bell = page.getByRole('link', { name: 'Avisos', exact: true });
       await expect(bell).toBeVisible();
       await expect(bell.locator('span[aria-hidden="true"]')).toHaveCount(0);
@@ -495,10 +504,11 @@ test.describe('Avisos e push', () => {
       expect(afterReadAll.unreadCount, 'contador zerado na API real').toBe(0);
       expect(afterReadAll.items.every((item) => item.readAt !== null), 'estado de leitura na API').toBe(true);
 
+      await page.goto('/avisos');
       await page.reload();
       await expect(page.getByText('Tudo lido', { exact: true })).toBeVisible();
       await expect(page.locator('button[data-unread]')).toHaveCount(0);
-      await expect(page.getByRole('link', { name: 'Avisos', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: /AVISOS/ })).toBeVisible();
       const afterReload = await notificationsOf(reader.client, group.id);
       expect(afterReload.unreadCount, 'contador persistido após recarga').toBe(0);
       expect(afterReload.items.every((item) => item.readAt !== null)).toBe(true);
@@ -566,19 +576,19 @@ test.describe('Avisos e push', () => {
       expect(secondAfter.items.every((item) => item.id !== firstNotice!.id)).toBe(true);
 
       await login(page, second.phone);
+      await expect(page.getByRole('link', { name: 'Avisos, 1 não lido', exact: true })).toBeVisible();
       await page.goto('/avisos');
-      await expect(page.getByText('1 não lido', { exact: true })).toBeVisible();
+      await expect(page.getByText('1 NÃO LIDO', { exact: true })).toBeVisible();
       await expect(page.locator('button[data-unread]')).toHaveCount(1);
       await expect(page.getByText('Tudo lido', { exact: true })).toHaveCount(0);
-      await expect(page.getByRole('link', { name: 'Avisos, 1 não lido', exact: true })).toBeVisible();
 
       // A mesma tela, agora com a conta de A: o read-all anterior continua valendo só para ela.
       await page.context().clearCookies();
       await login(page, first.phone);
+      await expect(page.getByRole('link', { name: 'Avisos', exact: true })).toBeVisible();
       await page.goto('/avisos');
       await expect(page.getByText('Tudo lido', { exact: true })).toBeVisible();
       await expect(page.locator('button[data-unread]')).toHaveCount(0);
-      await expect(page.getByRole('link', { name: 'Avisos', exact: true })).toBeVisible();
     } finally {
       try {
         if (snapshotTaken && groupId) await removeMatchesCreatedAfter(admin, groupId, activeBefore);
@@ -687,7 +697,7 @@ test.describe('Avisos e push', () => {
       expect(notified.items.some((item) => item.category === 'AdminBroadcast' && item.title === title)).toBe(true);
 
       await page.goto('/avisos');
-      await expect(page.getByText('1 não lido', { exact: true })).toBeVisible();
+      await expect(page.getByText('1 NÃO LIDO', { exact: true })).toBeVisible();
       await expect(page.getByRole('button').filter({ hasText: title }).first()).toBeVisible();
       await expect(
         page.getByRole('region', { name: 'Avisos no celular' }).getByText('Ativado', { exact: true }),

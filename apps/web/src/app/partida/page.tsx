@@ -4,7 +4,9 @@ import { useScrollEdges } from "@/components/useScrollEdges";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmedTeams } from "@/components/live/ConfirmedTeams";
 import { PublicLiveDay } from "@/components/live/PublicLiveDay";
+import { asList } from "@/components/admin/collections";
 import { AdminConfirmButton } from "@/components/admin/AdminConfirmButton";
 import { RegistrationControls, RegistrationReasonDialog } from "@/components/admin/RegistrationControls";
 import { formatRegistrationTime, registrationWindowMessage } from "@/lib/registrationWindows";
@@ -17,22 +19,23 @@ import { api, Draw, MatchDetail, MatchSummary, type RegistrationPlayer, type Wai
 import { Icon } from "@/components/icons/Icon";
 import {
   Button,
+  ButtonPair,
   buttonClass,
   Card,
   ConfirmDialog,
   EmptyState,
   Overline,
+  RoleBadge,
   ScreenTitle,
   SkeletonCard,
   StatCard,
   StatusBadge,
-  TeamDot,
   type StatusTone,
 } from "@/components/ui";
 import { playerDisplayName } from "@/lib/playerDisplayName";
 import { formatRating } from "@/lib/ratings";
 import { deriveRoundStep, MIN_PLAYERS_TO_DRAW } from "@/lib/roundStep";
-import { isGoalkeeper, isLineupFrozen, orderedMembers, teamStyle } from "@/lib/teams";
+import { isLineupFrozen } from "@/lib/teams";
 import { matchStatusLabel, useSession } from "@/lib/useSession";
 
 /** A partir desse total de inscritos, o admin ganha busca na lista. */
@@ -40,6 +43,11 @@ const SEARCH_THRESHOLD = 8;
 
 /** O motivo fica no histórico do grupo; a API exige 5 a 300 caracteres. */
 const ADMIN_MOVE_REASON = "Movido para a fila pelo admin na lista da partida.";
+
+/** A API pode devolver null no lugar das listas de inscritos; a tela trata como vazias. */
+function withRegistrationLists(detail: MatchDetail): MatchDetail {
+  return { ...detail, confirmed: asList(detail.confirmed), waitlist: asList(detail.waitlist) };
+}
 
 /** "qui., 26 de nov., 20:00" no fuso do grupo. */
 function formatWhen(iso: string, timeZone?: string) {
@@ -103,7 +111,7 @@ export default function PartidaPage() {
   const reload = useCallback(
     async (groupId: string) => {
       const d = chosenMatchId ? await api.getMatch(chosenMatchId) : await api.upcomingMatch(groupId);
-      setDetail(d);
+      setDetail(d ? withRegistrationLists(d) : null);
       if (d) await loadDraw(d.match.id);
       else {
         setDraw(null);
@@ -125,7 +133,7 @@ export default function PartidaPage() {
   useEffect(() => {
     if (!isAdmin || !group) return;
     let active = true;
-    api.listMatches(group.id).then((choices) => { if (active) setMatchChoices(choices); }).catch((error) => {
+    api.listMatches(group.id).then((choices) => { if (active) setMatchChoices(asList(choices)); }).catch((error) => {
       if (active) setMsg(error instanceof Error ? error.message : "Não foi possível listar as partidas.");
     });
     return () => { active = false; };
@@ -138,7 +146,7 @@ export default function PartidaPage() {
   }, [isAdmin]);
 
   const refreshWindow = useCallback(async (matchId: string) => {
-    const updated = await api.getMatch(matchId);
+    const updated = withRegistrationLists(await api.getMatch(matchId));
     setDetail((current) => current?.match.id === matchId && (current.version ?? 0) <= (updated.version ?? 0) ? updated : current);
   }, []);
   useRegistrationWindowRefresh(detail, refreshWindow);
@@ -151,7 +159,7 @@ export default function PartidaPage() {
     try {
       const result = await action();
       if (result) {
-        setDetail(result);
+        setDetail(withRegistrationLists(result));
         await loadDraw(result.match.id); // desistência/remoção pode invalidar a escalação
       } else if (group) await reload(group.id);
       setNotice(success);
@@ -174,11 +182,16 @@ export default function PartidaPage() {
   const zone = detail?.groupTimeZoneId ?? group?.timeZoneId ?? "UTC";
   const windowNotice = windows ? registrationWindowMessage(windows, zone) : null;
   const fine = detail?.leaveFineAmount;
+  /** Vínculo do jogador na pelada (selo de papel do resumo). */
+  const myEntry = detail
+    ? [...asList(detail.confirmed), ...asList(detail.waitlist)].find((p) => p.playerProfileId === user?.playerProfileId)
+    : undefined;
+  const myBond = myEntry?.priorityClass === "Monthly" ? "Mensalista" : myEntry?.priorityClass === "Casual" ? "Avulso" : null;
 
   return (
     <AppShell>
       <div className="flex flex-col gap-5">
-        {!isAdmin || !detail ? <ScreenTitle overline="LISTA DA PARTIDA" title="PRÓXIMA" highlight="PELADA" /> : null}
+        {!isAdmin || !detail ? <ScreenTitle overline="LISTA DA PARTIDA" title="PRÓXIMA PELADA" /> : null}
 
         {isAdmin && matchChoices.length > 0 ? <label className="flex flex-col gap-1 text-label text-fg-secondary">
           Partida para administrar
@@ -234,7 +247,7 @@ export default function PartidaPage() {
               locked={frozen || match.status === "Cancelled" || match.status === "Completed"}
               autoEnroll={autoEnroll}
               onChanged={(updated) => {
-                setDetail(updated);
+                setDetail(withRegistrationLists(updated));
                 void loadDraw(updated.match.id);
               }}
               onRemove={(p) => {
@@ -265,7 +278,7 @@ export default function PartidaPage() {
             {earlyJoin ? <RegistrationReasonDialog title="Entrar antes na fila de espera" onCancel={() => setEarlyJoin(false)}
               onSubmit={async (reason) => {
                 const joined = await api.joinMatch(match.id, reason);
-                setDetail(joined);
+                setDetail(withRegistrationLists(joined));
                 setEarlyJoin(false);
                 setNotice(joined.myStatus === "Waitlisted" ? "Você entrou na fila de espera." : "Inscrição registrada.");
                 void loadDraw(match.id);
@@ -298,7 +311,7 @@ export default function PartidaPage() {
           <>
             <Card className="flex flex-col gap-3">
               <div className="flex flex-col gap-1">
-                <h2 className="break-words text-subtitle text-fg">{match.title || "Partida"}</h2>
+                <h2 className="break-words text-balance text-subtitle text-fg">{match.title || "Partida"}</h2>
                 <p className="text-body text-fg-muted">
                   {formatWhen(match.startsAt, zone)} · {match.location}
                 </p>
@@ -321,10 +334,11 @@ export default function PartidaPage() {
                 ) : (
                   <StatusBadge tone="info">Fora da lista</StatusBadge>
                 )}
+                {myBond ? <RoleBadge>{myBond}</RoleBadge> : null}
               </div>
 
               {frozen ? (
-                <p className="text-caption text-fg-muted">Elenco fechado após o início. Não vai jogar? Avise o admin.</p>
+                <p className="text-caption text-fg-muted text-pretty">Elenco fechado após o início. Não vai jogar? Avise o admin.</p>
               ) : null}
 
               <div className="flex flex-col gap-2">
@@ -348,13 +362,20 @@ export default function PartidaPage() {
                     <Icon
                       key={refreshKey}
                       name="refresh"
+                      size={18}
                       className={refreshKey > 0 ? "animate-[spin_280ms_var(--ease-standard)_1] motion-reduce:animate-none" : undefined}
                     />
                     Atualizar lista
                   </span>
                 </Button>
                 {!canJoin && !frozen ? (
-                  <Button variant="secondary" fullWidth disabled={busy} onClick={() => setLeaveOpen(true)}>
+                  <Button
+                    variant="ghost"
+                    fullWidth
+                    disabled={busy}
+                    className="justify-center rounded-full hover:bg-danger-bg/40 hover:text-danger"
+                    onClick={() => setLeaveOpen(true)}
+                  >
                     Sair da lista
                   </Button>
                 ) : null}
@@ -384,6 +405,10 @@ export default function PartidaPage() {
               />
             ) : null}
 
+            {draw ? <ConfirmedTeams draw={draw} /> : null}
+
+            {["Drawn", "InProgress", "AwaitingClose"].includes(match.status) ? <PublicLiveDay matchId={match.id} matchStatus={match.status} /> : null}
+
             <PlayerList
               title="Confirmados"
               players={isAdmin ? filterRegistrations(detail.confirmed, query) : detail.confirmed}
@@ -397,23 +422,6 @@ export default function PartidaPage() {
               }
               emptyTitle="Ninguém confirmado ainda."
             />
-            <PlayerList
-              title="Fila de espera"
-              players={isAdmin ? filterRegistrations(detail.waitlist, query) : detail.waitlist}
-              isAdmin={isAdmin}
-              canRemove={isAdmin && !frozen}
-              busy={busy}
-              meId={user?.playerProfileId ?? undefined}
-              onRemove={(p) =>
-                run(() => api.removeRegistration(match.id, p.playerProfileId), `${playerDisplayName(p.displayName)} removido da fila.`)
-              }
-              emptyTitle="Fila vazia"
-              waitlist
-            />
-
-            {draw ? <ConfirmedTeams draw={draw} /> : null}
-
-            {["Drawn", "InProgress", "AwaitingClose"].includes(match.status) ? <PublicLiveDay matchId={match.id} matchStatus={match.status} /> : null}
 
             {detail.myStatus === "Confirmed" ? (
               <Card
@@ -429,13 +437,27 @@ export default function PartidaPage() {
               </Card>
             ) : null}
 
+            <PlayerList
+              title="Fila de espera"
+              players={isAdmin ? filterRegistrations(detail.waitlist, query) : detail.waitlist}
+              isAdmin={isAdmin}
+              canRemove={isAdmin && !frozen}
+              busy={busy}
+              meId={user?.playerProfileId ?? undefined}
+              onRemove={(p) =>
+                run(() => api.removeRegistration(match.id, p.playerProfileId), `${playerDisplayName(p.displayName)} removido da fila.`)
+              }
+              emptyTitle="Fila vazia"
+              waitlist
+            />
+
             {isAdmin ? <RegistrationControls key={match.id} detail={detail} ownId={user?.playerProfileId}
               locked={frozen || match.status === "Cancelled" || match.status === "Completed"}
-              onChanged={(updated) => { setDetail(updated); void loadDraw(updated.match.id); }} /> : null}
+              onChanged={(updated) => { setDetail(withRegistrationLists(updated)); void loadDraw(updated.match.id); }} /> : null}
             {earlyJoin ? <RegistrationReasonDialog title="Entrar antes na fila de espera" onCancel={() => setEarlyJoin(false)}
               onSubmit={async (reason) => {
                 const joined = await api.joinMatch(match.id, reason);
-                setDetail(joined);
+                setDetail(withRegistrationLists(joined));
                 setEarlyJoin(false);
                 setNotice(joined.myStatus === "Waitlisted" ? "Você entrou na fila de espera." : "Inscrição registrada.");
                 void loadDraw(match.id);
@@ -470,41 +492,6 @@ export default function PartidaPage() {
   );
 }
 
-/** Escalação confirmada: times por cor, goleiro primeiro, sem notas. */
-function ConfirmedTeams({ draw }: { draw: Draw }) {
-  const teams = [...draw.teams].sort((a, b) => a.sortOrder - b.sortOrder);
-  return (
-    <section aria-labelledby="times-titulo" className="flex flex-col gap-3">
-      <h2 id="times-titulo" className="text-subtitle text-fg">
-        Times da rodada
-      </h2>
-      <div className="grid gap-3 sm:grid-cols-3">
-        {teams.map((team) => {
-          const style = teamStyle(team);
-          return (
-            <Card key={team.id} className={`flex flex-col gap-2 border-2 ${style.border}`}>
-              <h3 className="text-subtitle text-fg">
-                <TeamDot team={team} />
-              </h3>
-              <ul className="grid grid-cols-2 gap-x-3 gap-y-1 text-body text-fg">
-                {orderedMembers(team).map((m) => (
-                  <li key={m.playerProfileId} className="break-words">
-                    {playerDisplayName(m.displayName)}
-                    {isGoalkeeper(m) ? <span className="text-caption text-fg-muted"> · gol</span> : null}
-                  </li>
-                ))}
-              </ul>
-              {!draw.isLegacy && !team.members.some(isGoalkeeper) ? (
-                <p className="text-caption text-fg-muted">Gol em rodízio</p>
-              ) : null}
-            </Card>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
 function PlayerList({
   title,
   players,
@@ -533,54 +520,68 @@ function PlayerList({
 }) {
   return (
     <section aria-label={`${title} (${players.length})`} className="flex flex-col gap-3">
-      <h2 className="text-subtitle text-fg">
-        {title} <span className="text-body text-fg-muted">({players.length})</span>
-      </h2>
-      {players.length === 0 ? (
-        <EmptyState icon={waitlist ? "hourglass_top" : "group"} title={emptyTitle}>
-          {waitlist ? "Quem entrar agora fica no fim da fila." : "A lista ainda está vazia."}
-        </EmptyState>
+      {waitlist && players.length === 0 ? (
+        // 04s: fila vazia é um card compacto com o estado à direita, não um bloco de estado vazio.
+        <Card as="div" className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-subtitle text-fg">
+            {title} <span className="text-body text-fg-muted">({players.length})</span>
+          </h2>
+          <span className="text-caption text-fg-muted">{emptyTitle}</span>
+        </Card>
       ) : (
-        <ol className="overflow-hidden rounded-card border border-line-subtle bg-card">
-          {players.map((p, i) => {
-            const name = playerDisplayName(p.displayName);
-            const position = waitlist ? (p.waitlistPosition ?? i + 1) : (positionOf?.(p) ?? i + 1);
-            return (
-              <li
-                key={p.registrationId}
-                className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle px-4 py-3 last:border-0"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="w-8 shrink-0 font-display text-subtitle tabular-nums text-fg-muted">
-                    {waitlist ? `${position}º` : `${position}.`}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="break-words text-body-strong text-fg">{name}</p>
-                    {isAdmin && p.skillRating !== null ? (
-                      <p className="text-caption text-fg-muted">Linha {formatRating(p.skillRating)}</p>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                  {p.playerProfileId === meId ? <StatusBadge tone="brand">Você</StatusBadge> : null}
-                  {isAdmin ? (
-                    <StatusBadge tone="info">{p.priorityClass === "Monthly" ? "Mensalista" : "Avulso"}</StatusBadge>
-                  ) : null}
-                  {canRemove ? (
-                    <AdminConfirmButton
-                      label="Remover"
-                      question={`Remover ${name}?`}
-                      confirmLabel="Remover"
-                      disabled={busy}
-                      className={`min-h-11 px-2 text-label text-danger underline disabled:opacity-50 ${focusRing}`}
-                      onConfirm={() => onRemove(p)}
-                    />
-                  ) : null}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+        <>
+          <h2 className="text-subtitle text-fg">
+            {title} <span className="text-body text-fg-muted">({players.length})</span>
+          </h2>
+          {players.length === 0 ? (
+            <EmptyState icon={waitlist ? "hourglass_top" : "group"} title={emptyTitle}>
+              {waitlist ? "Quem entrar agora fica no fim da fila." : "A lista ainda está vazia."}
+            </EmptyState>
+          ) : (
+            <ol className="overflow-hidden rounded-card border border-line-subtle bg-card">
+              {players.map((p, i) => {
+                const name = playerDisplayName(p.displayName);
+                const position = waitlist ? (p.waitlistPosition ?? i + 1) : (positionOf?.(p) ?? i + 1);
+                return (
+                  <li
+                    key={p.registrationId}
+                    className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle px-4 py-3 last:border-0"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        className={`w-8 shrink-0 font-display text-subtitle tabular-nums ${waitlist ? "text-fg-brand" : "text-fg-muted"}`}
+                      >
+                        {waitlist ? `${position}º` : `${position}.`}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="break-words text-body-strong text-fg">{name}</p>
+                        {isAdmin && p.skillRating !== null ? (
+                          <p className="text-caption text-fg-muted">Linha {formatRating(p.skillRating)}</p>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                      {p.playerProfileId === meId ? <StatusBadge tone="brand">Você</StatusBadge> : null}
+                      {isAdmin ? (
+                        <StatusBadge tone="info">{p.priorityClass === "Monthly" ? "Mensalista" : "Avulso"}</StatusBadge>
+                      ) : null}
+                      {canRemove ? (
+                        <AdminConfirmButton
+                          label="Remover"
+                          question={`Remover ${name}?`}
+                          confirmLabel="Remover"
+                          disabled={busy}
+                          className={`min-h-11 px-2 text-label text-danger underline disabled:opacity-50 ${focusRing}`}
+                          onConfirm={() => onRemove(p)}
+                        />
+                      ) : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </>
       )}
     </section>
   );
@@ -650,8 +651,10 @@ function AdminMatchView({
 }) {
   const match = detail.match;
   const zone = detail.groupTimeZoneId ?? "UTC";
-  const confirmed = filterRegistrations(detail.confirmed, query);
-  const waitlist = filterRegistrations(detail.waitlist, query);
+  const allConfirmed = asList(detail.confirmed);
+  const allWaitlist = asList(detail.waitlist);
+  const confirmed = filterRegistrations(allConfirmed, query);
+  const waitlist = filterRegistrations(allWaitlist, query);
   const canDraw = match.confirmedCount >= MIN_PLAYERS_TO_DRAW;
   const missing = Math.max(0, MIN_PLAYERS_TO_DRAW - match.confirmedCount);
   const frozen = isLineupFrozen(match.status);
@@ -670,9 +673,9 @@ function AdminMatchView({
             {match.confirmedCount}/{match.playerLimit} vagas
           </StatusBadge>
         </div>
-        <ScreenTitle title="GERENCIAR" highlight="LISTA" />
+        <ScreenTitle title="GERENCIAR" highlight="LISTA" highlightBrand />
         <p className="text-caption text-fg-muted">
-          <span className="text-body-strong text-fg">{match.title || "Partida"}</span>
+          <span>{match.title || "Partida"}</span>
           {" · "}
           {formatWhen(match.startsAt, zone)} · {match.location}
         </p>
@@ -680,8 +683,9 @@ function AdminMatchView({
 
       <Card className="flex flex-col gap-3">
         <div className="grid grid-cols-3 gap-2">
-          <StatCard value={match.confirmedCount} label="CONFIRMADOS" />
-          <StatCard value={match.spotsRemaining} label="LIVRES" />
+          {/* 04a: só a fila usa o dourado; confirmados e vagas ficam no texto primário. */}
+          <StatCard value={<span className="text-fg">{match.confirmedCount}</span>} label="CONFIRMADOS" />
+          <StatCard value={<span className="text-fg">{match.spotsRemaining}</span>} label="LIVRES" />
           <StatCard value={match.waitlistCount} label="NA FILA" />
         </div>
 
@@ -699,53 +703,20 @@ function AdminMatchView({
           </p>
         ) : null}
 
-        <div className="grid grid-cols-2 gap-2">
-          <Link href="/admin/aberturas" className={buttonClass("secondary")}>
+        <ButtonPair>
+          <Link href="/admin/aberturas" className={buttonClass("secondary-compact")}>
             <Icon name="schedule" size={18} />
             Aberturas
           </Link>
-          <Link href="/admin/fila" className={buttonClass("secondary")}>
+          <Link href="/admin/fila" className={buttonClass("secondary-compact")}>
             <Icon name="swap_vert" size={18} />
             Reordenar fila
           </Link>
-        </div>
-      </Card>
-
-      <Card className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-subtitle text-fg">Sua presença</h2>
-          {detail.myStatus === "Confirmed" ? (
-            <StatusBadge tone="success">
-              <Icon name="check_circle" size={14} />
-              Confirmado
-            </StatusBadge>
-          ) : detail.myStatus === "Waitlisted" ? (
-            <StatusBadge tone="warning">
-              Na fila{detail.myWaitlistPosition ? ` · ${detail.myWaitlistPosition}º` : ""}
-            </StatusBadge>
-          ) : (
-            <StatusBadge tone="info">Fora da lista</StatusBadge>
-          )}
-        </div>
-        {frozen ? (
-          <p className="text-caption text-fg-muted">Elenco fechado após o início. Não vai jogar? Avise o admin.</p>
-        ) : null}
-        <div className="flex flex-col gap-2">
-          {canJoin ? (
-            <Button variant="secondary" fullWidth disabled={busy || !canJoinNow} onClick={onJoin}>
-              {windows?.isAdminEarlyBypass ? "Entrar antes na fila" : "Entrar na lista"}
-            </Button>
-          ) : null}
-          {!canJoin && !frozen ? (
-            <Button variant="secondary" fullWidth disabled={busy} onClick={onLeave}>
-              Sair da lista
-            </Button>
-          ) : null}
-        </div>
+        </ButtonPair>
       </Card>
 
       <AdminSearch
-        label="Buscar na lista e na fila"
+        label="Buscar na lista ou fila"
         placeholder="Nome ou apelido"
         value={query}
         onChange={onQueryChange}
@@ -780,7 +751,7 @@ function AdminMatchView({
           <ol className="flex flex-col divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
             {confirmed.map((player, index) => {
               const name = playerDisplayName(player.displayName);
-              const position = detail.confirmed.findIndex((x) => x.registrationId === player.registrationId) + 1 || index + 1;
+              const position = allConfirmed.findIndex((x) => x.registrationId === player.registrationId) + 1 || index + 1;
               return (
                 <li key={player.registrationId} className="flex min-h-[56px] items-center justify-between gap-2 px-4 py-3">
                   <div className="flex min-w-0 items-center gap-3">
@@ -850,6 +821,40 @@ function AdminMatchView({
           </ol>
         )}
       </section>
+
+      {/* Card do app (não existe no 04a): fica depois das listas para o topo seguir o Stitch. */}
+      <Card className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-subtitle text-fg">Sua presença</h2>
+          {detail.myStatus === "Confirmed" ? (
+            <StatusBadge tone="success">
+              <Icon name="check_circle" size={14} />
+              Confirmado
+            </StatusBadge>
+          ) : detail.myStatus === "Waitlisted" ? (
+            <StatusBadge tone="warning">
+              Na fila{detail.myWaitlistPosition ? ` · ${detail.myWaitlistPosition}º` : ""}
+            </StatusBadge>
+          ) : (
+            <StatusBadge tone="info">Fora da lista</StatusBadge>
+          )}
+        </div>
+        {frozen ? (
+          <p className="text-caption text-fg-muted">Elenco fechado após o início. Não vai jogar? Avise o admin.</p>
+        ) : null}
+        <div className="flex flex-col gap-2">
+          {canJoin ? (
+            <Button variant="secondary" fullWidth disabled={busy || !canJoinNow} onClick={onJoin}>
+              {windows?.isAdminEarlyBypass ? "Entrar antes na fila" : "Entrar na lista"}
+            </Button>
+          ) : null}
+          {!canJoin && !frozen ? (
+            <Button variant="secondary" fullWidth disabled={busy} onClick={onLeave}>
+              Sair da lista
+            </Button>
+          ) : null}
+        </div>
+      </Card>
 
       <RegistrationControls
         key={`admin-${match.id}`}

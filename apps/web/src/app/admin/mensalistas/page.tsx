@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { asList } from "@/components/admin/collections";
 import { AdminPixPanel, GatewaySettingsCard, MatchFeesPanel, PixTransactionsPanel } from "@/components/admin/pix/PixAdmin";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { RowMenu } from "@/components/admin/RowMenu";
@@ -14,7 +15,7 @@ import {
   ChipGroup,
   ConfirmDialog,
   EmptyState,
-  ScreenTitle,
+  Select,
   SkeletonCard,
   StatCard,
   StatusBadge,
@@ -42,11 +43,22 @@ import { useSession } from "@/lib/useSession";
 type Tab = "mensalidades" | "diarias" | "pix" | "vinculos";
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: "mensalidades", label: "Mensalidades" },
+  { id: "mensalidades", label: "Cobranças mensais" },
   { id: "diarias", label: "Diárias" },
-  { id: "pix", label: "Transações Pix" },
+  { id: "pix", label: "Pix" },
   { id: "vinculos", label: "Vínculos" },
 ];
+
+/** Chips do segmentado financeiro: ativo em dourado escuro, inativo em surface (Stitch 10). */
+function tabChipClass(active: boolean) {
+  return [
+    "press inline-flex min-h-touch items-center rounded-full border px-3 text-label transition-colors duration-fast ease-standard",
+    active
+      ? "border-action/40 bg-selected text-fg-brand"
+      : "border-line-subtle bg-card text-fg-secondary hover:bg-raised hover:text-fg",
+    focusRing,
+  ].join(" ");
+}
 
 const PAYMENT_TONE: Record<string, StatusTone> = { Paid: "success", Pending: "warning", Overdue: "danger", Exempt: "info", Cancelled: "info" };
 
@@ -99,14 +111,14 @@ export default function MensalidadesPage() {
       if (!group || !current) return;
       // Mês corrente: abre a competência como antes (gera as cobranças pendentes dos ativos, idempotente).
       if (samePeriod(p, current)) await api.ensurePeriod(group.id, p.year, p.month);
-      setPayments(await api.listPayments(group.id, p.year, p.month));
+      setPayments(asList(await api.listPayments(group.id, p.year, p.month)));
     },
     [group, current],
   );
 
   const loadMembers = useCallback(async () => {
     if (!group) return;
-    setMembers(await api.listMembers(group.id));
+    setMembers(asList(await api.listMembers(group.id)));
   }, [group]);
 
   useEffect(() => {
@@ -203,42 +215,34 @@ export default function MensalidadesPage() {
   const label = period ? `${monthName(period.month)} de ${period.year}` : "";
 
   return (
-    <AdminShell moduleId="mensalistas" title="">
-      <div className="flex flex-col gap-6">
-        <header className="flex flex-col gap-3">
-          <ScreenTitle title="MENSALIDADES" highlight="& PIX" overline="FINANCEIRO DO ADMIN" />
-          <div role="tablist" aria-label="Visão financeira" className="flex flex-wrap gap-2">
-            {TABS.map((t, index) => {
-              const active = tab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  ref={(el) => {
-                    tabRefs.current[t.id] = el;
-                  }}
-                  type="button"
-                  role="tab"
-                  id={`fin-tab-${t.id}`}
-                  aria-selected={active}
-                  aria-controls={`fin-panel-${t.id}`}
-                  tabIndex={active ? 0 : -1}
-                  onClick={() => setTab(t.id)}
-                  onKeyDown={(e) => onTabKeyDown(e, index)}
-                  className={[
-                    "inline-flex min-h-touch items-center rounded-full border px-4 text-label transition-colors duration-fast ease-standard",
-                    active
-                      ? "border-action/40 bg-selected text-fg-brand"
-                      : "border-line-subtle bg-card text-fg-secondary hover:bg-raised hover:text-fg",
-                    focusRing,
-                  ].join(" ")}
-                >
-                  {t.label}
-                  {t.id === "vinculos" && members ? <span className="ml-1">({activeMembers})</span> : null}
-                </button>
-              );
-            })}
-          </div>
-        </header>
+    // O AdminShell cuida da trilha, do título e dos módulos (10–12).
+    <AdminShell moduleId="mensalistas" title="Mensalidades & Pix">
+      <div className="flex flex-col gap-4">
+        <div role="tablist" aria-label="Visão financeira" className="flex flex-wrap gap-2">
+          {TABS.map((t, index) => {
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                ref={(el) => {
+                  tabRefs.current[t.id] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`fin-tab-${t.id}`}
+                aria-selected={active}
+                aria-controls={`fin-panel-${t.id}`}
+                tabIndex={active ? 0 : -1}
+                onClick={() => setTab(t.id)}
+                onKeyDown={(e) => onTabKeyDown(e, index)}
+                className={tabChipClass(active)}
+              >
+                {t.label}
+                {t.id === "vinculos" && members ? <span className="ml-1">({activeMembers})</span> : null}
+              </button>
+            );
+          })}
+        </div>
 
         {error ? (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-danger/40 bg-danger-bg p-3 text-danger">
@@ -260,13 +264,10 @@ export default function MensalidadesPage() {
         <div id={`fin-panel-${tab}`} role="tabpanel" aria-labelledby={`fin-tab-${tab}`} className="focus-visible:outline-none">
           {tab === "mensalidades" ? (
             <div className="flex flex-col gap-4">
-              <div className="flex flex-col gap-1 sm:max-w-xs">
-                <label htmlFor="competencia" className="text-label text-fg-secondary">
-                  Competência
-                </label>
-                <select
+              <div className="sm:max-w-xs">
+                <Select
                   id="competencia"
-                  className={`${focusRing} min-h-touch w-full rounded-control border border-line-control bg-card px-3 py-2 text-body-lg text-fg`}
+                  label="Competência"
                   value={period ? periodKey(period) : ""}
                   onChange={(e) => {
                     const [y, m] = e.target.value.split("-").map(Number);
@@ -279,7 +280,7 @@ export default function MensalidadesPage() {
                       {current && samePeriod(o, current) ? " (atual)" : ""}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
               {payments === null || !summary ? (
@@ -314,14 +315,24 @@ export default function MensalidadesPage() {
               ) : (
                 <>
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="flex flex-col gap-1">
-                      <StatCard value={summary.paid} label="Pagos" />
-                      <p className="px-1 text-caption text-fg-muted">de {summary.total} mensalistas</p>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <StatCard value={summary.open} label="Pendentes" />
-                      <p className="px-1 text-caption text-warning">{formatMoney(pendingAmount)} previstos</p>
-                    </div>
+                    <StatCard
+                      label="Pagos"
+                      value={
+                        <span className="flex flex-col">
+                          <span>{summary.paid}</span>
+                          <span className="font-sans text-caption font-normal text-fg-muted">de {summary.total} mensalistas</span>
+                        </span>
+                      }
+                    />
+                    <StatCard
+                      label="Pendentes"
+                      value={
+                        <span className="flex flex-col">
+                          <span>{summary.open}</span>
+                          <span className="font-sans text-caption font-normal text-warning">{formatMoney(pendingAmount)} previstos</span>
+                        </span>
+                      }
+                    />
                   </div>
 
                   <Button fullWidth icon="notifications_active" loading={busyId === "reminder"} disabled={pendingPayments.length === 0} onClick={chargePending}>
@@ -544,14 +555,15 @@ function PaymentRow({
 }) {
   const name = playerDisplayName(p.playerName);
   const actions = obligationActions(p.status, p.paymentSource, p.latestPix, Date.now());
+  const hasSecondary = actions.pix || actions.sync || actions.revertPending || actions.exempt;
   return (
     <li
       data-pix-item={`m:${p.id}`}
       tabIndex={-1}
       aria-labelledby={`mensalidade-${p.id}`}
-      className="flex flex-col gap-2 border-b border-line-subtle p-4 last:border-0"
+      className="border-b border-line-subtle p-4 last:border-0"
     >
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <p id={`mensalidade-${p.id}`} className="break-words text-body-strong text-fg">
@@ -565,60 +577,62 @@ function PaymentRow({
           </p>
           <p className="text-caption text-fg-muted">{pixSummaryText(p.latestPix, p.paymentSource, Date.now(), timeZone)}</p>
         </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {actions.markPaid ? (
-          <Button variant="secondary" disabled={busy} onClick={() => onSet("Paid", `Pagamento de ${name} registrado.`)}>
-            Marcar pago
-          </Button>
-        ) : null}
-        {actions.pix || actions.sync || actions.revertPending || actions.exempt ? (
-          <RowMenu label={`Mais ações da mensalidade de ${name}`} disabled={busy}>
-            {actions.pix ? (
-              <Button variant="secondary" data-pix-trigger={`m:${p.id}`} disabled={busy} onClick={onPix}>
-                {actions.sync ? "Ver QR Code Pix" : "Gerar Pix"}
+        {actions.markPaid || hasSecondary ? (
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            {actions.markPaid ? (
+              <Button variant="secondary" disabled={busy} onClick={() => onSet("Paid", `Pagamento de ${name} registrado.`)}>
+                Marcar pago
               </Button>
             ) : null}
-            {actions.sync ? (
-              <Button variant="secondary" disabled={busy} onClick={onSync}>
-                Sincronizar com MP
-              </Button>
+            {hasSecondary ? (
+              <RowMenu label={`Mais ações da mensalidade de ${name}`} disabled={busy}>
+                {actions.pix ? (
+                  <Button variant="secondary" data-pix-trigger={`m:${p.id}`} disabled={busy} onClick={onPix}>
+                    {actions.sync ? "Ver QR Code Pix" : "Gerar Pix"}
+                  </Button>
+                ) : null}
+                {actions.sync ? (
+                  <Button variant="secondary" disabled={busy} onClick={onSync}>
+                    Sincronizar com MP
+                  </Button>
+                ) : null}
+                {/* Pago via Pix é definitivo na tela (o dinheiro entrou no Mercado Pago); a API também recusa com 409. */}
+                {actions.revertPending ? (
+                  <Button
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() =>
+                      onAsk({
+                        title: `Voltar ${name} para pendente?`,
+                        message: `A baixa manual de ${formatMoney(p.amount)} será desfeita.`,
+                        confirmLabel: "Voltar a pendente",
+                        tone: "danger",
+                        run: async () => onSet("Pending", `${name} voltou para pendente.`),
+                      })
+                    }
+                  >
+                    Voltar a pendente
+                  </Button>
+                ) : null}
+                {actions.exempt ? (
+                  <Button
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() =>
+                      onAsk({
+                        title: `Isentar ${name} em ${p.periodLabel}?`,
+                        message: "A mensalidade deixa de ser cobrada nesta competência.",
+                        confirmLabel: "Isentar",
+                        run: async () => onSet("Exempt", `${name} isento em ${p.periodLabel}.`),
+                      })
+                    }
+                  >
+                    Isentar
+                  </Button>
+                ) : null}
+              </RowMenu>
             ) : null}
-            {/* Pago via Pix é definitivo na tela (o dinheiro entrou no Mercado Pago); a API também recusa com 409. */}
-            {actions.revertPending ? (
-              <Button
-                variant="ghost"
-                disabled={busy}
-                onClick={() =>
-                  onAsk({
-                    title: `Voltar ${name} para pendente?`,
-                    message: `A baixa manual de ${formatMoney(p.amount)} será desfeita.`,
-                    confirmLabel: "Voltar a pendente",
-                    tone: "danger",
-                    run: async () => onSet("Pending", `${name} voltou para pendente.`),
-                  })
-                }
-              >
-                Voltar a pendente
-              </Button>
-            ) : null}
-            {actions.exempt ? (
-              <Button
-                variant="ghost"
-                disabled={busy}
-                onClick={() =>
-                  onAsk({
-                    title: `Isentar ${name} em ${p.periodLabel}?`,
-                    message: "A mensalidade deixa de ser cobrada nesta competência.",
-                    confirmLabel: "Isentar",
-                    run: async () => onSet("Exempt", `${name} isento em ${p.periodLabel}.`),
-                  })
-                }
-              >
-                Isentar
-              </Button>
-            ) : null}
-          </RowMenu>
+          </div>
         ) : null}
       </div>
     </li>

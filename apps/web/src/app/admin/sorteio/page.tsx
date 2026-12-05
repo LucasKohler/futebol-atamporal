@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { focusRing, inputClass } from "@/components/admin/ui";
 import { Icon, type IconName } from "@/components/icons/Icon";
-import { Button, buttonClass, Card, ConfirmDialog, EmptyState, ScreenTitle, SkeletonCard, StatusBadge, TeamDot, useToast } from "@/components/ui";
+import { Button, ButtonPair, buttonClass, Card, ConfirmDialog, EmptyState, ScreenTitle, SkeletonCard, StatusBadge, TeamDot, useToast } from "@/components/ui";
 import { api, type Draw, type DrawTeam, type MatchDetail } from "@/lib/api";
 import { buildWhatsAppSummary } from "@/lib/matchSummary";
 import { cascadeDelays } from "@/lib/motion";
@@ -178,13 +178,10 @@ export default function SorteioPage() {
   ) : null;
 
   return (
-    <AdminShell moduleId="sorteio" title="">
+    <AdminShell moduleId="sorteio" title="" stage={{ step: 2, label: "Sorteio", badge }}>
       <div className="flex flex-col gap-4">
         <header className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <ScreenTitle overline="ETAPA 2 DE 4 · SORTEIO" title="SORTEIO" highlight="3 CORES" />
-            {badge}
-          </div>
+          <ScreenTitle title="SORTEIO" highlight="3 CORES" highlightBrand />
           <p className="text-caption text-fg-muted">
             {confirmedCount} confirmados · Primeiro equilibra a linha, depois os goleiros. Toque em dois jogadores para trocar.
           </p>
@@ -223,14 +220,14 @@ export default function SorteioPage() {
                     </p>
                   ) : null}
                   {draw ? (
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button variant="secondary" icon="content_copy" disabled={busy} onClick={copyList}>
+                    <ButtonPair>
+                      <Button variant="secondary-compact" icon="content_copy" disabled={busy} onClick={copyList}>
                         Copiar lista
                       </Button>
-                      <Button variant="secondary" icon="shuffle" disabled={busy || locked} onClick={() => setRedoOpen(true)}>
+                      <Button variant="secondary-compact" icon="shuffle" disabled={busy || locked} onClick={() => setRedoOpen(true)}>
                         Refazer
                       </Button>
-                    </div>
+                    </ButtonPair>
                   ) : null}
                 </Card>
 
@@ -354,7 +351,7 @@ function BalanceCard({ draw, teams }: { draw: Draw; teams: DrawTeam[] }) {
           const style = teamStyle(team);
           return (
             <li key={team.id} className="flex items-center gap-3">
-              <TeamDot team={team} size={10} className="w-24 shrink-0 text-label" />
+              <TeamDot team={team} size={10} className="w-16 shrink-0 text-label" />
               <div
                 role="meter"
                 aria-label={`Média de linha do ${style.label}`}
@@ -363,9 +360,9 @@ function BalanceCard({ draw, teams }: { draw: Draw; teams: DrawTeam[] }) {
                 aria-valuenow={team.lineAverage ?? 0}
                 className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-subtle"
               >
-                <div className={`h-full rounded-full ${style.swatch}`} style={{ width: `${ratingBarPercent(team.lineAverage)}%` }} />
+                <div className={`h-full rounded-full ${style.bar}`} style={{ width: `${ratingBarPercent(team.lineAverage)}%` }} />
               </div>
-              <span className="w-12 shrink-0 text-right font-display text-subtitle tabular-nums text-fg">{formatScore(team.lineAverage, 2)}</span>
+              <span className="w-10 shrink-0 text-right font-display text-subtitle tabular-nums text-fg">{formatScore(team.lineAverage, 2)}</span>
             </li>
           );
         })}

@@ -39,7 +39,8 @@ public sealed record RegistrationPlayerDto(
     string Status,
     string PriorityClass,
     int? WaitlistPosition,
-    decimal? SkillRating); // somente para administradores do grupo
+    decimal? SkillRating, // somente para administradores do grupo
+    DateTimeOffset? EnteredAt = null); // UTC: confirmação para confirmados, última entrada na fila para a fila
 
 public sealed record MatchDetailDto(
     MatchDto Match,

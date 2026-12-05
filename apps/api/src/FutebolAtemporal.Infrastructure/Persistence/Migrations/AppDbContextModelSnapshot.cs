@@ -390,6 +390,9 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                     b.Property<int?>("WaitlistPosition")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTimeOffset?>("WaitlistedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset?>("WithdrawnAt")
                         .HasColumnType("TEXT");
 

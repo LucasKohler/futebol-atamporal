@@ -241,8 +241,9 @@ describe("Partida do jogador", () => {
     expect(screen.getByText(/26 de nov\., 20:00 · Arena Pombal/)).toBeTruthy();
     expect(screen.getByText("18/18 vagas · fila 1")).toBeTruthy();
     expect(screen.getByText("Inscrições abertas")).toBeTruthy();
+    expect(screen.getByText("Mensalista")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Atualizar lista" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Sair da lista" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sair da lista" }).getAttribute("data-variant")).toBe("ghost");
 
     const confirmed = screen.getByRole("region", { name: "Confirmados (2)" });
     const rows = within(confirmed).getAllByRole("listitem");
@@ -261,6 +262,28 @@ describe("Partida do jogador", () => {
     const payments = screen.getByRole("link", { name: /Pagamentos & Pix/ });
     expect(payments.getAttribute("href")).toBe("/pagamentos");
     expect(payments.textContent).toContain("A diária desta pelada é lançada quando o admin fecha a rodada.");
+  });
+
+  it("segue o 04s: título branco inteiro e times, tabela, pagamentos e fila nesta ordem", async () => {
+    setup({
+      detail: { ...baseDetail, match: { ...baseDetail.match, status: "InProgress" } },
+      draw,
+      live: liveDay,
+    });
+    await renderPage();
+
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(title.textContent).toBe("PRÓXIMA PELADA");
+    expect(title.querySelector(".text-fg-brand")).toBeNull();
+    expect(title.className).toContain("text-fg");
+
+    const teams = await screen.findByRole("heading", { name: "Times da rodada" });
+    const live = await screen.findByRole("heading", { name: "Pelada ao vivo" });
+    const payments = screen.getByRole("link", { name: /Pagamentos & Pix/ });
+    const queue = screen.getByRole("heading", { name: "Fila de espera (1)" });
+    expect(teams.compareDocumentPosition(live) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(live.compareDocumentPosition(payments) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(payments.compareDocumentPosition(queue) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("mostra a fila vazia no estado vazio", async () => {
@@ -343,6 +366,7 @@ describe("Partida do jogador", () => {
       expect(within(table).getByRole("columnheader", { name: header })).toBeTruthy();
     }
     expect(within(table).getByRole("rowheader", { name: /Laranja/ })).toBeTruthy();
+    expect(within(table).getByRole("img", { name: "Líder do dia" })).toBeTruthy();
   });
 
   it("mantém os atalhos do admin funcionando na mesma tela", async () => {
@@ -351,5 +375,30 @@ describe("Partida do jogador", () => {
 
     expect(screen.getByText("Partida para administrar")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Gerenciar rodada/ }).getAttribute("href")).toBe("/admin");
+  });
+
+  it("admin vê o gerenciar lista no padrão do 04a", async () => {
+    setup({ admin: true });
+    await renderPage();
+
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("GERENCIAR LISTA");
+    expect(screen.getByText("LISTA").className).toContain("text-fg-brand");
+    expect(screen.getByLabelText("Buscar na lista ou fila")).toBeTruthy();
+
+    const pair = screen.getByRole("link", { name: "Aberturas" }).parentElement!;
+    expect(pair.className).toContain("grid-cols-2");
+    expect(screen.getByRole("link", { name: "Reordenar fila" }).getAttribute("href")).toBe("/admin/fila");
+  });
+
+  it("admin vê os estados vazios quando confirmados e fila vêm nulos", async () => {
+    const detail = { ...baseDetail, confirmed: null, waitlist: undefined } as unknown as MatchDetail;
+    setup({ detail, admin: true });
+    h.api.listMatches.mockResolvedValue(null);
+
+    await renderPage();
+
+    expect(screen.getByText("Ninguém confirmado ainda.")).toBeTruthy();
+    expect(screen.getByText("Fila vazia")).toBeTruthy();
+    expect(screen.queryByText(/Application error/)).toBeNull();
   });
 });

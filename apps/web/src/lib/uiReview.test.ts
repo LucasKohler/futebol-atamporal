@@ -25,10 +25,10 @@ describe("sombras (revisão 27/11)", () => {
         }
   });
 
-  it("Súmula: o placar é um único elevation-2 e cada cor mantém a borda do time", () => {
+  it("Súmula: dois cards de placar na borda do time e nenhum elevation-2 duplicado", () => {
     const live = src("components/admin/live/LiveTab.tsx");
-    expect(live.match(/shadow-elevation-2/g)?.length).toBe(1);
-    expect(live).toContain("rounded-xl border-2 ${style.border} bg-card");
+    expect(live.match(/shadow-elevation-2/g)).toBeNull();
+    expect(live).toContain("rounded-card border ${style.border} bg-card");
   });
 
   it("cards elevados mantêm a borda sutil (decisão do Lucas)", () => {
@@ -69,7 +69,10 @@ describe("abas e tabelas", () => {
     expect(rail).toContain("items-stretch");
     expect(rail).toContain("overflow-x-auto");
     expect(rail).toContain("text-center");
-    expect(src("app/rankings/page.tsx")).toContain("<TabRail");
+    const rankings = src("app/rankings/page.tsx");
+    // Rankings usa chips que quebram linha (spec rankings-ui); o trilho fica no Admin.
+    expect(rankings).not.toContain("<TabRail");
+    expect(rankings).toContain('role="tablist" aria-label="Abas de ranking" className="flex flex-wrap gap-2"');
     expect(src("components/admin/AdminTabs.tsx")).toContain("<TabRail");
   });
 

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveDay } from "@/lib/api";
 
 vi.mock("@/lib/useSession", () => ({ useSession: () => ({ group: { id: "g1" } }) }));
-vi.mock("@/components/live/DayBoard", () => ({ colorResolver: () => (id: string) => ({ V: "Verde", L: "Laranja" })[id] ?? id, DayStandings: () => <table aria-label="Tabela do dia" /> }));
+vi.mock("@/components/live/DayBoard", () => ({ colorResolver: () => (id: string) => ({ V: "Verde", L: "Laranja" })[id] ?? id, standingColumns: () => [] }));
 const api = vi.hoisted(() => ({ listPlayers: vi.fn(), paymentSettings: vi.fn(), updateLivePresence: vi.fn(), closeLiveDay: vi.fn() }));
 vi.mock("@/lib/api", () => ({ api }));
 
@@ -60,8 +60,8 @@ describe("Fim e melhores (18b)", () => {
 
   it("prêmios com Sem prêmio e resumo de gols e vitórias", async () => {
     render(<CloseDayTab day={day()} round={null} busy={false} mutate={vi.fn()} onClose={vi.fn()} />);
-    expect(screen.getAllByText("Sem prêmio").length).toBe(2);
-    expect(screen.getAllByText(/Laranja \(2 gols · 1 vitória\)/).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("option", { name: "Sem prêmio" }).length).toBe(2);
+    expect(screen.getAllByRole("option", { name: /Gui · Laranja \(2 gols · 1 vitória\)/ }).length).toBeGreaterThan(0);
   });
 
   it("concluir pede confirmação com quantidade e valor e celebra ao lançar", async () => {

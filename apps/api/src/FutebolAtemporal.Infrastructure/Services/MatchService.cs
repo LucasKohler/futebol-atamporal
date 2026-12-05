@@ -166,7 +166,9 @@ public sealed class MatchService : IMatchService
         RegistrationPlayerDto Map(MatchRegistration r) => new(
             r.Id, r.PlayerProfileId, names.GetValueOrDefault(r.PlayerProfileId, "Jogador"),
             r.Status.ToString(), r.PriorityClass.ToString(), r.WaitlistPosition,
-            skills.GetValueOrDefault(r.PlayerProfileId));
+            skills.GetValueOrDefault(r.PlayerProfileId),
+            r.Status == RegistrationStatus.Confirmed ? r.ConfirmedAt ?? r.CreatedAt
+                : r.Status == RegistrationStatus.Waitlisted ? r.WaitlistedAt ?? r.CreatedAt : null);
 
         // Ordem persistida: confirmados por momento da confirmação; fila pela posição publicada.
         var confirmed = regs.Where(r => r.Status == RegistrationStatus.Confirmed)

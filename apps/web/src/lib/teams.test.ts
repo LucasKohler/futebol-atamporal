@@ -70,6 +70,14 @@ describe("teamStyle", () => {
     expect(teamStyle({ color: "Preto", name: "Preto" }).swatch).toContain("ring-fg-secondary");
   });
 
+  it("barra do equilíbrio: Preto em prata (silver-300) e demais na cor do time", () => {
+    expect(teamStyle({ color: "Preto", name: "Preto" }).bar).toBe("bg-podium-silver");
+    expect(teamStyle({ color: "Laranja", name: "Laranja" }).bar).toBe("bg-team-orange");
+    expect(teamStyle({ color: "Verde", name: "Verde" }).bar).toBe("bg-team-green");
+    expect(teamStyle({ color: "Vermelho", name: "Vermelho" }).bar).toBe("bg-team-orange");
+    expect(teamStyle({ color: null, name: "Time A" }).bar).toBe("bg-raised");
+  });
+
   it("nenhum estilo usa o token removido team-red", () => {
     for (const c of ["Laranja", "Vermelho", "Preto", "Verde", null])
       expect(JSON.stringify(teamStyle({ color: c, name: "X" }))).not.toContain("team-red");

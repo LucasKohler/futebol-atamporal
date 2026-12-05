@@ -363,7 +363,8 @@ test.describe('Central administrativa', () => {
       await expect(lancarSumula).toHaveAttribute('href', '/admin/registro');
       await lancarSumula.click();
       await expect(page).toHaveURL(/\/admin\/registro$/);
-      await expect(page.getByRole('heading', { level: 1, name: 'SÚMULA DO DIA' })).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Trilha' })).toContainText(/ETAPA 4 DE 4 · SÚMULA/);
+      await expect(page.getByRole('heading', { level: 1, name: 'Partida #1' })).toBeVisible();
       expect((await getJson<MatchDetail>(admin, `/api/matches/${match.id}`)).match.status).toBe('AwaitingClose');
     } finally {
       try {
@@ -473,13 +474,13 @@ test.describe('Central administrativa', () => {
       await expect(page).toHaveURL(/\/admin\/aberturas$/);
       await expect(page.getByRole('heading', { level: 1, name: 'ABERTURAS DA LISTA' })).toBeVisible();
 
-      const automatic = page.getByRole('switch', { name: 'Abertura automática' });
+      const automatic = page.getByRole('button', { name: 'Abertura automática' });
       await expect(automatic).toBeVisible();
-      const autoPromote = page.getByRole('switch', { name: 'Promoção automática' });
-      const autoPromoteBefore = (await autoPromote.getAttribute('aria-checked')) === 'true';
+      const autoPromote = page.getByRole('button', { name: 'Promoção automática' });
+      const autoPromoteBefore = (await autoPromote.getAttribute('aria-pressed')) === 'true';
       const autoPromoteAfter = !autoPromoteBefore;
       await autoPromote.click();
-      await expect(autoPromote).toHaveAttribute('aria-checked', String(autoPromoteAfter));
+      await expect(autoPromote).toHaveAttribute('aria-pressed', String(autoPromoteAfter));
 
       // Janelas válidas e local preenchido: o formulário exige local e ordem mensalistas < avulsos < partida.
       await page.getByLabel('Mensalistas abrem: dia da semana', { exact: true }).selectOption('2');
@@ -518,19 +519,19 @@ test.describe('Central administrativa', () => {
       });
 
       await page.reload();
-      await expect(page.getByRole('switch', { name: 'Abertura automática' })).toHaveAttribute(
-        'aria-checked',
+      await expect(page.getByRole('button', { name: 'Abertura automática' })).toHaveAttribute(
+        'aria-pressed',
         String(baseline.enabled),
       );
-      await expect(page.getByRole('switch', { name: 'Promoção automática' })).toHaveAttribute(
-        'aria-checked',
+      await expect(page.getByRole('button', { name: 'Promoção automática' })).toHaveAttribute(
+        'aria-pressed',
         String(autoPromoteAfter),
       );
       await expect(page.getByLabel('Mensalistas abrem: dia da semana', { exact: true })).toHaveValue('2');
       await expect(page.getByLabel('Partida: horário', { exact: true })).toHaveValue('20:00');
       await expect(page.locator('span[aria-live="polite"]')).toHaveText(String(beforeLimit + 1));
 
-      await page.getByRole('navigation', { name: 'Trilha' }).getByRole('link', { name: 'Admin' }).click();
+      await page.getByRole('button', { name: 'Voltar' }).click();
       await expect(page).toHaveURL(/\/admin$/);
       await expect(page.getByRole('heading', { level: 1, name: 'CENTRAL DO ADMIN' })).toBeVisible();
     } finally {

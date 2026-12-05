@@ -21,8 +21,8 @@ function maskPhone(value: string) {
 }
 
 /**
- * Tela de login (referência 01_login_refinada). O local da pelada não é exposto por um endpoint público
- * antes do login; por isso o subtítulo mostra só "Pelada de quinta".
+ * Tela de login (referência 01_login_refinada). O subtítulo é o texto fixo da referência
+ * ("Pelada de quinta · Arena Pombal"); o grupo só é carregado depois do login.
  */
 export default function LoginPage() {
   const router = useRouter();
@@ -86,8 +86,8 @@ export default function LoginPage() {
             <Icon name="sports_soccer" size={36} className="text-fg-brand" />
           </div>
           <div className="flex flex-col gap-1">
-            <ScreenTitle title="FUTEBOL" highlight="ATEMPORAL" />
-            <p className="text-caption text-fg-muted">Pelada de quinta</p>
+            <ScreenTitle title="FUTEBOL" highlight="ATEMPORAL" highlightBrand />
+            <p className="text-caption text-fg-muted">Pelada de quinta · Arena Pombal</p>
           </div>
         </header>
 
@@ -150,7 +150,7 @@ export default function LoginPage() {
               </p>
             ) : null}
 
-            <Button type="submit" fullWidth trailingIcon="arrow_forward" loading={loading}>
+            <Button type="submit" fullWidth trailingIcon="arrow_forward" loading={loading} className="mt-2">
               Entrar
             </Button>
           </form>
@@ -167,7 +167,7 @@ export default function LoginPage() {
             </div>
           ) : null}
 
-          <div className="flex items-center justify-center gap-2 border-t border-line-subtle pt-3">
+          <div className="flex items-center justify-center gap-2 border-t border-line-subtle/60 pt-3">
             <span className="text-body text-fg-muted">Não tem conta?</span>
             <Link href="/cadastro" className="text-body-strong text-fg-brand hover:underline">
               Cadastre-se

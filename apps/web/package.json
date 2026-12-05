@@ -11,6 +11,7 @@
     "test": "vitest run --dir src",
     "test:e2e": "playwright test",
     "test:integration": "node scripts/run-integration.mjs",
+    "stitch:pairs": "node scripts/stitch-pairs.mjs",
     "icons": "node scripts/gen-icons.mjs"
   },
   "dependencies": {

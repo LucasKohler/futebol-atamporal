@@ -41,7 +41,13 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/mensalistas",
 }));
 vi.mock("@/components/admin/AdminShell", () => ({
-  AdminShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  AdminShell: ({ title, description, children }: { title?: string; description?: ReactNode; children?: ReactNode }) => (
+    <div>
+      {title ? <h1>{title.toUpperCase()}</h1> : null}
+      {description ? <p>{description}</p> : null}
+      {children}
+    </div>
+  ),
 }));
 
 import MensalidadesPage from "./page";
@@ -327,10 +333,11 @@ describe("Financeiro do admin", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "MENSALIDADES & PIX" })).toBeTruthy();
     expect(screen.getByRole("tablist", { name: "Visão financeira" })).toBeTruthy();
 
-    const mensalidades = screen.getByRole("tab", { name: "Mensalidades" });
+    const mensalidades = screen.getByRole("tab", { name: "Cobranças mensais" });
     expect(mensalidades.getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("tab", { name: "Diárias" }).getAttribute("aria-selected")).toBe("false");
-    expect(screen.getByRole("tab", { name: "Transações Pix" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Pix" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Vínculos/ })).toBeTruthy();
 
     expect(await screen.findByText("Bruno Lima")).toBeTruthy();
     expect(screen.getByText("de 4 mensalistas")).toBeTruthy();
@@ -357,9 +364,10 @@ describe("Financeiro do admin", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Diárias" }));
     expect(screen.getByRole("tab", { name: "Diárias" }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("tab", { name: "Mensalidades" }).getAttribute("aria-selected")).toBe("false");
+    expect(screen.getByRole("tab", { name: "Cobranças mensais" }).getAttribute("aria-selected")).toBe("false");
 
-    expect(await screen.findByText("corrigido para ausente · Devolução pendente")).toBeTruthy();
+    expect(await screen.findByText("Devolução pendente")).toBeTruthy();
+    expect(screen.getByText("corrigido para ausente")).toBeTruthy();
     expect(screen.getByText("Pagas via Pix")).toBeTruthy();
     expect(screen.getByText("Baixa manual")).toBeTruthy();
     expect(screen.getByText("Pendentes")).toBeTruthy();
@@ -400,7 +408,7 @@ describe("Financeiro do admin", () => {
     render(<MensalidadesPage />);
     await screen.findByText("Bruno Lima");
 
-    fireEvent.click(screen.getByRole("tab", { name: "Transações Pix" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Pix" }));
 
     expect(await screen.findByText("Ana Souza · Mensalidade")).toBeTruthy();
     expect(screen.getByText("Fábio · Diária")).toBeTruthy();
@@ -438,5 +446,18 @@ describe("Financeiro do admin", () => {
     expect(screen.getByRole("button", { name: "Salvar configuração" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Desativar" })).toHaveLength(2);
     expect(primaries()).toHaveLength(1);
+  });
+
+  it("mostra o estado vazio quando a API devolve pagamentos nulos e vínculos como objeto", async () => {
+    apiMock.listPayments.mockResolvedValue(null);
+    apiMock.listMembers.mockResolvedValue({});
+
+    render(<MensalidadesPage />);
+
+    expect(await screen.findByText(/Nenhuma cobrança em/)).toBeTruthy();
+    expect(screen.queryByText(/Application error/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Vínculos/ }));
+    expect(await screen.findByText("Nenhum mensalista cadastrado")).toBeTruthy();
   });
 });

@@ -27,6 +27,30 @@ export function tryNormalize(raw: string | null | undefined): NormalizeResult {
   return { ok: true, phone: value };
 }
 
+/**
+ * Máscara de exibição para telefone. Aceita dígitos crus, valor já mascarado ou com +55:
+ * celular com 11 dígitos vira "(11) 98888-0000", fixo com 10 vira "(11) 9999-9999".
+ * Valor inválido (ou ausente) volta como veio, nunca como "undefined"/"null".
+ */
+export function formatPhone(raw: string | null | undefined, style: "full" | "compact" = "full"): string {
+  if (raw == null) return "";
+
+  let value = "";
+  for (const ch of raw) {
+    if (ch >= "0" && ch <= "9") {
+      value += ch;
+    }
+  }
+
+  if (value.startsWith("55") && (value.length === 12 || value.length === 13)) {
+    value = value.slice(2);
+  }
+
+  if (value.length !== 10 && value.length !== 11) return raw;
+  // "compact" é o formato das linhas do Elenco no Stitch: "11 99999-1012".
+  return style === "compact" ? formatBr(value).replace(/^\((\d{2})\) /, "$1 ") : formatBr(value);
+}
+
 export function formatBr(digits: string): string {
   if (digits.length === 11) {
     return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;

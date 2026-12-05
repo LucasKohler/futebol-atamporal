@@ -181,11 +181,10 @@ afterEach(() => {
 });
 
 describe("Checagem do dia", () => {
-  it("mostra o título, o dia, o selo e a tabela do dia com TeamDot", () => {
+  it("mostra o dia, o selo e a tabela do dia com TeamDot", () => {
     render(<Harness initial={makeDay()} />);
 
-    expect(screen.getByRole("heading", { level: 2, name: "CHECAGEM DO DIA" })).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 3, name: "DIA 04/12/2026" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "DIA 04/12/2026" })).toBeTruthy();
     expect(screen.getByText("Dia em andamento")).toBeTruthy();
     expect(screen.getByRole("region", { name: "Tabela do dia" })).toBeTruthy();
     for (const header of ["Cor", "J", "V", "VP", "D", "SG", "G"]) {

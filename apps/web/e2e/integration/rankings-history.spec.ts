@@ -318,6 +318,13 @@ async function expectStat(page: Page, label: string, value: number) {
   await expect(labelNode.locator('..').locator('span').first(), `valor de ${label}`).toHaveText(String(value));
 }
 
+/** StatCard do Perfil: rótulo em cima e valor no último span do card. */
+async function expectStatCard(page: Page, label: string, value: string) {
+  const labelNode = page.getByText(label, { exact: true }).first();
+  await expect(labelNode, `rótulo ${label}`).toBeVisible();
+  await expect(labelNode.locator('..').locator('span').last(), `valor de ${label}`).toHaveText(value);
+}
+
 async function expectHistoryRow(page: Page, name: string, games: number, wins: number, goals: number) {
   const table = page.getByRole('region', { name: 'GERAL · HISTÓRICO' });
   const row = table.getByRole('row').filter({ hasText: name });
@@ -553,7 +560,7 @@ test.describe('Rankings e histórico: partida concluída', () => {
       const historyItem = page.getByRole('listitem').filter({ hasText: roundTitle });
       await expect(historyItem).toHaveCount(1);
       await expect(historyItem).toContainText('Participou');
-      await expectStat(page, 'PARTIDAS', 1);
+      await expectStatCard(page, 'PARTIDAS', '1');
     } finally {
       try {
         if (snapshotTaken) await removeMatchesCreatedAfter(admin, groupId, activeBefore);

@@ -1,6 +1,6 @@
 /**
  * app-navigation: qual item da barra inferior fica ativo em cada rota. A barra é a mesma para jogador e admin.
- * Partida cobre a lista, o sorteio e a súmula; Perfil cobre pagamentos; o restante do admin parte do Início.
+ * Toda rota do admin (`/admin` e `/admin/*`) ativa Partida; Perfil cobre pagamentos; o resto parte do Início.
  */
 export const NAV_ITEMS = [
   { href: "/", label: "Início", icon: "home" },
@@ -11,7 +11,8 @@ export const NAV_ITEMS = [
 
 export function bottomNavIndex(pathname: string): number {
   const p = pathname.replace(/\/+$/, "") || "/";
-  if (p === "/partida" || p.startsWith("/partida/") || p.startsWith("/admin/sorteio") || p.startsWith("/admin/registro") || p.startsWith("/admin/aberturas") || p.startsWith("/admin/fila")) return 1;
+  if (p === "/admin" || p.startsWith("/admin/")) return 1;
+  if (p === "/partida" || p.startsWith("/partida/")) return 1;
   if (p === "/rankings" || p.startsWith("/rankings/")) return 2;
   if (p === "/perfil" || p.startsWith("/perfil/") || p === "/pagamentos" || p.startsWith("/pagamentos/")) return 3;
   return 0;

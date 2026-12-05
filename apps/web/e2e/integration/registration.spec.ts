@@ -283,10 +283,10 @@ test.describe('Abertura da lista', () => {
     try {
       await login(page, adminPhone);
       await page.goto('/admin/aberturas');
-      const automatic = page.getByRole('switch', { name: 'Abertura automática' });
+      const automatic = page.getByRole('button', { name: 'Abertura automática' });
       await expect(automatic).toBeVisible();
-      if ((await automatic.getAttribute('aria-checked')) !== 'true') await automatic.click();
-      await expect(automatic).toHaveAttribute('aria-checked', 'true');
+      if ((await automatic.getAttribute('aria-pressed')) !== 'true') await automatic.click();
+      await expect(automatic).toHaveAttribute('aria-pressed', 'true');
 
       await fillSchedule(page, {
         monthlyDay: 2,
@@ -338,7 +338,7 @@ test.describe('Abertura da lista', () => {
         (response) => response.url().includes('/api/matches/upcoming') && response.request().method() === 'GET',
       );
       await page.reload();
-      await expect(page.getByRole('switch', { name: 'Abertura automática' })).toHaveAttribute('aria-checked', 'true');
+      await expect(page.getByRole('button', { name: 'Abertura automática' })).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByLabel('Mensalistas abrem: dia da semana', { exact: true })).toHaveValue('2');
       await expect(page.getByLabel('Mensalistas abrem: horário', { exact: true })).toHaveValue('12:00');
       await expect(page.getByLabel('Avulsos abrem: dia da semana', { exact: true })).toHaveValue('3');
@@ -366,7 +366,7 @@ test.describe('Abertura da lista', () => {
 
       await login(page, adminPhone);
       await page.goto('/admin/aberturas');
-      await expect(page.getByRole('switch', { name: 'Abertura automática' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Abertura automática' })).toBeVisible();
 
       // Mensalistas na quarta e avulsos na terça: a janela geral começaria antes da prioritária.
       await fillSchedule(page, {
@@ -409,7 +409,7 @@ test.describe('Abertura da lista', () => {
 
       await login(page, adminPhone);
       await page.goto('/admin/aberturas');
-      await expect(page.getByRole('switch', { name: 'Abertura automática' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Abertura automática' })).toBeVisible();
 
       // Partida na quinta 20:00 e avulsos abrindo na sexta 12:00.
       await fillSchedule(page, {

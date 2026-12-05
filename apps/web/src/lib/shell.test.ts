@@ -8,8 +8,11 @@ describe("barra inferior (app-navigation)", () => {
 
   it.each([
     ["/", 0],
-    ["/admin", 0],
-    ["/admin/elenco", 0],
+    ["/admin", 1],
+    ["/admin/", 1],
+    ["/admin/elenco", 1],
+    ["/admin/mensalistas", 1],
+    ["/admin/notificacoes", 1],
     ["/avisos", 0],
     ["/partida", 1],
     ["/admin/sorteio", 1],

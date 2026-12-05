@@ -163,7 +163,10 @@ describe("Sorteio 3 cores", () => {
 
     const title = await screen.findByRole("heading", { level: 1, name: "SORTEIO 3 CORES" });
     expect(title.textContent).toBe("SORTEIO 3 CORES");
-    expect(screen.getByText("ETAPA 2 DE 4 · SORTEIO")).toBeTruthy();
+    const trail = screen.getByRole("navigation", { name: "Trilha" });
+    expect(within(trail).getByText("ETAPA 2 DE 4 · SORTEIO")).toBeTruthy();
+    expect(within(trail).getByText("Não confirmado")).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "Módulos do admin" })).toBeNull();
     expect(screen.getByText(/14 confirmados · Primeiro equilibra a linha, depois os goleiros\. Toque em dois jogadores para trocar\./)).toBeTruthy();
 
     const balance = screen.getByRole("heading", { name: "Equilíbrio da linha" }).closest("section");
@@ -171,6 +174,43 @@ describe("Sorteio 3 cores", () => {
     expect(within(balance as HTMLElement).getByText("Dif. médias: 0,20")).toBeTruthy();
     expect(within(balance as HTMLElement).getByText("6,00").className).toContain("font-display");
     expect(within(balance as HTMLElement).getByText("Preto")).toBeTruthy();
+  });
+
+  it("mostra a etapa 2 da rodada com o selo Confirmado quando o sorteio está confirmado", async () => {
+    api.upcomingMatch.mockResolvedValue(makeMatch("Drawn"));
+    api.getDraw.mockResolvedValue(confirmedDraw());
+    render(<SorteioPage />);
+
+    const trail = await screen.findByRole("navigation", { name: "Trilha" });
+    expect(within(trail).getByText("ETAPA 2 DE 4 · SORTEIO")).toBeTruthy();
+    expect(within(trail).getByText("Confirmado")).toBeTruthy();
+    expect(within(trail).getByRole("link", { name: "Admin" }).getAttribute("href")).toBe("/admin");
+  });
+
+  it("pinta a barra do equilíbrio por time: Preto em prata e os demais na cor do time", async () => {
+    render(<SorteioPage />);
+
+    const expected = { Laranja: "bg-team-orange", Preto: "bg-podium-silver", Verde: "bg-team-green" } as const;
+    for (const [label, className] of Object.entries(expected)) {
+      const meter = await screen.findByRole("meter", { name: `Média de linha do ${label}` });
+      expect(meter.firstElementChild?.className).toContain(className);
+    }
+    // O ponto do time continua preto (a barra é que vira prata).
+    const preto = screen.getByRole("meter", { name: "Média de linha do Preto" });
+    expect(preto.firstElementChild?.className).not.toContain("bg-team-black");
+    expect(screen.getAllByText("Preto").some((el) => el.className.includes("text-fg"))).toBe(true);
+  });
+
+  it("mantém Copiar lista e Refazer no mesmo par de botões em uma linha", async () => {
+    api.upcomingMatch.mockResolvedValue(makeMatch("Drawn"));
+    api.getDraw.mockResolvedValue(confirmedDraw());
+    render(<SorteioPage />);
+
+    const copy = await screen.findByRole("button", { name: "Copiar lista" });
+    const redo = screen.getByRole("button", { name: "Refazer" });
+    expect(copy.parentElement).toBe(redo.parentElement);
+    expect(copy.parentElement?.className).toContain("grid-cols-2");
+    expect(copy.className).toContain("border-line-control");
   });
 
   it("revela Laranja, Preto e Verde em cascata com 0, 40 e 80 ms", async () => {

@@ -161,9 +161,9 @@ test.describe('Jornada semanal em 6 etapas (API simulada)', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Lucas 7' })).toBeVisible();
 
     // 2 · Lista e fila: lista cheia, entra na fila em 1 toque.
-    await expect(page.getByText('Lista cheia · 1 na fila')).toBeVisible();
+    await expect(page.getByText('14/14 vagas · 1 na fila')).toBeVisible();
     await page.getByRole('button', { name: 'Entrar na fila' }).click();
-    await expect(page.getByText(/2º na fila/)).toBeVisible();
+    await expect(page.getByText(/Na fila · posição #2/)).toBeVisible();
     await page.getByRole('link', { name: 'Ver lista e fila' }).click();
     await expect(page).toHaveURL(/\/partida$/);
     await expect(page.getByText('Pelada de quinta (E2E)').first()).toBeVisible();

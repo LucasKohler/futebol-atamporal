@@ -8,6 +8,8 @@ export type TeamStyle = {
   emoji: string;
   /** Classes literais para o Tailwind detectar. O Preto leva contorno claro para aparecer no fundo escuro. */
   swatch: string;
+  /** Cor da barra do equilíbrio da linha; o Preto usa prata (silver-300) para ler no fundo escuro. */
+  bar: string;
   border: string;
   /** Texto na cor do time com contraste AA sobre `surface`. */
   text: string;
@@ -16,13 +18,14 @@ export type TeamStyle = {
 };
 
 /** team-colors: Laranja, Preto e Verde (tokens `team-*` do design system). */
-const ORANGE: TeamStyle = { label: "Laranja", emoji: "🟠", swatch: "bg-team-orange", border: "border-team-orange", text: "text-team-orange-text", cssColor: "var(--team-orange)" };
+const ORANGE: TeamStyle = { label: "Laranja", emoji: "🟠", swatch: "bg-team-orange", bar: "bg-team-orange", border: "border-team-orange", text: "text-team-orange-text", cssColor: "var(--team-orange)" };
 const STYLES: Record<string, TeamStyle> = {
   Laranja: ORANGE,
   // Nome legado (antes de 12/2026): lido como Laranja até a migração rodar.
   Vermelho: ORANGE,
-  Preto: { label: "Preto", emoji: "⚫", swatch: "bg-team-black ring-1 ring-fg-secondary", border: "border-fg-secondary", text: "text-fg", cssColor: "var(--team-black)" },
-  Verde: { label: "Verde", emoji: "🟢", swatch: "bg-team-green", border: "border-team-green", text: "text-team-green-text", cssColor: "var(--team-green)" },
+  // Na barra, o Preto vira prata (token silver-300 via --podium-silver) para não sumir no fundo escuro.
+  Preto: { label: "Preto", emoji: "⚫", swatch: "bg-team-black ring-1 ring-fg-secondary", bar: "bg-podium-silver", border: "border-fg-secondary", text: "text-fg", cssColor: "var(--team-black)" },
+  Verde: { label: "Verde", emoji: "🟢", swatch: "bg-team-green", bar: "bg-team-green", border: "border-team-green", text: "text-team-green-text", cssColor: "var(--team-green)" },
 };
 
 /** Ordem fixa das cores no app. */
@@ -35,6 +38,7 @@ export function teamStyle(team: Pick<DrawTeam, "color" | "name">): TeamStyle {
       label: team.name,
       emoji: "⚪",
       swatch: "bg-raised ring-1 ring-line-control",
+      bar: "bg-raised",
       border: "border-line-control",
       text: "text-fg-secondary",
       cssColor: "var(--border-control)",

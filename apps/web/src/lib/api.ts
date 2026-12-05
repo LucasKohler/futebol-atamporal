@@ -65,6 +65,8 @@ export type RegistrationPlayer = {
   status: string;
   priorityClass: string;
   waitlistPosition?: number | null;
+  /** ISO UTC em que entrou na situação atual (confirmação ou fila); aditivo e opcional. */
+  enteredAt?: string;
   /** Só vem para administradores; jogadores recebem null. */
   skillRating: number | null;
 };

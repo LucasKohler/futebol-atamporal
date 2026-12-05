@@ -74,8 +74,8 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-[390px] flex-col justify-center bg-page px-page-mobile py-8">
-      <main className="flex flex-col gap-6">
+    <div className="mx-auto flex min-h-dvh w-full max-w-[390px] flex-col justify-between bg-page px-page-mobile py-8">
+      <main className="flex flex-1 flex-col justify-center gap-6">
         <header className="flex items-center justify-center gap-3">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-action bg-raised shadow-glow-brand-ring">
             <Icon name="sports_soccer" size={24} className="text-fg-brand" />
@@ -170,6 +170,7 @@ export default function RegisterPage() {
               trailingIcon="arrow_forward"
               loading={loading}
               disabled={!canSubmit}
+              className="mt-1"
               aria-describedby={!canSubmit ? "cadastro-motivo password-regras" : undefined}
             >
               Cadastrar

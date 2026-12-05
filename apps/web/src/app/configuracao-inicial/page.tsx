@@ -4,7 +4,7 @@ import { FormEvent, KeyboardEvent, Ref, useEffect, useRef, useState } from "reac
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Icon } from "@/components/icons/Icon";
-import { Button, buttonClass, Card, ScreenTitle } from "@/components/ui";
+import { Button, buttonClass, Card } from "@/components/ui";
 import { focusRing, inputClass } from "@/components/admin/ui";
 import { api, ApiError } from "@/lib/api";
 import { adminRecoveryError, adminSetupError, passwordProblem } from "@/lib/password";
@@ -23,7 +23,6 @@ const COPY: Record<
   Mode,
   {
     title: string;
-    highlight: string;
     codeLabel: string;
     codePlaceholder: string;
     passwordLabel: string;
@@ -34,8 +33,7 @@ const COPY: Record<
   }
 > = {
   setup: {
-    title: "Configuração inicial do",
-    highlight: "admin",
+    title: "Configuração inicial do admin",
     codeLabel: "Código de configuração",
     codePlaceholder: "Código único do servidor",
     passwordLabel: "Senha do admin",
@@ -43,11 +41,10 @@ const COPY: Record<
     busy: "Configurando…",
     missingCode: "Informe o código de configuração.",
     intro:
-      "O código de configuração é de uso único e fornecido por quem opera o servidor. Use-o para criar a senha do primeiro admin; depois do uso, ele deixa de valer.",
+      "Use uma única vez para criar a senha do primeiro admin. O código é fornecido por quem opera o servidor e deixa de valer após o uso.",
   },
   recovery: {
-    title: "Recuperar acesso do",
-    highlight: "admin",
+    title: "Recuperar acesso do admin",
     codeLabel: "Código de recuperação",
     codePlaceholder: "Código temporário",
     passwordLabel: "Nova senha do admin",
@@ -55,7 +52,7 @@ const COPY: Record<
     busy: "Trocando…",
     missingCode: "Informe o código de recuperação.",
     intro:
-      "Para o admin que esqueceu a senha. Peça a quem opera o servidor um código temporário de uso único; ele vale por poucos minutos. Ao trocar a senha, as sessões abertas do admin são encerradas. Jogadores pedem a redefinição direto ao admin.",
+      "Para o admin que esqueceu a senha. Peça ao operador do servidor um código temporário de uso único. Jogadores pedem a redefinição direto ao admin.",
   },
 };
 
@@ -245,26 +242,24 @@ export default function AdminSetupPage() {
   const formError = field === null ? error : null;
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-page px-page-mobile py-xl">
-      <div className="flex w-full max-w-sm flex-col gap-lg">
-        <header className="flex items-center justify-center gap-3">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-action bg-raised text-fg-brand shadow-glow-primary">
-            <Icon name="admin_panel_settings" size={24} />
-          </span>
-          <p className="font-display text-display-card uppercase italic tracking-wider text-fg">
-            Futebol <span className="text-fg-brand">Atemporal</span>
-          </p>
-        </header>
+    <div className="mx-auto flex min-h-dvh w-full max-w-[390px] flex-col justify-center gap-6 bg-page px-page-mobile py-8">
+      <header className="flex items-center justify-center gap-3">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-action bg-raised text-fg-brand shadow-glow-brand-ring">
+          <Icon name="admin_panel_settings" size={24} />
+        </span>
+        <h1 className="font-display text-display-card uppercase italic tracking-wider text-fg">
+          FUTEBOL <span className="text-fg-brand">ATEMPORAL</span>
+        </h1>
+      </header>
 
+      <div className="flex w-full flex-col">
         <Card className="flex flex-col gap-md p-5">
-          <div className="text-center">
-            <ScreenTitle title={copy.title} highlight={copy.highlight} />
-          </div>
+          <h2 className="text-balance text-center font-display text-display-card uppercase italic text-fg">{copy.title}</h2>
 
           <div
             role="tablist"
             aria-label="O que você precisa fazer"
-            className="grid grid-cols-2 gap-1 rounded-full border border-line-subtle bg-subtle p-1"
+            className="grid grid-cols-2 gap-2 rounded-full border border-line-subtle bg-subtle p-1"
           >
             {TABS.map((tab) => {
               const active = mode === tab.mode;
@@ -303,7 +298,7 @@ export default function AdminSetupPage() {
           ) : (
             <div id={`painel-${mode}`} role="tabpanel" aria-labelledby={`aba-${mode}`} className="flex flex-col gap-md">
               <div className="rounded-control border border-line-subtle bg-subtle p-3">
-                <p className="text-body text-fg-secondary">{copy.intro}</p>
+                <p className="text-pretty text-caption text-fg-secondary">{copy.intro}</p>
               </div>
 
               <form onSubmit={onSubmit} className="flex flex-col gap-md" noValidate aria-describedby={formError ? "config-erro" : undefined}>
@@ -371,12 +366,12 @@ export default function AdminSetupPage() {
                 </Button>
               </form>
 
-              <p className="border-t border-line-subtle/60 pt-3 text-center text-body text-fg-muted">
-                Lembrou a senha?{" "}
-                <Link href="/login" className={`rounded font-semibold text-fg-brand underline-offset-2 hover:underline ${focusRing}`}>
+              <div className="flex items-center justify-center gap-2 border-t border-line-subtle/60 pt-2">
+                <span className="text-body text-fg-muted">Lembrou a senha?</span>
+                <Link href="/login" className={`text-body-strong text-fg-brand underline-offset-2 hover:underline ${focusRing}`}>
                   Entrar
                 </Link>
-              </p>
+              </div>
             </div>
           )}
         </Card>

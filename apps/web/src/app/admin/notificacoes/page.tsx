@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { asList } from "@/components/admin/collections";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { inputClass } from "@/components/admin/ui";
 import { Icon, type IconName } from "@/components/icons/Icon";
-import { Button, Card, ConfirmDialog, EmptyState, ScreenTitle, SkeletonCard, StatCard, StatusBadge } from "@/components/ui";
+import { Button, Card, ConfirmDialog, EmptyState, SkeletonCard, StatCard, StatusBadge } from "@/components/ui";
 import {
   api,
   ApiError,
@@ -16,7 +17,6 @@ import {
 } from "@/lib/api";
 import {
   ACTION_URLS,
-  AUDIENCE_LABEL,
   BODY_MAX,
   broadcastIssues,
   cooldownText,
@@ -117,8 +117,9 @@ export default function AdminNotificacoesPage() {
   const load = useCallback(async () => {
     if (!group) return;
     const [s, c] = await Promise.all([api.adminNotificationSummary(group.id), api.adminCampaigns(group.id, 1, 20)]);
+    const items = asList(c?.items);
     setSummary(s);
-    setCampaigns(c);
+    setCampaigns({ items, total: c?.total ?? items.length });
     setPage(1);
   }, [group]);
 
@@ -131,7 +132,8 @@ export default function AdminNotificacoesPage() {
     if (!group) return;
     const next = page + 1;
     const c = await api.adminCampaigns(group.id, next, 20);
-    setCampaigns((prev) => ({ items: [...(prev?.items ?? []), ...c.items], total: c.total }));
+    const items = asList(c?.items);
+    setCampaigns((prev) => ({ items: [...asList(prev?.items), ...items], total: c?.total ?? items.length }));
     setPage(next);
   }
 
@@ -144,15 +146,13 @@ export default function AdminNotificacoesPage() {
   const badge = summary ? pushModeBadge(summary.pushMode) : null;
 
   return (
-    <AdminShell moduleId="notificacoes" title="">
-      <div className="flex flex-col gap-8">
-        <header className="flex flex-col gap-2">
-          <ScreenTitle title="NOTIFICAÇÕES" />
-          <p className="max-w-2xl text-body text-fg-muted">
-            Avisos chegam no sininho do app; no celular, só para quem ativou o push.
-          </p>
-        </header>
-
+    // O AdminShell cuida da trilha, do título, da descrição e dos módulos (14).
+    <AdminShell
+      moduleId="notificacoes"
+      title="Notificações"
+      description="Avisos chegam no sininho do app; no celular, só para quem ativou o push."
+    >
+      <div className="flex flex-col gap-5">
         {error ? (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-danger/40 bg-danger-bg p-3 text-danger">
             <p className="flex items-center gap-2 text-body">
@@ -189,7 +189,7 @@ export default function AdminNotificacoesPage() {
                 <StatCard
                   label="Com push ativo"
                   value={
-                    <span className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="flex flex-col">
                       <span>{summary.membersWithPush}</span>
                       <span className="font-sans text-caption font-normal tabular-nums text-fg-muted">
                         {summary.activeDevices} aparelho(s)
@@ -197,13 +197,13 @@ export default function AdminNotificacoesPage() {
                     </span>
                   }
                 />
-                <StatCard label="Avisos em 30 dias" value={summary.sentLast30d} />
+                <StatCard label="Avisos (30 dias)" value={summary.sentLast30d} />
                 <StatCard
                   label="Último envio"
                   value={
                     summary.lastCampaignAt ? (
                       <span className="flex flex-col">
-                        <span className="tabular-nums">{dateOnly(summary.lastCampaignAt)}</span>
+                        <span className="font-sans text-body-strong tabular-nums text-fg">{dateOnly(summary.lastCampaignAt)}</span>
                         <span className="font-sans text-caption font-normal tabular-nums text-fg-muted">
                           {timeOnly(summary.lastCampaignAt)}
                         </span>
@@ -252,9 +252,6 @@ export default function AdminNotificacoesPage() {
                       </div>
                       <p className="text-caption tabular-nums text-fg-muted">
                         {dateTime(c.createdAt)} · {c.recipientCount} no app · {c.pushDeviceCount} no celular
-                      </p>
-                      <p className="text-caption text-fg-muted">
-                        <span className="text-fg-secondary">Público:</span> {AUDIENCE_LABEL[c.audience] ?? c.audience}
                       </p>
                     </Card>
                   ))}

@@ -139,7 +139,17 @@ export function GameEditor({
         </fieldset>
       ) : null}
 
-      <SavesCounter keepers={keepers} saves={draft.saves} onChange={(update) => setDraft((d) => ({ ...d, saves: update(d.saves) }))} colorOf={colorOf} clamp={clampSaves} />
+      <SavesCounter
+        keepers={keepers}
+        saves={draft.saves}
+        onChange={(update) => setDraft((d) => ({ ...d, saves: update(d.saves) }))}
+        colorOf={colorOf}
+        swatchOf={(teamId) => {
+          const team = day.teams.find((t) => t.id === teamId);
+          return team ? teamStyle(team).swatch : undefined;
+        }}
+        clamp={clampSaves}
+      />
 
       {issues.length > 0 ? (
         <ul role="alert" className="flex flex-col gap-1 rounded-control bg-danger-bg p-3 text-label text-danger">

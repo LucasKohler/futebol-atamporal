@@ -1,20 +1,18 @@
 "use client";
 
-import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
-import { TabRail } from "@/components/TabRail";
 import { Icon } from "@/components/icons/Icon";
 import {
   Card,
   Chip,
-  ChipGroup,
   EmptyState,
-  Overline,
+  RankList,
   RankRow,
   ScreenTitle,
+  Select,
   SkeletonCard,
-  StatCard,
   StatusBadge,
   StickyTable,
   TeamDot,
@@ -60,12 +58,12 @@ function roundLabel(localDate: string, title: string | null): string {
   return `${date} · ${name}`;
 }
 
-/** Pódio (3 primeiros) e restante em RankRow; a cascata só roda na primeira exibição da aba. */
+/** Pódio (3 primeiros) e restante em RankList/RankRow; a cascata só roda na primeira exibição da aba. */
 function RankingRows({ scorers, meId, animate }: { scorers: Scorer[]; meId: string | null; animate: boolean }) {
   const podium = scorers.slice(0, 3);
   const rest = scorers.slice(3);
   return (
-    <ol className="flex flex-col gap-2">
+    <RankList>
       {podium.map((scorer) => {
         const row = (
           <RankRow
@@ -94,14 +92,14 @@ function RankingRows({ scorers, meId, animate }: { scorers: Scorer[]; meId: stri
           isMe={scorer.playerProfileId === meId}
         />
       ))}
-    </ol>
+    </RankList>
   );
 }
 
 function PrizeRows({ rows, meId }: { rows: PrizeRow[]; meId: string | null }) {
   if (rows.length === 0) return <p className="text-body text-fg-muted">Sem prêmios no período.</p>;
   return (
-    <ol className="flex flex-col gap-2">
+    <RankList>
       {rows.map((row) => (
         <RankRow
           key={row.playerProfileId}
@@ -112,7 +110,7 @@ function PrizeRows({ rows, meId }: { rows: PrizeRow[]; meId: string | null }) {
           isMe={row.playerProfileId === meId}
         />
       ))}
-    </ol>
+    </RankList>
   );
 }
 
@@ -171,17 +169,18 @@ function CoresTab({ season, month, year }: { season: SeasonStats; month: number;
           </EmptyState>
         ) : (
           <div className="flex flex-col gap-2">
-            {shares.map((share) => {
+            {shares.map((share, index) => {
               const style = teamStyle({ color: share.color, name: share.color });
               return (
-                <div key={share.color} className="flex flex-wrap items-center gap-3 rounded-control border border-line-subtle bg-subtle p-3">
-                  <TeamDot team={{ color: share.color, name: share.color }} />
-                  <div className="min-w-16 flex-1">
-                    <div className="h-1.5 overflow-hidden rounded-full bg-raised" role="presentation">
-                      <div className="h-full rounded-full" style={{ width: `${share.percent}%`, backgroundColor: style.cssColor }} />
-                    </div>
-                  </div>
-                  <span className="text-body tabular-nums text-fg-secondary">{share.label}</span>
+                <div
+                  key={share.color}
+                  data-color-row={share.color}
+                  className={["flex items-center justify-between gap-3 rounded-control border bg-subtle p-3", style.border].join(" ")}
+                >
+                  <TeamDot team={{ color: share.color, name: share.color }} size={12} />
+                  <span className={["text-body tabular-nums", index === 0 ? "text-fg-brand" : "text-fg-secondary"].join(" ")}>
+                    {share.label}
+                  </span>
                 </div>
               );
             })}
@@ -243,6 +242,7 @@ function PremiosTab({ season, month, meId }: { season: SeasonStats; month: numbe
 function HistoricoTab({ season, meId }: { season: SeasonStats; meId: string | null }) {
   const totals = historyTotals(season);
   const rows = historyTable(season);
+  const topRowId = rows[0]?.playerProfileId ?? null;
   const columns: Column<HistoryRow>[] = [
     {
       key: "name",
@@ -258,15 +258,34 @@ function HistoricoTab({ season, meId }: { season: SeasonStats; meId: string | nu
     },
     { key: "games", header: "Jogos", numeric: true, cell: (row) => row.games },
     { key: "wins", header: "Vit.", numeric: true, cell: (row) => row.wins },
-    { key: "goals", header: "Gols", numeric: true, cell: (row) => <span className="font-body-strong text-fg-brand">{row.goals}</span> },
+    {
+      key: "goals",
+      header: "Gols",
+      numeric: true,
+      cell: (row) => (
+        <span className={row.playerProfileId === topRowId ? "font-body-strong text-fg-brand" : "text-fg"}>{row.goals}</span>
+      ),
+    },
   ];
 
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-3 gap-2">
-        <StatCard value={totals.rounds} label="RODADAS" />
-        <StatCard value={totals.goals} label="GOLS" />
-        <StatCard value={totals.athletes} label="ATLETAS" />
+        {[
+          { label: "RODADAS", value: totals.rounds },
+          { label: "GOLS", value: totals.goals },
+          { label: "ATLETAS", value: totals.athletes },
+        ].map((stat, index) => (
+          <div
+            key={stat.label}
+            className="flex min-w-0 flex-col items-center gap-1 rounded-card border border-line-subtle bg-card p-3 text-center"
+          >
+            <span className={["font-display text-display-stat tabular-nums", index === 0 ? "text-fg-brand" : "text-fg"].join(" ")}>
+              {stat.value}
+            </span>
+            <span className="text-overline uppercase text-fg-muted">{stat.label}</span>
+          </div>
+        ))}
       </div>
 
       <Card className="flex flex-col gap-3">
@@ -407,6 +426,17 @@ function RankingsContent() {
         .sort((a, b) => b - a),
     [periods, year],
   );
+  // O período atual entra na lista mesmo sem rodada para o select nunca ficar sem opção selecionada.
+  const yearOptions = useMemo(() => {
+    const found = new Set(years);
+    if (year !== null) found.add(year);
+    return [...found].sort((a, b) => b - a);
+  }, [year, years]);
+  const monthOptions = useMemo(() => {
+    const found = new Set(months);
+    if (month !== null) found.add(month);
+    return [...found].sort((a, b) => b - a);
+  }, [month, months]);
 
   const meId = user?.playerProfileId ?? null;
   const timeZone = allSeason?.timeZoneId ?? season?.timeZoneId ?? group?.timeZoneId ?? "UTC";
@@ -417,6 +447,20 @@ function RankingsContent() {
 
   function selectTab(nextTab: RankingTabId) {
     navigate({ tab: nextTab, year: query.year, month: query.month });
+  }
+
+  function selectTabByKeyboard(event: KeyboardEvent<HTMLButtonElement>, currentTab: RankingTabId) {
+    const index = RANKING_TABS.findIndex((option) => option.id === currentTab);
+    let nextIndex = -1;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % RANKING_TABS.length;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + RANKING_TABS.length) % RANKING_TABS.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = RANKING_TABS.length - 1;
+    if (nextIndex < 0) return;
+    event.preventDefault();
+    const next = RANKING_TABS[nextIndex];
+    selectTab(next.id);
+    document.getElementById(`rankings-tab-${next.id}`)?.focus();
   }
 
   function selectYear(nextYear: number) {
@@ -443,48 +487,45 @@ function RankingsContent() {
         <header className="flex flex-col gap-3">
           <ScreenTitle title="RANKINGS" />
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <Overline>Mês</Overline>
-              {allLoading && !allSeason ? (
-                <p className="text-body text-fg-muted">Carregando meses…</p>
-              ) : months.length > 0 ? (
-                <ChipGroup label="Filtrar por mês">
-                  {months.map((option) => (
-                    <Chip key={option} active={month === option} onClick={() => selectMonth(option)}>
-                      {capitalize(monthName(option))}
-                    </Chip>
-                  ))}
-                </ChipGroup>
-              ) : (
-                <p className="text-body text-fg-muted">Sem meses com rodadas.</p>
-              )}
+          {tab !== "historico" && year !== null && month !== null ? (
+            <div className="grid grid-cols-2 gap-3">
+              <Select label="Mês" value={month} onChange={(event) => selectMonth(Number(event.target.value))}>
+                {monthOptions.map((option) => (
+                  <option key={option} value={option}>
+                    {capitalize(monthName(option))}
+                  </option>
+                ))}
+              </Select>
+              <Select label="Ano" value={year} onChange={(event) => selectYear(Number(event.target.value))}>
+                {yearOptions.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </Select>
             </div>
+          ) : null}
 
-            <div className="flex flex-col gap-2">
-              <Overline>Ano</Overline>
-              {allLoading && !allSeason ? (
-                <p className="text-body text-fg-muted">Carregando anos…</p>
-              ) : years.length > 0 ? (
-                <ChipGroup label="Filtrar por ano">
-                  {years.map((option) => (
-                    <Chip key={option} active={year === option} onClick={() => selectYear(option)}>
-                      {option}
-                    </Chip>
-                  ))}
-                </ChipGroup>
-              ) : (
-                <p className="text-body text-fg-muted">Sem anos com rodadas.</p>
-              )}
-            </div>
+          <div role="tablist" aria-label="Abas de ranking" className="flex flex-wrap gap-2">
+            {RANKING_TABS.map((option) => {
+              const active = tab === option.id;
+              return (
+                <Chip
+                  key={option.id}
+                  id={`rankings-tab-${option.id}`}
+                  role="tab"
+                  aria-selected={active}
+                  aria-pressed={undefined}
+                  tabIndex={active ? 0 : -1}
+                  active={active}
+                  onClick={() => selectTab(option.id)}
+                  onKeyDown={(event) => selectTabByKeyboard(event, option.id)}
+                >
+                  {option.label}
+                </Chip>
+              );
+            })}
           </div>
-
-          <TabRail
-            label="Abas de ranking"
-            value={tab}
-            onChange={selectTab}
-            tabs={RANKING_TABS.map((option) => ({ id: option.id, label: option.label }))}
-          />
         </header>
 
         {error ? (

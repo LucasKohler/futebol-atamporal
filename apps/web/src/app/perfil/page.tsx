@@ -8,7 +8,7 @@ import { AppShell } from "@/components/AppShell";
 import { Icon } from "@/components/icons/Icon";
 import { PushToggle } from "@/components/notifications/PushToggle";
 import { InstallAppBanner } from "@/components/pwa/InstallAppBanner";
-import { Button, Card, EmptyState, SkeletonCard, StatCard, StatusBadge } from "@/components/ui";
+import { Button, Card, EmptyState, RoleBadge, SkeletonCard, StatCard } from "@/components/ui";
 import { api, ApiError, SeasonStats } from "@/lib/api";
 import { canLogoutAfter, revocationMessage } from "@/lib/notifications";
 import { disablePushAndLogout } from "@/lib/push";
@@ -76,19 +76,12 @@ export default function PerfilPage() {
       <div className="flex flex-col gap-4">
         <section aria-label="Identidade" className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="break-words font-display text-display-hero uppercase italic text-fg">
+            <h1 className="break-words font-display text-display-screen uppercase italic text-fg">
               {playerDisplayName(user?.registeredName ?? history?.displayName, user?.nickname)}
             </h1>
             {user?.phone ? <p className="text-body tabular-nums text-fg-muted">{formatBr(user.phone)}</p> : null}
-            {user?.nickname ? (
-              <p className="text-caption text-fg-muted">Nome cadastrado: {user.registeredName}</p>
-            ) : null}
-            {/* A API só envia a nota para administradores. */}
-            {history?.skillRating != null ? (
-              <p className="text-label text-fg-muted">Nota de linha: {formatRating(history.skillRating)}</p>
-            ) : null}
           </div>
-          <StatusBadge tone="brand">{isGoalkeeper ? "Jogador · Goleiro" : "Jogador · Linha"}</StatusBadge>
+          <RoleBadge>{isGoalkeeper ? "Jogador · Goleiro" : "Jogador · Linha"}</RoleBadge>
         </section>
 
         <Card
@@ -124,12 +117,12 @@ export default function PerfilPage() {
               </p>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <StatCard value={mine ? mine.monthGoals : "—"} label={`Gols em ${monthLabel}`} />
-              <StatCard value={mine ? mine.yearGoals : "—"} label={`Gols em ${season.year}`} />
-              <StatCard value={mine ? mine.bestPlayer : "—"} label="Melhor jogador (mês)" />
-              <StatCard value={mine ? mine.bestGoalkeeper : "—"} label="Melhor goleiro (mês)" />
-              <StatCard value={mine ? mine.penaltySaves : "—"} label="Pênaltis defendidos" />
-              <StatCard value={mine ? mine.gamesWonOnPenalties : "—"} label="Vitórias nos pênaltis" />
+              <StatCard value={mine ? mine.monthGoals : "—"} label={`GOLS EM ${monthLabel.toUpperCase()}`} />
+              <StatCard value={mine ? mine.yearGoals : "—"} label={`GOLS EM ${season.year}`} />
+              <StatCard value={mine ? mine.bestPlayer : "—"} label="MELHOR JOGADOR (MÊS)" />
+              <StatCard value={mine ? mine.bestGoalkeeper : "—"} label="MELHOR GOLEIRO (MÊS)" />
+              <StatCard value={mine ? mine.penaltySaves : "—"} label="PÊNALTIS DEFENDIDOS" />
+              <StatCard value={mine ? mine.gamesWonOnPenalties : "—"} label="VITÓRIAS PÊNALTIS" />
             </div>
           </section>
         ) : null}

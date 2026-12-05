@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { asList } from "@/components/admin/collections";
 import { RowMenu } from "@/components/admin/RowMenu";
 import { inputClass } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
@@ -13,6 +14,7 @@ import {
   ConfirmDialog,
   EmptyState,
   Overline,
+  Select,
   SkeletonCard,
   StatCard,
   StatusBadge,
@@ -220,7 +222,7 @@ export function MatchFeesPanel({ groupId, timeZone }: { groupId: string; timeZon
     api
       .listMatches(groupId)
       .then((list) => {
-        const relevant = list.filter((m) => m.status !== "Draft" && m.status !== "Cancelled").sort((a, b) => b.startsAt.localeCompare(a.startsAt));
+        const relevant = asList(list).filter((m) => m.status !== "Draft" && m.status !== "Cancelled").sort((a, b) => b.startsAt.localeCompare(a.startsAt));
         setMatches(relevant);
         setMatchId((cur) => cur || relevant[0]?.id || "");
       })
@@ -230,8 +232,8 @@ export function MatchFeesPanel({ groupId, timeZone }: { groupId: string; timeZon
   const load = useCallback(async () => {
     if (!matchId) return;
     const [feeList, fineList] = await Promise.all([api.matchFees(groupId, matchId), api.matchFines(groupId, matchId)]);
-    setFees(feeList);
-    setFines(fineList);
+    setFees(asList(feeList));
+    setFines(asList(fineList));
   }, [groupId, matchId]);
 
   useEffect(() => {
@@ -330,18 +332,20 @@ export function MatchFeesPanel({ groupId, timeZone }: { groupId: string; timeZon
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1 sm:max-w-md">
-        <label htmlFor="rodada" className="text-label text-fg-secondary">
-          Rodada
-        </label>
-        <select id="rodada" className={`${inputClass} w-full`} value={matchId} onChange={(e) => setMatchId(e.target.value)}>
+      <div className="sm:max-w-md">
+        <Select
+          id="rodada"
+          label="Rodada"
+          value={matchId}
+          onChange={(e) => setMatchId(e.target.value)}
+        >
           {matches?.length === 0 ? <option value="">Nenhuma rodada</option> : null}
           {(matches ?? []).map((m) => (
             <option key={m.id} value={m.id}>
               {new Date(m.startsAt).toLocaleDateString("pt-BR", { timeZone })} · {m.title || "Partida"}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       {error ? (
@@ -443,14 +447,15 @@ export function MatchFeesPanel({ groupId, timeZone }: { groupId: string; timeZon
                 ? { pix: false, sync: false, markPaid: false, revertPending: false, exempt: false, confirmRefund: false }
                 : obligationActions(f.status, f.paymentSource, f.latestPix, Date.now());
               const busy = busyId === f.playerProfileId;
+              const hasMenu = actions.pix || actions.sync || actions.exempt || actions.revertPending;
               return (
                 <li
                   key={`fee-${f.playerProfileId}`}
                   data-pix-item={`d:${f.playerProfileId}`}
                   tabIndex={-1}
-                  className={`flex flex-col gap-2 border-b border-line-subtle p-4 last:border-0 ${f.status === "RefundPending" ? "bg-warning-bg/30" : ""}`}
+                  className={`border-b border-line-subtle p-4 last:border-0 ${f.status === "RefundPending" ? "bg-warning-bg/30" : ""}`}
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="break-words text-body-strong text-fg">{row.name}</p>
@@ -461,123 +466,124 @@ export function MatchFeesPanel({ groupId, timeZone }: { groupId: string; timeZon
                       <p className="text-caption tabular-nums text-fg-muted">
                         {formatMoney(f.amount)} · {pixSummaryText(f.latestPix, f.paymentSource, Date.now(), timeZone)}
                       </p>
+                      {f.status === "RefundPending" ? <p className="text-caption text-warning-strong">corrigido para ausente</p> : null}
+                      {f.dueAt && (f.status === "Pending" || f.status === "Overdue") ? (
+                        <p className={`text-caption ${f.status === "Overdue" ? "text-danger" : "text-fg-secondary"}`}>
+                          {f.status === "Overdue"
+                            ? `Venceu ${dueAtText(f.dueAt, timeZone).replace("até", "às")}`
+                            : `Pagamento ${dueAtText(f.dueAt, timeZone)}`}
+                        </p>
+                      ) : null}
+                      {notLaunched ? <p className="text-caption text-fg-secondary">A diária é lançada quando você fechar a rodada.</p> : null}
                     </div>
-                  </div>
 
-                  {f.dueAt && (f.status === "Pending" || f.status === "Overdue") ? (
-                    <p className={`text-caption ${f.status === "Overdue" ? "text-danger" : "text-fg-secondary"}`}>
-                      {f.status === "Overdue" ? `Venceu ${dueAtText(f.dueAt, timeZone).replace("até", "às")}` : `Pagamento ${dueAtText(f.dueAt, timeZone)}`}
-                    </p>
-                  ) : null}
-                  {notLaunched ? <p className="text-caption text-fg-secondary">A diária é lançada quando você fechar a rodada.</p> : null}
-                  {f.status === "RefundPending" ? (
-                    <p className="text-caption text-warning-strong">corrigido para ausente · Devolução pendente</p>
-                  ) : null}
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {actions.confirmRefund ? (
-                      <Button
-                        disabled={busy}
-                        onClick={() =>
-                          setConfirm({
-                            title: `Confirmar devolução para ${row.name}?`,
-                            message: `Você já devolveu ${formatMoney(f.amount)} para ${row.name}? A diária passa a "Devolvida".`,
-                            confirmLabel: "Sim, devolvi",
-                            run: () =>
+                    {actions.confirmRefund || actions.markPaid || hasMenu ? (
+                      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                        {actions.confirmRefund ? (
+                          <Button
+                            disabled={busy}
+                            onClick={() =>
+                              setConfirm({
+                                title: `Confirmar devolução para ${row.name}?`,
+                                message: `Você já devolveu ${formatMoney(f.amount)} para ${row.name}? A diária passa a "Devolvida".`,
+                                confirmLabel: "Sim, devolvi",
+                                run: () =>
+                                  act(
+                                    f.playerProfileId,
+                                    () => api.updateMatchFee(groupId, f.matchId, f.playerProfileId, { amount: f.amount, status: "Refunded" }),
+                                    `Devolução da diária de ${row.name} confirmada.`,
+                                  ),
+                              })
+                            }
+                          >
+                            Confirmar devolução
+                          </Button>
+                        ) : actions.markPaid ? (
+                          <Button
+                            variant="secondary"
+                            disabled={busy}
+                            onClick={() =>
                               act(
                                 f.playerProfileId,
-                                () => api.updateMatchFee(groupId, f.matchId, f.playerProfileId, { amount: f.amount, status: "Refunded" }),
-                                `Devolução da diária de ${row.name} confirmada.`,
-                              ),
-                          })
-                        }
-                      >
-                        Confirmar devolução
-                      </Button>
-                    ) : actions.markPaid ? (
-                      <Button
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() =>
-                          act(
-                            f.playerProfileId,
-                            () => api.updateMatchFee(groupId, f.matchId, f.playerProfileId, { amount: f.amount, status: "Paid" }),
-                            `Baixa manual da diária de ${row.name}.`,
-                          )
-                        }
-                      >
-                        Marcar pago
-                      </Button>
-                    ) : null}
+                                () => api.updateMatchFee(groupId, f.matchId, f.playerProfileId, { amount: f.amount, status: "Paid" }),
+                                `Baixa manual da diária de ${row.name}.`,
+                              )
+                            }
+                          >
+                            Marcar pago
+                          </Button>
+                        ) : null}
 
-                    {actions.pix || actions.sync || actions.exempt || actions.revertPending ? (
-                      <RowMenu label={`Mais ações da diária de ${row.name}`} disabled={busy}>
-                        {actions.pix ? (
-                          <Button
-                            variant="secondary"
-                            data-pix-trigger={`d:${f.playerProfileId}`}
-                            disabled={busy}
-                            onClick={() => {
-                              remember();
-                              openPix(f);
-                            }}
-                          >
-                            {actions.sync ? "Ver QR Code Pix" : "Gerar Pix"}
-                          </Button>
+                        {hasMenu ? (
+                          <RowMenu label={`Mais ações da diária de ${row.name}`} disabled={busy}>
+                            {actions.pix ? (
+                              <Button
+                                variant="secondary"
+                                data-pix-trigger={`d:${f.playerProfileId}`}
+                                disabled={busy}
+                                onClick={() => {
+                                  remember();
+                                  openPix(f);
+                                }}
+                              >
+                                {actions.sync ? "Ver QR Code Pix" : "Gerar Pix"}
+                              </Button>
+                            ) : null}
+                            {actions.sync && f.latestPix ? (
+                              <Button
+                                variant="secondary"
+                                disabled={busy}
+                                onClick={() => act(f.playerProfileId, () => api.verifyPix(f.latestPix!.id), `Pix de ${row.name} sincronizado com o Mercado Pago.`)}
+                              >
+                                Sincronizar com MP
+                              </Button>
+                            ) : null}
+                            {actions.exempt ? (
+                              <Button
+                                variant="ghost"
+                                disabled={busy}
+                                onClick={() =>
+                                  setConfirm({
+                                    title: `Isentar ${row.name} desta diária?`,
+                                    message: `A diária de ${formatMoney(f.amount)} deixa de ser cobrada.`,
+                                    confirmLabel: "Isentar",
+                                    run: () =>
+                                      act(
+                                        f.playerProfileId,
+                                        () => api.updateMatchFee(groupId, f.matchId, f.playerProfileId, { amount: f.amount, status: "Exempt" }),
+                                        `${row.name} isento da diária.`,
+                                      ),
+                                  })
+                                }
+                              >
+                                Isentar
+                              </Button>
+                            ) : null}
+                            {actions.revertPending ? (
+                              <Button
+                                variant="ghost"
+                                disabled={busy}
+                                onClick={() =>
+                                  setConfirm({
+                                    title: `Voltar a diária de ${row.name} para pendente?`,
+                                    message: "A baixa manual ou a isenção será desfeita.",
+                                    confirmLabel: "Voltar a pendente",
+                                    tone: "danger",
+                                    run: () =>
+                                      act(
+                                        f.playerProfileId,
+                                        () => api.updateMatchFee(groupId, f.matchId, f.playerProfileId, { amount: f.amount, status: "Pending" }),
+                                        `Diária de ${row.name} voltou a pendente.`,
+                                      ),
+                                  })
+                                }
+                              >
+                                {f.status === "Exempt" ? "Desfazer isenção" : "Desfazer baixa"}
+                              </Button>
+                            ) : null}
+                          </RowMenu>
                         ) : null}
-                        {actions.sync && f.latestPix ? (
-                          <Button
-                            variant="secondary"
-                            disabled={busy}
-                            onClick={() => act(f.playerProfileId, () => api.verifyPix(f.latestPix!.id), `Pix de ${row.name} sincronizado com o Mercado Pago.`)}
-                          >
-                            Sincronizar com MP
-                          </Button>
-                        ) : null}
-                        {actions.exempt ? (
-                          <Button
-                            variant="ghost"
-                            disabled={busy}
-                            onClick={() =>
-                              setConfirm({
-                                title: `Isentar ${row.name} desta diária?`,
-                                message: `A diária de ${formatMoney(f.amount)} deixa de ser cobrada.`,
-                                confirmLabel: "Isentar",
-                                run: () =>
-                                  act(
-                                    f.playerProfileId,
-                                    () => api.updateMatchFee(groupId, f.matchId, f.playerProfileId, { amount: f.amount, status: "Exempt" }),
-                                    `${row.name} isento da diária.`,
-                                  ),
-                              })
-                            }
-                          >
-                            Isentar
-                          </Button>
-                        ) : null}
-                        {actions.revertPending ? (
-                          <Button
-                            variant="ghost"
-                            disabled={busy}
-                            onClick={() =>
-                              setConfirm({
-                                title: `Voltar a diária de ${row.name} para pendente?`,
-                                message: "A baixa manual ou a isenção será desfeita.",
-                                confirmLabel: "Voltar a pendente",
-                                tone: "danger",
-                                run: () =>
-                                  act(
-                                    f.playerProfileId,
-                                    () => api.updateMatchFee(groupId, f.matchId, f.playerProfileId, { amount: f.amount, status: "Pending" }),
-                                    `Diária de ${row.name} voltou a pendente.`,
-                                  ),
-                              })
-                            }
-                          >
-                            {f.status === "Exempt" ? "Desfazer isenção" : "Desfazer baixa"}
-                          </Button>
-                        ) : null}
-                      </RowMenu>
+                      </div>
                     ) : null}
                   </div>
                 </li>
@@ -677,7 +683,12 @@ export function PixTransactionsPanel({ groupId, timeZone, onGateway }: { groupId
 
   const load = useCallback(async () => {
     const d = await api.pixOverview(groupId, filter === "all" ? {} : { status: filter });
-    setData(d);
+    if (!d) {
+      setData(null);
+      setError("Não foi possível carregar as transações Pix.");
+      return;
+    }
+    setData({ ...d, charges: asList(d.charges) });
     onGateway?.(d.gateway);
   }, [groupId, filter, onGateway]);
 
