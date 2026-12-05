@@ -6,8 +6,9 @@ import { TabRail } from "@/components/TabRail";
 export type AdminTab<T extends string> = { id: T; label: string; badge?: ReactNode };
 
 /**
- * Abas acessíveis (padrão WAI-ARIA): setas esquerda/direita, Home e End movem o foco e ativam a aba.
- * Renderiza só o painel ativo.
+ * Abas segmentadas (padrão WAI-ARIA): setas esquerda/direita, Home e End movem o foco e ativam a aba.
+ * Renderiza só o painel ativo. Fica só onde o Stitch mostra o segmentado (Súmula: Ao vivo / Checagem / Fim);
+ * a navegação entre módulos do admin usa os chips de `AdminModuleNav`, dentro de `AdminShell`.
  */
 export function AdminTabs<T extends string>({
   label,
