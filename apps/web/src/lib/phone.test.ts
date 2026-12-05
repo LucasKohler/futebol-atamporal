@@ -4,6 +4,8 @@ import { formatPhone } from "./phone";
 describe("formatPhone", () => {
   it("Celular no Elenco: 11999991012 vira (11) 99999-1012", () => {
     expect(formatPhone("11999991012")).toBe("(11) 99999-1012");
+    expect(formatPhone("11999991012", "compact")).toBe("11 99999-1012");
+    expect(formatPhone("1199999999", "compact")).toBe("11 9999-9999");
   });
 
   it("celular de 11 dígitos usa a máscara (11) 98888-0000", () => {

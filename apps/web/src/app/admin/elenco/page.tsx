@@ -145,7 +145,7 @@ export default function ElencoPage() {
                             <h2 id={nameId} className="break-words text-body-strong text-fg">
                               {name}
                             </h2>
-                            <span className="text-caption tabular-nums text-fg-muted">{formatPhone(p.phone)}</span>
+                            <span className="text-caption tabular-nums text-fg-muted">{formatPhone(p.phone, "compact")}</span>
                           </div>
                           <div className="flex flex-wrap gap-1.5">
                             <StatusBadge tone="brand">Linha {formatRating(p.lineRating)}</StatusBadge>
