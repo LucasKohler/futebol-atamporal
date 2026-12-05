@@ -1,0 +1,27 @@
+# Notas de orquestração: testes-integracao-jornadas-aplicacao
+Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
+Próxima tarefa: 1.2 executor da suíte integrada
+
+## Decisões (com o porquê)
+- Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.
+- Orquestração no Orca com workers DeepSeek em worktrees filhos. Cinco tarefas delegáveis: 2.2, 2.5, 3.1, 3.3, 4.3. As demais ficam com Codex pelo contrato, arquitetura, autenticação, concorrência, dinheiro ou integração espalhada.
+- Não iniciar workers antes do executor e fixtures da suíte: os validadores das tarefas dependem das tarefas 1.2–1.4. Não rodar workers simultâneos que editem `coverage.md`.
+- A suíte integrada usa web + API reais e SQLite exclusivo; Pix/push nos simuladores. `page.route('**/api/**')` fica apenas na suíte de apresentação.
+- 1.1 aceita: matriz com 132 cenários das 14 specs e 4 invariantes de domínio, mais mapa de rotas, controllers e testes de API. As linhas começam como Planejado/Apresentação; só mudam para Validado após execução real.
+
+## Preferências e correções do Lucas
+- Confirmou integração web + API + banco de teste com dados fictícios.
+- Pediu pull da `main`; feito por fast-forward até `e90ced6` antes da aplicação.
+
+## Tentativas rejeitadas (tarefa: motivo)
+- Nenhuma.
+
+## Pendências e dúvidas abertas
+- `dotnet` local é 9.0.101; Docker 29.9.3 está disponível. Usar container SDK 10 para validações da API.
+- A matriz precisa apontar divergências entre o PRD histórico e `openspec/specs/` sem adotar expectativa antiga.
+
+## Workers em andamento (dispatch: tarefa)
+- Nenhum.
+
+## Tarefas criadas no Run (a iniciar após 1.2–1.4)
+- 2.2: task_e7dfc7f3ecfe; 2.5: task_4c6098a73534; 3.1: task_de0bf4dda5fe; 3.3: task_753ed1fbd8b4; 4.3: task_4083f8ea0e5c.
