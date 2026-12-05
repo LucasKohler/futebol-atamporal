@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let pathname = "/";
-vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+const router = { push: vi.fn(), replace: vi.fn(), back: vi.fn() };
+vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () => router }));
 vi.mock("@/lib/useSession", () => ({
   useSession: () => ({
     user: { id: "u1", displayName: "Lucas 7", memberships: [] },
@@ -14,14 +16,28 @@ vi.mock("@/lib/useSession", () => ({
 }));
 vi.mock("@/components/notifications/NotificationBell", () => ({ NotificationBell: () => <button type="button">Avisos</button> }));
 vi.mock("@/components/pwa/InstallAppBanner", () => ({ InstallAppBanner: () => null }));
-vi.mock("@/lib/api", () => ({ api: { readNotification: vi.fn() } }));
+vi.mock("@/lib/api", () => ({ api: { readNotification: vi.fn(() => Promise.resolve()) } }));
 
+import { api } from "@/lib/api";
 import { AppShell } from "./AppShell";
+
+/** Testa o voltar com e sem histórico do app (jsdom começa com length 1). */
+function setHistoryLength(length: number) {
+  Object.defineProperty(window.history, "length", { configurable: true, get: () => length });
+}
 
 beforeEach(() => {
   pathname = "/";
+  router.push.mockClear();
+  router.replace.mockClear();
+  router.back.mockClear();
+  vi.mocked(api.readNotification).mockClear();
 });
-afterEach(cleanup);
+afterEach(() => {
+  delete (window.history as unknown as Record<string, unknown>).length;
+  window.history.replaceState(null, "", "/");
+  cleanup();
+});
 
 describe("AppShell (app-navigation)", () => {
   it("cabeçalho com avatar de iniciais, logotipo e sino", () => {
@@ -29,6 +45,20 @@ describe("AppShell (app-navigation)", () => {
     expect(screen.getByRole("link", { name: "Perfil de Lucas 7" }).textContent).toBe("L7");
     expect(screen.getByRole("link", { name: /Futebol\s*Atemporal/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Avisos" })).toBeTruthy();
+  });
+
+  it("Logotipo à esquerda: logo logo após o avatar, sino na outra ponta", () => {
+    render(<AppShell>x</AppShell>);
+    const header = screen.getByRole("banner");
+    const brand = header.querySelector<HTMLElement>("[data-shell-brand]")!;
+    const avatar = screen.getByRole("link", { name: "Perfil de Lucas 7" });
+    const logo = screen.getByRole("link", { name: /Futebol\s*Atemporal/i });
+    // O grupo da marca é o primeiro filho da linha (início do cabeçalho) e começa pelo avatar.
+    expect(brand.parentElement?.firstElementChild).toBe(brand);
+    expect(brand.firstElementChild).toBe(avatar);
+    expect(brand.lastElementChild).toBe(logo);
+    // O sino é o último item da linha: empurra a marca para a esquerda em vez de centralizá-la.
+    expect(brand.parentElement?.lastElementChild?.textContent).toBe("Avisos");
   });
 
   it("4 itens; só o ativo tem aria-current e a cápsula vai até ele", () => {
@@ -49,6 +79,14 @@ describe("AppShell (app-navigation)", () => {
     expect(current?.textContent).toBe("Partida");
   });
 
+  it("Central do admin ativa Partida e Início não tem aria-current", () => {
+    pathname = "/admin";
+    render(<AppShell>x</AppShell>);
+    const nav = screen.getByRole("navigation", { name: "Principal" });
+    expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe("Partida");
+    expect(Array.from(nav.querySelectorAll("a")).find((a) => a.textContent === "Início")?.getAttribute("aria-current")).toBeNull();
+  });
+
   it("faixa offline aparece e some com a conexão", () => {
     render(<AppShell>x</AppShell>);
     expect(screen.queryByText(/Sem conexão/)).toBeNull();
@@ -62,5 +100,61 @@ describe("AppShell (app-navigation)", () => {
       window.dispatchEvent(new Event("online"));
     });
     expect(screen.queryByText(/Sem conexão/)).toBeNull();
+  });
+});
+
+describe("AppShell modo subpage (app-navigation)", () => {
+  it("Sem barra inferior: só o cabeçalho de voltar, título e slot à direita", () => {
+    render(
+      <AppShell variant="subpage" title="Avisos" backHref="/admin" right={<button type="button">Marcar lidas</button>}>
+        conteúdo
+      </AppShell>,
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "Avisos" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Voltar" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Marcar lidas" })).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "Principal" })).toBeNull();
+    // Sem o cabeçalho do app: nada de avatar, logotipo ou sino.
+    expect(screen.queryByRole("link", { name: /Perfil de/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Futebol\s*Atemporal/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Avisos" })).toBeNull();
+    expect(screen.getByText("conteúdo")).toBeTruthy();
+  });
+
+  it("Voltar da subpágina usa o histórico do app quando existe", async () => {
+    setHistoryLength(2);
+    render(<AppShell variant="subpage" title="Reordenar fila" backHref="/admin/fila">x</AppShell>);
+    await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("Voltar da subpágina cai na rota pai sem histórico (link direto ou push)", async () => {
+    setHistoryLength(1);
+    render(<AppShell variant="subpage" title="Reordenar fila" backHref="/admin/fila">x</AppShell>);
+    await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(router.replace).toHaveBeenCalledWith("/admin/fila");
+    expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it("mantém o banner offline no modo subpage", () => {
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+    render(<AppShell variant="subpage" title="Avisos">x</AppShell>);
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+    });
+    expect(screen.getByText(/Sem conexão/)).toBeTruthy();
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true });
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+  });
+
+  it("mantém o tratamento de ?n= no modo subpage", async () => {
+    const id = "123e4567-e89b-12d3-a456-426614174000";
+    window.history.replaceState(null, "", `/avisos?n=${id}`);
+    render(<AppShell variant="subpage" title="Avisos">x</AppShell>);
+    await waitFor(() => expect(api.readNotification).toHaveBeenCalledWith(id));
+    expect(window.location.search).toBe("");
   });
 });

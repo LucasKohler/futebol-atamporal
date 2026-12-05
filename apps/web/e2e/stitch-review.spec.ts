@@ -287,7 +287,14 @@ const SCREENS: Screen[] = [
 /** Esconde o selo do next dev (não faz parte do produto) e espera fontes/animações assentarem. */
 async function settle(page: Page) {
   await page
-    .addStyleTag({ content: "nextjs-portal { display: none !important; }" })
+    .addStyleTag({
+      content: `
+        nextjs-portal { display: none !important; }
+        /* Na captura fullPage a barra inferior fixa sairia no meio da imagem: no documento inteiro
+           (viewport = página) ela fica no fim, logo depois do conteúdo. Só para a captura. */
+        nav[aria-label="Principal"] { position: static !important; }
+      `,
+    })
     .catch(() => undefined);
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(700);
