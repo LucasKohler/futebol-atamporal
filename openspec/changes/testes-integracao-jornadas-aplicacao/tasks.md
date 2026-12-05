@@ -17,7 +17,7 @@
 
 ## 3. Sorteio, dia de jogo e histórico
 
-- [ ] 3.1 [opencode] Implementar cenário de sorteio de três cores e persistência. REF: `design.md` (Decisão 3), `openspec/specs/team-colors/spec.md` e `apps/api/tests/FutebolAtemporal.Api.Tests/ThreeColorDrawApiTests.cs`; ALVOS: `apps/web/e2e/integration/draw.spec.ts` e `coverage.md`; VALIDADOR: comando Playwright `integration`, com mesmo sorteio após recarga.
+- [x] 3.1 [opencode] Implementar cenário de sorteio de três cores e persistência. REF: `design.md` (Decisão 3), `openspec/specs/team-colors/spec.md` e `apps/api/tests/FutebolAtemporal.Api.Tests/ThreeColorDrawApiTests.cs`; ALVOS: `apps/web/e2e/integration/draw.spec.ts` e `coverage.md`; VALIDADOR: comando Playwright `integration`, com mesmo sorteio após recarga.
 - [ ] 3.2 [opencode] Escrever cenários de ações administrativas no dia de jogo, presença, súmula e fechamento, inclusive transição inválida e usuário sem papel. Verificar: placar, presença e fechamento aparecem após recarga e nas consultas da API. REF: `apps/web/e2e/integration/fixtures.ts` (1.3) e `apps/web/e2e/integration/group-profile.spec.ts` (2.2); ALVOS: `apps/web/e2e/integration/matchday.spec.ts` e `apps/web/e2e/integration/coverage.md`; VALIDADOR: `npm --prefix apps/web run test:integration`.
 - [ ] 3.3 [opencode] Implementar cenários de rankings e histórico a partir de partida concluída e estado vazio. REF: `design.md` (Decisão 3), `openspec/specs/rankings-ui/spec.md` e `apps/api/tests/FutebolAtemporal.Api.Tests/RoundResultApiTests.cs`; ALVOS: `apps/web/e2e/integration/rankings-history.spec.ts` e `coverage.md`; VALIDADOR: comando Playwright `integration`, com resultado derivado da partida executada.
 

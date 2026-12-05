@@ -1,6 +1,6 @@
 ﻿# Notas de orquestração: testes-integracao-jornadas-aplicacao
 Sessão 1 | Codex | 2026-12-04 | ADE: Orca run_483e68f34e28 | branch: LucasKohler/feat/aplication-simulation-test
-Estado: 2.5 aceita após 59/59 testes sem skips. Próxima: 3.1 sorteio.
+Estado: 3.1 aceita com 2/2 no filtro sorteio. Próxima: 3.2 dia de jogo e fechamento.
 
 ## Decisões (com o porquê)
 - Aplicação autorizada pelo Lucas após revisão da proposta; a linha de aprovação prévia em `tasks.md` foi atualizada.

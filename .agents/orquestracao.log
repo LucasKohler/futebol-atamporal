@@ -73,3 +73,4 @@
 2026-12-05 | 2.5 Home e navegação | rejeitada | ok (filtro Home e navegação, 18/18) | dependência de ordem na suíte completa e promoção na Home não exercitada | 1 | ctx_ad3b436fa34a | Codex
 2026-12-05 | 2.5 Home e navegação | rejeitada | não rodou (gate de revisão de isolamento) | cenário altera fixture alheia e Hero depende da ordem | 2 | ctx_4ae92719b76c | Codex
 2026-12-05 | 2.5 Home e navegação | aceita | ok (npm --prefix apps/web run test:integration, 59/59 sem skips; typecheck) | - | 3 | ctx_f35cc1a538e2 | Codex
+2026-12-05 | 3.1 sorteio | aceita | ok (npm --prefix apps/web run test:integration -- --grep sorteio, 2/2) | - | 1 | ctx_4602c59e3b9f | Codex

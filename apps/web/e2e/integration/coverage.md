@@ -1,6 +1,6 @@
 ﻿# Matriz de cobertura das jornadas
 
-Contrato vigente: `openspec/specs/` em `e90ced6` e implementação atual. Cada ID de spec abaixo corresponde a um Scenario de uma spec; as linhas `INT-ACCESS-*` (task 2.1), `INT-OPENINGS-*` (task 2.3), `INT-WAITLIST-*` (task 2.4), `INT-HOME-*`/`INT-HOME-ADMIN-*` (task 2.5) e `DOM-*` (regras de domínio) têm fonte própria indicada na seção. `Planejado` não significa coberto; o status muda para `Validado` somente após o teste passar contra web + API + SQLite reais. Para cenários sem interface, a coluna Teste deve apontar o teste de API existente e o status `API validado`. Respostas forjadas com `page.route` não contam.
+Contrato vigente: `openspec/specs/` em `e90ced6` e implementação atual. Cada ID de spec abaixo corresponde a um Scenario de uma spec; as linhas `INT-ACCESS-*` (task 2.1), `INT-OPENINGS-*` (task 2.3), `INT-WAITLIST-*` (task 2.4), `INT-HOME-*`/`INT-HOME-ADMIN-*` (task 2.5), `INT-DRAW-*` (task 3.1) e `DOM-*` (regras de domínio) têm fonte própria indicada na seção. `Planejado` não significa coberto; o status muda para `Validado` somente após o teste passar contra web + API + SQLite reais. Para cenários sem interface, a coluna Teste deve apontar o teste de API existente e o status `API validado`. Respostas forjadas com `page.route` não contam.
 
 ## Inventário das superfícies
 
@@ -251,12 +251,20 @@ Validação executada em 2026-12-05: `npm --prefix apps/web run test:integration
 
 | ID | Requirement | Variação | Papel | Condição inicial e ação (WHEN) | Resultado esperado (THEN) | Teste/justificativa | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| TEAM-COLORS-01 | Cores do sorteio | Sorteio novo | Jogador e Admin | o admin sorteia 3 times | os times retornados pela API se chamam Laranja, Preto e Verde | `draw.spec.ts` | Planejado |
+| TEAM-COLORS-01 | Cores do sorteio | Sorteio novo | Jogador e Admin | o admin sorteia 3 times | os times retornados pela API se chamam Laranja, Preto e Verde | `draw.spec.ts` (INT-DRAW-01: sorteio pela web com semente e mesma escalação após recarga) | Validado |
 | TEAM-COLORS-02 | Migração do histórico | Ranking de cores após migração | Jogador e Admin | existem rodadas antigas vencidas por "Vermelho" e a migração roda | o ranking de cores soma essas vitórias em "Laranja" e não existe linha "Vermelho" | `draw.spec.ts` | Planejado |
 | TEAM-COLORS-03 | Migração do histórico | Migração idempotente | Jogador e Admin | a migração roda duas vezes | o resultado é igual ao de uma execução | API: localizar/confirmar teste de integração existente | Planejado |
 | TEAM-COLORS-04 | Compatibilidade de leitura | Linha legada não migrada | Jogador e Admin | um time está salvo com o nome "Vermelho" | o sorteio, a súmula e a temporada retornam a cor "Laranja" para ele | API: localizar/confirmar teste de integração existente | Planejado |
 | TEAM-COLORS-05 | Apresentação das cores | Time Preto visível no fundo escuro | Jogador e Admin | o time Preto é exibido sobre `surface` | o marcador tem contorno claro visível e o texto "Preto" | `draw.spec.ts` | Planejado |
 | TEAM-COLORS-06 | Apresentação das cores | Sorteio legado | Jogador e Admin | a rodada tem times "Time A" e "Time B" sem cor | os times aparecem com marcador neutro e o nome original | `draw.spec.ts` | Planejado |
+
+#### Jornadas integradas de sorteio (task 3.1)
+
+| ID | Jornada | Ação (WHEN) | Resultado esperado (THEN) | Teste/limite | Status |
+| --- | --- | --- | --- | --- | --- |
+| INT-DRAW-01 | Sorteio de três cores e persistência | o admin abre `/admin/sorteio` com 9 confirmados (3 goleiros com nota), digita a semente e toca "Sortear times"; depois toca "Confirmar escalação" e recarrega a tela | a API real retorna Laranja, Preto e Verde nessa ordem, com um goleiro por time e `algorithmVersion` `3cores-v1`; a tela mostra os três times com os mesmos jogadores depois de cada recarga; a confirmação mantém id, semente e composição e leva a partida a `Drawn` | `draw.spec.ts` | Validado |
+
+Validação da task 3.1 executada em 2026-12-05: `npm --prefix apps/web run test:integration -- --grep "sorteio"` passou com 2 testes verdes, sem skips — `INT-DRAW-01` e `APP-NAVIGATION-04`, que também contém "sorteio" no título por abrir `/admin/sorteio`. O cenário usa web + API reais e SQLite de teste, sem `page.route` em `/api/*`: prepara 9 jogadores, 3 notas de goleiro e uma partida 20 minutos à frente pelas APIs existentes, sorteia e confirma pela web e compara semente, cores, id e composição da API antes e depois das recargas. Isolamento: o teste fotografa as partidas ativas, cancela no `finally` somente a partida que criou e confere o conjunto ativo final; a suíte roda em SQLite e não comprova paridade com PostgreSQL.
 
 ### ui-design-system
 
