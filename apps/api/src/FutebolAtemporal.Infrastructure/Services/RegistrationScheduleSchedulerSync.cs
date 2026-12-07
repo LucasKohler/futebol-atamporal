@@ -174,17 +174,22 @@ public sealed class CloudSchedulerJobClient(
     {
         var body = JsonSerializer.Serialize(new { schedule = cron });
         using var response = await SendAsync(
-            HttpMethod.Patch, $"{options.JobUrl}?updateMask=schedule", body, ct);
+            HttpMethod.Patch,
+            $"{options.JobUrl}?updateMask=schedule&fields=name,state,schedule",
+            body,
+            ct);
     }
 
     public async Task PauseAsync(CancellationToken ct)
     {
-        using var response = await SendAsync(HttpMethod.Post, $"{options.JobUrl}:pause", json: null, ct: ct);
+        using var response = await SendAsync(
+            HttpMethod.Post, $"{options.JobUrl}:pause?fields=name,state,schedule", json: null, ct: ct);
     }
 
     public async Task ResumeAsync(CancellationToken ct)
     {
-        using var response = await SendAsync(HttpMethod.Post, $"{options.JobUrl}:resume", json: null, ct: ct);
+        using var response = await SendAsync(
+            HttpMethod.Post, $"{options.JobUrl}:resume?fields=name,state,schedule", json: null, ct: ct);
     }
 
     private async Task<HttpResponseMessage> SendAsync(
@@ -233,20 +238,15 @@ public sealed record SchedulerSyncResult(bool Pending, string? Code)
     public static readonly SchedulerSyncResult PendingSync = new(true, SchedulerSyncDto.SyncFailedCode);
 }
 
-/// <summary>Valor produzido pela mutação e o resultado da reconciliação feita sob a mesma trava.</summary>
-public sealed record SerializedReconciliation<T>(T Value, SchedulerSyncResult Sync);
-
 public interface IRegistrationScheduleSchedulerSynchronizer
 {
     /// <summary>
-    /// Executa a mutação da agenda e a reconciliação do job sob a trava por instalação. No PostgreSQL a
-    /// trava é de transação (<c>pg_advisory_xact_lock</c>), compatível com o pooler; nos demais bancos um
-    /// portão local do processo mantém a mesma serialização. O destino é calculado do estado relido aqui.
+    /// Reconcilia o job único a partir da agenda já persistida e confirmada. A gravação da agenda não
+    /// participa desta transação: no PostgreSQL a serialização usa uma transação própria com
+    /// <c>pg_advisory_xact_lock</c> e a projeção AsNoTracking relê o estado confirmado depois da trava;
+    /// nos demais bancos um portão local do processo faz o mesmo papel. Não abre transação nem varre
+    /// grupos quando o Scheduler não está configurado.
     /// </summary>
-    Task<SerializedReconciliation<T>> RunSerializedAsync<T>(
-        Func<Task<T>> persist, CancellationToken ct = default);
-
-    /// <summary>Reconcilia sem mutação de agenda (fim do ciclo, término/cancelamento, janelas).</summary>
     Task<SchedulerSyncResult> ReconcileAsync(CancellationToken ct = default);
 
     /// <summary>Lê a pendência persistida (qualquer grupo) para o contrato da agenda.</summary>
@@ -255,8 +255,9 @@ public interface IRegistrationScheduleSchedulerSynchronizer
 
 /// <summary>
 /// deploy-custo-zero 2.3: mantém o job único do Cloud Scheduler alinhado à próxima janela efetiva. A agenda
-/// salva é preservada mesmo quando o Scheduler falha; a pendência fica registrada nas configurações do grupo
-/// e a repetição do salvamento ou de uma chamada agendada reaplica o estado confirmado de forma idempotente.
+/// salva é confirmada antes da chamada externa; a reconciliação é uma transação separada, então uma falha
+/// ou rollback dela não desfaz a agenda. A pendência fica registrada nas configurações do grupo e a
+/// repetição do salvamento ou de uma chamada agendada reaplica o estado confirmado de forma idempotente.
 /// </summary>
 public sealed class RegistrationScheduleSchedulerSynchronizer(
     AppDbContext db,
@@ -270,26 +271,24 @@ public sealed class RegistrationScheduleSchedulerSynchronizer(
     public const string AdvisoryLockSql =
         "SELECT pg_advisory_xact_lock(hashtext('futebol-atemporal:registration-schedule'))";
 
+    /// <summary>
+    /// Fallback apenas para provedores sem trava de transação compartilhável (SQLite/dev). No PostgreSQL
+    /// a serialização entre processos é exclusivamente a trava de transação, para não mascarar o pooler.
+    /// </summary>
     private static readonly SemaphoreSlim LocalGate = new(1, 1);
 
-    public async Task<SerializedReconciliation<T>> RunSerializedAsync<T>(
-        Func<Task<T>> persist, CancellationToken ct = default)
+    public async Task<SchedulerSyncResult> ReconcileAsync(CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(persist);
+        // Caminho local sem Scheduler: nenhuma transação nem varredura de grupos.
+        if (!options.IsConfigured) return SchedulerSyncResult.Synced;
+
+        if (db.Database.IsNpgsql())
+            return await ReconcileInTransactionAsync(ct);
 
         await LocalGate.WaitAsync(ct);
         try
         {
-            // Transação única: no PostgreSQL a trava de transação serializa instâncias diferentes; nos
-            // demais provedores o portão local garante a ordem e a transação mantém o estado coerente.
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            if (db.Database.IsNpgsql())
-                await db.Database.ExecuteSqlRawAsync(AdvisoryLockSql, ct);
-
-            var value = await persist();
-            var sync = await ReconcileCoreAsync(ct);
-            await transaction.CommitAsync(ct);
-            return new SerializedReconciliation<T>(value, sync);
+            return await ReconcileInTransactionAsync(ct);
         }
         finally
         {
@@ -297,14 +296,11 @@ public sealed class RegistrationScheduleSchedulerSynchronizer(
         }
     }
 
-    public async Task<SchedulerSyncResult> ReconcileAsync(CancellationToken ct = default)
-    {
-        var serialized = await RunSerializedAsync(() => Task.FromResult(true), ct);
-        return serialized.Sync;
-    }
-
     public async Task<SchedulerSyncDto> ReadStatusAsync(CancellationToken ct = default)
     {
+        // Em dev/sem Scheduler a pendência não é coletada nem varrida.
+        if (!options.IsConfigured) return new SchedulerSyncDto(false, null);
+
         var settings = await db.FootballGroups.AsNoTracking()
             .Select(group => group.SettingsJson)
             .ToListAsync(ct);
@@ -318,15 +314,20 @@ public sealed class RegistrationScheduleSchedulerSynchronizer(
         return new SchedulerSyncDto(false, null);
     }
 
+    private async Task<SchedulerSyncResult> ReconcileInTransactionAsync(CancellationToken ct)
+    {
+        // Transação separada da gravação da agenda: um rollback daqui nunca desfaz o cron já aplicado.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (db.Database.IsNpgsql())
+            await db.Database.ExecuteSqlRawAsync(AdvisoryLockSql, ct);
+
+        var sync = await ReconcileCoreAsync(ct);
+        await transaction.CommitAsync(ct);
+        return sync;
+    }
+
     private async Task<SchedulerSyncResult> ReconcileCoreAsync(CancellationToken ct)
     {
-        if (!options.IsConfigured)
-        {
-            // Integração desligada em desenvolvimento local: não há job a confirmar.
-            await ClearPendingAsync(ct);
-            return SchedulerSyncResult.Synced;
-        }
-
         try
         {
             var target = await projection.NextAsync(ct);

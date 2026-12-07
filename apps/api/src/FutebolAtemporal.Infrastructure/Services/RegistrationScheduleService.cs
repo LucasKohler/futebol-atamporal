@@ -54,31 +54,30 @@ public sealed class RegistrationScheduleService(
         };
         RegistrationSchedulePolicy.Validate(schedule);
 
-        // A agenda é gravada e o job é reconciliado na mesma seção serializada por instalação: duas
-        // edições concorrentes não intercalam a confirmação externa e a última agenda salva vence.
-        var serialized = await schedulerSync.RunSerializedAsync<RegistrationScheduleDto>(async () =>
+        var group = await db.FootballGroups.FirstAsync(g => g.Id == groupId, ct);
+        var settings = GroupSettings.Parse(group.SettingsJson);
+        var fine = new CancellationFineSettings
         {
-            var group = await db.FootballGroups.FirstAsync(g => g.Id == groupId, ct);
-            var settings = GroupSettings.Parse(group.SettingsJson);
-            var fine = new CancellationFineSettings
-            {
-                Enabled = request.CancellationFineEnabled,
-                DeadlineTime = request.CancellationFineDeadline?.Trim() ?? settings.CancellationFine.DeadlineTime,
-                Amount = request.CancellationFineAmount ?? settings.CancellationFine.Amount,
-            };
-            CancellationFinePolicy.Validate(fine);
-            settings.RegistrationSchedule = schedule;
-            settings.AutoPromoteWaitlist = request.AutoPromoteWaitlist;
-            settings.CancellationFine = fine;
-            group.SettingsJson = settings.ToJson();
-            await db.SaveChangesAsync(ct);
-            return ToDto(group, settings);
-        }, ct);
-
-        return serialized.Value with
-        {
-            SchedulerSync = new SchedulerSyncDto(serialized.Sync.Pending, serialized.Sync.Code),
+            Enabled = request.CancellationFineEnabled,
+            DeadlineTime = request.CancellationFineDeadline?.Trim() ?? settings.CancellationFine.DeadlineTime,
+            Amount = request.CancellationFineAmount ?? settings.CancellationFine.Amount,
         };
+        CancellationFinePolicy.Validate(fine);
+        settings.RegistrationSchedule = schedule;
+        settings.AutoPromoteWaitlist = request.AutoPromoteWaitlist;
+        settings.CancellationFine = fine;
+        group.SettingsJson = settings.ToJson();
+
+        // A agenda é confirmada antes de qualquer chamada externa. A reconciliação seguinte usa uma
+        // transação separada; um rollback dela não pode desfazer o cron aplicado nem a agenda salva.
+        await db.SaveChangesAsync(ct);
+
+        // A projeção e a pendência devem reler o estado confirmado, não o cache do escopo: uma edição
+        // concorrente pode ter gravado uma agenda mais nova enquanto esta chamada ainda estava aberta.
+        db.ChangeTracker.Clear();
+
+        var sync = await schedulerSync.ReconcileAsync(ct);
+        return ToDto(group, settings, new SchedulerSyncDto(sync.Pending, sync.Code));
     }
 
     public async Task<Guid?> EnsureNextMatchAsync(Guid groupId, CancellationToken ct = default)
