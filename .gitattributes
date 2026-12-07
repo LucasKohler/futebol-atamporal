@@ -5,3 +5,4 @@
 # O checkout precisa manter LF mesmo com core.autocrlf=true.
 *.sh text eol=lf
 infra/tests/fixtures/**/bin/* text eol=lf
+infra/tests/fixtures/provision/claims/*.claims text eol=lf
