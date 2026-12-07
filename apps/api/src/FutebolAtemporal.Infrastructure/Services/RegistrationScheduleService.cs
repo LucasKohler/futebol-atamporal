@@ -230,28 +230,16 @@ public sealed class RegistrationScheduleService(
 
         for (var attempt = 1; ; attempt++)
         {
-            // Releitura do estado confirmado no banco (não do cache do escopo): status e janelas podem ter
-            // mudado desde a consulta inicial, e uma execução concorrente pode já ter gravado o marcador.
-            var confirmed = await db.Matches.AsNoTracking()
-                .Where(m => m.Id == matchId)
-                .Select(m => new
-                {
-                    m.Status,
-                    m.MonthlyRegistrationOpensAt,
-                    m.CasualRegistrationOpensAt,
-                    m.MonthlyOpenNotifiedAt,
-                    m.CasualOpenNotifiedAt
-                })
-                .FirstOrDefaultAsync(ct);
-            if (confirmed is null || confirmed.Status != MatchStatus.RegistrationOpen) return 0;
-
-            var monthlyDue = confirmed.MonthlyOpenNotifiedAt is null && confirmed.MonthlyRegistrationOpensAt <= now;
-            var casualDue = confirmed.CasualOpenNotifiedAt is null && confirmed.CasualRegistrationOpensAt <= now;
-            if (!monthlyDue && !casualDue) return 0;
-
-            // Rastreada só para gravar o marcador no mesmo SaveChanges do aviso.
+            // A entidade rastreada é a fonte única da elegibilidade e dos carimbos: a versão que entra no
+            // UPDATE do SaveChanges é exatamente a que foi lida aqui. Se outra requisição fechar/cancelar a
+            // partida ou adiar a janela depois desta leitura, o token de concorrência falha e a repetição
+            // relê o estado confirmado — nunca se enfileira aviso para partida fechada ou janela futura.
             var match = await db.Matches.FirstOrDefaultAsync(m => m.Id == matchId, ct);
-            if (match is null) return 0;
+            if (match is null || match.Status != MatchStatus.RegistrationOpen) return 0;
+
+            var monthlyDue = match.MonthlyOpenNotifiedAt is null && match.MonthlyRegistrationOpensAt <= now;
+            var casualDue = match.CasualOpenNotifiedAt is null && match.CasualRegistrationOpensAt <= now;
+            if (!monthlyDue && !casualDue) return 0;
 
             // Audiência e elegibilidade relidas agora, na hora de avisar.
             var (monthlyUsers, casualUsers) = await AudienceAsync(match.GroupId, now, ct);
