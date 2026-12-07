@@ -148,3 +148,7 @@
 2026-12-07 | 4.2 provisionamento | rejeitada | falhou | flag Scheduler --paused não existe na CLI documentada, apesar de passar no mock | 1 | ctx_98eeae2b6bad | Codex
 2026-12-07 | 5.2 workflow e build | rejeitada | falhou | repositório vazio bloqueado e tamanho comprimido não medido antes do push | 1 | ctx_f812331d9264 | Codex
 2026-12-07 | 1.2 POST e ciclo agendado | aceita | ok (dotnet test .slnx com filtro RegistrationSchedule/Notification/MatchRegistration: 129 verdes) | - | 2 | ctx_ee3c5f250f85 | Codex
+2026-12-07 | 5.2 workflow e build | rejeitada | falhou | preflight ainda bloqueia reuso, artefato medido difere do enviado e há caminho de push sem quota | 2 | ctx_f812331d9264 | Codex
+2026-12-07 | 4.2 provisionamento | rejeitada | falhou | comandos de cleanup não correspondem à CLI e alteração de template pode promover LATEST | 2 | ctx_98eeae2b6bad | Codex
+2026-12-07 | 5.2 campos da listagem da CLI | assumida | ok (actionlint e harness offline) | correção pequena | 1 | - | Codex
+2026-12-07 | 5.2 workflow e build | aceita | ok (actionlint, docker build sem push e 24 contratos aprovados) | - | 3 | ctx_f812331d9264 | Codex

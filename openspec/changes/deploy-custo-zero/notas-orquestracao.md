@@ -1,6 +1,6 @@
 # Notas de orquestração: deploy-custo-zero
 Sessão 1 | Codex | 2026-12-07 | ADE: Orca run_2fed8e10d2ed | branch: LucasKohler/Deploy-Futebol
-Próxima tarefa: validar 2.1, 4.2 e 5.2 quando entregues.
+Próxima tarefa: validar 2.1, 4.2 e 5.3 quando entregues.
 
 ## Decisões
 - A proposta é o único change ativo no worktree. Baseline 37d64d1. OpenSpec spec-driven, 0/16, validação estrita aprovada.
@@ -14,7 +14,7 @@ Próxima tarefa: validar 2.1, 4.2 e 5.2 quando entregues.
 - Gates dos testes iniciais, implementação, gates completos e revisão Gemini.
 
 ## Workers em andamento
-- ctx_f812331d9264: 5.2, workflow e publicação por digest (deploy-pipeline).
+- ctx_dc1277dee94f: 2.1, testes de projeção e sincronização do Scheduler (sched-sync-tests).
 - ctx_98eeae2b6bad: 4.2, script de provisionamento (provision-script).
 
 ## Resultados
@@ -30,3 +30,6 @@ Próxima tarefa: validar 2.1, 4.2 e 5.2 quando entregues.
 - 4.2 (13f3c66): 12/14 contratos; IAM e WIF são de 4.3. O flag --paused não existe na CLI documentada. Solicitada pausa por comando separado, recuperação e correção do simulador.
 - 5.2 (83fb60a): actionlint e Docker build linux/amd64 verdes; harness 21/34, com as 13 falhas de tarefas futuras. Solicitada correção do repositório vazio e da medição antes do push.
 - 1.2 aceita na segunda tentativa: 7186af3 + 71f18a7, teste de agenda/notificação/inscrição com 129 casos verdes.
+- 5.2, segunda tentativa (6bbfa7f): actionlint verde e 21/34 contratos como antes. Pendentes reuso antes do preflight, publicação do mesmo OCI medido e bloqueio de push sem quota. Correção direcionada ao mesmo worker.
+- 4.2 segunda tentativa: 15/17, duas falhas de IAM/WIF previstas. Solicitado corrigir comandos da política de limpeza e preservar a revisão servida na reexecução; ajuste de min/max e prazo do Scheduler no worktree filho.
+- 5.2 aceita: c809587 com ajuste 941f039 para metadata.imageSizeBytes da CLI. Actionlint, build linux/amd64 local e 24 contratos verdes. As 13 falhas restantes são de 5.3 e 5.4. Nenhum push real.
