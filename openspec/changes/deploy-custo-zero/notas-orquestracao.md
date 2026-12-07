@@ -1,6 +1,6 @@
 # Notas de orquestração: deploy-custo-zero
 Sessão 1 | Codex | 2026-12-07 | ADE: Orca run_2fed8e10d2ed | branch: LucasKohler/Deploy-Futebol
-Próxima tarefa: validar 2.2 e 5.3 quando entregues.
+Próxima tarefa: validar 2.2 e 5.4 quando entregues.
 
 ## Decisões
 - A proposta é o único change ativo no worktree. Baseline 37d64d1. OpenSpec spec-driven, 0/16, validação estrita aprovada.
@@ -14,7 +14,7 @@ Próxima tarefa: validar 2.2 e 5.3 quando entregues.
 - Gates dos testes iniciais, implementação, gates completos e revisão Gemini.
 
 ## Workers em andamento
-- ctx_582207d9a265: 5.3, migração e promoção por digest (deploy-release).
+- ctx_d6ce13f8c2de: 2.2, projeção da próxima abertura (sched-projection).
 
 ## Resultados
 - 3.1 aceita. Commit do worker df9369f, .NET 10.0.404 em C:/Users/lucas/.dotnet/dotnet.exe. O gate reproduziu 13 falhas esperadas da funcionalidade ausente e 43 testes verdes.
@@ -36,3 +36,4 @@ Próxima tarefa: validar 2.2 e 5.3 quando entregues.
 - 5.3: 40dd4d5 passou actionlint, harness 17/37 com CRLF e divergência da sintaxe oficial de referências. Solicitado ao worker alinhar checkout, matriz, escala e ordem de ingress.
 - 4.3 aceita: 7c99ff6 e 157f9cf. Correção pequena df4e8fe remove flag não documentada do binding do Job e esclarece pool dedicado, imagens de bootstrap pré-existentes e escopo do get do Scheduler. Bash -n e 17/17 contratos offline verdes.
 - 2.1 aceita: 9dc46ef. Filtro RegistrationSchedule: 37 aprovados, um caso PostgreSQL opt-in, 11 falhas esperadas antes da integração. PostgreSQL 17 descartável obrigatório executado em separado: inicializou dois hosts e falhou no PATCH ausente, como previsto.
+- 5.3 aceita na segunda tentativa. Actionlint verde, 30/37 contratos, sete falhas previstas de smoke/resumo. Ajustes pequenos: limites do serviço explícitos na candidata e SEED_ADMIN_PHONE como GitHub Actions secret para mascarar logs, sem consumir quota do Secret Manager.
