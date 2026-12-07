@@ -48,7 +48,14 @@
 #     --secret-pfx fa-dp-pfx:1 \
 #     --secret-pfx-password fa-dp-pfx-password:1 \
 #     --secret-scheduler fa-scheduler-trigger:1 \
-#     --secret-admin-setup fa-admin-setup:1
+#     --secret-admin-setup fa-admin-setup:1 \
+#     [--secret-mercadopago fa-mp-credentials:1] \
+#     [--secret-mercadopago-resource fa-mp-credentials]
+#
+# Os bindings secretAccessor são aplicados antes do serviço. O CI recebe
+# run.developer apenas no serviço e no Job, depois que existem; não há grant
+# no projeto. O recurso reservado do Mercado Pago pode receber o binding pelo
+# nome, mesmo sem versão, sem que o script leia valores.
 #
 # Saída de verificação: somente campos públicos (nomes e URL do serviço).
 # Recursos ausentes (NOT_FOUND) são criados; PERMISSION_DENIED aborta sem
@@ -131,6 +138,7 @@ SECRET_PFX_PASSWORD=""
 SECRET_SCHEDULER=""
 SECRET_ADMIN_SETUP=""
 SECRET_MERCADOPAGO=""
+SECRET_MERCADOPAGO_RESOURCE=""
 
 PROJECT_NUMBER=""
 SERVICE_URL_VALUE=""
@@ -138,6 +146,7 @@ SERVICE_ENV_VARS=""
 SERVICE_SECRET_BINDINGS=""
 LAST_OUT=""
 LAST_ERR=""
+secret_bindings_applied=0
 scheduler_exists=0
 scheduler_state=""
 scheduler_schedule=""
@@ -175,14 +184,21 @@ Flags obrigatórias:
   --secret-admin-setup NAME:VERSION
 
 Flags opcionais:
-  --secret-mercadopago NAME:VERSION  JSON do Mercado Pago já publicado no Secret Manager
-  --help                             mostra esta ajuda e não chama o gcloud
+  --secret-mercadopago NAME:VERSION
+      JSON do Mercado Pago já publicado; entra no serviço e recebe o binding.
+  --secret-mercadopago-resource NAME
+      Recurso reservado do Mercado Pago, sem versão: somente recebe o binding
+      secretAccessor do runtime; o serviço não é alterado.
+  --help
+      mostra esta ajuda e não chama o gcloud
 
 Observações:
   - Requer as APIs Cloud Run, Artifact Registry, Secret Manager, Cloud
     Scheduler, IAM, IAM Service Account Credentials e Security Token Service
     habilitadas no projeto (passo M1). O script não habilita APIs.
   - O script não lê valores de segredo; use apenas referências nome:versão.
+    O recurso reservado do Mercado Pago, ainda sem versão, pode receber o
+    binding pelo nome com --secret-mercadopago-resource.
   - Na criação, o serviço usa ingress interno, limites service-level (--min=0,
     --max=2), limites de revisão (--min-instances=0, --max-instances=2) e
     cobrança por requisição explícita (--cpu-throttling), com invocação
@@ -196,11 +212,13 @@ Observações:
   - O Scheduler usa UTC, retry de até 600s e não recebe cabeçalho; é criado
     habilitado e pausado em seguida. Configure X-Registration-Schedule-Secret
     manualmente no Console antes de habilitar a agenda.
-  - IAM: o runtime lê apenas os segredos do serviço e recebe o papel
-    customizado do Scheduler; o Job lê somente o Direct; o deploy escreve no
-    repositório, atualiza/executa Cloud Run existente e atua nas duas contas
-    de runtime. O WIF aceita somente o workflow de deploy-api.yml na main,
-    pelos IDs numéricos do proprietário e do repositório.
+  - IAM: os bindings secretAccessor são aplicados antes do serviço. O runtime
+    lê apenas os segredos do serviço e recebe o papel customizado do
+    Scheduler; o Job lê somente o Direct; o deploy escreve no repositório,
+    atua nas duas contas de runtime e recebe run.developer apenas no serviço
+    e no Job, depois de criados. O WIF aceita somente o workflow de
+    deploy-api.yml na main, pelos IDs numéricos do proprietário e do
+    repositório.
   - Reexecutar preserva imagem ativa, tráfego e um job operado; conclui a
     pausa apenas quando o job ainda usa o cron placeholder do bootstrap.
   - Saída de verificação: somente nomes, estados e a URL pública do serviço;
@@ -271,6 +289,7 @@ parse_args() {
       --secret-scheduler) SECRET_SCHEDULER="$val" ;;
       --secret-admin-setup) SECRET_ADMIN_SETUP="$val" ;;
       --secret-mercadopago) SECRET_MERCADOPAGO="$val" ;;
+      --secret-mercadopago-resource) SECRET_MERCADOPAGO_RESOURCE="$val" ;;
       *) die "parâmetro desconhecido: ${opt}" ;;
     esac
   done
@@ -290,6 +309,14 @@ validate_secret_ref() {
   [[ -n "${ref%%:*}" ]] || die "${flag}: nome do segredo vazio"
   [[ -n "${ref##*:}" ]] || die "${flag}: versão vazia"
   [[ "${ref##*:}" =~ ^[0-9]+$ ]] || die "${flag}: versão deve ser numérica"
+}
+
+validate_secret_name() {
+  local flag="$1"
+  local name="$2"
+  [[ -n "$name" ]] || die "${flag}: nome do segredo vazio"
+  [[ "$name" =~ ^[A-Za-z0-9_-]+$ ]] ||
+    die "${flag} deve ser um nome de segredo (sem versão)"
 }
 
 validate_args() {
@@ -326,6 +353,9 @@ validate_args() {
   validate_secret_ref --secret-admin-setup "$SECRET_ADMIN_SETUP"
   if [[ -n "$SECRET_MERCADOPAGO" ]]; then
     validate_secret_ref --secret-mercadopago "$SECRET_MERCADOPAGO"
+  fi
+  if [[ -n "$SECRET_MERCADOPAGO_RESOURCE" ]]; then
+    validate_secret_name --secret-mercadopago-resource "$SECRET_MERCADOPAGO_RESOURCE"
   fi
 
   [[ "$SERVICE_IMAGE" == *@sha256:* ]] ||
@@ -461,11 +491,10 @@ bind_project_role() {
       --quiet
 }
 
-bind_secret_accessor() {
-  local ref="$1"
+bind_secret_name() {
+  local secret="$1"
   local member="$2"
   local label="$3"
-  local secret="${ref%:*}"
 
   mutate_or_die "${label} (${secret})" \
     gcloud secrets add-iam-policy-binding "$secret" \
@@ -474,6 +503,14 @@ bind_secret_accessor() {
       --role="roles/secretmanager.secretAccessor" \
       --condition=None \
       --quiet
+}
+
+bind_secret_accessor() {
+  local ref="$1"
+  local member="$2"
+  local label="$3"
+
+  bind_secret_name "${ref%:*}" "$member" "$label"
 }
 
 ensure_scheduler_role() {
@@ -536,12 +573,19 @@ ensure_secret_bindings() {
     bind_secret_accessor "$SECRET_MERCADOPAGO" "$RUNTIME_SA" \
       "permitir que o runtime leia o JSON do Mercado Pago"
   fi
+  if [[ -n "$SECRET_MERCADOPAGO_RESOURCE" ]] &&
+      [[ "${SECRET_MERCADOPAGO%:*}" != "$SECRET_MERCADOPAGO_RESOURCE" ]]; then
+    bind_secret_name "$SECRET_MERCADOPAGO_RESOURCE" "$RUNTIME_SA" \
+      "permitir que o runtime leia o recurso reservado do Mercado Pago"
+  fi
 
   bind_secret_accessor "$SECRET_DIRECT" "$MIGRATION_SA" \
     "permitir que o Job leia somente o Neon Direct"
+
+  secret_bindings_applied=1
 }
 
-ensure_deploy_access() {
+ensure_deploy_resource_grants() {
   mutate_or_die "conceder escrita no repositório à identidade de deploy" \
     gcloud artifacts repositories add-iam-policy-binding "$REPOSITORY" \
       --project="$PROJECT" \
@@ -550,9 +594,6 @@ ensure_deploy_access() {
       --role="roles/artifactregistry.writer" \
       --condition=None \
       --quiet
-
-  bind_project_role "$DEPLOY_SA" "roles/run.developer" \
-    "conceder atualização/execução de Cloud Run existente à identidade de deploy"
 
   mutate_or_die "permitir que o deploy atue como a identidade do serviço" \
     gcloud iam service-accounts add-iam-policy-binding "$RUNTIME_SA" \
@@ -567,6 +608,28 @@ ensure_deploy_access() {
       --project="$PROJECT" \
       --member="serviceAccount:${DEPLOY_SA}" \
       --role="roles/iam.serviceAccountUser" \
+      --condition=None \
+      --quiet
+}
+
+# Concedido somente depois que o serviço e o Job existem. O CI não recebe
+# run.developer no projeto: cada recurso tem o seu próprio vínculo.
+ensure_cloud_run_access() {
+  mutate_or_die "conceder atualização e execução do serviço ${SERVICE} à identidade de deploy" \
+    gcloud run services add-iam-policy-binding "$SERVICE" \
+      --project="$PROJECT" \
+      --region="$REGION" \
+      --member="serviceAccount:${DEPLOY_SA}" \
+      --role="roles/run.developer" \
+      --condition=None \
+      --quiet
+
+  mutate_or_die "conceder atualização e execução do Job ${MIGRATION_JOB} à identidade de deploy" \
+    gcloud run jobs add-iam-policy-binding "$MIGRATION_JOB" \
+      --project="$PROJECT" \
+      --region="$REGION" \
+      --member="serviceAccount:${DEPLOY_SA}" \
+      --role="roles/run.developer" \
       --condition=None \
       --quiet
 }
@@ -755,11 +818,14 @@ ensure_iam_bootstrap() {
   info "IAM: aplicando bindings de segredo, runtime/deploy, Scheduler e WIF."
 
   read_project_number
+  # Primeiro os segredos: o serviço resolve --set-secrets na inicialização e
+  # não pode subir sem o secretAccessor do runtime. O recurso reservado do
+  # Mercado Pago pode não ter versão; o binding é feito pelo nome.
+  ensure_secret_bindings
   ensure_scheduler_role
   bind_project_role "$RUNTIME_SA" "projects/${PROJECT}/roles/${SCHEDULER_ROLE}" \
     "conceder o papel customizado do Scheduler à identidade do serviço"
-  ensure_secret_bindings
-  ensure_deploy_access
+  ensure_deploy_resource_grants
   ensure_wif_pool
   ensure_wif_provider
   ensure_wif_binding
@@ -767,6 +833,9 @@ ensure_iam_bootstrap() {
 
 reconcile_service() {
   local url
+
+  [[ "$secret_bindings_applied" -eq 1 ]] ||
+    die "os bindings secretAccessor precisam ser aplicados antes do primeiro deploy do Cloud Run"
 
   if describe_or_absent "serviço Cloud Run '${SERVICE}'" \
       gcloud run services describe "$SERVICE" \
@@ -905,7 +974,7 @@ print_summary() {
   info "Cloud Run: ${SERVICE}"
   info "Cloud Run Job: ${MIGRATION_JOB} (sem execução)"
   info "Cloud Scheduler: ${SCHEDULER_JOB} (${scheduler_status}; cabeçalho manual)"
-  info "IAM: runtime lê segredos do serviço e opera o Scheduler; Job lê só Direct; deploy federado por WIF (main + deploy-api.yml)"
+  info "IAM: runtime lê segredos e opera o Scheduler; Job lê só Direct; deploy com WIF e run.developer no serviço e no Job"
   info "URL do serviço: ${SERVICE_URL_VALUE}"
 }
 
@@ -921,6 +990,7 @@ main() {
   ensure_iam_bootstrap
   reconcile_service
   reconcile_job
+  ensure_cloud_run_access
   reconcile_scheduler
   print_summary
 }
