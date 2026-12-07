@@ -143,3 +143,4 @@
 2026-12-07 | 3.2 sanitização do diagnóstico | assumida | ok (dotnet test .slnx com filtro MercadoPago/Pix) | correção pequena | 1 | - | Codex
 2026-12-07 | 3.2 bundle Mercado Pago | aceita | ok (dotnet test .slnx com filtro MercadoPago/Pix: 56 verdes) | - | 1 | ctx_25fcb4b49080 | Codex
 2026-12-07 | 4.1 contratos de provisionamento | aceita | ok (bash -n e harness offline: self-test verde e exit 2 esperado antes do script) | - | 1 | ctx_d23e677bda74 | Codex
+2026-12-07 | 5.1 contratos offline de deploy | aceita | ok (node infra/tests/deploy-harness.mjs: 5 autotestes verdes e 29 falhas esperadas antes do workflow/script) | - | 1 | ctx_ed2d6146abe7 | Codex
