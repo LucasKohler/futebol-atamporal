@@ -355,6 +355,8 @@ deploy_candidate() {
     --cpu-throttling \
     --min-instances=0 \
     --max-instances=2 \
+    --min=0 \
+    --max=2 \
     --set-secrets "${SERVICE_SECRETS}" \
     --update-env-vars="Database__InitializeOnStartup=false,RegistrationSchedule__WorkerEnabled=false,Seed__AdminPhone=${SEED_ADMIN_PHONE}" \
     --format='value(status.latestCreatedRevisionName)')"; then
