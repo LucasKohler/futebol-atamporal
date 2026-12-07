@@ -91,7 +91,7 @@ jobs:
           } >> "${GITHUB_OUTPUT}"
           echo "Commit deste run: ${GITHUB_SHA}; cabeça da main: ${latest}."
 
-      - name: Conferir referências de segredo da fase
+      - name: Conferir configuração da fase
         id: secret-matrix
         env:
           SEED_ADMIN_PHONE: ${{ vars.SEED_ADMIN_PHONE }}
@@ -107,10 +107,10 @@ jobs:
             missing+=("SECRET_SETUP_CODE")
           fi
           if [ "${#missing[@]}" -gt 0 ]; then
-            printf '::error::Referências de segredo ausentes para a fase %s: %s. Nenhuma migração foi executada.\n' "${PHASE}" "${missing[*]}"
+            printf '::error::Configuração de deploy ausente para a fase %s: %s. Nenhuma migração foi executada.\n' "${PHASE}" "${missing[*]}"
             exit 1
           fi
-          echo "Matriz de referências da fase ${PHASE} presente; os valores não são lidos."
+          echo "Configuração da fase ${PHASE} presente; os valores não são lidos."
 
       - name: Preparar builder com exportação OCI
         run: |
