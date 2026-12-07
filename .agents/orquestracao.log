@@ -159,3 +159,7 @@
 2026-12-07 | 2.1 contratos do Scheduler | aceita | ok (dotnet test RegistrationSchedule e PostgreSQL descartável: falhas esperadas pela integração ausente) | - | 1 | ctx_dc1277dee94f | Codex
 2026-12-07 | 5.3 escala do serviço e mascaramento do telefone | assumida | ok (actionlint e harness: 30 contratos) | correção pequena | 1 | - | Codex
 2026-12-07 | 5.3 migração e promoção | aceita | ok (actionlint e 30 contratos; sete cenários exclusivos de 5.4 pendentes) | - | 2 | ctx_582207d9a265 | Codex
+2026-12-07 | 2.2 projeção da agenda | rejeitada | falhou | elegibilidade da projeção diverge do ciclo nas partidas agendadas persistidas e manuais | 1 | ctx_d6ce13f8c2de | Codex
+2026-12-07 | 2.2 projeção da agenda | aceita | ok (52 testes de projeção, política, API e gatilho) | - | 2 | ctx_d6ce13f8c2de | Codex
+2026-12-07 | 5.4 aceite do corpo de prontidão | assumida | ok (37 contratos offline) | correção pequena | 1 | - | Codex
+2026-12-07 | 5.4 smokes e resumo | aceita | ok (actionlint e 37 contratos offline) | - | 2 | ctx_9f10c03fd7e8 | Codex
