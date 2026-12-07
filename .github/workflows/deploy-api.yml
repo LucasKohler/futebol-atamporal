@@ -40,6 +40,7 @@ jobs:
       SERVICE_NAME: ${{ vars.CLOUD_RUN_SERVICE }}
       JOB_NAME: ${{ vars.CLOUD_RUN_MIGRATION_JOB }}
       ARTIFACT_REPOSITORY: ${{ vars.ARTIFACT_REPOSITORY }}
+      IMAGE_TAG: sha-${{ github.sha }}
       IMAGE_URI: ${{ format('{0}-docker.pkg.dev/{1}/{2}/{3}', vars.GCP_REGION || 'us-east1', vars.GCP_PROJECT_ID, vars.ARTIFACT_REPOSITORY, vars.IMAGE_NAME || 'futebol-api') }}
       COMMIT_SHA: ${{ github.sha }}
     steps:
@@ -82,6 +83,22 @@ jobs:
           } >> "${GITHUB_OUTPUT}"
           echo "Commit deste run: ${GITHUB_SHA}; cabeça da main: ${latest}."
 
+      - name: Preparar builder com exportação OCI
+        run: |
+          set -euo pipefail
+          if ! docker buildx inspect deploy-oci >/dev/null 2>&1; then
+            docker buildx create --name deploy-oci --driver docker-container
+          fi
+          docker buildx use deploy-oci
+          docker buildx inspect --bootstrap
+
+      - name: Instalar skopeo
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq skopeo
+          skopeo --version
+
       - name: Autenticação federada (WIF)
         uses: google-github-actions/auth@6fc4af4b145ae7821d527454aa9bd537d1f1935f # v2
         with:
@@ -97,8 +114,24 @@ jobs:
           gcloud auth print-access-token \
             | docker login --username oauth2accesstoken --password-stdin "https://${registry}"
 
+      - name: Sondar digest do commit
+        id: digest
+        run: |
+          set -euo pipefail
+          if digest="$(gcloud artifacts docker images describe "${IMAGE_URI}:${IMAGE_TAG}" --project "${PROJECT_ID}" --format='value(image_summary.digest)' 2>/dev/null)" && [ -n "${digest}" ]; then
+            {
+              echo "exists=true"
+              echo "digest=${digest}"
+            } >> "${GITHUB_OUTPUT}"
+            echo "Digest já publicado para este commit: ${digest}."
+          else
+            echo "exists=false" >> "${GITHUB_OUTPUT}"
+            echo "Nenhum digest publicado para este commit."
+          fi
+
       - name: Medir armazenamento do Artifact Registry
         id: storage
+        if: steps.digest.outputs.exists != 'true'
         env:
           # Estimativa conservadora para o preflight que roda antes do build: a
           # medição exata da imagem comprimida acontece no passo de build, antes
@@ -136,6 +169,7 @@ jobs:
           } >> "${GITHUB_OUTPUT}"
 
       - name: Preflight de armazenamento
+        if: steps.digest.outputs.exists != 'true'
         run: bash infra/deploy-api.sh preflight
         env:
           ARTIFACT_REPOSITORY_BYTES: ${{ steps.storage.outputs.repository_bytes }}

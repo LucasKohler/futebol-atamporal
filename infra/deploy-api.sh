@@ -5,8 +5,8 @@
 #
 # Uso: bash infra/deploy-api.sh <comando> [argumento]
 #   preflight          valida a margem do Artifact Registry antes do build
-#   build              reusa o digest do SHA; senão exporta OCI, mede o tamanho
-#                      comprimido, bloqueia acima do limite e só então envia
+#   build              reusa o digest do SHA; senão exporta o OCI, mede o
+#                      arquivo, bloqueia acima do limite e publica o MESMO OCI
 #   release            Job de migração e promoção (tarefa 5.3)
 #   smoke <destino>    smoke de prontidão (tarefa 5.4)
 #   summary            resumo da publicação (tarefa 5.4)
@@ -92,7 +92,7 @@ preflight() {
   require_bytes STORAGE_LIMIT_BYTES
   local total=$((ARTIFACT_REPOSITORY_BYTES + IMAGE_COMPRESSED_BYTES + PENDING_CLEANUP_BYTES))
   if [ "${total}" -gt "${STORAGE_LIMIT_BYTES}" ]; then
-    fail "IMAGE_QUOTA_EXCEEDED" "o repositório ficaria com ${total} bytes (${ARTIFACT_REPOSITORY_BYTES} ocupados + ${IMAGE_COMPRESSED_BYTES} da imagem comprimida estimada + ${PENDING_CLEANUP_BYTES} ainda fora da medição), acima do limite de ${STORAGE_LIMIT_BYTES} bytes. O build e o push não foram iniciados."
+    fail "IMAGE_QUOTA_EXCEEDED" "o repositório ficaria com ${total} bytes (${ARTIFACT_REPOSITORY_BYTES} ocupados + ${IMAGE_COMPRESSED_BYTES} da imagem estimada + ${PENDING_CLEANUP_BYTES} ainda fora da medição), acima do limite de ${STORAGE_LIMIT_BYTES} bytes. O build e o push não foram iniciados."
   fi
   local margin=$((STORAGE_LIMIT_BYTES - total))
   log "Preflight de armazenamento ok: ${total} de ${STORAGE_LIMIT_BYTES} bytes, margem de ${margin}."
@@ -108,10 +108,10 @@ emit_digest() {
   printf '%s\n' "${digest}"
 }
 
-export_compressed_bytes() {
+export_oci() {
   local reference="$1"
-  local archive="${WORK_DIR}/image.tar"
-  log "Exportando ${reference} em OCI local para medir o tamanho comprimido antes do push."
+  local archive="$2"
+  log "Exportando o OCI de ${reference} em ${archive}."
   docker buildx build \
     --platform "${PLATFORM}" \
     --file "${DOCKERFILE}" \
@@ -121,46 +121,39 @@ export_compressed_bytes() {
   if [ ! -f "${archive}" ]; then
     fail "EXPORT_MISSING" "o build de ${reference} não gerou ${archive}; o push foi bloqueado."
   fi
-  gzip -9 -c "${archive}" | wc -c | tr -d ' '
 }
 
-push_image() {
+build_and_publish() {
   local reference="$1"
-  local metadata="${WORK_DIR}/metadata.json"
-  local digest
-  docker buildx build \
-    --platform "${PLATFORM}" \
-    --file "${DOCKERFILE}" \
-    --tag "${reference}" \
-    --push \
-    --metadata-file "${metadata}" \
-    "${BUILD_CONTEXT}" 1>&2
-  digest="$(sed -n 's/.*"containerimage\.digest"[[:space:]]*:[[:space:]]*"\(sha256:[0-9a-f]\{64\}\)".*/\1/p' "${metadata}" | head -n 1)"
+  local archive="${WORK_DIR}/image.tar"
+  local digest_file="${WORK_DIR}/digest.txt"
+  local archive_bytes digest total margin
+  require_vars ARTIFACT_REPOSITORY_BYTES STORAGE_LIMIT_BYTES
+  PENDING_CLEANUP_BYTES="${PENDING_CLEANUP_BYTES:-0}"
+  require_bytes ARTIFACT_REPOSITORY_BYTES
+  require_bytes STORAGE_LIMIT_BYTES
+  require_bytes PENDING_CLEANUP_BYTES
+  if ! command -v skopeo >/dev/null 2>&1; then
+    fail "TOOL_MISSING" "skopeo não está no PATH; o push exige copiar o OCI medido sem segundo build."
+  fi
+  export_oci "${reference}" "${archive}"
+  # O tar OCI já carrega os blobs comprimidos pelo exporter: medir o arquivo é
+  # o limite superior da ocupação, sem recomprimir o que já está comprimido.
+  archive_bytes="$(wc -c < "${archive}" | tr -d ' ')"
+  require_bytes archive_bytes
+  total=$((ARTIFACT_REPOSITORY_BYTES + archive_bytes + PENDING_CLEANUP_BYTES))
+  if [ "${total}" -gt "${STORAGE_LIMIT_BYTES}" ]; then
+    fail "IMAGE_QUOTA_EXCEEDED" "o OCI de ${reference} tem ${archive_bytes} bytes e o repositório ocupa ${ARTIFACT_REPOSITORY_BYTES} (+${PENDING_CLEANUP_BYTES} ainda fora da medição), total ${total} acima do limite de ${STORAGE_LIMIT_BYTES} bytes. O push não foi iniciado."
+  fi
+  margin=$((STORAGE_LIMIT_BYTES - total))
+  log "OCI medido: ${archive_bytes} bytes; total ${total} de ${STORAGE_LIMIT_BYTES}, margem de ${margin}."
+  skopeo copy --preserve-digests --digestfile "${digest_file}" "oci-archive:${archive}" "docker://${reference}"
+  digest="$(tr -d '\r\n' < "${digest_file}")"
   if ! is_digest "${digest}"; then
-    fail "DIGEST_MISSING" "o build de ${reference} não informou um digest sha256 com 64 hex em ${metadata}."
+    fail "DIGEST_MISSING" "a cópia de ${reference} não informou um digest sha256 com 64 hex em ${digest_file}."
   fi
   log "Imagem publicada: ${reference} (${digest})."
   emit_digest "${digest}" "${reference}"
-}
-
-build_gated() {
-  local reference="$1"
-  local gz_bytes total margin
-  require_vars ARTIFACT_REPOSITORY_BYTES STORAGE_LIMIT_BYTES
-  require_bytes ARTIFACT_REPOSITORY_BYTES
-  require_bytes STORAGE_LIMIT_BYTES
-  PENDING_CLEANUP_BYTES="${PENDING_CLEANUP_BYTES:-0}"
-  require_bytes PENDING_CLEANUP_BYTES
-  gz_bytes="$(export_compressed_bytes "${reference}")"
-  require_bytes gz_bytes
-  total=$((ARTIFACT_REPOSITORY_BYTES + gz_bytes + PENDING_CLEANUP_BYTES))
-  if [ "${total}" -gt "${STORAGE_LIMIT_BYTES}" ]; then
-    fail "IMAGE_QUOTA_EXCEEDED" "a imagem comprimida de ${reference} tem ${gz_bytes} bytes e o repositório ocupa ${ARTIFACT_REPOSITORY_BYTES} (+${PENDING_CLEANUP_BYTES} ainda fora da medição), total ${total} acima do limite de ${STORAGE_LIMIT_BYTES} bytes. O push não foi iniciado."
-  fi
-  margin=$((STORAGE_LIMIT_BYTES - total))
-  log "Tamanho comprimido medido: ${gz_bytes} bytes; total ${total} de ${STORAGE_LIMIT_BYTES}, margem de ${margin}."
-  set_output "compressed_bytes" "${gz_bytes}"
-  push_image "${reference}"
 }
 
 build() {
@@ -184,7 +177,7 @@ build() {
   local digest
 
   # Pré-checagem de reuso, separada da reserva de bytes: um digest já publicado
-  # para este SHA é devolvido sem exportar, medir ou enviar imagem nova.
+  # para este SHA é devolvido sem exportar, medir, reservar espaço ou enviar.
   PROBE_LOG="$(mktemp)"
   if digest="$(gcloud artifacts docker images describe "${reference}" --project "${PROJECT_ID}" --format='value(image_summary.digest)' 2>"${PROBE_LOG}")"; then
     if [ -z "${digest}" ]; then
@@ -204,13 +197,8 @@ build() {
   fi
 
   WORK_DIR="$(mktemp -d)"
-  log "Nenhum digest publicado para ${reference}."
-  if [ -n "${ARTIFACT_REPOSITORY_BYTES:-}" ] || [ -n "${STORAGE_LIMIT_BYTES:-}" ]; then
-    build_gated "${reference}"
-  else
-    log "AVISO: build sem ARTIFACT_REPOSITORY_BYTES e STORAGE_LIMIT_BYTES; o gate de armazenamento antes do push não roda neste caso."
-    push_image "${reference}"
-  fi
+  log "Nenhum digest publicado para ${reference}; o push exige a medição do OCI."
+  build_and_publish "${reference}"
 }
 
 usage() {
@@ -219,8 +207,8 @@ uso: bash infra/deploy-api.sh <comando> [argumento]
 
 comandos:
   preflight   valida a margem do Artifact Registry antes do build
-  build       reusa o digest do SHA; senão mede a imagem comprimida e bloqueia
-              acima do limite antes de enviar
+  build       reusa o digest do SHA; senão exporta o OCI, mede o arquivo e
+              bloqueia acima do limite antes de publicar o mesmo OCI
   release     Job de migração com Neon Direct e promoção (tarefa 5.3)
   smoke       smoke de prontidão: cloud-run ou vercel (tarefa 5.4)
   summary     resumo da publicação (tarefa 5.4)
