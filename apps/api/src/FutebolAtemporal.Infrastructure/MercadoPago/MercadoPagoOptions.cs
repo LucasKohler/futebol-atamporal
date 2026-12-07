@@ -101,7 +101,7 @@ public sealed class MercadoPagoOptions
                         break;
                     default:
                         throw InvalidBundle(
-                            $"o campo '{property.Name}' não é permitido; use apenas '{BundleAccessTokenField}' e '{BundleWebhookSecretField}'.");
+                            $"o JSON contém um campo não permitido. Use apenas '{BundleAccessTokenField}' e '{BundleWebhookSecretField}'.");
                 }
             }
 
