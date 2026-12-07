@@ -553,7 +553,7 @@ public sealed class RegistrationScheduleRecoveryTests : IClassFixture<WebApplica
                 password = TestAuth.Password,
             }));
             var profileId = registered.GetProperty("playerProfileId").GetGuid();
-            (await admin.PostAsJsonAsync($"/api/groups/{groupId}/memberships", new { playerProfileId }))
+            (await admin.PostAsJsonAsync($"/api/groups/{groupId}/memberships", new { playerProfileId = profileId }))
                 .EnsureSuccessStatusCode();
             (await client.PostAsync($"/api/matches/{matchId}/join", null)).EnsureSuccessStatusCode();
         }

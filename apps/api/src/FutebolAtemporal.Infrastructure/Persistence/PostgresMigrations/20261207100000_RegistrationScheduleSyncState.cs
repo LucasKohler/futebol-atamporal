@@ -1,6 +1,5 @@
 using System;
 using FutebolAtemporal.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -16,8 +15,6 @@ namespace FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations
     /// O modelo alvo está no Designer desta migração (<c>BuildTargetModel</c>), derivado do snapshot do
     /// contexto (<c>PostgresAppDbContextModelSnapshot</c>) como nas migrações anteriores.
     /// </summary>
-    [DbContext(typeof(PostgresAppDbContext))]
-    [Migration("20261207100000_RegistrationScheduleSyncState")]
     public partial class RegistrationScheduleSyncState : Migration
     {
         /// <inheritdoc />
