@@ -94,7 +94,7 @@ jobs:
       - name: Conferir configuração da fase
         id: secret-matrix
         env:
-          SEED_ADMIN_PHONE: ${{ vars.SEED_ADMIN_PHONE }}
+          SEED_ADMIN_PHONE: ${{ secrets.SEED_ADMIN_PHONE }}
         run: |
           set -euo pipefail
           missing=()
@@ -241,14 +241,14 @@ jobs:
         run: bash infra/deploy-api.sh release migrate
         env:
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
-          SEED_ADMIN_PHONE: ${{ vars.SEED_ADMIN_PHONE }}
+          SEED_ADMIN_PHONE: ${{ secrets.SEED_ADMIN_PHONE }}
 
       - name: Publicar candidata sem tráfego
         id: release-promote
         run: bash infra/deploy-api.sh release promote
         env:
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
-          SEED_ADMIN_PHONE: ${{ vars.SEED_ADMIN_PHONE }}
+          SEED_ADMIN_PHONE: ${{ secrets.SEED_ADMIN_PHONE }}
 
       - name: Revalidar a main antes do corte
         id: guard-cutover
@@ -276,7 +276,7 @@ jobs:
         run: bash infra/deploy-api.sh release cutover
         env:
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
-          SEED_ADMIN_PHONE: ${{ vars.SEED_ADMIN_PHONE }}
+          SEED_ADMIN_PHONE: ${{ secrets.SEED_ADMIN_PHONE }}
 
       - name: Smoke do Cloud Run
         id: smoke-cloud-run
