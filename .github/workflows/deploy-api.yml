@@ -102,7 +102,11 @@ jobs:
       - name: Medir armazenamento do Artifact Registry
         id: storage
         env:
+          # Estimativa conservadora da imagem comprimida: o preflight roda antes
+          # do build/push, então esta folga precisa cobrir a imagem real.
           IMAGE_COMPRESSED_BYTES_ESTIMATE: ${{ vars.IMAGE_COMPRESSED_BYTES_ESTIMATE || '268435456' }}
+          # A medição do repositório já inclui o que aguarda a limpeza
+          # assíncrona; zero aqui evita contar o mesmo artefato duas vezes.
           PENDING_CLEANUP_BYTES: '0'
         run: |
           set -euo pipefail

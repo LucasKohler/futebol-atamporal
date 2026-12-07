@@ -5,7 +5,8 @@
 #
 # Uso: bash infra/deploy-api.sh <comando> [argumento]
 #   preflight          valida a margem do Artifact Registry antes do build
-#   build              constrói linux/amd64, envia por digest e reusa o mesmo SHA
+#   build              constrói linux/amd64 com tag sha-<SHA completo>, valida o
+#                      digest e reusa quando o mesmo SHA já foi publicado
 #   release            Job de migração e promoção (tarefa 5.3)
 #   smoke <destino>    smoke de prontidão (tarefa 5.4)
 #   summary            resumo da publicação (tarefa 5.4)
@@ -71,8 +72,15 @@ require_bytes() {
   esac
 }
 
+is_digest() {
+  [[ "${1:-}" =~ ^sha256:[0-9a-f]{64}$ ]]
+}
+
 preflight() {
   require_vars ARTIFACT_REPOSITORY_BYTES IMAGE_COMPRESSED_BYTES STORAGE_LIMIT_BYTES
+  # ARTIFACT_REPOSITORY_BYTES é a ocupação total do repositório e já inclui o
+  # que aguarda a limpeza assíncrona. PENDING_CLEANUP_BYTES só recebe bytes que
+  # ainda não estejam nessa medição, para não contar o mesmo artefato duas vezes.
   PENDING_CLEANUP_BYTES="${PENDING_CLEANUP_BYTES:-0}"
   require_bytes ARTIFACT_REPOSITORY_BYTES
   require_bytes IMAGE_COMPRESSED_BYTES
@@ -80,7 +88,7 @@ preflight() {
   require_bytes STORAGE_LIMIT_BYTES
   local total=$((ARTIFACT_REPOSITORY_BYTES + IMAGE_COMPRESSED_BYTES + PENDING_CLEANUP_BYTES))
   if [ "${total}" -gt "${STORAGE_LIMIT_BYTES}" ]; then
-    fail "IMAGE_QUOTA_EXCEEDED" "o repositório ficaria com ${total} bytes (${ARTIFACT_REPOSITORY_BYTES} ocupados + ${IMAGE_COMPRESSED_BYTES} da nova imagem + ${PENDING_CLEANUP_BYTES} pendentes de limpeza), acima do limite de ${STORAGE_LIMIT_BYTES} bytes. O build não foi iniciado."
+    fail "IMAGE_QUOTA_EXCEEDED" "o repositório ficaria com ${total} bytes (${ARTIFACT_REPOSITORY_BYTES} ocupados + ${IMAGE_COMPRESSED_BYTES} da nova imagem comprimida + ${PENDING_CLEANUP_BYTES} ainda fora da medição), acima do limite de ${STORAGE_LIMIT_BYTES} bytes. O build e o push não foram iniciados."
   fi
   local margin=$((STORAGE_LIMIT_BYTES - total))
   log "Preflight de armazenamento ok: ${total} de ${STORAGE_LIMIT_BYTES} bytes, margem de ${margin}."
@@ -109,8 +117,8 @@ build_and_push() {
     --metadata-file "${metadata}" \
     "${BUILD_CONTEXT}" 1>&2
   digest="$(sed -n 's/.*"containerimage\.digest"[[:space:]]*:[[:space:]]*"\(sha256:[0-9a-f]\{64\}\)".*/\1/p' "${metadata}" | head -n 1)"
-  if [ -z "${digest}" ]; then
-    fail "DIGEST_MISSING" "o build de ${reference} não informou containerimage.digest em ${metadata}."
+  if ! is_digest "${digest}"; then
+    fail "DIGEST_MISSING" "o build de ${reference} não informou um digest sha256 com 64 hex em ${metadata}."
   fi
   log "Imagem publicada: ${reference} (${digest})."
   emit_digest "${digest}" "${reference}"
@@ -127,7 +135,7 @@ build() {
   if [ "${#commit}" -ne 40 ]; then
     fail "INVALID_COMMIT" "COMMIT_SHA deve ter 40 caracteres, recebido ${#commit}."
   fi
-  local tag="${IMAGE_TAG:-sha-${commit:0:12}}"
+  local tag="${IMAGE_TAG:-sha-${commit}}"
   case "${tag}" in
     latest)
       fail "INVALID_TAG" "a tag latest é proibida; use a tag derivada do SHA."
@@ -136,12 +144,9 @@ build() {
   local reference="${IMAGE_URI}:${tag}"
   local digest
   if digest="$(gcloud artifacts docker images describe "${reference}" --project "${PROJECT_ID}" --format='value(image_summary.digest)' 2>/dev/null)" && [ -n "${digest}" ]; then
-    case "${digest}" in
-      sha256:*) ;;
-      *)
-        fail "INVALID_DIGEST" "o registry devolveu '${digest}' para ${reference}; esperava sha256:."
-        ;;
-    esac
+    if ! is_digest "${digest}"; then
+      fail "INVALID_DIGEST" "o registry devolveu '${digest}' para ${reference}; esperava sha256 com 64 hex."
+    fi
     log "Digest já publicado para ${reference} (${digest}); reusando sem reconstruir."
     emit_digest "${digest}" "${reference}"
     return 0
