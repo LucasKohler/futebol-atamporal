@@ -1,7 +1,10 @@
 using System.Net.Http.Json;
+using FutebolAtemporal.Domain.Entities;
+using FutebolAtemporal.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http;
@@ -101,6 +104,88 @@ public sealed class RegistrationSchedulePostgresSerializationTests
         scheduler.AssertNoJobCreationOrDeletion();
         foreach (var update in scheduler.Updates)
             SchedulerAssertions.OnlySchedule(update);
+    }
+
+    /// <summary>
+    /// Regressão do achado alto da rodada 2: no PostgreSQL o UPSERT de pendência precisa qualificar a
+    /// coluna da expressão (o DO UPDATE enxerga a tabela alvo e EXCLUDED). Duas falhas externas seguidas
+    /// exercitam dois UPSERTs sobre a linha única e provam que a geração cresce de forma durável no banco;
+    /// a recuperação seguinte limpa a pendência sem zerar a geração.
+    /// </summary>
+    [Fact]
+    public async Task Pending_upserts_grow_the_generation_in_postgres_and_recovery_clears_the_signal()
+    {
+        if (_firstAdmin is null || _scheduler is null)
+        {
+            _output.WriteLine(PostgresTestDatabase.SkipMessage);
+            return;
+        }
+
+        var admin = _firstAdmin;
+        var scheduler = _scheduler;
+        // O cenário de serialização retém o primeiro PATCH; aqui ele não é necessário.
+        scheduler.ReleaseFirstUpdate();
+
+        var me = await SchedulerHttp.ReadAsync(await admin.GetAsync("/api/auth/me"));
+        var groupId = me.GetProperty("memberships")[0].GetProperty("groupId").GetGuid();
+        var route = $"/api/groups/{groupId}/registration-schedule";
+
+        var first = await SchedulerHttp.ReadAsync(
+            await admin.PutAsJsonAsync(route, SchedulerContractDefaults.Schedule(monthlyTime: "12:00")));
+        SchedulerAssertions.SyncPending(first, pending: false, "a primeira agenda confirmada no PostgreSQL");
+
+        var confirmed = await ReadSyncStateAsync();
+        Assert.False(confirmed.Pending);
+        Assert.Null(confirmed.Code);
+        Assert.True(confirmed.Generation >= 1, "o UPSERT de abertura deveria ter criado a linha única com geração.");
+
+        // Primeira falha externa: a pendência é marcada antes do I/O e marcada de novo ao falhar. Se a
+        // coluna não estiver qualificada, o PostgreSQL responde 42702 e a requisição termina 500.
+        scheduler.FailNextUpdates(1);
+        var failedOnce = await SchedulerHttp.ReadAsync(
+            await admin.PutAsJsonAsync(route, SchedulerContractDefaults.Schedule(monthlyTime: "12:10")));
+        SchedulerAssertions.SyncPending(failedOnce, pending: true, "a primeira falha externa no PostgreSQL");
+
+        var afterFirstFailure = await ReadSyncStateAsync();
+        Assert.True(afterFirstFailure.Pending);
+        Assert.Equal(SchedulerContractDefaults.PendingCode, afterFirstFailure.Code);
+        Assert.Equal(confirmed.Generation + 2, afterFirstFailure.Generation);
+
+        // Segunda falha externa: outro UPSERT na mesma linha única; a geração continua crescendo no banco.
+        scheduler.FailNextUpdates(1);
+        var failedTwice = await SchedulerHttp.ReadAsync(
+            await admin.PutAsJsonAsync(route, SchedulerContractDefaults.Schedule(monthlyTime: "12:20")));
+        SchedulerAssertions.SyncPending(failedTwice, pending: true, "a segunda falha externa no PostgreSQL");
+
+        var afterSecondFailure = await ReadSyncStateAsync();
+        Assert.True(afterSecondFailure.Pending);
+        Assert.Equal(SchedulerContractDefaults.PendingCode, afterSecondFailure.Code);
+        Assert.Equal(afterFirstFailure.Generation + 2, afterSecondFailure.Generation);
+
+        // Recuperação: a reconciliação reaplica o cron e só limpa a geração que observou; a linha (e o
+        // contador) permanece a mesma, sem recriar estado.
+        var recovered = await SchedulerHttp.ReadAsync(
+            await admin.PutAsJsonAsync(route, SchedulerContractDefaults.Schedule(monthlyTime: "12:30")));
+        SchedulerAssertions.SyncPending(recovered, pending: false, "a recuperação depois das falhas no PostgreSQL");
+
+        var afterRecovery = await ReadSyncStateAsync();
+        Assert.False(afterRecovery.Pending);
+        Assert.Null(afterRecovery.Code);
+        Assert.Equal(afterSecondFailure.Generation + 1, afterRecovery.Generation);
+        SchedulerContractDefaults.AssertCron(
+            SchedulerContractDefaults.CronFor(
+                SchedulerContractDefaults.MonthlyOpens.AddMinutes(30)),
+            scheduler.LastSchedule,
+            "o cron reaplicado depois da recuperação no PostgreSQL");
+    }
+
+    private async Task<(bool Pending, string? Code, long Generation)> ReadSyncStateAsync()
+    {
+        await using var scope = _firstHost!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var state = await db.RegistrationScheduleSyncStates.AsNoTracking()
+            .SingleAsync(item => item.Id == RegistrationScheduleSyncState.SingletonId);
+        return (state.Pending, state.Code, state.Generation);
     }
 
     public async Task InitializeAsync()

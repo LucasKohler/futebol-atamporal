@@ -520,6 +520,10 @@ public sealed class RegistrationScheduleSchedulerSynchronizer(
     /// cresce no próprio comando, então marcar de novo nunca é um no-op e uma reconciliação antiga sempre
     /// perde a condição de limpeza. A linha única nasce aqui, sem corrida de criação. Nunca toca no
     /// SettingsJson dos grupos e nunca rastreia a entidade no contexto.
+    ///
+    /// A coluna da expressão é qualificada pelo nome da tabela: no PostgreSQL, o <c>DO UPDATE</c> enxerga
+    /// tanto a linha alvo quanto <c>EXCLUDED</c> e a referência sem qualificação falha com SQLSTATE 42702
+    /// (column reference "Generation" is ambiguous). A qualificação é aceita pelo SQLite.
     /// </summary>
     private async Task<bool> TryMarkPendingAsync(CancellationToken ct)
         => await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -528,7 +532,7 @@ public sealed class RegistrationScheduleSchedulerSynchronizer(
             ON CONFLICT ("Id") DO UPDATE SET
                 "Pending" = {true},
                 "Code" = {SchedulerSyncDto.SyncFailedCode},
-                "Generation" = "Generation" + {1L},
+                "Generation" = "RegistrationScheduleSyncStates"."Generation" + {1L},
                 "UpdatedAt" = {clock.GetUtcNow()}
             """, ct) > 0;
 
