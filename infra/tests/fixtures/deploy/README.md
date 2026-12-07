@@ -1,0 +1,228 @@
+# Harness offline do deploy da API
+
+Contratos executáveis da tarefa **5.1** para `.github/workflows/deploy-api.yml` e
+`infra/deploy-api.sh`, com `gcloud`, `docker` e `curl` simulados. Nenhum comando
+real de nuvem, Docker, rede ou leitura de segredo é executado.
+
+## Estado esperado
+
+Até as tarefas 5.2–5.4, os testes de contrato **falham de propósito** porque os
+arquivos de produção ainda não existem. O harness precisa continuar funcional:
+
+- `--self-test` verde;
+- falhas de contrato com a mensagem `Contrato pendente (tarefa 5.2)` e o caminho
+  do arquivo ausente;
+- nenhuma falha de infraestrutura do próprio harness.
+
+Os workers de 5.2–5.4 **não alteram estes testes**. Eles implementam o workflow
+e o script até o harness ficar verde.
+
+## Como rodar
+
+Requisitos: Node.js 20+ (o CI usa 24), `bash` (Linux, WSL ou Git Bash) e
+`python3` (ou `python` no Git Bash/Windows). Sem dependências npm.
+
+```bash
+node infra/tests/deploy-harness.mjs              # suíte completa
+node infra/tests/deploy-harness.mjs --self-test  # valida o harness e as fixtures
+node infra/tests/deploy-harness.mjs --filter smoke
+node infra/tests/deploy-harness.mjs --list
+node infra/tests/deploy-harness.mjs --keep       # preserva diretórios .tmp
+bash infra/tests/deploy-harness.sh               # atalho quando Node está no PATH
+```
+
+Saída: uma linha `PASS`/`FAIL` por teste, resumo e exit 1 se algum falhar. O
+harness usa `BASH_ENV` para colocar os fakes na frente de `/usr/bin/docker` e
+`/usr/bin/curl`; por isso roda igual no WSL, Git Bash e Linux.
+
+## Arquivos
+
+```
+infra/tests/deploy-harness.mjs        runner, contratos e self-tests
+infra/tests/deploy-harness.sh         atalho para o runner
+infra/tests/deploy-yaml.mjs           leitor YAML mínimo, sem dependências
+infra/tests/fixtures/deploy/
+  bin/gcloud|docker|curl              shims bash para os simuladores
+  bin/gcloud.py|docker.py|curl.py     simuladores (stdlib)
+  bin/fake_common.py                  cenário, chamadas e estado
+  bin/prepend-path.sh                 BASH_ENV que prioriza os fakes
+  scenarios/*.json                    cenários de comando/HTTP
+  http/*                              corpos de resposta HTTP
+  workflow-snippet.yml                exemplo para o self-test do leitor YAML
+  .tmp/                               estado efêmero (ignorado pelo git)
+```
+
+## Contrato de produção
+
+### `.github/workflows/deploy-api.yml`
+
+O harness espera um único job chamado **`deploy`** (`jobs.deploy`).
+
+Gatilhos e permissões:
+
+- `on.push.branches: [main]` e `on.push.paths` contendo `apps/api/**`;
+- `on.workflow_dispatch.inputs.phase`: `choice` com `bootstrap`,
+  `remove-admin-setup`, `production`, padrão `production`;
+- nenhum `pull_request`;
+- `permissions.contents: read` no topo, **sem** `id-token` global;
+- `concurrency` com grupo e `cancel-in-progress: false` (ou `concurrency` escalar,
+  que serializa com o padrão falso);
+- `jobs.deploy.if` contendo `refs/heads/main` (ou `ref_name == 'main'`),
+  `workflow_dispatch` e o gate `vars.DEPLOY_AUTOMATIC`;
+- `jobs.deploy.permissions`: `contents: read` e `id-token: write`.
+
+Passos, em ordem:
+
+1. `actions/checkout` fixado por SHA completo, `persist-credentials: false`.
+2. `actions/setup-dotnet` fixado por SHA, `dotnet-version` `10.x`.
+3. `actions/setup-node` fixado por SHA (opcional), `node-version` explícito.
+4. Testes da API (`dotnet test apps/api/FutebolAtemporal.slnx`).
+5. Guarda de run atrasado: consulta a `main` (`git ls-remote origin
+   refs/heads/main`, `git fetch origin main` ou `commits/main`) e publica
+   `LATEST_COMMIT` em `$GITHUB_ENV` ou `$GITHUB_OUTPUT`.
+6. Preflight: `bash infra/deploy-api.sh preflight`, antes do build.
+7. Build: `bash infra/deploy-api.sh build`.
+8. `google-github-actions/auth` fixado por SHA, com
+   `workload_identity_provider` e `service_account` vindos de `vars.*`; sem
+   `credentials_json` e sem `GOOGLE_APPLICATION_CREDENTIALS`.
+9. Release: `bash infra/deploy-api.sh release`, com `env.PHASE` (no passo ou no
+   job) contendo `inputs.phase` e o padrão `production`; sem `continue-on-error`.
+10. Smoke Cloud Run: `bash infra/deploy-api.sh smoke cloud-run`, sem
+    `continue-on-error`.
+11. Smoke Vercel: `bash infra/deploy-api.sh smoke vercel`, com
+    `continue-on-error: true` e `id` (o harness usa o id no portão).
+12. Resumo: `bash infra/deploy-api.sh summary`, com `if: always()`.
+13. Portão final: `if: always()` e script que testa `steps.<id-do-smoke-vercel>.outcome`,
+    contém `failure` e termina com `exit 1` se a Vercel falhou.
+
+Todas as ações devem estar fixadas por 40 hex; `:latest` é proibido. Nenhum passo
+pode executar `gcloud secrets versions access` nem passar segredo por
+`--set-env-vars`.
+
+### `infra/deploy-api.sh`
+
+Bash, executado da raiz do repositório, com os comandos abaixo. Variáveis de
+ambiente são a interface; não leia valores de segredos.
+
+#### `preflight`
+
+| Variável | Uso |
+| --- | --- |
+| `ARTIFACT_REPOSITORY_BYTES` | bytes já ocupados no repositório |
+| `IMAGE_COMPRESSED_BYTES` | estimativa comprimida da nova imagem |
+| `PENDING_CLEANUP_BYTES` | opcional; artefatos ainda não coletados |
+| `STORAGE_LIMIT_BYTES` | margem disponível |
+
+Soma os três primeiros e falha com `IMAGE_QUOTA_EXCEEDED` no stderr se exceder o
+limite, antes de qualquer build/push.
+
+#### `build`
+
+| Variável | Uso |
+| --- | --- |
+| `PROJECT_ID`, `REGION` | projeto/região |
+| `IMAGE_URI` | repositório + nome da imagem, sem tag |
+| `COMMIT_SHA` | SHA de 40 hex |
+| `IMAGE_TAG` | opcional; padrão `sha-<12 primeiros do SHA>` |
+
+Consulta o digest existente para a tag (reuso do mesmo SHA, sem reconstruir).
+Quando ausente, constrói com `--platform linux/amd64` e envia ao Artifact
+Registry. Emite o digest `sha256:...` no stdout e em `$GITHUB_OUTPUT` (`digest=`).
+A tag não pode ser `latest`.
+
+#### `release`
+
+| Variável | Uso |
+| --- | --- |
+| `PROJECT_ID`, `REGION` | projeto/região |
+| `SERVICE_NAME`, `JOB_NAME` | serviço Cloud Run e Job de migração |
+| `IMAGE_URI`, `IMAGE_DIGEST` | imagem e digest exato |
+| `COMMIT_SHA`, `LATEST_COMMIT_SHA` | guarda de run atrasado |
+| `PHASE` | `bootstrap`, `remove-admin-setup` ou `production` |
+| `SECRET_DB_POOLED` | referência `.../versions/N` do Neon Pooled |
+| `SECRET_DB_DIRECT` | referência do Neon Direct |
+| `SECRET_PFX`, `SECRET_PFX_PASSWORD` | referências do certificado e senha |
+| `SECRET_SETUP_CODE` | opcional; só usado em `bootstrap` |
+| `SECRET_MERCADOPAGO` | opcional; só em `production` |
+
+Sequência obrigatória:
+
+1. Valida `PHASE`; fase inválida falha com `INVALID_PHASE` sem chamar nada.
+2. Compara `COMMIT_SHA` com `LATEST_COMMIT_SHA`; diferente falha com `STALE_RUN`
+   sem chamar nada.
+3. Captura a revisão anterior com `gcloud run services describe`.
+4. Atualiza o Job com a imagem `IMAGE_URI@IMAGE_DIGEST`, `--args=--migrate-only`,
+   uma tarefa e somente o segredo Direct (`ConnectionStrings__Default`).
+5. Executa `gcloud run jobs execute ... --wait`. Falha do Job => `MIGRATION_FAILED`
+   e **nenhuma** alteração de serviço/tráfego.
+6. Publica a candidata com o mesmo digest, `--no-traffic`, `--cpu-throttling`,
+   `--min-instances=0`, `--max-instances=2` e os segredos do serviço.
+7. Move 100% do tráfego para a revisão candidata exata.
+8. Grava em `$GITHUB_ENV`: `PREVIOUS_REVISION`, `CANDIDATE_REVISION`,
+   `IMAGE_DIGEST`.
+
+Matriz de segredos do **serviço** (máximo seis referências):
+
+| Fase | Segredos |
+| --- | --- |
+| `bootstrap` | Pooled, PFX, senha do PFX, `Seed__AdminSetupCode`; Mercado Pago se fornecido |
+| `remove-admin-setup` | Pooled, PFX, senha do PFX; sem setup; Mercado Pago se fornecido |
+| `production` | Pooled, PFX, senha do PFX; sem setup; Mercado Pago se fornecido |
+
+O **Job** recebe apenas `ConnectionStrings__Default` com a referência Direct.
+Nenhuma referência pode ser `latest`; todas devem terminar em `/versions/N`.
+
+#### `smoke <cloud-run|vercel>`
+
+| Variável | Uso |
+| --- | --- |
+| `CLOUD_RUN_URL` | base HTTPS do serviço |
+| `VERCEL_PRODUCTION_URL` | base HTTPS de produção da Vercel |
+| `SMOKE_RETRIES` | tentativas extras (padrão do script) |
+| `SMOKE_DELAY_SECONDS` | espera entre tentativas |
+
+Chama `GET <base>/health/ready`, com retentativas curtas para cold start. Só
+aceita HTTP 200 com corpo iniciando em `Healthy`. Falhas usam marcadores
+distintos: `CLOUD_RUN_SMOKE_FAILED` e `VERCEL_SMOKE_FAILED`. O comando da Vercel
+não pode consultar a URL do Cloud Run.
+
+#### `summary`
+
+Lê `PREVIOUS_REVISION`, `CANDIDATE_REVISION`, `IMAGE_DIGEST`,
+`CLOUD_RUN_SMOKE_RESULT` e `VERCEL_SMOKE_RESULT`; escreve em
+`$GITHUB_STEP_SUMMARY` (e no stdout) um resumo com revisão anterior, candidata,
+digest, os dois destinos e `Publicação incompleta` quando qualquer resultado não
+for `success`.
+
+## Simuladores e fixtures
+
+- **gcloud**: `artifacts docker images describe`, `run jobs deploy|update`,
+  `run jobs execute --wait`, `run deploy`, `run services describe`,
+  `run services update-traffic`. Falha de migração vem de `migrateExit`; o
+  digest de reuso de `existingDigest`. `secrets versions access` sai com 99.
+- **docker**: `build`/`buildx` com `--platform`, `--push`, `--tag`,
+  `--metadata-file` e `--iidfile`; `push`; `manifest inspect`.
+- **curl**: sequências de `http[url] = [{status, body|bodyFile}]`; implementa
+  `-o`, `-w %{http_code}`, `-f`, `--retry` e as opções usadas nos smokes.
+- Estado por execução em `infra/tests/fixtures/deploy/.tmp/<id>/`:
+  `scenario.json`, `calls.jsonl` (uma chamada JSON por linha), `http-count.json`,
+  `github-env`, `github-output` e `summary.md`.
+
+Cenários prontos: `smoke-cold-start.json`, `vercel-rewrite-error.json`,
+`migrate-fail.json`, `reuse-digest.json`.
+
+## Fora do escopo
+
+O harness não prova ação real de GCP/GitHub, não lê `.env`/Secret Manager, não
+executa Docker real, não faz push e não substitui `actionlint`, `dotnet test` ou
+os gates da web. Ele complementa esses validadores com contratos e simulações
+determinísticas.
+
+## Ordem sugerida para 5.2–5.4
+
+1. 5.2: criar workflow + `preflight`, `build`; fazer passar os testes de
+   gatilhos, gate, OIDC, guarda, quota e reuso de digest.
+2. 5.3: implementar `release` com Job Direct, espera, candidata sem tráfego,
+   matriz de fases e bloqueio de run atrasado.
+3. 5.4: implementar `smoke` e `summary`; fechar o portão da Vercel. Rodar
+   `node infra/tests/deploy-harness.mjs` até 33/33.

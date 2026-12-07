@@ -1,0 +1,6 @@
+.tmp/
+# O .gitignore raiz ignora **/bin/ (saída .NET); os simuladores são fontes.
+!bin/
+!bin/**
+__pycache__/
+*.pyc

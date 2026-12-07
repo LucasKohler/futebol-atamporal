@@ -1,0 +1,2 @@
+<!doctype html>
+<html><body><h1>500</h1><p>NEXT_REWRITE_FAILED</p></body></html>
