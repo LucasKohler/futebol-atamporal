@@ -120,9 +120,11 @@ public static class DependencyInjection
 
         services.AddScoped<IPixPaymentService, PixPaymentService>();
         services.AddSingleton<SimulatedMercadoPagoStore>();
-        services.AddSingleton(sp => MercadoPagoOptions.Resolve(
-            sp.GetRequiredService<IConfiguration>(),
-            sp.GetRequiredService<IHostEnvironment>()));
+        // Valida o bundle de credenciais na inicialização: um MercadoPago__CredentialsJson
+        // inválido ou incompleto impede a subida do host em vez de cair silenciosamente
+        // na configuração legada. Sem bundle, os bindings existentes são preservados.
+        var mercadoPagoOptions = MercadoPagoOptions.Resolve(configuration, environment);
+        services.AddSingleton(mercadoPagoOptions);
 
         services.AddHttpClient<MercadoPagoHttpClient>((sp, client) =>
         {
@@ -244,7 +246,8 @@ public static class DependencyInjection
             }
             else
             {
-                logger.LogInformation("Seeded admin user {Phone}", adminPhone);
+                // O número do admin é identificador sensível: o log de criação não o ecoa.
+                logger.LogInformation("Seeded admin user {UserId}", admin.Id);
             }
         }
 
@@ -261,7 +264,7 @@ public static class DependencyInjection
             var updated = await userManager.UpdateAsync(admin);
             if (!updated.Succeeded)
                 throw new InvalidOperationException(string.Join("; ", updated.Errors.Select(e => e.Description)));
-            logger.LogInformation("Migrated admin login to phone {Phone}", adminPhone);
+            logger.LogInformation("Migrated admin login to the configured phone number.");
         }
 
         var profile = await db.PlayerProfiles.FirstOrDefaultAsync(p => p.UserId == admin.Id)
