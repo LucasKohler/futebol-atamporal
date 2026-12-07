@@ -171,6 +171,10 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 1
+        failure = data.get("jobUpdateFailure")
+        if failure:
+            print(failure, file=sys.stderr)
+            return int(data.get("jobDeployExit") or 1)
         code = int(data.get("jobDeployExit", 0))
         if code:
             print("ERROR: (gcloud.run.jobs.update) failed", file=sys.stderr)
@@ -186,6 +190,10 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 1
+        failure = data.get("serviceUpdateFailure")
+        if failure:
+            print(failure, file=sys.stderr)
+            return int(data.get("deployExit") or 1)
         code = int(data.get("deployExit", 0))
         if code:
             print("ERROR: (gcloud.run.services.update) revision failed to become ready", file=sys.stderr)
@@ -201,6 +209,12 @@ def main() -> int:
 
     if kind == "run.describe":
         append_call(entry)
+        if data.get("missingService"):
+            print(
+                f"ERROR: (gcloud.run.services.describe) Cannot find service [{entry.get('name')}] in region [{entry.get('region')}].",
+                file=sys.stderr,
+            )
+            return 1
         code = int(data.get("describeExit", 0))
         if code:
             print("ERROR: (gcloud.run.services.describe) not found", file=sys.stderr)

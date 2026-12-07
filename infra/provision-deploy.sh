@@ -454,12 +454,25 @@ is_api_disabled_diagnostic() {
   return 1
 }
 
+# Autorização real do gcloud: tokens estáveis (PERMISSION_DENIED e variantes)
+# ou um status HTTP 403 em posição de status (HttpError 403, status=403,
+# [403], "403 Forbidden"). Um identificador que apenas contém "403" — nome de
+# segredo, revisão, caminho ou número de projeto — não é permissão negada.
 is_permission_diagnostic() {
-  case "${1:-}" in
-    *PERMISSION_DENIED*|*"does not have permission"*|*"Permission denied"*|*"permission denied"*|*"caller does not have permission"*|*403*)
+  local detail="${1:-}"
+  case "${detail}" in
+    *PERMISSION_DENIED*|*"does not have permission"*|*"Permission denied"*|*"permission denied"*|*"caller does not have permission"*|*"Forbidden (403)"*|*"[403]"*|*"(403)"*)
       return 0
       ;;
   esac
+
+  local status_re='(^|[^0-9A-Za-z])(status|code|HttpError|HTTPError)[[:space:]]*[:=]?[[:space:]]*403([^0-9]|$)'
+  local http_re='(^|[^0-9A-Za-z])HTTP([[:space:]]*/[0-9.]+)?[[:space:]]+403([^0-9]|$)'
+  local forbidden_re='(^|[^0-9A-Za-z])403[[:space:]]+Forbidden([^0-9A-Za-z]|$)'
+
+  if printf '%s' "${detail}" | grep -Eq "${status_re}|${http_re}|${forbidden_re}"; then
+    return 0
+  fi
   return 1
 }
 

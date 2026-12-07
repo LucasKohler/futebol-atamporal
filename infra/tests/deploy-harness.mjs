@@ -395,6 +395,8 @@ function buildEnv(overrides = {}) {
     IMAGE_URI: "us-east1-docker.pkg.dev/deploy-test/repo/futebol-api",
     COMMIT_SHA: COMMIT,
     IMAGE_TAG: `sha-${COMMIT.slice(0, 12)}`,
+    GITHUB_REPOSITORY: "LucasKohler/FutebolAtemporal",
+    GH_TOKEN: "fake-github-token",
     ARTIFACT_REPOSITORY_BYTES: "0",
     PENDING_CLEANUP_BYTES: "0",
     STORAGE_LIMIT_BYTES: "500000000",
@@ -911,13 +913,17 @@ test("release bootstrap: falha ao abrir o ingress deixa a candidata com tráfego
   assertEqual(callsOf(result, "run.services.update").length, 1, "a abertura foi tentada");
 });
 
-test("release: bootstrap ausente falha sem criar serviço ou Job", () => {
+test("release: serviço ausente com Job existente falha antes de atualizar ou executar o Job", () => {
   const service = runDeploy(["release"], {
     env: releaseEnv(),
     scenario: basicScenario({ missingService: true }),
   });
   requireNonZero(service, "serviço ausente", "BOOTSTRAP_MISSING");
   assertEqual(callsOf(service, "run.deploy").length, 0, "não pode usar comando que cria serviço");
+  assertEqual(callsOf(service, "run.describe").length, 1, "a ausência deve vir da leitura do serviço");
+  assertEqual(callsOf(service, "jobs.deploy").length, 0, "serviço ausente não pode atualizar o Job");
+  assertEqual(callsOf(service, "jobs.execute").length, 0, "serviço ausente não pode executar o Job");
+  assertEqual(callsOf(service, "run.update").length, 0, "serviço ausente não pode publicar a candidata");
   assertEqual(callsOf(service, "traffic.update").length, 0, "serviço ausente não pode receber tráfego");
 
   const job = runDeploy(["release"], {
@@ -925,8 +931,79 @@ test("release: bootstrap ausente falha sem criar serviço ou Job", () => {
     scenario: basicScenario({ missingJob: true }),
   });
   requireNonZero(job, "Job ausente", "BOOTSTRAP_MISSING");
+  assertEqual(callsOf(job, "jobs.deploy").length, 1, "o Job existente é consultado/atualizado antes da falha");
   assertEqual(callsOf(job, "jobs.execute").length, 0, "Job ausente não pode ser executado");
   assertEqual(callsOf(job, "run.update").length, 0, "Job ausente não pode publicar a candidata");
+  assertEqual(callsOf(job, "traffic.update").length, 0, "Job ausente não pode mover tráfego");
+});
+
+test("release: serviço existente sem revisão em tráfego segue sem revisão anterior", () => {
+  const result = runDeploy(["release"], {
+    env: releaseEnv(),
+    scenario: basicScenario({ previousRevision: "" }),
+  });
+  requireZero(result, "release com serviço sem revisão em tráfego");
+  assertEqual(callsOf(result, "jobs.execute").length, 1, "a migração deve rodar");
+  assertEqual(callsOf(result, "run.update").length, 1, "a candidata deve ser publicada");
+  assertEqual(callsOf(result, "traffic.update").length, 1, "o corte deve acontecer");
+  assert(/^PREVIOUS_REVISION=$/m.test(result.envFile()), "PREVIOUS_REVISION deve ficar vazio");
+  assert(result.stderr.includes("sem revisão em tráfego"), "o caso distinto deve aparecer no log");
+});
+
+test("release: versão de segredo ausente no Job recebe diagnóstico próprio", () => {
+  const result = runDeploy(["release"], {
+    env: releaseEnv(),
+    scenario: basicScenario({
+      jobUpdateFailure:
+        "ERROR: (gcloud.run.jobs.update) NOT_FOUND: Secret version [projects/deploy-test/secrets/neon-direct/versions/3] was not found.",
+    }),
+  });
+  requireNonZero(result, "Job com versão de segredo ausente", "SECRET_VERSION_NOT_FOUND");
+  assert(!result.stderr.includes("BOOTSTRAP_MISSING"), "versão ausente não pode ser tratada como bootstrap");
+  assert(result.stderr.includes("versions/3"), "o diagnóstico deve preservar a referência da versão");
+  assertEqual(callsOf(result, "jobs.execute").length, 0, "Job não pode ser executado");
+  assertEqual(callsOf(result, "run.update").length, 0, "serviço não pode ser publicado");
+  assertEqual(callsOf(result, "traffic.update").length, 0, "tráfego não pode mudar");
+});
+
+test("release: imagem ausente na publicação recebe diagnóstico de artefato", () => {
+  const result = runDeploy(["release"], {
+    env: releaseEnv(),
+    scenario: basicScenario({
+      serviceUpdateFailure: `ERROR: (gcloud.run.services.update) Image 'us-east1-docker.pkg.dev/deploy-test/repo/futebol-api@${DIGEST}' not found.`,
+    }),
+  });
+  requireNonZero(result, "publicação com imagem ausente", "IMAGE_NOT_FOUND");
+  assert(!result.stderr.includes("BOOTSTRAP_MISSING"), "artefato ausente não pode ser tratado como bootstrap");
+  assert(result.stderr.includes(DIGEST), "o diagnóstico deve preservar o digest consultado");
+  assertEqual(callsOf(result, "traffic.update").length, 0, "tráfego não pode mudar");
+  assertEqual(callsOf(result, "run.deploy").length, 0, "não pode criar serviço");
+});
+
+test("release: NOT_FOUND genérico na atualização não vira falta de bootstrap", () => {
+  const result = runDeploy(["release"], {
+    env: releaseEnv(),
+    scenario: basicScenario({
+      serviceUpdateFailure: "ERROR: (gcloud.run.services.update) NOT_FOUND: Requested entity was not found.",
+    }),
+  });
+  requireNonZero(result, "publicação com NOT_FOUND genérico", "RESOURCE_NOT_FOUND");
+  assert(!result.stderr.includes("BOOTSTRAP_MISSING"), "NOT_FOUND genérico não autoriza afirmar bootstrap ausente");
+  assert(result.stderr.includes("Requested entity was not found"), "o detalhe útil deve ser preservado");
+  assertEqual(callsOf(result, "traffic.update").length, 0, "tráfego não pode mudar");
+});
+
+test("release: detalhe de falha não expõe o telefone operacional", () => {
+  const result = runDeploy(["release"], {
+    env: releaseEnv(),
+    scenario: basicScenario({
+      serviceUpdateFailure: "ERROR: (gcloud.run.services.update) invalid argument Seed__AdminPhone=11999999999.",
+    }),
+  });
+  requireNonZero(result, "falha com telefone no detalhe", "DEPLOY_FAILED");
+  assert(!result.stderr.includes("11999999999"), "o telefone não pode aparecer no diagnóstico");
+  assert(result.stderr.includes("[redigido]"), "o valor redigido deve ficar explícito");
+  assertEqual(callsOf(result, "traffic.update").length, 0, "tráfego não pode mudar");
 });
 
 test("release: matriz de segredos nas três fases", () => {
@@ -1017,7 +1094,7 @@ test("build: reusa o digest do mesmo SHA sem reconstruir", () => {
   });
   requireZero(result, "build com digest existente");
   assert(result.stdout.includes(DIGEST), "build deve devolver o digest reutilizado");
-  for (const kind of ["docker.build", "docker.buildx", "builds.submit", "docker.push", "skopeo.copy"]) {
+  for (const kind of ["docker.build", "docker.buildx", "builds.submit", "docker.push", "skopeo.copy", "gh.api"]) {
     assertEqual(callsOf(result, kind).length, 0, `reuso não pode executar ${kind}`);
   }
 });
@@ -1029,7 +1106,7 @@ test("build: reuso não reserva imagem nova com quota esgotada", () => {
   });
   requireZero(result, "reuso com quota esgotada");
   assert(result.stdout.includes(DIGEST), "reuso deve devolver o digest publicado");
-  for (const kind of ["docker.build", "docker.buildx", "docker.push", "builds.submit", "skopeo.copy"]) {
+  for (const kind of ["docker.build", "docker.buildx", "docker.push", "builds.submit", "skopeo.copy", "gh.api"]) {
     assertEqual(callsOf(result, kind).length, 0, `reuso com quota esgotada não pode executar ${kind}`);
   }
 });
@@ -1057,6 +1134,61 @@ test("build: exporta OCI local, mede e publica o mesmo artefato linux/amd64", ()
   assert(String(copies[0].destination ?? "").includes(COMMIT.slice(0, 12)), "a cópia precisa publicar a tag do SHA");
   assertEqual(callsOf(result, "docker.push").length, 0, "não pode usar docker push");
   assertEqual(callsOf(result, "builds.submit").length, 0, "não pode usar gcloud builds submit");
+});
+
+test("build: revalida a main dentro do build, depois da exportação e antes do upload", () => {
+  const result = runDeploy(["build"], {
+    env: buildEnv(),
+    scenario: { digest: DIGEST, imageArchiveBytes: 120000000, mainSha: COMMIT },
+  });
+  requireZero(result, "build com main revalidada");
+  const kinds = result.calls.map((call) => call.kind);
+  const buildIndex = kinds.indexOf("docker.buildx");
+  const guardIndex = kinds.indexOf("gh.api");
+  const copyIndex = kinds.indexOf("skopeo.copy");
+  assert(buildIndex >= 0, `exportação do OCI ausente: ${kinds.join(", ")}`);
+  assert(guardIndex >= 0, `consulta da main ausente: ${kinds.join(", ")}`);
+  assert(copyIndex >= 0, `cópia do OCI ausente: ${kinds.join(", ")}`);
+  assert(buildIndex < guardIndex, "a consulta da main deve acontecer depois da exportação do OCI");
+  assert(guardIndex < copyIndex, "a consulta da main deve acontecer imediatamente antes do upload");
+  assertEqual(callsOf(result, "gh.api").length, 1, "o build deve consultar a main uma única vez");
+  assertEqual(callsOf(result, "skopeo.copy").length, 1, "o OCI medido é publicado uma única vez");
+  assert(
+    String(callsOf(result, "gh.api")[0].endpoint ?? "").includes("commits/main"),
+    "a consulta precisa ser do topo da main"
+  );
+  assert(result.stderr.includes("Main revalidada antes do upload"), "o log deve registrar a revalidação");
+});
+
+test("build: main avança durante a exportação e o upload é bloqueado", () => {
+  const result = runDeploy(["build"], {
+    env: buildEnv(),
+    scenario: {
+      digest: DIGEST,
+      imageArchiveBytes: 120000000,
+      advanceMainDuringBuild: true,
+      advancedMainSha: OTHER_COMMIT,
+    },
+  });
+  requireNonZero(result, "build com main avançando durante a exportação", "STALE_RUN_PRE_PUSH");
+  assertEqual(callsOf(result, "skopeo.copy").length, 0, "o OCI não pode ser enviado depois de a main avançar");
+  assert(result.stderr.includes(OTHER_COMMIT), "o diagnóstico precisa citar a nova cabeça da main");
+});
+
+test("build: falha ao reler a main bloqueia o upload do OCI medido", () => {
+  const result = runDeploy(["build"], {
+    env: buildEnv(),
+    scenario: {
+      digest: DIGEST,
+      imageArchiveBytes: 120000000,
+      ghExit: 7,
+      ghError: "HTTP 502: Bad Gateway",
+    },
+  });
+  requireNonZero(result, "build sem consulta concluída da main", "MAIN_CHECK_FAILED");
+  assertEqual(callsOf(result, "docker.buildx").length, 1, "a exportação já tinha acontecido");
+  assertEqual(callsOf(result, "skopeo.copy").length, 0, "falha da consulta não pode publicar o OCI");
+  assert(result.stderr.includes("HTTP 502"), "o diagnóstico deve preservar a falha do gh");
 });
 
 test("build: imagem acima do limite falha antes de qualquer push", () => {

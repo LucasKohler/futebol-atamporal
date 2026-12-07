@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from fake_common import append_call, bool_flag, flag_value, flag_values, scenario  # noqa: E402
+from fake_common import append_call, bool_flag, flag_value, flag_values, scenario, write_state  # noqa: E402
 
 DEFAULT_ARCHIVE_BYTES = 120_000_000
 
@@ -18,6 +18,12 @@ def write_archive(dest: str, size_bytes: int) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("wb") as handle:
         handle.truncate(max(0, int(size_bytes)))
+
+
+def maybe_advance_main(data: dict) -> None:
+    """Simula a main avançando enquanto o OCI é exportado."""
+    if data.get("advanceMainDuringBuild"):
+        write_state("mainSha", data.get("advancedMainSha") or ("2" * 40))
 
 
 def main() -> int:
@@ -77,6 +83,7 @@ def main() -> int:
             target.write_text(digest, encoding="utf-8")
         if dest:
             write_archive(dest, entry["archiveBytes"])
+            maybe_advance_main(data)
         return 0
 
     if kind == "docker.buildx":
@@ -94,6 +101,7 @@ def main() -> int:
             target.write_text(digest, encoding="utf-8")
         if dest:
             write_archive(dest, entry["archiveBytes"])
+            maybe_advance_main(data)
         print(digest)
         return 0
 

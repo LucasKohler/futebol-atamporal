@@ -145,7 +145,7 @@ bash infra/provision-deploy.sh \
 
 A saída de verificação mostra apenas projeto, região, nomes dos recursos, estado do Scheduler, resumo do IAM e a URL pública do serviço. Ela não contém valores de segredo, o cabeçalho do Scheduler nem a definição completa do job: as leituras usam `--format=value(...)` com campos mínimos. Para conferir sem expor conteúdo, use listagens de metadados, como `gcloud secrets versions list <nome> --format='value(name,state)'`; nunca `gcloud secrets versions access`.
 
-O provisionamento distingue ausência real de falha de autorização e de API desativada. `Cannot find service`/`Cannot find job` e `NOT_FOUND` significam criar; `PERMISSION_DENIED`/403, `SERVICE_DISABLED`/API não habilitada e mensagens ambíguas abortam com diagnóstico próprio, sem alterar o recurso. O CI de deploy não cria recursos implicitamente: o release usa atualização de serviço e Job existentes e falha com `BOOTSTRAP_MISSING` se o provisionamento não tiver sido feito.
+O provisionamento distingue ausência real de falha de autorização e de API desativada. `Cannot find service`/`Cannot find job` e `NOT_FOUND` significam criar; `PERMISSION_DENIED` ou um status HTTP 403 em posição de status (`HttpError 403`, `status=403`, `[403]`, `403 Forbidden`), `SERVICE_DISABLED`/API não habilitada e mensagens ambíguas abortam com diagnóstico próprio, sem alterar o recurso. Um identificador que apenas contém `403` — nome de segredo, revisão, caminho ou número de projeto — não é confundido com permissão negada. O CI de deploy não cria recursos implicitamente: o release usa atualização de serviço e Job existentes e falha com `BOOTSTRAP_MISSING` se o provisionamento não tiver sido feito; um `NOT_FOUND` de imagem ou de versão de segredo recebe diagnóstico próprio em vez de sugerir bootstrap ausente.
 
 O validador offline é `bash infra/tests/provision-deploy.contract.test.sh`. Ele usa um `gcloud` simulado, não acessa rede, credenciais ou valores reais, e cobre a interface, os recursos, a reexecução, a distinção entre ausente e acesso negado, a matriz de IAM, as claims autorizadas/recusadas do WIF e a ausência de dados sensíveis na saída.
 
@@ -221,7 +221,7 @@ O workflow `.github/workflows/deploy-api.yml` é o único caminho de publicaçã
 3. Conferência da configuração da fase, antes do build; falta de variável falha sem migrar.
 4. Autenticação WIF e login no Artifact Registry.
 5. Sonda do digest do SHA; se já existe, reusa sem reservar imagem nova.
-6. Preflight de armazenamento, revalidação da `main` e build do OCI; mede o artefato e bloqueia o push acima do limite.
+6. Preflight de armazenamento, revalidação da `main` e build do OCI; mede o artefato, bloqueia o push acima do limite e relê a `main` dentro do passo de build, imediatamente antes do `skopeo copy`. Divergência ou falha da consulta não envia o OCI medido; o reuso de um digest já publicado não consulta a `main`.
 7. Revalida a `main`, atualiza o Job existente com a imagem exata e executa `--migrate-only` com Neon Direct; aguarda o Job.
 8. Publica a candidata no serviço existente com o mesmo digest, `--no-traffic`, `--cpu-throttling`, mínimo 0, máximo 2 e `Database__InitializeOnStartup=false`.
 9. Revalida a `main` e move 100% do tráfego para a revisão exata. No `bootstrap`, a candidata recebe o tráfego ainda com ingress interno e só depois o acesso externo é aberto; se o corte falhar, o serviço continua interno.
@@ -285,8 +285,8 @@ As três fases usam o mesmo serviço Cloud Run com mínimo 0 e máximo 2; a migr
 ### Quota de imagem e validação local
 
 - O Artifact Registry mantém as **duas versões mais recentes por pacote**; a política é aplicada pelo provisionamento. A limpeza é assíncrona, então a margem é medida antes do push e novamente no build.
-- O preflight bloqueia com `IMAGE_QUOTA_EXCEEDED` quando a ocupação do repositório mais a imagem estimada ultrapassam `ARTIFACT_STORAGE_LIMIT_BYTES`. O build mede o tar OCI e só publica o mesmo artefato com `skopeo copy --preserve-digests`.
-- Um digest já publicado para o mesmo SHA é reusado sem exportar, medir, reservar bytes ou enviar.
+- O preflight bloqueia com `IMAGE_QUOTA_EXCEEDED` quando a ocupação do repositório mais a imagem estimada ultrapassam `ARTIFACT_STORAGE_LIMIT_BYTES`. O build mede o tar OCI e só publica o mesmo artefato com `skopeo copy --preserve-digests`; antes da cópia ele relê a `main` com o token restrito ao passo e não envia nada se o commit do run deixou de ser o topo ou se a consulta falhar.
+- Um digest já publicado para o mesmo SHA é reusado sem exportar, medir, reservar bytes, consultar a `main` ou enviar.
 
 Validadores offline, sem nuvem nem credenciais:
 
@@ -300,7 +300,7 @@ bash -n infra/provision-deploy.sh
 actionlint .github/workflows/deploy-api.yml
 ```
 
-O harness cobre 42 contratos do workflow e do script de deploy, incluindo cold start, erro de prontidão, erro do rewrite, migração falha, reuso de digest, quota de imagem, guardas de run obsoleto, normalização de segredos e ordem do cutover no bootstrap. O contrato de provisionamento cobre 23 casos: recursos, reexecução, IAM, WIF, segredos, setup opcional, ausência versus permissão/API desativada e recuperação de pausa do Scheduler.
+O harness cobre 50 contratos do workflow e do script de deploy, incluindo cold start, erro de prontidão, erro do rewrite, migração falha, reuso de digest, quota de imagem, guarda da `main` imediatamente antes do upload, diagnóstico de serviço/Job ausente e de versão/artefato ausente, normalização de segredos e ordem do cutover no bootstrap. O contrato de provisionamento cobre 25 casos: recursos, reexecução, IAM, WIF, segredos, setup opcional, ausência versus permissão/API desativada, identificadores contendo `403` e recuperação de pausa do Scheduler.
 
 ## 0.4 Sequência de primeiro deploy (M1–M9)
 

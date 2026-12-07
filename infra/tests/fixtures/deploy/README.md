@@ -44,8 +44,8 @@ infra/tests/deploy-harness.mjs        runner, contratos e self-tests
 infra/tests/deploy-harness.sh         atalho para o runner
 infra/tests/deploy-yaml.mjs           leitor YAML mínimo, sem dependências
 infra/tests/fixtures/deploy/
-  bin/gcloud|docker|curl              shims bash para os simuladores
-  bin/gcloud.py|docker.py|curl.py     simuladores (stdlib)
+  bin/gcloud|docker|curl|gh       shims bash para os simuladores
+  bin/gcloud.py|docker.py|curl.py|gh.py  simuladores (stdlib)
   bin/skopeo|skopeo.py                shim e simulador da cópia do OCI
   bin/fake_common.py                  cenário, chamadas e estado
   bin/prepend-path.sh                 BASH_ENV que prioriza os fakes
@@ -134,6 +134,7 @@ limite, antes de qualquer build/push.
 | `IMAGE_URI` | repositório + nome da imagem, sem tag |
 | `COMMIT_SHA` | SHA de 40 hex |
 | `IMAGE_TAG` | opcional; padrão `sha-<SHA completo>` |
+| `GITHUB_REPOSITORY`, `GH_TOKEN` | revalidação do topo da `main` com `gh` imediatamente antes do upload; o token fica só no passo do build |
 | `ARTIFACT_REPOSITORY_BYTES` | ocupação atual do repositório |
 | `STORAGE_LIMIT_BYTES` | limite de armazenamento |
 | `PENDING_CLEANUP_BYTES` | opcional; bytes ainda fora da medição (padrão 0) |
@@ -146,10 +147,15 @@ limite, antes de qualquer build/push.
    (falha fechada com `CONFIG_MISSING` e sem push se faltarem), exporta o OCI
    local com `docker buildx build --output type=oci,dest=...`, mede o tamanho do
    próprio tar (sem recomprimir), bloqueia com `IMAGE_QUOTA_EXCEEDED` quando
-   ocupação + tar + pendentes excede o limite e só então publica **o mesmo** OCI
-   com `skopeo copy --preserve-digests --digestfile ...`. Emite o digest
+   ocupação + tar + pendentes excede o limite e relê o topo da `main` com
+   `gh api repos/<GITHUB_REPOSITORY>/commits/main`. Só então publica **o mesmo**
+   OCI com `skopeo copy --preserve-digests --digestfile ...`. Emite o digest
    `sha256:...` no stdout e em `$GITHUB_OUTPUT` (`digest=`).
    A tag não pode ser `latest` e o digest devolvido precisa ter 64 hex.
+4. O upload é fail-closed: `MAIN_CHECK_FAILED` cobre falha/formato inválido da
+   consulta e `STALE_RUN_PRE_PUSH` cobre a `main` que avançou — inclusive
+   durante a exportação. Nos dois casos o `skopeo` não é chamado e o OCI medido
+   fica local.
 
 #### `release`
 
@@ -174,7 +180,9 @@ Sequência obrigatória:
 2. Compara `COMMIT_SHA` com `LATEST_COMMIT_SHA`; diferente falha com `STALE_RUN`
    sem chamar nada.
 3. Captura a revisão anterior com `gcloud run services describe` e grava
-   `PREVIOUS_REVISION` antes de qualquer mudança.
+   `PREVIOUS_REVISION` antes de qualquer mudança. Serviço inexistente falha com
+   `BOOTSTRAP_MISSING` antes de atualizar ou executar o Job; serviço existente
+   sem revisão em tráfego é um caso distinto e segue sem revisão anterior.
 4. Atualiza o Job com a imagem `IMAGE_URI@IMAGE_DIGEST`, `--args=--migrate-only`,
    uma tarefa, sem retentativa automática, somente o segredo Direct
    (`ConnectionStrings__Default`) e `Seed__AdminPhone` como env comum.
@@ -238,9 +246,14 @@ for `success`.
   `run jobs execute --wait`, `run services update` (imagem e ingress),
   `run services describe`, `run services update-traffic`. Falha de migração vem
   de `migrateExit`; o digest de reuso de `existingDigest`; `missingService` e
-  `missingJob` reproduzem `Cannot find service/job`; `ingressExit` falha a
-  abertura do ingress. `run deploy` e `run jobs deploy` não são esperados no
-  release. `secrets versions access` sai com 99.
+  `missingJob` reproduzem `Cannot find service/job` (inclusive no `describe`
+  do serviço); `ingressExit` falha a abertura do ingress; `jobUpdateFailure` e
+  `serviceUpdateFailure` devolvem um diagnóstico do gcloud para exercitar a
+  classificação de versão/artefato. `run deploy` e `run jobs deploy` não são
+  esperados no release. `secrets versions access` sai com 99.
+- **gh**: `api repos/<repo>/commits/main --jq .sha` devolve `mainSha` do
+  cenário, ou o estado `mainSha` (avanço simulado durante a exportação), ou o
+  `COMMIT_SHA` do ambiente. `ghExit`/`ghError` simulam falha da consulta.
 - **docker**: `build`/`buildx` com `--platform`, `--push`, `--tag`,
   `--metadata-file`, `--iidfile` e `--output type=oci,dest=<arquivo>` (cria o
   arquivo com `imageArchiveBytes`, padrão 120 MB, para a medição do tar);
@@ -270,5 +283,5 @@ determinísticas.
 2. 5.3: implementar `release` com Job Direct, espera, candidata sem tráfego,
    matriz de fases e bloqueio de run atrasado.
 3. 5.4: implementar `smoke` e `summary`; fechar o portão da Vercel. Rodar
-   `node infra/tests/deploy-harness.mjs` até 42/42 contratos (47 testes com os
+   `node infra/tests/deploy-harness.mjs` até 50/50 contratos (55 testes com os
    self-tests).

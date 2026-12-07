@@ -243,6 +243,11 @@ jobs:
         id: build
         run: bash infra/deploy-api.sh build
         env:
+          # O token existe só neste passo: o script relê a main imediatamente
+          # antes do skopeo copy e, em divergência ou falha da consulta, não
+          # envia o OCI medido. Nenhum valor do token é impresso.
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
           ARTIFACT_REPOSITORY_BYTES: ${{ steps.storage.outputs.repository_bytes }}
           PENDING_CLEANUP_BYTES: ${{ steps.storage.outputs.pending_bytes }}
           STORAGE_LIMIT_BYTES: ${{ vars.ARTIFACT_STORAGE_LIMIT_BYTES || '536870912' }}

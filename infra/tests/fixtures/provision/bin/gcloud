@@ -78,7 +78,7 @@ exists() {
     return 0
   fi
   case "$GCLOUD_FAKE_SCENARIO" in
-    existing|denied-service|denied-scheduler|enabled-placeholder|pause-denied|api-disabled-service|ambiguous-service)
+    existing|denied-service|denied-scheduler|denied-status-service|identifier-403-service|enabled-placeholder|pause-denied|api-disabled-service|ambiguous-service)
       return 0
       ;;
     create-pause-denied)
@@ -118,6 +118,16 @@ is_denied() {
   esac
 }
 
+# Forma alternativa de negação: o gcloud só devolve o status HTTP 403, sem o
+# token PERMISSION_DENIED. O script precisa reconhecer o status em posição de
+# status e não pode confundir identificadores que contenham "403".
+is_denied_status() {
+  case "${GCLOUD_FAKE_SCENARIO}:$1" in
+    denied-status-service:service) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 is_api_disabled() {
   case "${GCLOUD_FAKE_SCENARIO}:$1" in
     api-disabled-service:service) return 0 ;;
@@ -127,7 +137,7 @@ is_api_disabled() {
 
 is_ambiguous() {
   case "${GCLOUD_FAKE_SCENARIO}:$1" in
-    ambiguous-service:service) return 0 ;;
+    ambiguous-service:service|identifier-403-service:service) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -146,6 +156,17 @@ cannot_find() {
 
 permission_denied() {
   printf 'ERROR: (gcloud %s) PERMISSION_DENIED: caller does not have permission\n' "$1" >&2
+  exit 1
+}
+
+denied_status() {
+  printf 'ERROR: (gcloud %s) ResponseError: status=403, reason=Forbidden\n' "$1" >&2
+  exit 1
+}
+
+identifier_403_failure() {
+  # Números de projeto, revisões e caminhos contendo "403" não são status HTTP.
+  printf 'ERROR: (gcloud %s) Get "https://run.googleapis.com/v2/projects/403000000003/locations/%s/services/%s-403-review": dial tcp 10.0.0.1:443: i/o timeout\n' "$1" "$REGION" "$2" >&2
   exit 1
 }
 
@@ -170,7 +191,13 @@ describe_or_fail() {
     api_disabled "$command" "$name"
   fi
   if is_ambiguous "$resource"; then
-    ambiguous_failure "$command" "$name"
+    case "$GCLOUD_FAKE_SCENARIO" in
+      identifier-403-service) identifier_403_failure "$command" "$name" ;;
+      *) ambiguous_failure "$command" "$name" ;;
+    esac
+  fi
+  if is_denied_status "$resource"; then
+    denied_status "$command"
   fi
   if is_denied "$resource"; then
     permission_denied "$command"

@@ -452,6 +452,32 @@ case_diagnostico_ambiguo() {
     "mensagem ambígua não pode criar nem alterar o serviço"
 }
 
+case_identificador_403() {
+  run_provision identifier-403-service
+  if [[ "$RUN_STATUS" -eq 0 ]]; then
+    fail "identificador contendo 403 deveria abortar como falha de consulta"
+  fi
+  assert_file_matches "$RUN_ERR" 'falha ao consultar|i/o timeout' \
+    "identificador contendo 403 precisa de diagnóstico de falha de consulta"
+  assert_file_not_matches "$RUN_ERR" 'PERMISSION_DENIED|permiss[aã]o|acesso negado|status[[:space:]]*[=:][[:space:]]*403|\[403\]' \
+    "identificador contendo 403 não pode ser classificado como permissão"
+  assert_no_calls '^gcloud run (deploy|services (replace|update))' \
+    "falha ambígua não pode criar nem alterar o serviço"
+}
+
+case_permissao_status_403() {
+  run_provision denied-status-service
+  if [[ "$RUN_STATUS" -eq 0 ]]; then
+    fail "status HTTP 403 deveria falhar"
+  fi
+  assert_file_matches "$RUN_ERR" 'PERMISSION_DENIED|permiss[aã]o|acesso negado' \
+    "status HTTP 403 precisa de diagnóstico de permissão"
+  assert_file_not_matches "$RUN_ERR" 'NOT_FOUND|Cannot find|n[aã]o encontrado|ausente' \
+    "status HTTP 403 não pode ser diagnosticado como ausente"
+  assert_no_calls '^gcloud run (deploy|services (replace|update))' \
+    "status HTTP 403 não pode criar nem alterar o serviço"
+}
+
 case_ausente_job() {
   run_provision missing-job
   assert_status_zero "Job ausente deve ser criado"
@@ -688,6 +714,8 @@ main() {
   run_case "ausente_versus_negado" case_ausente_versus_negado
   run_case "api_desativada" case_api_desativada
   run_case "diagnostico_ambiguo" case_diagnostico_ambiguo
+  run_case "identificador_403_nao_e_permissao" case_identificador_403
+  run_case "permissao_por_status_403" case_permissao_status_403
   run_case "job_ausente" case_ausente_job
   run_case "setup_opcional" case_setup_opcional
   run_case "setup_com_mercadopago" case_setup_com_mercadopago

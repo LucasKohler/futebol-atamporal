@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Encaminha para o simulador Python; nunca chama o gh real.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+script="$here/gh.py"
+case "${OSTYPE:-}" in
+  msys* | cygwin*) script="$(cygpath -w "$script")" ;;
+esac
+if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1; then
+  exec python3 "$script" "$@"
+fi
+exec python "$script" "$@"

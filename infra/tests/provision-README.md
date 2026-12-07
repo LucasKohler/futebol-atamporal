@@ -18,7 +18,7 @@ bash infra/tests/provision-deploy.contract.test.sh
   e mostra que está íntegro.
 - `3`: o próprio harness/fixture está quebrado.
 
-Com 4.2 e 4.3 implementados, o esperado é **exit 0** nos 23 casos. Nenhum
+Com 4.2 e 4.3 implementados, o esperado é **exit 0** nos 25 casos. Nenhum
 `gcloud` real é chamado, nenhuma credencial é lida e não há rede: o `PATH` da
 execução começa em `infra/tests/fixtures/provision/bin`, cujo `gcloud` apenas
 registra chamadas e responde a partir dos cenários.
@@ -70,7 +70,9 @@ simulado.
 | `missing-job` | tudo existe menos o Job (`Cannot find job`) |
 | `api-disabled-service` | o `describe` do serviço retorna API desativada (com `PERMISSION_DENIED` no texto) |
 | `ambiguous-service` | o `describe` do serviço falha com timeout sem código de ausência/permissão |
+| `identifier-403-service` | o `describe` do serviço falha com timeout, mas o caminho/nome contém `403` (não é status HTTP) |
 | `denied-service` | tudo existe, mas `describe` do serviço retorna `PERMISSION_DENIED` |
+| `denied-status-service` | `describe` do serviço retorna apenas `status=403, reason=Forbidden` |
 | `denied-scheduler` | tudo existe, mas `describe` do Scheduler retorna `PERMISSION_DENIED` |
 | `enabled-placeholder` | tudo existe; Scheduler habilitado com o cron placeholder (pausa pendente) |
 | `pause-denied` | tudo existe; Scheduler habilitado com o cron placeholder e a pausa retorna `PERMISSION_DENIED` |
@@ -182,6 +184,11 @@ formato restrito para que vazamentos apareçam no teste.
     Mercado Pago é recusada antes de qualquer alteração.
 23. `mercadopago_recurso_sem_versao`: recurso reservado, ainda sem versão,
     recebe o binding do runtime junto do setup e não entra no serviço.
+24. `identificador_403_nao_e_permissao`: um identificador (número de projeto,
+    revisão ou caminho) que contém `403` não é classificado como permissão
+    negada; a falha continua sendo de consulta e não altera o serviço.
+25. `permissao_por_status_403`: um `status=403`/`403 Forbidden` em posição de
+    status é reconhecido como permissão negada, sem ser tratado como ausência.
 
 ## Matriz de claims
 
