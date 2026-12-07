@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Publicação da API (tarefa 5.2): preflight de armazenamento e build por digest.
-# Release, smokes e resumo entram nas tarefas 5.3 e 5.4 e falham aqui com
-# diagnóstico explícito até lá.
+# Publicação da API (tarefas 5.2 e 5.3): preflight de armazenamento, build por
+# digest, Job de migração com Neon Direct e promoção da candidata sem tráfego.
+# Os smokes e o resumo entram na tarefa 5.4 e falham aqui com diagnóstico
+# explícito até lá.
 #
 # Uso: bash infra/deploy-api.sh <comando> [argumento]
 #   preflight          valida a margem do Artifact Registry antes do build
 #   build              reusa o digest do SHA; senão exporta o OCI, mede o
 #                      arquivo, bloqueia acima do limite e publica o MESMO OCI
-#   release            Job de migração e promoção (tarefa 5.3)
+#   release            atualiza o Job com a conexão Direct, aguarda a migração,
+#                      publica a candidata com escala zero e promove por revisão
 #   smoke <destino>    smoke de prontidão (tarefa 5.4)
 #   summary            resumo da publicação (tarefa 5.4)
 #
@@ -21,6 +23,9 @@ BUILD_CONTEXT="apps/api"
 PLATFORM="linux/amd64"
 WORK_DIR=""
 PROBE_LOG=""
+PREVIOUS_REVISION=""
+CANDIDATE_REVISION=""
+SERVICE_SECRETS=""
 
 cleanup() {
   if [ -n "${WORK_DIR}" ]; then
@@ -78,6 +83,29 @@ require_bytes() {
 
 is_digest() {
   [[ "${1:-}" =~ ^sha256:[0-9a-f]{64}$ ]]
+}
+
+emit_env() {
+  if [ -n "${GITHUB_ENV:-}" ]; then
+    printf '%s=%s\n' "$1" "$2" >> "${GITHUB_ENV}"
+  fi
+}
+
+# Só referências versionadas entram em --set-secrets: nada de latest e nada de
+# valor bruto de segredo.
+is_secret_ref() {
+  [[ "${1:-}" =~ ^projects/[^/]+/secrets/[^/]+/versions/[0-9]+$ ]]
+}
+
+require_secret_ref() {
+  local name="$1"
+  local value="${!name:-}"
+  if [ -z "${value}" ]; then
+    fail "CONFIG_MISSING" "a variável ${name} é obrigatória para a fase ${PHASE}."
+  fi
+  if ! is_secret_ref "${value}"; then
+    fail "INVALID_SECRET_REF" "${name} deve ser projects/<projeto>/secrets/<recurso>/versions/<numero>, com versão numérica; recebido '${value}'."
+  fi
 }
 
 preflight() {
@@ -201,6 +229,184 @@ build() {
   build_and_publish "${reference}"
 }
 
+# ---------------------------------------------------------------------------
+# Release: migração com Direct e promoção da revisão candidata (tarefa 5.3)
+# ---------------------------------------------------------------------------
+
+# Matriz de fases do serviço (spec production-deployment, "Referências e ciclo
+# de vida dos segredos"). O Job fica fora daqui: recebe só a conexão Direct.
+#   bootstrap            Pooled, PFX, senha do PFX, código de setup
+#   remove-admin-setup   Pooled, PFX e senha do PFX, sem código de setup
+#   production           igual à remoção do setup, com Mercado Pago quando houver
+# O segredo do Scheduler é comum às três fases e mantém o POST dedicado ativo.
+# O bundle do Mercado Pago só entra fora do setup: no bootstrap o Pix continua
+# sem credenciais de produção.
+build_service_secrets() {
+  require_secret_ref SECRET_DB_POOLED
+  require_secret_ref SECRET_PFX
+  require_secret_ref SECRET_PFX_PASSWORD
+  local entries=(
+    "ConnectionStrings__Default=${SECRET_DB_POOLED}"
+    "DataProtection__CertificateBase64=${SECRET_PFX}"
+    "DataProtection__CertificatePassword=${SECRET_PFX_PASSWORD}"
+  )
+  if [ "${PHASE}" = "bootstrap" ]; then
+    require_secret_ref SECRET_SETUP_CODE
+    entries+=("Seed__AdminSetupCode=${SECRET_SETUP_CODE}")
+  fi
+  if [ -n "${SECRET_SCHEDULER:-}" ]; then
+    require_secret_ref SECRET_SCHEDULER
+    entries+=("RegistrationSchedule__TriggerSecret=${SECRET_SCHEDULER}")
+  fi
+  if [ -n "${SECRET_MERCADOPAGO:-}" ]; then
+    if [ "${PHASE}" = "bootstrap" ]; then
+      # O setup mantém Pix sem credenciais de produção; a versão entra na
+      # operação, quando a tarifa da conta permitir Pix a custo zero.
+      log "Fase bootstrap: a referência do Mercado Pago é ignorada; Pix fica pendente até a operação."
+    else
+      require_secret_ref SECRET_MERCADOPAGO
+      entries+=("MercadoPago__CredentialsJson=${SECRET_MERCADOPAGO}")
+    fi
+  fi
+  if [ "${#entries[@]}" -gt 6 ]; then
+    fail "SECRET_MATRIX_EXCEEDED" "a fase ${PHASE} levaria ${#entries[@]} referências ao serviço; o teto da instalação é seis."
+  fi
+  local IFS=','
+  SERVICE_SECRETS="${entries[*]}"
+}
+
+capture_previous_revision() {
+  PREVIOUS_REVISION=""
+  local error_log detail output
+  error_log="$(mktemp)"
+  if output="$(gcloud run services describe "${SERVICE_NAME}" \
+    --project "${PROJECT_ID}" \
+    --region "${REGION}" \
+    --format='value(status.traffic[0].revisionName)' 2>"${error_log}")"; then
+    PREVIOUS_REVISION="$(printf '%s' "${output}" | tr -d '\r\n')"
+  else
+    detail="$(tr -d '\r\n' < "${error_log}")"
+    rm -f "${error_log}"
+    case "${detail}" in
+      *NOT_FOUND* | *"not found"* | *"NOT FOUND"*)
+        # Primeiro deploy: o serviço ainda não tem revisão servindo tráfego.
+        PREVIOUS_REVISION=""
+        ;;
+      *)
+        fail "REVISION_LOOKUP_FAILED" "não foi possível ler a revisão atual de ${SERVICE_NAME}: ${detail}"
+        ;;
+    esac
+  fi
+  rm -f "${error_log}"
+}
+
+update_migration_job() {
+  # O Job executa a migração com o digest exato da candidata e enxerga somente a
+  # conexão Direct. Uma tarefa, sem retentativa automática e com prazo finito.
+  if ! gcloud run jobs deploy "${JOB_NAME}" \
+    --project "${PROJECT_ID}" \
+    --region "${REGION}" \
+    --image "${IMAGE_URI}@${IMAGE_DIGEST}" \
+    --args=--migrate-only \
+    --tasks=1 \
+    --max-retries=0 \
+    --task-timeout=600s \
+    --set-secrets "ConnectionStrings__Default=${SECRET_DB_DIRECT}" \
+    --quiet; then
+    fail "JOB_UPDATE_FAILED" "não foi possível preparar o Job ${JOB_NAME} com a conexão Direct; a migração não foi executada."
+  fi
+}
+
+execute_migration() {
+  # --wait é obrigatório: o tráfego só pode mudar depois do sucesso do Job.
+  if ! gcloud run jobs execute "${JOB_NAME}" \
+    --project "${PROJECT_ID}" \
+    --region "${REGION}" \
+    --wait; then
+    fail "MIGRATION_FAILED" "o Job ${JOB_NAME} falhou ou excedeu o prazo; a revisão candidata não foi publicada e o tráfego continua na revisão anterior."
+  fi
+}
+
+deploy_candidate() {
+  local ingress_args=()
+  if [ "${PHASE}" = "bootstrap" ]; then
+    # O cutover do primeiro deploy abre o ingress externo, já configurado como
+    # público no provisionamento, somente depois da migração.
+    ingress_args=(--ingress=all)
+  fi
+  if ! CANDIDATE_REVISION="$(gcloud run deploy "${SERVICE_NAME}" \
+    --project "${PROJECT_ID}" \
+    --region "${REGION}" \
+    --image "${IMAGE_URI}@${IMAGE_DIGEST}" \
+    --no-traffic \
+    --cpu-throttling \
+    --min-instances=0 \
+    --max-instances=2 \
+    --set-secrets "${SERVICE_SECRETS}" \
+    --update-env-vars=Database__InitializeOnStartup=false \
+    --format='value(status.latestCreatedRevisionName)' \
+    ${ingress_args[@]+"${ingress_args[@]}"})"; then
+    fail "DEPLOY_FAILED" "não foi possível criar a revisão candidata de ${SERVICE_NAME} sem tráfego; o tráfego não foi alterado."
+  fi
+  CANDIDATE_REVISION="$(printf '%s' "${CANDIDATE_REVISION}" | tr -d '\r\n')"
+  if [ -z "${CANDIDATE_REVISION}" ]; then
+    fail "CANDIDATE_MISSING" "a publicação de ${SERVICE_NAME} não informou a revisão criada; o tráfego não foi alterado."
+  fi
+}
+
+promote_candidate() {
+  if ! gcloud run services update-traffic "${SERVICE_NAME}" \
+    --project "${PROJECT_ID}" \
+    --region "${REGION}" \
+    --to-revisions="${CANDIDATE_REVISION}=100"; then
+    fail "TRAFFIC_FAILED" "não foi possível mover 100% do tráfego para ${CANDIDATE_REVISION}; a revisão anterior continua servindo."
+  fi
+}
+
+release() {
+  case "${PHASE:-}" in
+    bootstrap | remove-admin-setup | production) ;;
+    "")
+      fail "INVALID_PHASE" "PHASE é obrigatória: bootstrap, remove-admin-setup ou production."
+      ;;
+    *)
+      fail "INVALID_PHASE" "PHASE '${PHASE}' não existe; use bootstrap, remove-admin-setup ou production."
+      ;;
+  esac
+  require_vars COMMIT_SHA LATEST_COMMIT_SHA
+  if [ "${#COMMIT_SHA}" -ne 40 ]; then
+    fail "INVALID_COMMIT" "COMMIT_SHA deve ter 40 caracteres, recebido ${#COMMIT_SHA}."
+  fi
+  # Um run atrasado não pode migrar nem promover: o topo da main já é outro.
+  if [ "${COMMIT_SHA}" != "${LATEST_COMMIT_SHA}" ]; then
+    fail "STALE_RUN" "o run do commit ${COMMIT_SHA} ficou atrás da main (${LATEST_COMMIT_SHA}); nada foi migrado nem promovido."
+  fi
+  require_vars PROJECT_ID REGION SERVICE_NAME JOB_NAME IMAGE_URI IMAGE_DIGEST SECRET_DB_DIRECT
+  if ! is_digest "${IMAGE_DIGEST}"; then
+    fail "INVALID_DIGEST" "IMAGE_DIGEST deve ser o sha256 de 64 hex do build; recebido '${IMAGE_DIGEST}'."
+  fi
+  local image_tail="${IMAGE_URI##*/}"
+  case "${image_tail}" in
+    "" | *@* | *:*)
+      fail "INVALID_IMAGE" "IMAGE_URI deve ser o repositório sem tag nem digest; recebido '${IMAGE_URI}'."
+      ;;
+  esac
+  if ! is_secret_ref "${SECRET_DB_DIRECT}"; then
+    fail "INVALID_SECRET_REF" "SECRET_DB_DIRECT deve ser projects/<projeto>/secrets/<recurso>/versions/<numero>; recebido '${SECRET_DB_DIRECT}'."
+  fi
+
+  build_service_secrets
+  capture_previous_revision
+  update_migration_job
+  execute_migration
+  deploy_candidate
+  promote_candidate
+  emit_env "PREVIOUS_REVISION" "${PREVIOUS_REVISION}"
+  emit_env "CANDIDATE_REVISION" "${CANDIDATE_REVISION}"
+  emit_env "IMAGE_DIGEST" "${IMAGE_DIGEST}"
+  log "Migração concluída com ${JOB_NAME}; 100% do tráfego de ${SERVICE_NAME} foi para ${CANDIDATE_REVISION} (anterior: ${PREVIOUS_REVISION:-primeiro deploy})."
+}
+
 usage() {
   cat <<'USAGE'
 uso: bash infra/deploy-api.sh <comando> [argumento]
@@ -209,7 +415,8 @@ comandos:
   preflight   valida a margem do Artifact Registry antes do build
   build       reusa o digest do SHA; senão exporta o OCI, mede o arquivo e
               bloqueia acima do limite antes de publicar o mesmo OCI
-  release     Job de migração com Neon Direct e promoção (tarefa 5.3)
+  release      atualiza o Job com a conexão Direct, aguarda a migração,
+               publica a candidata com escala zero e promove por revisão
   smoke       smoke de prontidão: cloud-run ou vercel (tarefa 5.4)
   summary     resumo da publicação (tarefa 5.4)
 USAGE
@@ -224,7 +431,7 @@ case "${COMMAND}" in
     build
     ;;
   release)
-    pending 5_3 "o release (Job de migração com Neon Direct, promoção e matriz de fases) roda na tarefa 5.3; o preflight e o build por digest já estão disponíveis."
+    release
     ;;
   smoke)
     case "${2:-}" in

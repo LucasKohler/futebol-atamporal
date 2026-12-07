@@ -83,6 +83,33 @@ jobs:
           } >> "${GITHUB_OUTPUT}"
           echo "Commit deste run: ${GITHUB_SHA}; cabeça da main: ${latest}."
 
+      - name: Conferir referências de segredo da fase
+        id: secret-matrix
+        env:
+          PHASE: ${{ inputs.phase || 'production' }}
+          SECRET_DB_POOLED: ${{ vars.SECRET_DB_POOLED }}
+          SECRET_DB_DIRECT: ${{ vars.SECRET_DB_DIRECT }}
+          SECRET_PFX: ${{ vars.SECRET_PFX }}
+          SECRET_PFX_PASSWORD: ${{ vars.SECRET_PFX_PASSWORD }}
+          SECRET_SCHEDULER: ${{ vars.SECRET_SCHEDULER }}
+          SECRET_SETUP_CODE: ${{ vars.SECRET_SETUP_CODE }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in SECRET_DB_POOLED SECRET_DB_DIRECT SECRET_PFX SECRET_PFX_PASSWORD SECRET_SCHEDULER; do
+            if [ -z "${!name:-}" ]; then
+              missing+=("${name}")
+            fi
+          done
+          if [ "${PHASE}" = "bootstrap" ] && [ -z "${SECRET_SETUP_CODE:-}" ]; then
+            missing+=("SECRET_SETUP_CODE")
+          fi
+          if [ "${#missing[@]}" -gt 0 ]; then
+            printf '::error::Referências de segredo ausentes para a fase %s: %s. Nenhuma migração foi executada.\n' "${PHASE}" "${missing[*]}"
+            exit 1
+          fi
+          echo "Matriz de referências da fase ${PHASE} presente; os valores não são lidos."
+
       - name: Preparar builder com exportação OCI
         run: |
           set -euo pipefail
@@ -185,6 +212,26 @@ jobs:
           PENDING_CLEANUP_BYTES: ${{ steps.storage.outputs.pending_bytes }}
           STORAGE_LIMIT_BYTES: ${{ vars.ARTIFACT_STORAGE_LIMIT_BYTES || '536870912' }}
 
+      - name: Revalidar a main antes de migrar
+        id: guard-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          remote="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          latest="${remote%%[[:space:]]*}"
+          if [ -z "${latest}" ]; then
+            echo "::error::Não foi possível revalidar a main; a migração e a promoção foram bloqueadas."
+            exit 1
+          fi
+          if [ "${latest}" != "${GITHUB_SHA}" ]; then
+            echo "::error::O run do commit ${GITHUB_SHA} ficou atrás da main (${latest}); nenhuma migração será executada e o tráfego não será alterado."
+            exit 1
+          fi
+          {
+            echo "LATEST_COMMIT_SHA=${latest}"
+          } >> "${GITHUB_ENV}"
+
       - name: Migrar e promover
         run: bash infra/deploy-api.sh release
         env:
@@ -194,6 +241,7 @@ jobs:
           SECRET_DB_DIRECT: ${{ vars.SECRET_DB_DIRECT }}
           SECRET_PFX: ${{ vars.SECRET_PFX }}
           SECRET_PFX_PASSWORD: ${{ vars.SECRET_PFX_PASSWORD }}
+          SECRET_SCHEDULER: ${{ vars.SECRET_SCHEDULER }}
           SECRET_SETUP_CODE: ${{ vars.SECRET_SETUP_CODE }}
           SECRET_MERCADOPAGO: ${{ vars.SECRET_MERCADOPAGO }}
 
