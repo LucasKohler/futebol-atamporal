@@ -211,9 +211,9 @@ case_identidades_e_iam() {
   assert_call_with '^gcloud iam roles (create|update)' \
     "papel do Scheduler limitado ao necessário" \
     "cloudscheduler.jobs.get" "cloudscheduler.jobs.update" \
-    "cloudscheduler.jobs.pause" "cloudscheduler.jobs.resume"
-  assert_no_calls 'cloudscheduler.jobs.(create|delete)' \
-    "papel do Scheduler não cria nem apaga jobs"
+    "cloudscheduler.jobs.pause" "cloudscheduler.jobs.enable"
+  assert_no_calls 'cloudscheduler.jobs.(resume|create|delete)' \
+    "papel do Scheduler não usa permissão inexistente nem cria ou apaga jobs"
 
   assert_secret_iam "$POOLED_SECRET" "$RUNTIME_SA" "runtime lê Neon Pooled"
   assert_secret_iam "$PFX_SECRET" "$RUNTIME_SA" "runtime lê o PFX"
@@ -244,8 +244,10 @@ case_wif_claims() {
   local filter='^gcloud iam workload-identity-pools providers (create|update)-oidc'
   assert_calls "$filter" "provider OIDC do GitHub criado"
   assert_call_with "$filter" \
-    "issuer do GitHub Actions" \
-    "--issuer" "https://token.actions.githubusercontent.com"
+    "issuer do GitHub Actions em --issuer-uri" \
+    "--issuer-uri" "https://token.actions.githubusercontent.com"
+  assert_no_calls '(--issuer=|--issuer )' \
+    "a CLI real não aceita --issuer; use --issuer-uri"
   assert_call_with "$filter" \
     "condição restringe o dono pelo ID numérico" \
     "assertion.repository_owner_id" "\"$GITHUB_OWNER_ID\""
@@ -424,6 +426,78 @@ case_ausente_versus_negado() {
     "acesso negado não pode criar nem alterar o serviço"
 }
 
+case_api_desativada() {
+  run_provision api-disabled-service
+  if [[ "$RUN_STATUS" -eq 0 ]]; then
+    fail "API desativada ao consultar o serviço deveria falhar"
+  fi
+  assert_file_matches "$RUN_ERR" 'API.*desativada|has not been used in project|SERVICE_DISABLED' \
+    "API desativada precisa de diagnóstico próprio"
+  assert_file_not_matches "$RUN_ERR" 'NOT_FOUND|Cannot find|n[aã]o encontrado' \
+    "API desativada não pode ser diagnosticada como recurso ausente"
+  assert_no_calls '^gcloud run (deploy|services (replace|update))' \
+    "API desativada não pode criar nem alterar o serviço"
+}
+
+case_diagnostico_ambiguo() {
+  run_provision ambiguous-service
+  if [[ "$RUN_STATUS" -eq 0 ]]; then
+    fail "falha ambígua ao consultar o serviço deveria abortar"
+  fi
+  assert_file_matches "$RUN_ERR" 'falha ao consultar|i/o timeout' \
+    "falha ambígua precisa de diagnóstico genérico"
+  assert_file_not_matches "$RUN_ERR" 'NOT_FOUND|Cannot find|ausente|acesso negado' \
+    "mensagem ambígua não pode virar ausente nem permissão"
+  assert_no_calls '^gcloud run (deploy|services (replace|update))' \
+    "mensagem ambígua não pode criar nem alterar o serviço"
+}
+
+case_ausente_job() {
+  run_provision missing-job
+  assert_status_zero "Job ausente deve ser criado"
+  assert_calls '^gcloud run jobs create' "Job ausente é criado com Cannot find job"
+  assert_file_not_matches "$RUN_ERR" 'PERMISSION_DENIED|permiss[aã]o|acesso negado|403|API.*desativada' \
+    "Job ausente não pode ser diagnosticado como permissão ou API desativada"
+}
+
+case_setup_opcional() {
+  run_provision_no_setup fresh
+  assert_status_zero "provisionamento sem referência de setup"
+
+  assert_file_not_contains "$CALL_LOG" "Seed__AdminSetupCode" \
+    "sem --secret-admin-setup o serviço não recebe o código de setup"
+  assert_no_secret_iam "$ADMIN_SETUP_SECRET" "$RUNTIME_SA" \
+    "sem --secret-admin-setup o runtime não recebe binding do código destruído"
+  assert_no_calls '^gcloud secrets add-iam-policy-binding .*'"$ADMIN_SETUP_SECRET" \
+    "o código de setup não pode ser reintroduzido por binding"
+}
+
+case_setup_com_mercadopago() {
+  run_provision fresh --secret-admin-setup "${ADMIN_SETUP_SECRET}:${ADMIN_SETUP_VERSION}" \
+    --secret-mercadopago "${MERCADOPAGO_SECRET}:${MERCADOPAGO_VERSION}"
+  if [[ "$RUN_STATUS" -eq 0 ]]; then
+    fail "setup combinado com a referência versionada do Mercado Pago deveria falhar"
+  fi
+  assert_file_matches "$RUN_ERR" 'não podem ser combinados|remov' \
+    "combinação setup + Mercado Pago precisa de diagnóstico claro"
+  assert_no_calls '^gcloud run (deploy|services update)' \
+    "combinação rejeitada não pode criar nem alterar o serviço"
+}
+
+case_mercadopago_resource() {
+  run_provision fresh --secret-mercadopago-resource "$MERCADOPAGO_SECRET" \
+    --secret-admin-setup "${ADMIN_SETUP_SECRET}:${ADMIN_SETUP_VERSION}"
+  assert_status_zero "setup com recurso Mercado Pago ainda sem versão"
+
+  assert_secret_iam "$MERCADOPAGO_SECRET" "$RUNTIME_SA" \
+    "recurso Mercado Pago sem versão recebe binding pelo nome"
+  assert_no_secret_binding "$SERVICE_MUTATE" "MercadoPago__CredentialsJson" \
+    "$MERCADOPAGO_SECRET" "recurso sem versão não entra no serviço"
+  assert_secret_binding "$SERVICE_MUTATE" "Seed__AdminSetupCode" \
+    "$ADMIN_SETUP_SECRET" "$ADMIN_SETUP_VERSION" \
+    "fase de setup mantém o código temporário"
+}
+
 case_scheduler_negado() {
   run_provision denied-scheduler
   if [[ "$RUN_STATUS" -eq 0 ]]; then
@@ -467,8 +541,8 @@ case_dados_sensiveis() {
 }
 
 case_mercadopago() {
-  run_provision fresh --secret-mercadopago "${MERCADOPAGO_SECRET}:${MERCADOPAGO_VERSION}"
-  assert_status_zero "provisionamento fresh com Mercado Pago"
+  run_provision_no_setup fresh --secret-mercadopago "${MERCADOPAGO_SECRET}:${MERCADOPAGO_VERSION}"
+  assert_status_zero "provisionamento fresh com Mercado Pago depois da remoção do setup"
 
   assert_secret_binding "$SERVICE_MUTATE" "MercadoPago__CredentialsJson" \
     "$MERCADOPAGO_SECRET" "$MERCADOPAGO_VERSION" \
@@ -612,6 +686,12 @@ main() {
   run_case "criacao_parcial" case_criacao_parcial
   run_case "reexecucao_preserva" case_reexecucao
   run_case "ausente_versus_negado" case_ausente_versus_negado
+  run_case "api_desativada" case_api_desativada
+  run_case "diagnostico_ambiguo" case_diagnostico_ambiguo
+  run_case "job_ausente" case_ausente_job
+  run_case "setup_opcional" case_setup_opcional
+  run_case "setup_com_mercadopago" case_setup_com_mercadopago
+  run_case "mercadopago_recurso_sem_versao" case_mercadopago_resource
   run_case "scheduler_negado" case_scheduler_negado
   run_case "sem_dados_sensiveis" case_dados_sensiveis
   run_case "mercadopago_opcional" case_mercadopago

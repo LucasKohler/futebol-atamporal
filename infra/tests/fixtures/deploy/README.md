@@ -185,8 +185,10 @@ Sequência obrigatória:
    `Database__InitializeOnStartup=false`, `RegistrationSchedule__WorkerEnabled=false`
    e `Seed__AdminPhone`. O deploy é síncrono e só retorna com a revisão pronta;
    a saúde HTTP fica para 5.4.
-7. Move 100% do tráfego para a revisão candidata exata; no `bootstrap`, abre o
-   ingress externo imediatamente antes do corte, depois da candidata pronta.
+7. Move 100% do tráfego para a revisão candidata exata; no `bootstrap`, o
+   tráfego vai primeiro para a candidata ainda com ingress interno e só depois
+   o ingress externo é aberto. Falha no corte mantém o serviço interno; falha
+   na abertura deixa a candidata com tráfego e o serviço interno.
 8. Grava em `$GITHUB_ENV`: `PREVIOUS_REVISION`, `CANDIDATE_REVISION`,
    `IMAGE_DIGEST`.
 
@@ -203,9 +205,9 @@ Matriz de segredos do **serviço** (máximo seis referências):
 
 O **Job** recebe apenas `ConnectionStrings__Default` com a referência Direct.
 As variáveis de entrada usam a forma versionada completa
-`projects/<projeto>/secrets/<recurso>/versions/<numero>`; o script valida a
-versão numérica e converte para a forma da CLI do Cloud Run,
-`projects/<projeto>/secrets/<recurso>:<numero>`, antes de `--set-secrets`.
+`projects/<projeto>/secrets/<recurso>/versions/<numero>`; o script valida que o
+projeto é exatamente `PROJECT_ID`, recusa projeto externo e converte para a
+forma curta da CLI do Cloud Run, `<recurso>:<numero>`, antes de `--set-secrets`.
 Nenhuma referência pode ser `latest` e nenhum valor de segredo é lido.
 
 #### `smoke <cloud-run|vercel>`
@@ -232,10 +234,13 @@ for `success`.
 
 ## Simuladores e fixtures
 
-- **gcloud**: `artifacts docker images describe`, `run jobs deploy|update`,
-  `run jobs execute --wait`, `run deploy`, `run services describe`,
-  `run services update-traffic`. Falha de migração vem de `migrateExit`; o
-  digest de reuso de `existingDigest`. `secrets versions access` sai com 99.
+- **gcloud**: `artifacts docker images describe`, `run jobs update`,
+  `run jobs execute --wait`, `run services update` (imagem e ingress),
+  `run services describe`, `run services update-traffic`. Falha de migração vem
+  de `migrateExit`; o digest de reuso de `existingDigest`; `missingService` e
+  `missingJob` reproduzem `Cannot find service/job`; `ingressExit` falha a
+  abertura do ingress. `run deploy` e `run jobs deploy` não são esperados no
+  release. `secrets versions access` sai com 99.
 - **docker**: `build`/`buildx` com `--platform`, `--push`, `--tag`,
   `--metadata-file`, `--iidfile` e `--output type=oci,dest=<arquivo>` (cria o
   arquivo com `imageArchiveBytes`, padrão 120 MB, para a medição do tar);
@@ -265,4 +270,5 @@ determinísticas.
 2. 5.3: implementar `release` com Job Direct, espera, candidata sem tráfego,
    matriz de fases e bloqueio de run atrasado.
 3. 5.4: implementar `smoke` e `summary`; fechar o portão da Vercel. Rodar
-   `node infra/tests/deploy-harness.mjs` até 37/37.
+   `node infra/tests/deploy-harness.mjs` até 42/42 contratos (47 testes com os
+   self-tests).

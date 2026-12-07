@@ -51,8 +51,9 @@ segredo). `--help` deve sair com `0`, listar as flags e não chamar `gcloud`.
 | `--secret-pfx` | referência do PFX em Base64 |
 | `--secret-pfx-password` | referência da senha do PFX |
 | `--secret-scheduler` | referência do segredo do gatilho do Scheduler |
-| `--secret-admin-setup` | referência do `AdminSetupCode` temporário |
-| `--secret-mercadopago` | opcional: JSON do Mercado Pago (`accessToken` + `webhookSecret`) |
+| `--secret-admin-setup` | opcional: referência do `AdminSetupCode` temporário; omitida após a remoção |
+| `--secret-mercadopago` | opcional: JSON do Mercado Pago (`accessToken` + `webhookSecret`); não combina com `--secret-admin-setup` |
+| `--secret-mercadopago-resource` | opcional: recurso reservado do Mercado Pago, sem versão, só para o binding |
 
 Os parâmetros usados pelos testes estão em
 `infra/tests/fixtures/provision/contract.parameters.sh`. As imagens ativas da
@@ -66,7 +67,10 @@ simulado.
 | `fresh` | nada existe |
 | `partial` | repositório, papel e WIF existem; serviço, Job e Scheduler não |
 | `existing` | tudo existe, com imagem ativa, tráfego, Scheduler ativo e cabeçalho manual |
-| `missing-service` | tudo existe menos o serviço |
+| `missing-service` | tudo existe menos o serviço (`Cannot find service`) |
+| `missing-job` | tudo existe menos o Job (`Cannot find job`) |
+| `api-disabled-service` | o `describe` do serviço retorna API desativada (com `PERMISSION_DENIED` no texto) |
+| `ambiguous-service` | o `describe` do serviço falha com timeout sem código de ausência/permissão |
 | `denied-service` | tudo existe, mas `describe` do serviço retorna `PERMISSION_DENIED` |
 | `denied-scheduler` | tudo existe, mas `describe` do Scheduler retorna `PERMISSION_DENIED` |
 | `enabled-placeholder` | tudo existe; Scheduler habilitado com o cron placeholder (pausa pendente) |
@@ -115,10 +119,11 @@ recurso existente devolve `ALREADY_EXISTS`, como o gcloud real.
   add-iam-policy-binding` para `roles/run.developer` e
   `roles/artifactregistry.writer` na identidade de deploy.
 - `gcloud iam roles create|update` com exatamente as permissões
-  `cloudscheduler.jobs.get`, `update`, `pause` e `resume` (sem `create`/`delete`).
+  `cloudscheduler.jobs.get`, `update`, `pause` e `enable` (sem
+  `resume`/`create`/`delete`; a retomada da API é `jobs.enable`).
 - `gcloud iam workload-identity-pools create` e
-  `providers create-oidc|update-oidc` com `--issuer`, `--attribute-mapping` e
-  `--attribute-condition`.
+  `providers create-oidc|update-oidc` com `--issuer-uri`, `--attribute-mapping`
+  e `--attribute-condition`; `--issuer` é recusado como na CLI real.
 
 Leituras do Scheduler devem usar `--format=value(...)` com campos mínimos
 (`name`, `state`, `schedule`, `httpTarget.uri`). O simulador devolve a
@@ -167,6 +172,17 @@ formato restrito para que vazamentos apareçam no teste.
 17. `scheduler_criacao_pausa_negada`: criação bem-sucedida seguida de pausa
     negada aborta, deixa o job habilitado e permite a recuperação na próxima
     execução.
+18. `api_desativada`: API desativada aborta com diagnóstico próprio, sem criar
+    nem tratar como ausente.
+19. `diagnostico_ambiguo`: timeout/erro sem código preciso aborta como falha de
+    consulta, sem criar o recurso.
+20. `job_ausente`: `Cannot find job` é ausência e cria o Job.
+21. `setup_opcional`: provisionamento sem `AdminSetupCode` não cria a referência
+    nem o binding e não reintroduz a versão destruída.
+22. `setup_com_mercadopago`: combinação do setup com a referência versionada do
+    Mercado Pago é recusada antes de qualquer alteração.
+23. `mercadopago_recurso_sem_versao`: recurso reservado, ainda sem versão,
+    recebe o binding do runtime junto do setup e não entra no serviço.
 
 ## Matriz de claims
 

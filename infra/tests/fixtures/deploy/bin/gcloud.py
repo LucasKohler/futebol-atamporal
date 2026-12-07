@@ -48,6 +48,9 @@ def classify(argv: list[str]) -> str:
         return "traffic.update"
     if "run" in argv and "services" in argv and "describe" in argv:
         return "run.describe"
+    if "run" in argv and "services" in argv and "update" in argv and flag_value(argv, "--image"):
+        # Atualização do serviço existente com nova imagem (candidata).
+        return "run.update"
     if "run" in argv and "deploy" in argv:
         return "run.deploy"
     if "run" in argv and "services" in argv and ("update" in argv or "replace" in argv):
@@ -82,14 +85,16 @@ def main() -> int:
     entry["revisionSuffix"] = flag_value(argv, "--revision-suffix")
     entry["tag"] = flag_value(argv, "--tag")
     entry["toRevisions"] = flag_value(argv, "--to-revisions")
+    entry["ingress"] = flag_value(argv, "--ingress")
 
     if kind in ("jobs.deploy", "jobs.execute"):
         token = "execute" if kind == "jobs.execute" else ("deploy" if "deploy" in argv else "update")
         entry["name"] = positional_after(argv, token)
     elif kind == "run.deploy":
         entry["name"] = positional_after(argv, "deploy")
-    elif kind in ("run.describe", "traffic.update", "run.services.update"):
-        entry["name"] = positional_after(argv, "describe" if kind == "run.describe" else "update-traffic")
+    elif kind in ("run.describe", "traffic.update", "run.services.update", "run.update"):
+        token = "describe" if kind == "run.describe" else ("update-traffic" if kind == "traffic.update" else "update")
+        entry["name"] = positional_after(argv, token)
     elif kind.startswith("artifacts."):
         entry["reference"] = next(
             (arg for arg in argv if "/" in arg and not arg.startswith("-") and arg not in argv[:2]),
@@ -142,6 +147,12 @@ def main() -> int:
 
     if kind == "jobs.execute":
         append_call(entry)
+        if data.get("missingJob"):
+            print(
+                f"ERROR: (gcloud.run.jobs.execute) Cannot find job [{entry.get('name')}] in region [{entry.get('region')}].",
+                file=sys.stderr,
+            )
+            return 1
         code = int(data.get("migrateExit", 0))
         if code:
             print("ERROR: (gcloud.run.jobs.execute) job execution failed", file=sys.stderr)
@@ -154,18 +165,30 @@ def main() -> int:
 
     if kind == "jobs.deploy":
         append_call(entry)
+        if data.get("missingJob"):
+            print(
+                f"ERROR: (gcloud.run.jobs.update) Cannot find job [{entry.get('name')}] in region [{entry.get('region')}].",
+                file=sys.stderr,
+            )
+            return 1
         code = int(data.get("jobDeployExit", 0))
         if code:
-            print("ERROR: (gcloud.run.jobs.deploy) failed", file=sys.stderr)
+            print("ERROR: (gcloud.run.jobs.update) failed", file=sys.stderr)
             return code
-        print(f"Job [{entry.get('name')}] has been deployed.")
+        print(f"Job [{entry.get('name')}] has been updated.")
         return 0
 
-    if kind == "run.deploy":
+    if kind in ("run.deploy", "run.update"):
         append_call(entry)
+        if data.get("missingService"):
+            print(
+                f"ERROR: (gcloud.run.services.update) Cannot find service [{entry.get('name')}] in region [{entry.get('region')}].",
+                file=sys.stderr,
+            )
+            return 1
         code = int(data.get("deployExit", 0))
         if code:
-            print("ERROR: (gcloud.run.deploy) revision failed to become ready", file=sys.stderr)
+            print("ERROR: (gcloud.run.services.update) revision failed to become ready", file=sys.stderr)
             return code
         fmt = entry.get("format") or ""
         if "json" in fmt:
@@ -173,7 +196,7 @@ def main() -> int:
         elif "latestCreatedRevisionName" in fmt or "revisionName" in fmt:
             print(candidate)
         else:
-            print(f"Service [{entry.get('name')}] revision [{candidate}] has been deployed.")
+            print(f"Service [{entry.get('name')}] revision [{candidate}] has been updated.")
         return 0
 
     if kind == "run.describe":
@@ -205,6 +228,12 @@ def main() -> int:
 
     if kind == "traffic.update":
         append_call(entry)
+        if data.get("missingService"):
+            print(
+                f"ERROR: (gcloud.run.services.update-traffic) Cannot find service [{entry.get('name')}] in region [{entry.get('region')}].",
+                file=sys.stderr,
+            )
+            return 1
         code = int(data.get("trafficExit", 0))
         if code:
             print("ERROR: (gcloud.run.services.update-traffic) failed", file=sys.stderr)
@@ -214,7 +243,13 @@ def main() -> int:
 
     if kind == "run.services.update":
         append_call(entry)
-        code = int(data.get("serviceUpdateExit", 0))
+        if data.get("missingService"):
+            print(
+                f"ERROR: (gcloud.run.services.update) Cannot find service [{entry.get('name')}] in region [{entry.get('region')}].",
+                file=sys.stderr,
+            )
+            return 1
+        code = int(data.get("ingressExit", data.get("serviceUpdateExit", 0)))
         if code:
             print("ERROR: (gcloud.run.services.update) failed", file=sys.stderr)
             return code

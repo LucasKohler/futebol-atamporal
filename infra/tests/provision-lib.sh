@@ -43,6 +43,23 @@ fail() {
 run_provision() {
   local scenario="${1:-fresh}"
   shift || true
+  local -a args=("${COMMON_ARGS[@]}")
+  local arg skip=0
+
+  if [[ "${OMIT_ADMIN_SETUP:-0}" -eq 1 ]]; then
+    args=()
+    for arg in "${COMMON_ARGS[@]}"; do
+      if [[ "$skip" -eq 1 ]]; then
+        skip=0
+        continue
+      fi
+      if [[ "$arg" == "--secret-admin-setup" ]]; then
+        skip=1
+        continue
+      fi
+      args+=("$arg")
+    done
+  fi
 
   : >"$CALL_LOG"
   : >"$RUN_OUT"
@@ -71,9 +88,13 @@ run_provision() {
   FAKE_SCHEDULER_HEADER_SENTINEL="$SCHEDULER_HEADER_SENTINEL" \
   FAKE_SECRET_VALUE_SENTINEL="$SECRET_VALUE_SENTINEL" \
   PATH="$FAKE_BIN_DIR:$PATH" \
-  bash "$PROVISION_SCRIPT" "${COMMON_ARGS[@]}" "$@" >"$RUN_OUT" 2>"$RUN_ERR"
+  bash "$PROVISION_SCRIPT" "${args[@]}" "$@" >"$RUN_OUT" 2>"$RUN_ERR"
   RUN_STATUS=$?
   return 0
+}
+
+run_provision_no_setup() {
+  OMIT_ADMIN_SETUP=1 run_provision "$@"
 }
 
 run_help() {
@@ -99,6 +120,7 @@ self_test_fake() {
   local log="$TEST_TMP/selftest.log"
   local err_not_found="$TEST_TMP/selftest-notfound.err"
   local err_denied="$TEST_TMP/selftest-denied.err"
+  local err_api_disabled="$TEST_TMP/selftest-api-disabled.err"
   local err_paused="$TEST_TMP/selftest-paused.err"
   local out
   local ok=0
@@ -120,8 +142,8 @@ self_test_fake() {
     printf '# self-test: describe ausente deveria falhar\n'
     ok=1
   fi
-  if ! grep -Fq "NOT_FOUND" "$err_not_found"; then
-    printf '# self-test: erro de ausente sem NOT_FOUND\n'
+  if ! grep -Fq "Cannot find service" "$err_not_found"; then
+    printf '# self-test: erro de ausente sem "Cannot find service"\n'
     ok=1
   fi
 
@@ -133,6 +155,17 @@ self_test_fake() {
   fi
   if ! grep -Fq "PERMISSION_DENIED" "$err_denied"; then
     printf '# self-test: erro de acesso negado sem PERMISSION_DENIED\n'
+    ok=1
+  fi
+
+  if GCLOUD_CALL_LOG="$log" GCLOUD_FAKE_SCENARIO=api-disabled-service GCLOUD_FAKE_STATE="$state" \
+    PATH="$FAKE_BIN_DIR:$PATH" \
+    gcloud run services describe "$SERVICE" --region "$REGION" >/dev/null 2>"$err_api_disabled"; then
+    printf '# self-test: describe com API desativada deveria falhar\n'
+    ok=1
+  fi
+  if ! grep -Fq "has not been used in project" "$err_api_disabled"; then
+    printf '# self-test: erro de API desativada sem o diagnóstico real\n'
     ok=1
   fi
 

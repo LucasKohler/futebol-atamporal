@@ -78,7 +78,7 @@ exists() {
     return 0
   fi
   case "$GCLOUD_FAKE_SCENARIO" in
-    existing|denied-service|denied-scheduler|enabled-placeholder|pause-denied)
+    existing|denied-service|denied-scheduler|enabled-placeholder|pause-denied|api-disabled-service|ambiguous-service)
       return 0
       ;;
     create-pause-denied)
@@ -89,6 +89,12 @@ exists() {
       ;;
     missing-service)
       if [[ "$resource" == "service" ]]; then
+        return 1
+      fi
+      return 0
+      ;;
+    missing-job)
+      if [[ "$resource" == "job" ]]; then
         return 1
       fi
       return 0
@@ -112,13 +118,44 @@ is_denied() {
   esac
 }
 
+is_api_disabled() {
+  case "${GCLOUD_FAKE_SCENARIO}:$1" in
+    api-disabled-service:service) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+is_ambiguous() {
+  case "${GCLOUD_FAKE_SCENARIO}:$1" in
+    ambiguous-service:service) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 not_found() {
   printf 'ERROR: (gcloud %s) NOT_FOUND: %s\n' "$1" "$2" >&2
   exit 1
 }
 
+# O gcloud run responde "Cannot find service/job" sem o token NOT_FOUND; o
+# simulador reproduz essa mensagem para exercitar a classificação precisa.
+cannot_find() {
+  printf 'ERROR: (gcloud %s) Cannot find %s [%s] in region [%s].\n' "$1" "$2" "$3" "$REGION" >&2
+  exit 1
+}
+
 permission_denied() {
   printf 'ERROR: (gcloud %s) PERMISSION_DENIED: caller does not have permission\n' "$1" >&2
+  exit 1
+}
+
+api_disabled() {
+  printf 'ERROR: (gcloud %s) PERMISSION_DENIED: Cloud Run Admin API has not been used in project %s before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/run.googleapis.com/overview?project=%s then retry.\n' "$1" "$PROJECT_NUMBER" "$PROJECT" >&2
+  exit 1
+}
+
+ambiguous_failure() {
+  printf 'ERROR: (gcloud %s) Get "https://run.googleapis.com/v2/projects/%s/locations/%s/services/%s": dial tcp 10.0.0.1:443: i/o timeout\n' "$1" "$PROJECT" "$REGION" "$2" >&2
   exit 1
 }
 
@@ -129,11 +166,23 @@ already_exists() {
 
 describe_or_fail() {
   local resource="$1" command="$2" name="$3"
+  if is_api_disabled "$resource"; then
+    api_disabled "$command" "$name"
+  fi
+  if is_ambiguous "$resource"; then
+    ambiguous_failure "$command" "$name"
+  fi
   if is_denied "$resource"; then
     permission_denied "$command"
   fi
   if ! exists "$resource"; then
-    not_found "$command" "$name"
+    case "$resource" in
+      service) cannot_find "$command" "service" "$name" ;;
+      job) cannot_find "$command" "job" "$name" ;;
+      *)
+        not_found "$command" "Resource '$name' was not found"
+        ;;
+    esac
   fi
 }
 
@@ -204,7 +253,7 @@ emit_json() {
       printf '{"state":"ACTIVE"}\n'
       ;;
     role)
-      printf '{"name":"projects/%s/roles/%s","includedPermissions":["cloudscheduler.jobs.get","cloudscheduler.jobs.update","cloudscheduler.jobs.pause","cloudscheduler.jobs.resume"]}\n' "$PROJECT" "$ROLE_ID"
+      printf '{"name":"projects/%s/roles/%s","includedPermissions":["cloudscheduler.jobs.get","cloudscheduler.jobs.update","cloudscheduler.jobs.pause","cloudscheduler.jobs.enable"]}\n' "$PROJECT" "$ROLE_ID"
       ;;
     *)
       printf '{}\n'
@@ -281,6 +330,27 @@ case "$args" in
     exit 0
     ;;
 esac
+
+# A CLI real documenta --issuer-uri em create-oidc e update-oidc; --issuer é
+# argumento desconhecido. O simulador falha do mesmo jeito para que o contrato
+# não aceite uma flag que a CLI recusaria.
+require_issuer_uri() {
+  local command="$1"
+  case " $args " in
+    *" --issuer "*) ;;
+    *" --issuer="*) ;;
+    *)
+      case " $args " in
+        *" --issuer-uri "*) return 0 ;;
+        *" --issuer-uri="*) return 0 ;;
+      esac
+      printf 'ERROR: (gcloud %s) argument --issuer-uri: Must be specified.\n' "$command" >&2
+      exit 1
+      ;;
+  esac
+  printf 'ERROR: (gcloud %s) unrecognized arguments: --issuer\n' "$command" >&2
+  exit 1
+}
 
 # --- mutações ---------------------------------------------------------------
 
@@ -424,6 +494,7 @@ case "$args" in
     exit 0
     ;;
   "iam workload-identity-pools providers create-oidc"*)
+    require_issuer_uri "iam.workload-identity-pools.providers.create-oidc"
     if exists wifprovider; then
       already_exists "iam.workload-identity-pools.providers.create-oidc" "provider $WIF_PROVIDER"
     fi
@@ -431,6 +502,7 @@ case "$args" in
     exit 0
     ;;
   "iam workload-identity-pools providers update-oidc"*)
+    require_issuer_uri "iam.workload-identity-pools.providers.update-oidc"
     if ! exists wifprovider; then
       not_found "iam.workload-identity-pools.providers.update-oidc" "provider $WIF_PROVIDER"
     fi

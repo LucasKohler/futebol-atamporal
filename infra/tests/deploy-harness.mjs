@@ -367,11 +367,13 @@ function releaseEnv(overrides = {}) {
   };
 }
 
-// A CLI do Cloud Run recebe SECRET_NAME:VERSION (ou projects/P/secrets/S:VERSION);
-// a referência /versions/N é a forma versionada usada nas variáveis de entrada.
+// A referência /versions/N é a forma versionada usada nas variáveis de entrada.
+// O desenho usa segredos do mesmo projeto, então a CLI recebe NAME:VERSION; a
+// forma qualificada projects/P/secrets/S:VERSION também é válida, mas o script
+// recusa explicitamente outro projeto.
 function cliSecret(ref) {
-  const match = /^(projects\/[^/]+\/secrets\/[^/]+)\/versions\/([0-9]+)$/.exec(String(ref));
-  return match ? `${match[1]}:${match[2]}` : String(ref);
+  const match = /^projects\/([^/]+)\/secrets\/([^/]+)\/versions\/([0-9]+)$/.exec(String(ref));
+  return match ? `${match[2]}:${match[3]}` : String(ref);
 }
 
 function basicScenario(overrides = {}) {
@@ -615,6 +617,43 @@ test("workflow: guarda contra run atrasado antes do release", () => {
   assert(/(GITHUB_ENV|GITHUB_OUTPUT)/.test(runOf(list[guardIndex])), "guarda deve publicar LATEST_COMMIT para o release");
 });
 
+test("workflow: guarda inicial rejeita run obsoleto antes do build", () => {
+  const list = steps();
+  const guardIndex = list.findIndex(
+    (step) =>
+      /LATEST_COMMIT_SHA/.test(runOf(step)) &&
+      /commits\/main|ls-remote[^\n]*main|fetch[^\n]*origin[^\n]*main/.test(runOf(step))
+  );
+  assert(guardIndex >= 0, "guarda inicial com consulta à main ausente");
+  const guard = runOf(list[guardIndex]);
+  assert(/GITHUB_SHA/.test(guard), "guarda inicial precisa comparar o commit do run com a main");
+  assert(/exit\s+1/.test(guard), "guarda inicial precisa falhar o run obsoleto");
+  assert(
+    guardIndex < findStepIndex(list, /deploy-api\.sh\s+build/),
+    "a guarda inicial precisa vir antes do build/push"
+  );
+});
+
+test("workflow: main é revalidada imediatamente antes do build", () => {
+  const list = steps();
+  const preflightIndex = findStepIndex(list, /deploy-api\.sh\s+preflight/);
+  const buildIndex = findStepIndex(list, /deploy-api\.sh\s+build/);
+  assert(preflightIndex >= 0, "preflight ausente");
+  assert(buildIndex >= 0, "build ausente");
+  const guardIndex = list.findIndex(
+    (step, index) =>
+      index > preflightIndex &&
+      index < buildIndex &&
+      /LATEST_COMMIT/.test(runOf(step)) &&
+      /GITHUB_SHA/.test(runOf(step)) &&
+      /exit\s+1/.test(runOf(step))
+  );
+  assert(
+    guardIndex > preflightIndex && guardIndex < buildIndex,
+    "deve existir uma revalidação da main entre o preflight e o primeiro upload"
+  );
+});
+
 test("workflow: preflight de quota antes do build", () => {
   const list = steps();
   const preflightIndex = findStepIndex(list, /deploy-api\.sh\s+preflight/);
@@ -739,7 +778,7 @@ test("release: migra antes de promover, usa digest e configura custo zero", () =
   const result = runDeploy(["release"], { env: releaseEnv(), scenario: basicScenario() });
   requireZero(result, "release");
   const calls = result.calls;
-  assertOrder(calls, ["jobs.deploy", "jobs.execute", "run.deploy", "traffic.update"], "release");
+  assertOrder(calls, ["jobs.deploy", "jobs.execute", "run.update", "traffic.update"], "release");
   const jobDeploy = callsOf(result, "jobs.deploy")[0];
   assertEqual(jobDeploy.name, "futebol-api-migrate", "Job alvo");
   assert(String(jobDeploy.image ?? "").includes(DIGEST), "Job deve usar o digest exato");
@@ -749,7 +788,7 @@ test("release: migra antes de promover, usa digest e configura custo zero", () =
   );
   const jobExecute = callsOf(result, "jobs.execute")[0];
   assertEqual(jobExecute.wait, true, "execução do Job deve aguardar --wait");
-  const deploy = callsOf(result, "run.deploy")[0];
+  const deploy = callsOf(result, "run.update")[0];
   assertEqual(deploy.name, "futebol-api", "serviço alvo");
   assert(String(deploy.image ?? "").includes(DIGEST), "serviço deve usar o mesmo digest migrado");
   assert(hasFlag(deploy.argv, "--cpu-throttling"), "serviço deve usar cobrança por requisição");
@@ -792,7 +831,7 @@ test("release: falha da migração corta antes de tocar no tráfego", () => {
     scenario: basicScenario({ migrateExit: 1 }),
   });
   requireNonZero(result, "release com Job falho", "MIGRATION_FAILED");
-  assertEqual(callsOf(result, "run.deploy").length, 0, "não pode publicar revisão após Job falho");
+  assertEqual(callsOf(result, "run.update").length, 0, "não pode publicar revisão após Job falho");
   assertEqual(callsOf(result, "traffic.update").length, 0, "não pode mover tráfego após Job falho");
 });
 
@@ -802,9 +841,92 @@ test("release: run atrasado não promove commit anterior", () => {
     scenario: basicScenario(),
   });
   requireNonZero(result, "release obsoleto", "STALE_RUN");
-  for (const kind of ["jobs.deploy", "jobs.execute", "run.deploy", "traffic.update"]) {
+  for (const kind of ["jobs.deploy", "jobs.execute", "run.update", "traffic.update"]) {
     assertEqual(callsOf(result, kind).length, 0, `run obsoleto não pode executar ${kind}`);
   }
+});
+
+test("release: referência de segredo de outro projeto é recusada", () => {
+  const result = runDeploy(["release"], {
+    env: releaseEnv({ SECRET_DB_POOLED: "projects/outro-projeto/secrets/neon-pooled/versions/3" }),
+    scenario: basicScenario(),
+  });
+  requireNonZero(result, "segredo de outro projeto", "INVALID_SECRET_PROJECT");
+  assertEqual(result.calls.length, 0, "referência de outro projeto não pode chamar gcloud/docker/curl");
+});
+
+test("release: versão não numérica ou latest é recusada antes de qualquer comando", () => {
+  const result = runDeploy(["release"], {
+    env: releaseEnv({ SECRET_DB_POOLED: "projects/deploy-test/secrets/neon-pooled/versions/latest" }),
+    scenario: basicScenario(),
+  });
+  requireNonZero(result, "segredo com latest", "INVALID_SECRET_REF");
+  assertEqual(result.calls.length, 0, "referência inválida não pode chamar gcloud/docker/curl");
+});
+
+test("release bootstrap: tráfego vai para a candidata antes de abrir o ingress", () => {
+  const env = releaseEnv({
+    PHASE: "bootstrap",
+    SECRET_SETUP_CODE: "projects/deploy-test/secrets/admin-setup/versions/4",
+  });
+  const result = runDeploy(["release"], { env, scenario: basicScenario() });
+  requireZero(result, "release bootstrap");
+  const trafficIndex = result.calls.findIndex((call) => call.kind === "traffic.update");
+  const ingressIndex = result.calls.findIndex(
+    (call) => call.kind === "run.services.update" && call.ingress === "all"
+  );
+  assert(trafficIndex >= 0, "bootstrap precisa mover o tráfego");
+  assert(ingressIndex >= 0, "bootstrap precisa abrir o ingress");
+  assert(trafficIndex < ingressIndex, "o tráfego deve ir para a candidata antes da abertura externa");
+});
+
+test("release bootstrap: falha no corte mantém o serviço interno", () => {
+  const env = releaseEnv({
+    PHASE: "bootstrap",
+    SECRET_SETUP_CODE: "projects/deploy-test/secrets/admin-setup/versions/4",
+  });
+  const result = runDeploy(["release"], {
+    env,
+    scenario: basicScenario({ trafficExit: 1 }),
+  });
+  requireNonZero(result, "falha de tráfego no bootstrap", "TRAFFIC_FAILED");
+  assertEqual(
+    callsOf(result, "run.services.update").length,
+    0,
+    "falha no corte não pode abrir o ingress externo"
+  );
+});
+
+test("release bootstrap: falha ao abrir o ingress deixa a candidata com tráfego e serviço interno", () => {
+  const env = releaseEnv({
+    PHASE: "bootstrap",
+    SECRET_SETUP_CODE: "projects/deploy-test/secrets/admin-setup/versions/4",
+  });
+  const result = runDeploy(["release"], {
+    env,
+    scenario: basicScenario({ ingressExit: 1 }),
+  });
+  requireNonZero(result, "falha ao abrir o ingress", "INGRESS_FAILED");
+  assertEqual(callsOf(result, "traffic.update").length, 1, "o corte ocorreu antes da abertura");
+  assertEqual(callsOf(result, "run.services.update").length, 1, "a abertura foi tentada");
+});
+
+test("release: bootstrap ausente falha sem criar serviço ou Job", () => {
+  const service = runDeploy(["release"], {
+    env: releaseEnv(),
+    scenario: basicScenario({ missingService: true }),
+  });
+  requireNonZero(service, "serviço ausente", "BOOTSTRAP_MISSING");
+  assertEqual(callsOf(service, "run.deploy").length, 0, "não pode usar comando que cria serviço");
+  assertEqual(callsOf(service, "traffic.update").length, 0, "serviço ausente não pode receber tráfego");
+
+  const job = runDeploy(["release"], {
+    env: releaseEnv(),
+    scenario: basicScenario({ missingJob: true }),
+  });
+  requireNonZero(job, "Job ausente", "BOOTSTRAP_MISSING");
+  assertEqual(callsOf(job, "jobs.execute").length, 0, "Job ausente não pode ser executado");
+  assertEqual(callsOf(job, "run.update").length, 0, "Job ausente não pode publicar a candidata");
 });
 
 test("release: matriz de segredos nas três fases", () => {
@@ -822,7 +944,7 @@ test("release: matriz de segredos nas três fases", () => {
     });
     const result = runDeploy(["release"], { env, scenario: basicScenario() });
     requireZero(result, `release ${item.phase}`);
-    const deploy = callsOf(result, "run.deploy")[0];
+    const deploy = callsOf(result, "run.update")[0];
     const secrets = deploy.secrets ?? {};
     assertEqual(
       Object.hasOwn(secrets, "Seed__AdminSetupCode"),
@@ -840,8 +962,8 @@ test("release: matriz de segredos nas três fases", () => {
     assert(Object.keys(secrets).length <= 6, `fase ${item.phase}: no máximo seis versões`);
     for (const [key, value] of Object.entries(secrets)) {
       assert(
-        /^(projects\/[^/]+\/secrets\/[^/]+):[0-9]+$/.test(String(value)),
-        `fase ${item.phase}: ${key} deve usar projects/<projeto>/secrets/<recurso>:<numero>`
+        /^[A-Za-z0-9_-]+:[0-9]+$/.test(String(value)),
+        `fase ${item.phase}: ${key} deve usar <recurso>:<numero>`
       );
     }
     const job = callsOf(result, "jobs.deploy")[0];
@@ -1033,6 +1155,33 @@ test("summary: registra revisão anterior, candidata, digest e destinos", () => 
   requireZero(result, "summary com falha da Vercel");
   const text = [result.stdout, result.summary(), result.outputFile()].join("\n");
   includesAll(text, ["anterior", "candidata", DIGEST, "Cloud Run", "Vercel", "incompleta"], "resumo");
+});
+
+test("summary: falha aponta para a seção 0.5.2 do rollback", () => {
+  const env = {
+    PREVIOUS_REVISION: "futebol-api-00001-anterior",
+    CANDIDATE_REVISION: "futebol-api-00002-candidata",
+    IMAGE_DIGEST: DIGEST,
+    CLOUD_RUN_URL: "https://api.example",
+    VERCEL_PRODUCTION_URL: "https://app.example",
+    CLOUD_RUN_SMOKE_RESULT: "success",
+    VERCEL_SMOKE_RESULT: "failure",
+  };
+  const result = runDeploy(["summary"], { env, scenario: {} });
+  requireZero(result, "summary com falha");
+  const text = [result.stdout, result.summary()].join("\n");
+  assert(text.includes("0.5.2"), "o resumo precisa apontar para a seção 0.5.2");
+  assert(!/seção 0\.2/.test(text), "o resumo não pode apontar rollback para a seção 0.2");
+});
+
+test("script: release atualiza recursos existentes e recusa bootstrap ausente", () => {
+  const text = requireScript();
+  includesAll(
+    text,
+    ["gcloud run jobs update", "gcloud run services update", "BOOTSTRAP_MISSING"],
+    "release de recursos existentes"
+  );
+  assert(!/gcloud run deploy/.test(text), "o CI não pode usar comando que cria o serviço implicitamente");
 });
 
 test("summary: dois destinos saudáveis não marca publicação incompleta", () => {
