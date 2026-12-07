@@ -12,11 +12,13 @@ namespace FutebolAtemporal.Infrastructure.Services;
 /// deploy-custo-zero 2.2: próximo disparo efetivo do job do Cloud Scheduler, calculado a partir da agenda
 /// salva (<see cref="GroupSettings.RegistrationSchedule"/>) e das partidas persistidas.
 ///
-/// O alvo é a primeira janela pendente entre todos os grupos com agenda ativa, interpretada no fuso do
-/// grupo e convertida para UTC. Quando a ocorrência já tem partida materializada valem as janelas gravadas
-/// na partida (inclusive as editadas depois), não o recálculo da política. Ocorrências já persistidas
-/// (abertas, concluídas ou canceladas) não são projetadas de novo: a política avança para a próxima.
-/// Nenhuma janela pendente significa job pausado.
+/// O alvo é a primeira janela pendente entre todos os grupos, interpretada no fuso do grupo e convertida
+/// para UTC. Quando a ocorrência já tem partida materializada valem as janelas gravadas na partida
+/// (inclusive as editadas depois), não o recálculo da política — e isso inclui a partida agendada que
+/// continua pendente depois de a agenda do grupo ser desativada. Partida manual não arma aviso da agenda;
+/// ela apenas bloqueia a materialização da ocorrência seguinte. Ocorrências já persistidas (abertas,
+/// concluídas ou canceladas) não são projetadas de novo: a política avança para a próxima. Nenhuma
+/// janela pendente significa job pausado.
 ///
 /// O cron do Cloud Scheduler tem precisão de um minuto: uma janela vencida ou com segundos é armada para o
 /// próximo minuto, nunca para um instante passado. Empates são resolvidos de forma determinística para que
@@ -46,8 +48,10 @@ public sealed record RegistrationScheduleFireTarget(
 public interface IRegistrationScheduleProjection
 {
     /// <summary>
-    /// Próxima janela pendente de todos os grupos ativos, ou <c>null</c> quando não há disparo elegível
-    /// (o job deve ficar pausado). Leitura pura: não materializa partidas nem persiste marcadores.
+    /// Próxima janela pendente de todos os grupos, ou <c>null</c> quando não há disparo elegível
+    /// (o job deve ficar pausado). Janelas de partidas agendadas valem mesmo com a agenda do grupo
+    /// desativada; a agenda ativa só é exigida para materializar a ocorrência seguinte. Leitura pura:
+    /// não materializa partidas nem persiste marcadores.
     /// </summary>
     Task<RegistrationScheduleFireTarget?> NextAsync(CancellationToken ct = default);
 }
@@ -91,15 +95,16 @@ public sealed class RegistrationScheduleProjection(
         RegistrationScheduleFireTarget? next = null;
         foreach (var group in groups)
         {
-            var schedule = ReadActiveSchedule(group.SettingsJson, group.Id);
-            if (schedule is null) continue;
+            // Agenda desativada ou inválida não materializa ocorrência nova, mas uma partida já
+            // agendada continua com as janelas persistidas: NotifyDueOpeningsAsync só olha a partida.
+            var activeSchedule = ReadActiveSchedule(group.SettingsJson, group.Id);
 
             openByGroup.TryGetValue(group.Id, out var matches);
             scheduledByGroup.TryGetValue(group.Id, out var dates);
 
             var candidate = Project(
                 group.Id,
-                schedule,
+                activeSchedule,
                 TimeZoneOf(group.TimeZoneId),
                 matches ?? new List<Match>(),
                 dates ?? new HashSet<string>(StringComparer.Ordinal),
@@ -114,36 +119,38 @@ public sealed class RegistrationScheduleProjection(
 
     private RegistrationScheduleFireTarget? Project(
         Guid groupId,
-        RegistrationScheduleSettings schedule,
+        RegistrationScheduleSettings? activeSchedule,
         TimeZoneInfo timeZone,
         IReadOnlyList<Match> openMatches,
         IReadOnlySet<string> persistedDates,
         DateTimeOffset now)
     {
-        if (openMatches.Count > 0)
+        // Janela pendente de partida já agendada (ScheduleLocalDate preenchida): continua valendo
+        // mesmo se a agenda do grupo for desativada depois da materialização, porque o aviso das
+        // janelas vencidas lê apenas a partida. Partida manual (ScheduleLocalDate nula) não recebe
+        // aviso da agenda — ela só bloqueia a materialização da ocorrência seguinte.
+        var pending = new List<RegistrationScheduleFireTarget>();
+        foreach (var match in openMatches)
         {
-            // Ocorrência já aberta: as janelas efetivas são as gravadas na partida e o aviso pendente
-            // é o que ainda não foi marcado. Enquanto uma partida estiver aberta não há como
-            // materializar a ocorrência seguinte, então sem janela pendente o job fica pausado.
-            var pending = new List<RegistrationScheduleFireTarget>();
-            foreach (var match in openMatches)
-            {
-                if (match.Status != MatchStatus.RegistrationOpen) continue;
-                AddPending(pending, groupId, match, match.MonthlyRegistrationOpensAt, match.MonthlyOpenNotifiedAt,
-                    RegistrationScheduleFireTarget.MonthlyWindow, now);
-                AddPending(pending, groupId, match, match.CasualRegistrationOpensAt, match.CasualOpenNotifiedAt,
-                    RegistrationScheduleFireTarget.CasualWindow, now);
-            }
-
-            return Earliest(pending);
+            if (match.Status != MatchStatus.RegistrationOpen || match.ScheduleLocalDate is null) continue;
+            AddPending(pending, groupId, match, match.MonthlyRegistrationOpensAt, match.MonthlyOpenNotifiedAt,
+                RegistrationScheduleFireTarget.MonthlyWindow, now);
+            AddPending(pending, groupId, match, match.CasualRegistrationOpensAt, match.CasualOpenNotifiedAt,
+                RegistrationScheduleFireTarget.CasualWindow, now);
         }
 
-        // Sem partida aberta: a próxima ocorrência da política pode ser materializada agora. Se ela já
-        // existe (concluída ou cancelada), avança até a primeira ocorrência ainda sem partida.
+        if (pending.Count > 0) return Earliest(pending);
+
+        // Sem janela pendente: só existe próximo disparo se uma nova ocorrência ainda pode ser
+        // materializada — agenda ativa e válida e nenhuma partida aberta (manual ou agendada).
+        if (activeSchedule is null || openMatches.Count > 0) return null;
+
+        // A próxima ocorrência da política pode ser materializada agora. Se ela já existe
+        // (concluída ou cancelada), avança até a primeira ocorrência ainda sem partida.
         var cursor = now;
         for (var attempt = 0; attempt < MaxOccurrencesAhead; attempt++)
         {
-            var occurrence = RegistrationSchedulePolicy.Next(schedule, timeZone, cursor);
+            var occurrence = RegistrationSchedulePolicy.Next(activeSchedule, timeZone, cursor);
             if (persistedDates.Contains(occurrence.LocalDate))
             {
                 cursor = occurrence.StartsAt;
@@ -191,8 +198,8 @@ public sealed class RegistrationScheduleProjection(
         }
         catch (DomainException ex)
         {
-            // Agenda antiga inválida não pode derrubar o ciclo do Scheduler; ela fica fora da projeção
-            // até o admin salvar uma agenda válida.
+            // Agenda antiga inválida não pode derrubar o ciclo do Scheduler: ela deixa de materializar
+            // ocorrência nova, mas as janelas já persistidas de partidas agendadas continuam valendo.
             logger.LogWarning(
                 "Agenda do grupo {GroupId} inválida para projetar o próximo disparo ({Code}).", groupId, ex.Code);
             return null;

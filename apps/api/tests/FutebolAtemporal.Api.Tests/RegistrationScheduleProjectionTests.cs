@@ -17,8 +17,9 @@ namespace FutebolAtemporal.Api.Tests;
 ///
 /// Cobre ocorrência já aberta (janelas gravadas na partida, não recalculadas), duas janelas do mesmo
 /// grupo, múltiplos grupos, fuso do grupo e empate entre grupos. Também verifica os casos de borda da
-/// projeção: ocorrência já persistida não é reaproveitada, janela vencida rearma para o próximo minuto
-/// e agenda desativada ou inválida não gera alvo (job pausado).
+/// projeção: ocorrência já persistida não é reaproveitada, janela vencida rearma para o próximo minuto,
+/// agenda desativada depois da materialização ainda arma as janelas salvas, partida manual bloqueia a
+/// materialização sem armar aviso agendado e agenda desativada sem janela pendente pausa.
 /// </summary>
 public sealed class RegistrationScheduleProjectionTests
     : IClassFixture<WebApplicationFactory<Program>>, IAsyncLifetime
@@ -194,6 +195,57 @@ public sealed class RegistrationScheduleProjectionTests
         Assert.Null(await ProjectAsync());
     }
 
+    [Fact]
+    public async Task Disabled_schedule_still_arms_a_pending_window_of_the_scheduled_match()
+    {
+        var groupId = await AddGroupAsync("America/Sao_Paulo", Schedule(enabled: false));
+        var matchId = await AddMatchAsync(groupId, MonthlyOpens, CasualOpens);
+
+        var target = await ProjectAsync();
+
+        // Desativar a agenda depois da materialização não apaga o aviso pendente da partida:
+        // NotifyDueOpeningsAsync continua lendo ScheduleLocalDate != null + RegistrationOpen.
+        Assert.NotNull(target);
+        Assert.Equal(MonthlyOpens, target!.FireAt);
+        Assert.Equal(matchId, target.MatchId);
+        Assert.Equal(RegistrationScheduleFireTarget.MonthlyWindow, target.Window);
+        Assert.Equal("0 15 8 12 *", target.Cron);
+    }
+
+    [Fact]
+    public async Task Disabled_schedule_still_arms_the_second_pending_window_of_the_scheduled_match()
+    {
+        var groupId = await AddGroupAsync("America/Sao_Paulo", Schedule(enabled: false));
+        await AddMatchAsync(groupId, MonthlyOpens, CasualOpens, monthlyNotifiedAt: MonthlyOpens);
+
+        var target = await ProjectAsync();
+
+        Assert.NotNull(target);
+        Assert.Equal(CasualOpens, target!.FireAt);
+        Assert.Equal(RegistrationScheduleFireTarget.CasualWindow, target.Window);
+        Assert.Equal("0 15 9 12 *", target.Cron);
+    }
+
+    [Fact]
+    public async Task Disabled_schedule_without_pending_persisted_window_pauses()
+    {
+        var groupId = await AddGroupAsync("America/Sao_Paulo", Schedule(enabled: false));
+        await AddMatchAsync(groupId, MonthlyOpens, CasualOpens, MonthlyOpens, CasualOpens);
+
+        Assert.Null(await ProjectAsync());
+    }
+
+    [Fact]
+    public async Task Manual_match_blocks_materialization_without_arming_a_scheduled_notice()
+    {
+        var groupId = await AddGroupAsync("America/Sao_Paulo", Schedule());
+        await AddMatchAsync(groupId, MonthlyOpens, CasualOpens, scheduleLocalDate: null);
+
+        // A partida manual (sem ScheduleLocalDate) não recebe aviso da agenda e impede que a
+        // ocorrência seguinte seja materializada; não há disparo a armar.
+        Assert.Null(await ProjectAsync());
+    }
+
     private async Task<RegistrationScheduleFireTarget?> ProjectAsync()
     {
         await using var scope = _host.Services.CreateAsyncScope();
@@ -228,7 +280,7 @@ public sealed class RegistrationScheduleProjectionTests
         DateTimeOffset? monthlyNotifiedAt = null,
         DateTimeOffset? casualNotifiedAt = null,
         MatchStatus status = MatchStatus.RegistrationOpen,
-        string scheduleLocalDate = "2026-12-10")
+        string? scheduleLocalDate = "2026-12-10")
     {
         var matchId = Guid.NewGuid();
         await WithDbActionAsync(async db =>
