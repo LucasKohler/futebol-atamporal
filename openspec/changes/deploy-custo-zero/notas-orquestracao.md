@@ -1,6 +1,6 @@
 # Notas de orquestração: deploy-custo-zero
 Sessão 1 | Codex | 2026-12-07 | ADE: Orca run_2fed8e10d2ed | branch: LucasKohler/Deploy-Futebol
-Próxima tarefa: concluir guia 6.1 e validar o change inteiro em 6.2.
+Estado final: implementação local concluída. Etapas operacionais M1–M9 permanecem no guia.
 
 ## Decisões
 - A proposta é o único change ativo no worktree. Baseline 37d64d1. OpenSpec spec-driven, 0/16, validação estrita aprovada.
@@ -62,3 +62,8 @@ Próxima tarefa: concluir guia 6.1 e validar o change inteiro em 6.2.
 - Gemini API rodada 2 (9a7109f..4c07ce3, ctx_c4a94ff2a427): 1 alta, 1 média, 3 baixas. Os testes PostgreSQL verdes não exercitaram gravação/limpeza de pendência após falha externa; a leitura estática identificou Generation ambígua no UPSERT PostgreSQL.
 - Correções finais de API em ctx_d3910175c6c3 (DeepSeek max). Exigir regressão PostgreSQL real de pending, pós-commit e pontos de fechamento/sorteio, consistência do aviso e BuildTargetModel das duas migrações.
 - Ressalvas finais de infraestrutura integradas em 168ef76. Bash -n, actionlint, 55 contratos de deploy e 25 de provisionamento verdes. Conferidos os quatro cenários da rodada 2.
+- API gate final (até 79dbc5c): removidos atributos duplicados nas migrações e corrigido identificador do fixture para rodar. A regressão PostgreSQL de pendência passou, build Docker linux/amd64 passou, mas houve 449 verdes e uma falha de duplicidade de partidas na reentrega concorrente. Correção no mesmo worktree, dispatch ctx_2dec0a13c764.
+- 6.2 concluída em 6b50af6. As duas rodadas Gemini ocorreram; os ajustes posteriores às últimas ressalvas foram conferidos pelo orquestrador com regressões. Sem terceira rodada.
+- API: 450 testes .NET, com PostgreSQL 17 obrigatório e SQLite, e 8 execuções adicionais verdes do teste concorrente. UPSERT PostgreSQL, geração, pendência e recuperação exercitados. Correção local de compilação preservada em c5a212c. Árvore apps/api idêntica ao f61dc63 testado.
+- Infra: bash -n, actionlint, 55 contratos de deploy e 25 de provisionamento; árvore idêntica a 47361bb. Web: npm ci, lint, typecheck, 733 testes, build e rewrites com origin sintético; árvore web idêntica à do gate anterior.
+- Auditoria npm apontou cross-spawn crítico transitivo no lockfile preexistente. O trabalho foi validado localmente, sem push, PR ou execução em GCP, Neon ou Vercel.

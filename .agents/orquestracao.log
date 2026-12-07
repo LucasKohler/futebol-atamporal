@@ -175,3 +175,7 @@
 2026-12-07 | 6.2 revisão infraestrutura rodada 2 | revisão | ok (aprovado com ressalvas) | 2 médias e 2 baixas em correção | 2 | ctx_3a5dde5d30cc Gemini | Codex
 2026-12-07 | 6.2 revisão API rodada 2 | revisão | falhou | 1 alta, 1 média e 3 baixas em correção | 2 | ctx_c4a94ff2a427 Gemini | Codex
 2026-12-07 | 6.2 ressalvas finais de infraestrutura | aceita | ok (bash -n, actionlint e 80 contratos offline) | - | 1 | ctx_cc4b51ff30f3 | Codex
+2026-12-07 | 6.2 ressalvas finais de API | rejeitada | falhou | uma falha de concorrência no gatilho após sanar compilação | 1 | ctx_d3910175c6c3 | Codex
+2026-12-07 | 6.2 atributos das migrações e fixture | assumida | ok (dotnet test .slnx, 450 verdes) | correção pequena | 1 | - | Codex
+2026-12-07 | 6.2 ressalvas finais da API | aceita | ok (450 testes com PostgreSQL obrigatório e 8 repetições do gatilho) | - | 2 | ctx_2dec0a13c764 | Codex
+2026-12-07 | 6.2 gate final | aceita | ok (450 .NET, 733 web, lint, typecheck, build, actionlint, 80 contratos, OpenSpec strict) | - | 1 | - | Codex
