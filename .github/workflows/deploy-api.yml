@@ -142,10 +142,10 @@ jobs:
           PENDING_CLEANUP_BYTES: '0'
         run: |
           set -euo pipefail
-          # Schema do recurso DockerImage do Artifact Registry: cada imagem traz
-          # name e imageSizeBytes (int64 em string). csv[no-heading] devolve uma
+          # A listagem da CLI retorna versões, com package e metadata.imageSizeBytes.
+          # csv[no-heading] devolve uma
           # linha por imagem, então lista vazia é repositório novo com zero bytes.
-          if ! rows="$(gcloud artifacts docker images list "${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPOSITORY}" --project "${PROJECT_ID}" --format='csv[no-heading](name,imageSizeBytes)')"; then
+          if ! rows="$(gcloud artifacts docker images list "${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPOSITORY}" --project "${PROJECT_ID}" --format='csv[no-heading](package,metadata.imageSizeBytes)')"; then
             echo "::error::Falha ao listar as imagens de ${ARTIFACT_REPOSITORY}; nada será construído."
             exit 1
           fi
