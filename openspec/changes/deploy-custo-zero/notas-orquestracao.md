@@ -1,6 +1,6 @@
 # Notas de orquestração: deploy-custo-zero
 Sessão 1 | Codex | 2026-12-07 | ADE: Orca run_2fed8e10d2ed | branch: LucasKohler/Deploy-Futebol
-Próxima tarefa: validar 4.1 e 5.1 quando entregues e verificar as implementações 1.2 e 3.2.
+Próxima tarefa: validar 4.1 e 5.1 quando entregues e verificar a implementação 1.2.
 
 ## Decisões
 - A proposta é o único change ativo no worktree. Baseline 37d64d1. OpenSpec spec-driven, 0/16, validação estrita aprovada.
@@ -14,8 +14,9 @@ Próxima tarefa: validar 4.1 e 5.1 quando entregues e verificar as implementaç�
 - Gates dos testes iniciais, implementação, gates completos e revisão Gemini.
 
 ## Workers em andamento
+- ctx_ee3c5f250f85: 1.2, implementação do POST e ciclo compartilhado (sched-trigger).
 
-- ctx_25fcb4b49080: 3.2, implementação do bundle Mercado Pago (mp-credentials).
+
 - ctx_d23e677bda74: 4.1, contratos do provisionamento (provision-tests).
 - ctx_ed2d6146abe7: 5.1, contratos do workflow (deploy-tests).
 
@@ -23,3 +24,4 @@ Próxima tarefa: validar 4.1 e 5.1 quando entregues e verificar as implementaç�
 - 3.1 aceita. Commit do worker df9369f, .NET 10.0.404 em C:/Users/lucas/.dotnet/dotnet.exe. O gate reproduziu 13 falhas esperadas da funcionalidade ausente e 43 testes verdes.
 - OpenCode bloqueia shell de orca e dotnet neste projeto. O coordenador executa o gate e registra a conclusão após verificar o commit e a saída final do worker.
 - 1.1 aceita. Commit do worker 32ffb72, gate local com 8 falhas esperadas por ausência do endpoint e 29 casos verdes.
+- 3.2 aceita: dda0bfd, com correção pequena 0147753 para omitir nomes de campos desconhecidos nas exceções. Suite MercadoPago/Pix: 56 casos verdes após a correção.

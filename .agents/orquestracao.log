@@ -140,3 +140,5 @@
 2026-12-05 | CI security-scanners: semgrep detect-replaceall-sanitization em stitch-pairs.mjs | assumida | ok (semgrep 1.187.0 p/default: 0 achados; lint) | correção pequena | 1 | - | Claude
 2026-12-07 | 3.1 testes do bundle Mercado Pago | aceita | ok (dotnet test .slnx com filtro MercadoPago/Pix: 13 falhas de contrato esperadas, 43 casos verdes) | - | 1 | ctx_e69fa9ceee34 | Codex
 2026-12-07 | 1.1 testes do gatilho agendado | aceita | ok (dotnet test .slnx com filtro RegistrationSchedule: 8 falhas de contrato esperadas, 29 casos verdes) | - | 1 | ctx_215b2438d3d8 | Codex
+2026-12-07 | 3.2 sanitização do diagnóstico | assumida | ok (dotnet test .slnx com filtro MercadoPago/Pix) | correção pequena | 1 | - | Codex
+2026-12-07 | 3.2 bundle Mercado Pago | aceita | ok (dotnet test .slnx com filtro MercadoPago/Pix: 56 verdes) | - | 1 | ctx_25fcb4b49080 | Codex

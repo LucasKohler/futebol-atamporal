@@ -16,7 +16,7 @@ Em cada par de área sensível, o primeiro worker entrega o teste com a falha es
 ## 3. Segredos de produção
 
 - [x] 3.1 [opencode] Escrever testes de configuração em `apps/api/tests` para `MercadoPago__CredentialsJson`. Ref. desenho “Seis versões de segredo”. Cobrir precedência, JSON inválido ou incompleto sem ecoar o valor, webhook com credenciais do bundle, modo de setup sem provedor live e fallback legado sem bundle. Validador: filtro `FullyQualifiedName~MercadoPago|FullyQualifiedName~Pix` em `dotnet test apps/api/FutebolAtemporal.slnx`, com os cenários novos inicialmente falhando.
-- [ ] 3.2 [opencode] Implementar a leitura e validação inicial do bundle em `MercadoPagoOptions.cs` e no ponto de inicialização correspondente. Ref. 3.1. Preservar os bindings existentes e remover o número do admin do log de criação em `DependencyInjection.cs`. Este worker sucede 3.1. Validador: suíte de 3.1 verde, com verificação de logs sanitizados.
+- [x] 3.2 [opencode] Implementar a leitura e validação inicial do bundle em `MercadoPagoOptions.cs` e no ponto de inicialização correspondente. Ref. 3.1. Preservar os bindings existentes e remover o número do admin do log de criação em `DependencyInjection.cs`. Este worker sucede 3.1. Validador: suíte de 3.1 verde, com verificação de logs sanitizados.
 
 ## 4. Infraestrutura e WIF
 
