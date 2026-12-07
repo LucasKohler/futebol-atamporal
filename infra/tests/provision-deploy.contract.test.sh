@@ -1,0 +1,493 @@
+#!/usr/bin/env bash
+# Harness offline dos contratos de infra/provision-deploy.sh (tarefa 4.1).
+#
+# Uso:
+#   bash infra/tests/provision-deploy.contract.test.sh
+#
+# Saídas:
+#   0  todos os casos passaram;
+#   1  algum caso de contrato falhou;
+#   2  infra/provision-deploy.sh ainda não existe (pendente de 4.2/4.3);
+#   3  o próprio harness (gcloud simulado) está quebrado.
+#
+# Garantias:
+#   - nenhum gcloud real, nenhuma credencial e nenhuma rede;
+#   - cada execução usa um diretório temporário isolado;
+#   - o gcloud simulado registra as chamadas e responde de forma determinística.
+
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
+# shellcheck source=provision-lib.sh
+. "$SCRIPT_DIR/provision-lib.sh"
+trap cleanup_contract EXIT
+
+if [[ ! -f "$PROVISION_SCRIPT" ]]; then
+  printf 'TAP version 13\n'
+  printf '# contrato offline de provisionamento (tarefa 4.1)\n'
+  if self_test_fake; then
+    printf '# self-test do gcloud simulado: ok (NOT_FOUND e PERMISSION_DENIED distintos)\n'
+  else
+    printf '# self-test do gcloud simulado: FALHOU\n'
+    printf '# o harness não está íntegro; corrija os fixtures antes de culpar o provisionamento.\n'
+    exit 3
+  fi
+  printf 'PENDENTE 4.2/4.3: infra/provision-deploy.sh ainda não existe neste worktree.\n'
+  printf '# O harness está íntegro e é executável offline; as verificações de contrato ficam pendentes.\n'
+  printf '# Nenhum gcloud real é chamado; nenhuma credencial ou valor de segredo é usado.\n'
+  printf '# Exit 2 = fixture de produção ausente (falha esperada até 4.2/4.3).\n'
+  exit 2
+fi
+
+# --- casos ------------------------------------------------------------------
+
+case_help() {
+  run_help
+  if [[ "$RUN_STATUS" -ne 0 ]]; then
+    fail "--help deveria sair com 0 (status $RUN_STATUS)"
+  fi
+  assert_file_contains "$RUN_OUT" "--project" "--help lista --project"
+  assert_file_contains "$RUN_OUT" "--secret-direct" "--help lista --secret-direct"
+  assert_file_contains "$RUN_OUT" "--github-repository-id" "--help lista --github-repository-id"
+  if [[ -s "$CALL_LOG" ]]; then
+    fail "--help não deve chamar gcloud"
+  fi
+}
+
+case_artefato() {
+  run_provision fresh
+  assert_status_zero "provisionamento fresh"
+
+  assert_count '^gcloud artifacts repositories create' 1 "um único create do repositório"
+  assert_call_with '^gcloud artifacts repositories create' \
+    "repositório regional Docker" \
+    "--repository-format=docker" "--location" "$REGION"
+  assert_call_with '^gcloud artifacts repositories (create|update)' \
+    "política de limpeza mantém as duas versões mais novas" \
+    "--cleanup-policy=delete" "--keep-count=2"
+}
+
+case_servico() {
+  run_provision fresh
+  assert_status_zero "provisionamento fresh"
+
+  assert_call_with "$SERVICE_MUTATE" \
+    "serviço criado com a imagem de bootstrap presa por digest" \
+    "--image" "$SERVICE_IMAGE"
+  assert_flag_value "$SERVICE_MUTATE" "ingress interno na reserva da URL" ingress internal
+  assert_flag_value "$SERVICE_MUTATE" "mínimo de instâncias zero" min-instances 0
+  assert_flag_value "$SERVICE_MUTATE" "máximo de duas instâncias" max-instances 2
+  assert_call_with "$SERVICE_MUTATE" \
+    "invocação pública pré-configurada para o cutover" \
+    "--allow-unauthenticated"
+  assert_no_calls '--no-allow-unauthenticated' \
+    "serviço não pode nascer fechado para invocação pública"
+  assert_no_calls '--no-cpu-throttling' \
+    "cobrança continua por requisição (sem CPU sempre alocada)"
+  assert_call_with "$SERVICE_MUTATE" \
+    "inicialização de banco desativada no serviço" \
+    "Database__InitializeOnStartup=false"
+  assert_call_with "$SERVICE_MUTATE" \
+    "serviço usa a identidade de runtime" \
+    "--service-account" "$RUNTIME_SA"
+}
+
+case_servico_segredos() {
+  run_provision fresh
+  assert_status_zero "provisionamento fresh"
+
+  assert_secret_binding "$SERVICE_MUTATE" "ConnectionStrings__Default" \
+    "$POOLED_SECRET" "$POOLED_VERSION" "serviço recebe Neon Pooled"
+  assert_secret_binding "$SERVICE_MUTATE" "DataProtection__CertificateBase64" \
+    "$PFX_SECRET" "$PFX_VERSION" "serviço recebe o PFX ativo"
+  assert_secret_binding "$SERVICE_MUTATE" "DataProtection__CertificatePassword" \
+    "$PFX_PASSWORD_SECRET" "$PFX_PASSWORD_VERSION" "serviço recebe a senha do PFX"
+  assert_secret_binding "$SERVICE_MUTATE" "RegistrationSchedule__TriggerSecret" \
+    "$SCHEDULER_SECRET" "$SCHEDULER_SECRET_VERSION" "serviço valida o segredo do Scheduler"
+  assert_secret_binding "$SERVICE_MUTATE" "Seed__AdminSetupCode" \
+    "$ADMIN_SETUP_SECRET" "$ADMIN_SETUP_VERSION" "setup inicial lê o código temporário"
+
+  assert_no_secret_binding "$SERVICE_MUTATE" "ConnectionStrings__Default" \
+    "$DIRECT_SECRET" "serviço não pode receber a conexão Direct"
+  assert_no_secret_binding "$SERVICE_MUTATE" "MercadoPago__CredentialsJson" \
+    "$MERCADOPAGO_SECRET" "fase de setup não liga Mercado Pago"
+}
+
+case_job() {
+  run_provision fresh
+  assert_status_zero "provisionamento fresh"
+
+  assert_count '^gcloud run jobs create' 1 "um único create do Job de migração"
+  assert_call_with "$JOB_MUTATE" \
+    "Job criado com a imagem de bootstrap presa por digest" \
+    "--image" "$MIGRATION_IMAGE"
+  assert_call_with "$JOB_MUTATE" \
+    "Job usa a identidade de migração" \
+    "--service-account" "$MIGRATION_SA"
+  assert_call_with "$JOB_MUTATE" \
+    "Job recebe apenas a conexão Direct" \
+    "--set-secrets" "ConnectionStrings__Default=$DIRECT_SECRET:$DIRECT_VERSION"
+  assert_no_secret_binding "$JOB_MUTATE" "ConnectionStrings__Default" \
+    "$POOLED_SECRET" "Job não pode receber a conexão Pooled"
+  assert_flag_value "$JOB_MUTATE" "Job roda uma única tarefa" tasks 1
+  assert_flag_value "$JOB_MUTATE" "Job sem retentativa automática" max-retries 0
+  assert_call_with "$JOB_MUTATE" "Job com prazo finito" "--task-timeout"
+  assert_no_calls '^gcloud run jobs execute' "Job de bootstrap fica sem execução"
+  assert_no_calls '--execute-now' "Job de bootstrap não pode executar na criação"
+  assert_no_calls '^gcloud run jobs delete' "Job não pode ser removido"
+}
+
+case_scheduler() {
+  run_provision fresh
+  assert_status_zero "provisionamento fresh"
+
+  local filter='^gcloud scheduler jobs (create|update)'
+  assert_calls '^gcloud scheduler jobs create' "Scheduler criado"
+  assert_flag_value "$filter" "job HTTP usa POST" http-method POST
+  assert_flag_value "$filter" "job criado na região do provisionamento" location "$REGION"
+  assert_call_with "$filter" "job com agenda inicial válida" "--schedule"
+  assert_call_with "$filter" "prazo de 120 segundos" "--attempt-deadline" "120"
+  assert_call_with "$filter" "até três novas tentativas" "--max-retry-attempts" "3"
+  assert_flag_value "$filter" "fuso UTC configurado no provisionamento" time-zone UTC
+  assert_call_with "$filter" \
+    "URI do POST dedicado de aberturas" \
+    "--uri" "$SERVICE_URL/internal/registration-openings/run"
+  if ! any_call_with "$filter" "--paused" && \
+     ! any_call_with '^gcloud scheduler jobs pause' "$SCHEDULER_JOB"; then
+    fail "Scheduler deve nascer pausado"
+  fi
+  assert_no_calls '(--headers|--update-headers|--remove-headers|--clear-headers)' \
+    "cabeçalho do Scheduler é manual e não pode ser definido pelo script"
+  assert_scheduler_describe_limited
+}
+
+case_identidades_e_iam() {
+  run_provision fresh
+  assert_status_zero "provisionamento fresh"
+
+  if [[ "$RUNTIME_SA" == "$MIGRATION_SA" ]] || [[ "$RUNTIME_SA" == "$DEPLOY_SA" ]] || [[ "$MIGRATION_SA" == "$DEPLOY_SA" ]]; then
+    fail "as três identidades (runtime, migração e deploy) precisam ser distintas"
+  fi
+
+  assert_member_role "$DEPLOY_SA" "roles/artifactregistry.writer" \
+    "CI escreve no repositório de imagens"
+  assert_member_role "$DEPLOY_SA" "roles/run.developer" \
+    "CI atualiza e executa recursos existentes do Cloud Run"
+  assert_member_role "$RUNTIME_SA" "$SCHEDULER_ROLE" \
+    "serviço recebe o papel customizado do Scheduler"
+  assert_call_with '^gcloud iam service-accounts add-iam-policy-binding' \
+    "CI pode atuar como a identidade do serviço" \
+    "$RUNTIME_SA" "roles/iam.serviceAccountUser" "serviceAccount:$DEPLOY_SA"
+  assert_call_with '^gcloud iam service-accounts add-iam-policy-binding' \
+    "CI pode atuar como a identidade do Job" \
+    "$MIGRATION_SA" "roles/iam.serviceAccountUser" "serviceAccount:$DEPLOY_SA"
+
+  assert_call_with '^gcloud iam roles (create|update)' \
+    "papel do Scheduler limitado ao necessário" \
+    "cloudscheduler.jobs.get" "cloudscheduler.jobs.update" \
+    "cloudscheduler.jobs.pause" "cloudscheduler.jobs.resume"
+  assert_no_calls 'cloudscheduler.jobs.(create|delete)' \
+    "papel do Scheduler não cria nem apaga jobs"
+
+  assert_secret_iam "$POOLED_SECRET" "$RUNTIME_SA" "runtime lê Neon Pooled"
+  assert_secret_iam "$PFX_SECRET" "$RUNTIME_SA" "runtime lê o PFX"
+  assert_secret_iam "$PFX_PASSWORD_SECRET" "$RUNTIME_SA" "runtime lê a senha do PFX"
+  assert_secret_iam "$SCHEDULER_SECRET" "$RUNTIME_SA" "runtime lê o segredo do gatilho"
+  assert_secret_iam "$ADMIN_SETUP_SECRET" "$RUNTIME_SA" "runtime lê o código de setup"
+  assert_secret_iam "$DIRECT_SECRET" "$MIGRATION_SA" "Job lê somente a conexão Direct"
+
+  assert_no_secret_iam "$DIRECT_SECRET" "$RUNTIME_SA" "runtime não lê a conexão Direct"
+  assert_no_secret_iam "$POOLED_SECRET" "$MIGRATION_SA" "Job não lê a conexão Pooled"
+  assert_no_secret_iam "$POOLED_SECRET" "$DEPLOY_SA" "CI não lê segredos"
+  assert_no_member_role "$DEPLOY_SA" "roles/secretmanager.secretAccessor" \
+    "identidade de deploy não pode ler segredos"
+  assert_no_member_role "$MIGRATION_SA" "$SCHEDULER_ROLE" \
+    "identidade do Job não pode operar o Scheduler"
+  assert_no_member_role "$RUNTIME_SA" "roles/artifactregistry" \
+    "identidade do serviço não escreve imagens"
+  assert_no_member_role "$RUNTIME_SA" "roles/iam.serviceAccountUser" \
+    "identidade do serviço não pode atuar como outras contas"
+  assert_no_member_role "$MIGRATION_SA" "roles/iam.serviceAccountUser" \
+    "identidade do Job não pode atuar como outras contas"
+}
+
+case_wif_claims() {
+  run_provision fresh
+  assert_status_zero "provisionamento fresh"
+
+  local filter='^gcloud iam workload-identity-pools providers (create|update)-oidc'
+  assert_calls "$filter" "provider OIDC do GitHub criado"
+  assert_call_with "$filter" \
+    "issuer do GitHub Actions" \
+    "--issuer" "https://token.actions.githubusercontent.com"
+  assert_call_with "$filter" \
+    "condição restringe o dono pelo ID numérico" \
+    "assertion.repository_owner_id" "\"$GITHUB_OWNER_ID\""
+  assert_call_with "$filter" \
+    "condição restringe o repositório pelo ID numérico" \
+    "assertion.repository_id" "\"$GITHUB_REPOSITORY_ID\""
+  assert_call_with "$filter" \
+    "condição restringe a branch main" \
+    "assertion.ref" "\"refs/heads/main\""
+  assert_call_with "$filter" \
+    "condição restringe o workflow exato" \
+    "assertion.workflow_ref" "\"$WORKFLOW_REF\""
+  assert_call_with "$filter" \
+    "mapeamento expõe repository_id para o principalSet" \
+    "attribute.repository_id=assertion.repository_id"
+  assert_call_with "$filter" \
+    "mapeamento expõe repository_owner_id para a condição" \
+    "attribute.repository_owner_id=assertion.repository_owner_id"
+  assert_call_with "$filter" \
+    "mapeamento expõe ref para a condição" \
+    "attribute.ref=assertion.ref"
+  assert_call_with "$filter" \
+    "mapeamento expõe workflow_ref para a condição" \
+    "attribute.workflow_ref=assertion.workflow_ref"
+  assert_call_with '^gcloud iam service-accounts add-iam-policy-binding' \
+    "somente o principalSet do repositório pode federar como deploy" \
+    "$DEPLOY_SA" "roles/iam.workloadIdentityUser" \
+    "principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$WIF_POOL/attribute.repository_id/$GITHUB_REPOSITORY_ID"
+
+  local condition
+  if ! condition="$(extract_wif_condition)"; then
+    fail "condição WIF ausente no provider"
+    return 0
+  fi
+
+  if [[ "$condition" == *"||"* ]]; then
+    fail "condição WIF não pode usar OR (autorizaria claims alternativas)"
+  fi
+
+  local clause_count
+  clause_count="$(wif_condition_clauses "$condition" | wc -l | tr -d ' ')"
+  if [[ "${clause_count:-0}" -lt 4 ]]; then
+    fail "condição WIF precisa das quatro igualdades: owner, repo, ref e workflow_ref (encontradas: ${clause_count:-0})"
+  fi
+
+  local file expected actual
+  for file in "$FIXTURES_DIR"/claims/*.claims; do
+    [[ -e "$file" ]] || continue
+    expected="$(sed -n 's/^# expect:[[:space:]]*//p' "$file" | head -n 1)"
+    if claims_allowed "$condition" "$file"; then
+      actual="allow"
+    else
+      actual="deny"
+    fi
+    if [[ "$actual" != "$expected" ]]; then
+      fail "claims $(basename "$file"): esperado $expected, obtido $actual"
+    fi
+  done
+}
+
+case_criacao_parcial() {
+  run_provision partial
+  assert_status_zero "provisionamento parcial"
+
+  assert_count '^gcloud artifacts repositories create' 0 \
+    "repositório existente não pode ser recriado"
+  assert_calls "$SERVICE_MUTATE" "serviço ausente é criado"
+  assert_call_with "$SERVICE_MUTATE" \
+    "serviço ausente usa a imagem de bootstrap por digest" \
+    "--image" "$SERVICE_IMAGE"
+  assert_calls '^gcloud run jobs create' "Job ausente é criado"
+  assert_calls '^gcloud scheduler jobs create' "Scheduler ausente é criado"
+  assert_count '^gcloud iam workload-identity-pools providers create-oidc' 0 \
+    "provider WIF existente não pode ser recriado"
+  assert_count '^gcloud iam roles create' 0 \
+    "papel existente não pode ser recriado"
+}
+
+case_reexecucao() {
+  run_provision existing
+  assert_status_zero "reexecução"
+
+  assert_count '^gcloud artifacts repositories create' 0 \
+    "reexecução não recria o repositório"
+  assert_count '^gcloud run jobs create' 0 \
+    "reexecução não recria o Job"
+  assert_count '^gcloud scheduler jobs create' 0 \
+    "reexecução não recria o Scheduler"
+  assert_count '^gcloud iam workload-identity-pools providers create-oidc' 0 \
+    "reexecução não recria o provider WIF"
+  assert_count '^gcloud iam roles create' 0 \
+    "reexecução não recria o papel do Scheduler"
+  assert_no_calls '^gcloud run services replace' \
+    "reexecução não substitui a definição inteira do serviço"
+
+  assert_calls '^gcloud scheduler jobs describe' \
+    "reexecução consulta o job para distinguir ausente de negado"
+  assert_scheduler_describe_limited
+  assert_no_calls '^gcloud scheduler jobs (pause|resume|delete)' \
+    "estado do Scheduler preservado"
+  assert_no_calls '--schedule' "cron do Scheduler preservado"
+  assert_no_calls '--paused' "estado pausado/ativo do Scheduler preservado"
+  assert_no_calls '(--headers|--update-headers|--remove-headers|--clear-headers)' \
+    "cabeçalho manual do Scheduler preservado"
+
+  assert_no_calls '(--no-traffic|--to-latest|--update-traffic|--remove-tags|--set-tags|--tag[= ])' \
+    "tráfego e tags preservados"
+  assert_no_calls '--ingress[= ]internal' \
+    "reexecução não fecha o ingress depois do cutover"
+  assert_no_calls '^gcloud run jobs execute' \
+    "Job de bootstrap continua sem execução"
+
+  assert_file_not_contains "$CALL_LOG" "$SERVICE_IMAGE" \
+    "reexecução não pode reaplicar a imagem de bootstrap do serviço"
+  assert_file_not_contains "$CALL_LOG" "$MIGRATION_IMAGE" \
+    "reexecução não pode reaplicar a imagem de bootstrap do Job"
+
+  local bad_service bad_job
+  bad_service="$( { grep -E "$SERVICE_MUTATE" "$CALL_LOG" | grep -- '--image' | grep -Fv -- "$ACTIVE_SERVICE_IMAGE"; } || true )"
+  [[ -z "$bad_service" ]] || fail "reexecução alteraria a imagem ativa do serviço: $bad_service"
+  bad_job="$( { grep -E "$JOB_MUTATE" "$CALL_LOG" | grep -- '--image' | grep -Fv -- "$ACTIVE_MIGRATION_IMAGE"; } || true )"
+  [[ -z "$bad_job" ]] || fail "reexecução alteraria a imagem ativa do Job: $bad_job"
+
+  assert_flag_value "$SERVICE_MUTATE" "reexecução reaplica o mínimo zero" min-instances 0
+  assert_flag_value "$SERVICE_MUTATE" "reexecução reaplica o máximo dois" max-instances 2
+  assert_call_with '^gcloud artifacts repositories update' \
+    "reexecução reconcilia a política de duas versões" \
+    "--cleanup-policy=delete" "--keep-count=2"
+
+  assert_file_contains "$RUN_OUT" "$SERVICE_URL" \
+    "saída de verificação informa a URL pública do serviço"
+  assert_file_not_contains "$RUN_OUT" "$SCHEDULER_HEADER_SENTINEL" \
+    "saída não pode ecoar o cabeçalho manual do Scheduler"
+  assert_file_not_contains "$RUN_ERR" "$SCHEDULER_HEADER_SENTINEL" \
+    "erros não podem ecoar o cabeçalho manual do Scheduler"
+}
+
+case_ausente_versus_negado() {
+  run_provision missing-service
+  assert_status_zero "serviço ausente deve ser criado"
+  assert_calls "$SERVICE_MUTATE" "serviço ausente é criado"
+  assert_file_not_matches "$RUN_ERR" 'PERMISSION_DENIED|permiss[aã]o|acesso negado|403' \
+    "ausente não pode ser diagnosticado como acesso negado"
+
+  run_provision denied-service
+  if [[ "$RUN_STATUS" -eq 0 ]]; then
+    fail "acesso negado ao serviço deveria falhar"
+  fi
+  assert_file_matches "$RUN_ERR" 'PERMISSION_DENIED|permiss[aã]o|acesso negado|403' \
+    "acesso negado precisa de diagnóstico de permissão"
+  assert_file_not_matches "$RUN_ERR" 'NOT_FOUND|n[aã]o encontrado|ausente' \
+    "acesso negado não pode ser diagnosticado como ausente"
+  assert_no_calls '^gcloud run (deploy|services (replace|update))' \
+    "acesso negado não pode criar nem alterar o serviço"
+}
+
+case_scheduler_negado() {
+  run_provision denied-scheduler
+  if [[ "$RUN_STATUS" -eq 0 ]]; then
+    fail "acesso negado ao Scheduler deveria falhar"
+  fi
+  assert_file_matches "$RUN_ERR" 'PERMISSION_DENIED|permiss[aã]o|acesso negado|403' \
+    "acesso negado ao Scheduler precisa de diagnóstico de permissão"
+  assert_file_not_matches "$RUN_ERR" 'NOT_FOUND|n[aã]o encontrado|ausente' \
+    "acesso negado ao Scheduler não pode ser tratado como ausente"
+  assert_no_calls '^gcloud scheduler jobs (create|update|pause|resume|delete)' \
+    "acesso negado não pode alterar o Scheduler"
+  assert_file_not_contains "$RUN_OUT" "$SCHEDULER_HEADER_SENTINEL" \
+    "saída não pode ecoar o cabeçalho do job"
+  assert_file_not_contains "$RUN_ERR" "$SCHEDULER_HEADER_SENTINEL" \
+    "erros não podem ecoar o cabeçalho do job"
+}
+
+case_dados_sensiveis() {
+  run_provision fresh
+  assert_status_zero "provisionamento fresh"
+
+  assert_file_not_contains "$RUN_OUT" "$SCHEDULER_HEADER_SENTINEL" \
+    "saída não pode conter o cabeçalho manual do Scheduler"
+  assert_file_not_contains "$RUN_ERR" "$SCHEDULER_HEADER_SENTINEL" \
+    "erros não podem conter o cabeçalho manual do Scheduler"
+  assert_file_not_contains "$RUN_OUT" "$SECRET_VALUE_SENTINEL" \
+    "saída não pode conter valor de segredo"
+  assert_file_not_contains "$RUN_ERR" "$SECRET_VALUE_SENTINEL" \
+    "erros não podem conter valor de segredo"
+  assert_no_calls '^gcloud secrets versions access' \
+    "o provisionamento nunca lê valores do Secret Manager"
+  assert_no_calls '(--headers|--update-headers|--remove-headers|--clear-headers)' \
+    "o provisionamento nunca escreve o cabeçalho do Scheduler"
+  assert_scheduler_describe_limited
+
+  if [[ ! -s "$RUN_OUT" ]]; then
+    fail "saída de verificação vazia (esperado ao menos a URL pública)"
+  fi
+  assert_file_contains "$RUN_OUT" "$SERVICE_URL" \
+    "saída de verificação mostra apenas campos públicos necessários (URL)"
+}
+
+case_mercadopago() {
+  run_provision fresh --secret-mercadopago "${MERCADOPAGO_SECRET}:${MERCADOPAGO_VERSION}"
+  assert_status_zero "provisionamento fresh com Mercado Pago"
+
+  assert_secret_binding "$SERVICE_MUTATE" "MercadoPago__CredentialsJson" \
+    "$MERCADOPAGO_SECRET" "$MERCADOPAGO_VERSION" \
+    "serviço recebe o JSON do Mercado Pago quando configurado"
+  assert_secret_binding "$SERVICE_MUTATE" "ConnectionStrings__Default" \
+    "$POOLED_SECRET" "$POOLED_VERSION" \
+    "bundle do Mercado Pago não substitui a conexão Pooled"
+  assert_secret_binding "$JOB_MUTATE" "ConnectionStrings__Default" \
+    "$DIRECT_SECRET" "$DIRECT_VERSION" \
+    "Job continua somente com a conexão Direct"
+  assert_no_secret_binding "$JOB_MUTATE" "MercadoPago__CredentialsJson" \
+    "$MERCADOPAGO_SECRET" "Job não recebe credenciais do Mercado Pago"
+}
+
+# --- runner -----------------------------------------------------------------
+
+run_case() {
+  local name="$1" function="$2"
+
+  CASE_FAILURES=0
+  CASE_INDEX=$((CASE_INDEX + 1))
+  printf '\n# --- caso %d: %s ---\n' "$CASE_INDEX" "$name"
+  "$function"
+
+  if [[ "$CASE_FAILURES" -eq 0 ]]; then
+    printf 'ok %d - %s\n' "$CASE_INDEX" "$name"
+  else
+    printf 'not ok %d - %s (%d falha(s))\n' "$CASE_INDEX" "$name" "$CASE_FAILURES"
+    CASE_FAILED=$((CASE_FAILED + 1))
+    sed -n '1,12p' "$RUN_OUT" 2>/dev/null | while IFS= read -r line; do
+      printf '#   out| %s\n' "$line"
+    done
+    sed -n '1,12p' "$RUN_ERR" 2>/dev/null | while IFS= read -r line; do
+      printf '#   err| %s\n' "$line"
+    done
+  fi
+}
+
+main() {
+  printf 'TAP version 13\n'
+  printf '# contrato offline de infra/provision-deploy.sh (tarefa 4.1)\n'
+
+  if ! self_test_fake; then
+    printf '# self-test do gcloud simulado falhou; abortando para não mascarar erro de fixture.\n'
+    exit 3
+  fi
+
+  run_case "ajuda_e_interface" case_help
+  run_case "artefato_com_duas_versoes" case_artefato
+  run_case "servico_na_franquia" case_servico
+  run_case "servico_com_cada_segredo" case_servico_segredos
+  run_case "job_direct_sem_execucao" case_job
+  run_case "scheduler_pausado_utc" case_scheduler
+  run_case "tres_identidades_e_iam" case_identidades_e_iam
+  run_case "wif_claims_autorizadas_e_recusadas" case_wif_claims
+  run_case "criacao_parcial" case_criacao_parcial
+  run_case "reexecucao_preserva" case_reexecucao
+  run_case "ausente_versus_negado" case_ausente_versus_negado
+  run_case "scheduler_negado" case_scheduler_negado
+  run_case "sem_dados_sensiveis" case_dados_sensiveis
+  run_case "mercadopago_opcional" case_mercadopago
+
+  printf '\n# resumo: %d caso(s), %d com falha\n' "$CASE_INDEX" "$CASE_FAILED"
+  if [[ "$CASE_FAILED" -ne 0 ]]; then
+    exit 1
+  fi
+  exit 0
+}
+
+main "$@"

@@ -1,0 +1,7 @@
+# Nome de repositório correto não basta: IDs numéricos ausentes/trocados negam.
+# expect: deny
+event_name=push
+repository_owner_id=100000099
+repository_id=100000099
+ref=refs/heads/main
+workflow_ref=outro-dono/outro-repo/.github/workflows/deploy-api.yml@refs/heads/main

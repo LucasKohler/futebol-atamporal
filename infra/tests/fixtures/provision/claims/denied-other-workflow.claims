@@ -1,0 +1,7 @@
+# Outro workflow do mesmo repositório não pode usar a identidade de deploy.
+# expect: deny
+event_name=push
+repository_owner_id=100000001
+repository_id=100000002
+ref=refs/heads/main
+workflow_ref=LucasKohler/FutebolAtemporal/.github/workflows/ci-zero-token.yml@refs/heads/main

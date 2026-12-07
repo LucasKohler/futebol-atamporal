@@ -1,0 +1,7 @@
+# Conta com repositório de mesmo nome e workflow, mas dono com ID diferente.
+# expect: deny
+event_name=push
+repository_owner_id=100000099
+repository_id=100000002
+ref=refs/heads/main
+workflow_ref=LucasKohler/FutebolAtemporal/.github/workflows/deploy-api.yml@refs/heads/main

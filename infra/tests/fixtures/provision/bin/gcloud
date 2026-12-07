@@ -1,0 +1,413 @@
+#!/usr/bin/env bash
+# gcloud simulado dos testes de contrato de infra/tests (tarefa 4.1).
+#
+# - Registra cada chamada em $GCLOUD_CALL_LOG (uma linha por chamada).
+# - Responde describe/create/update conforme $GCLOUD_FAKE_SCENARIO.
+# - Mantém estado mínimo em $GCLOUD_FAKE_STATE para simular "criei e leio de novo"
+#   dentro da mesma execução do provisionamento.
+# - Nunca acessa a rede, credenciais ou o gcloud real.
+#
+# Erros imitam o formato do gcloud de propósito: o script testado precisa
+# distinguir NOT_FOUND (criar) de PERMISSION_DENIED (abortar).
+
+set -u
+
+: "${GCLOUD_CALL_LOG:?GCLOUD_CALL_LOG nao definido}"
+: "${GCLOUD_FAKE_SCENARIO:?GCLOUD_FAKE_SCENARIO nao definido}"
+: "${GCLOUD_FAKE_STATE:?GCLOUD_FAKE_STATE nao definido}"
+
+PROJECT="${FAKE_PROJECT:-fa-provision-test}"
+PROJECT_NUMBER="${FAKE_PROJECT_NUMBER:-100000000003}"
+REGION="${FAKE_REGION:-us-east1}"
+SERVICE="${FAKE_SERVICE:-fa-api}"
+MIGRATION_JOB="${FAKE_MIGRATION_JOB:-fa-api-migrate}"
+SCHEDULER_JOB="${FAKE_SCHEDULER_JOB:-fa-openings}"
+REPOSITORY="${FAKE_REPOSITORY:-fa-api}"
+ROLE_ID="${FAKE_ROLE_ID:-faSchedulerOperator}"
+WIF_POOL="${FAKE_WIF_POOL:-github-actions}"
+WIF_PROVIDER="${FAKE_WIF_PROVIDER:-deploy-api}"
+DEPLOY_SA="${FAKE_DEPLOY_SA:-fa-api-deploy@fa-provision-test.iam.gserviceaccount.com}"
+SERVICE_URL="${FAKE_SERVICE_URL:-https://fa-api-abc123-ue.a.run.app}"
+ACTIVE_SERVICE_IMAGE="${FAKE_ACTIVE_SERVICE_IMAGE:-us-east1-docker.pkg.dev/fa-provision-test/fa-api/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}"
+ACTIVE_MIGRATION_IMAGE="${FAKE_ACTIVE_MIGRATION_IMAGE:-us-east1-docker.pkg.dev/fa-provision-test/fa-api/api@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb}"
+FAKE_SCHEDULE="${FAKE_SCHEDULE:-0 12 * * *}"
+SCHEDULER_HEADER_SENTINEL="${FAKE_SCHEDULER_HEADER_SENTINEL:-SENTINELA-CABECALHO-NAO-VAZAR}"
+SECRET_VALUE_SENTINEL="${FAKE_SECRET_VALUE_SENTINEL:-SENTINELA-VALOR-DE-SEGREDO-NAO-LER}"
+
+mkdir -p "$GCLOUD_FAKE_STATE"
+
+{
+  printf 'gcloud'
+  for arg in "$@"; do
+    printf ' %s' "$arg"
+  done
+  printf '\n'
+} >>"$GCLOUD_CALL_LOG"
+
+has_state()   { [[ -f "$GCLOUD_FAKE_STATE/exists.$1" ]]; }
+touch_state() { : >"$GCLOUD_FAKE_STATE/exists.$1"; }
+
+scheduler_state() {
+  if [[ -f "$GCLOUD_FAKE_STATE/scheduler.state" ]]; then
+    cat "$GCLOUD_FAKE_STATE/scheduler.state"
+  else
+    printf 'ENABLED\n'
+  fi
+}
+
+set_scheduler_state() {
+  printf '%s\n' "$1" >"$GCLOUD_FAKE_STATE/scheduler.state"
+}
+
+exists() {
+  local resource="$1"
+  if [[ "$resource" == "project" ]]; then
+    return 0
+  fi
+  if has_state "$resource"; then
+    return 0
+  fi
+  case "$GCLOUD_FAKE_SCENARIO" in
+    existing|denied-service|denied-scheduler)
+      return 0
+      ;;
+    missing-service)
+      if [[ "$resource" == "service" ]]; then
+        return 1
+      fi
+      return 0
+      ;;
+    partial)
+      case "$resource" in
+        repository|wifpool|wifprovider|role) return 0 ;;
+        *) return 1 ;;
+      esac
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+is_denied() {
+  case "${GCLOUD_FAKE_SCENARIO}:$1" in
+    denied-service:service|denied-scheduler:scheduler) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+not_found() {
+  printf 'ERROR: (gcloud %s) NOT_FOUND: %s\n' "$1" "$2" >&2
+  exit 1
+}
+
+permission_denied() {
+  printf 'ERROR: (gcloud %s) PERMISSION_DENIED: caller does not have permission\n' "$1" >&2
+  exit 1
+}
+
+already_exists() {
+  printf 'ERROR: (gcloud %s) ALREADY_EXISTS: %s already exists\n' "$1" "$2" >&2
+  exit 1
+}
+
+describe_or_fail() {
+  local resource="$1" command="$2" name="$3"
+  if is_denied "$resource"; then
+    permission_denied "$command"
+  fi
+  if ! exists "$resource"; then
+    not_found "$command" "$name"
+  fi
+}
+
+# Extrai --format=... ou --format ... da linha de comando.
+format=""
+previous=""
+for arg in "$@"; do
+  if [[ "$arg" == --format=* ]]; then
+    format="${arg#--format=}"
+  fi
+  if [[ "$previous" == "--format" ]]; then
+    format="$arg"
+  fi
+  previous="$arg"
+done
+
+emit_value() {
+  local resource="$1"
+  local fields="$format"
+  local tab=$'\t'
+  local out="" field value
+  fields="${fields#*value(}"
+  fields="${fields%)*}"
+  local IFS=','
+  for field in $fields; do
+    field="${field// /}"
+    value=""
+    case "${resource}:${field}" in
+      project:projectNumber)              value="$PROJECT_NUMBER" ;;
+      service:status.url)                 value="$SERVICE_URL" ;;
+      service:status.latestReadyRevisionName) value="fa-api-00002-rev" ;;
+      scheduler:name)                     value="projects/$PROJECT/locations/$REGION/jobs/$SCHEDULER_JOB" ;;
+      scheduler:state)                    value="$(scheduler_state)" ;;
+      scheduler:schedule)                 value="$FAKE_SCHEDULE" ;;
+      scheduler:timeZone)                 value="UTC" ;;
+      scheduler:httpTarget.uri)           value="$SERVICE_URL/internal/registration-openings/run" ;;
+      repository:name)                    value="projects/$PROJECT/locations/$REGION/repositories/$REPOSITORY" ;;
+      wif:state)                          value="ACTIVE" ;;
+      role:name)                          value="projects/$PROJECT/roles/$ROLE_ID" ;;
+    esac
+    out="${out:+$out$tab}$value"
+  done
+  printf '%s\n' "$out"
+}
+
+emit_json() {
+  local resource="$1"
+  case "$resource" in
+    project)
+      printf '{"projectId":"%s","projectNumber":"%s"}\n' "$PROJECT" "$PROJECT_NUMBER"
+      ;;
+    service)
+      printf '{"status":{"url":"%s","latestReadyRevisionName":"fa-api-00002-rev","traffic":[{"revisionName":"fa-api-00002-rev","percent":100}]},"spec":{"ingress":"all"}}\n' "$SERVICE_URL"
+      ;;
+    job)
+      printf '{"spec":{"template":{"template":{"containers":[{"image":"%s"}]}}}}\n' "$ACTIVE_MIGRATION_IMAGE"
+      ;;
+    scheduler)
+      # O cabeçalho manual é incluído de propósito: o script não deve imprimir
+      # a definição completa do job nem exportar esse valor.
+      printf '{"name":"projects/%s/locations/%s/jobs/%s","state":"%s","schedule":"%s","timeZone":"UTC","httpTarget":{"uri":"%s/internal/registration-openings/run","headers":{"X-Registration-Schedule-Secret":"%s"}}}\n' \
+        "$PROJECT" "$REGION" "$SCHEDULER_JOB" "$(scheduler_state)" "$FAKE_SCHEDULE" "$SERVICE_URL" "$SCHEDULER_HEADER_SENTINEL"
+      ;;
+    repository)
+      printf '{"name":"projects/%s/locations/%s/repositories/%s","format":"DOCKER"}\n' "$PROJECT" "$REGION" "$REPOSITORY"
+      ;;
+    wif)
+      printf '{"state":"ACTIVE"}\n'
+      ;;
+    role)
+      printf '{"name":"projects/%s/roles/%s","includedPermissions":["cloudscheduler.jobs.get","cloudscheduler.jobs.update","cloudscheduler.jobs.pause","cloudscheduler.jobs.resume"]}\n' "$PROJECT" "$ROLE_ID"
+      ;;
+    *)
+      printf '{}\n'
+      ;;
+  esac
+}
+
+emit_resource() {
+  local resource="$1"
+  if [[ "$format" == *value\(* ]]; then
+    emit_value "$resource"
+  else
+    emit_json "$resource"
+  fi
+}
+
+args="$*"
+
+# --- descrições -------------------------------------------------------------
+
+case "$args" in
+  "projects describe"*)
+    describe_or_fail project "projects.describe" "$PROJECT"
+    emit_resource project
+    exit 0
+    ;;
+  "artifacts repositories describe"*)
+    describe_or_fail repository "artifacts.repositories.describe" "$REPOSITORY"
+    emit_resource repository
+    exit 0
+    ;;
+  "run services describe"*)
+    describe_or_fail service "run.services.describe" "$SERVICE"
+    emit_resource service
+    exit 0
+    ;;
+  "run jobs describe"*)
+    describe_or_fail job "run.jobs.describe" "$MIGRATION_JOB"
+    emit_resource job
+    exit 0
+    ;;
+  "scheduler jobs describe"*)
+    describe_or_fail scheduler "scheduler.jobs.describe" "$SCHEDULER_JOB"
+    emit_resource scheduler
+    exit 0
+    ;;
+  "iam workload-identity-pools providers describe"*)
+    describe_or_fail wifprovider "iam.workload-identity-pools.providers.describe" "$WIF_PROVIDER"
+    emit_resource wif
+    exit 0
+    ;;
+  "iam workload-identity-pools describe"*)
+    describe_or_fail wifpool "iam.workload-identity-pools.describe" "$WIF_POOL"
+    emit_json wif
+    exit 0
+    ;;
+  "iam roles describe"*)
+    describe_or_fail role "iam.roles.describe" "$ROLE_ID"
+    emit_resource role
+    exit 0
+    ;;
+  "iam service-accounts describe"*)
+    # As três identidades já existem antes do provisionamento (M2/M3).
+    printf '{"email":"%s"}\n' "$DEPLOY_SA"
+    exit 0
+    ;;
+  "secrets versions access"*)
+    # Armadilha: qualquer leitura de valor de segredo aparece na saída e falha.
+    printf '%s\n' "$SECRET_VALUE_SENTINEL"
+    exit 0
+    ;;
+  "secrets versions describe"*|"secrets describe"*)
+    printf '{"name":"%s"}\n' "$args"
+    exit 0
+    ;;
+esac
+
+# --- mutações ---------------------------------------------------------------
+
+case "$args" in
+  "artifacts repositories create"*)
+    if exists repository; then
+      already_exists "artifacts.repositories.create" "repository $REPOSITORY"
+    fi
+    touch_state repository
+    exit 0
+    ;;
+  "artifacts repositories update"*)
+    if ! exists repository; then
+      not_found "artifacts.repositories.update" "repository $REPOSITORY"
+    fi
+    touch_state repository
+    exit 0
+    ;;
+
+  "run deploy"*)
+    # gcloud run deploy cria ou atualiza o serviço.
+    touch_state service
+    if [[ "$format" == *status.url* ]]; then
+      emit_value service
+    fi
+    exit 0
+    ;;
+  "run services replace"*)
+    touch_state service
+    if [[ "$format" == *status.url* ]]; then
+      emit_value service
+    fi
+    exit 0
+    ;;
+  "run services update"*)
+    if ! exists service; then
+      not_found "run.services.update" "service $SERVICE"
+    fi
+    touch_state service
+    exit 0
+    ;;
+  "run services update-traffic"*)
+    if ! exists service; then
+      not_found "run.services.update-traffic" "service $SERVICE"
+    fi
+    touch_state service
+    exit 0
+    ;;
+
+  "run jobs create"*)
+    if exists job; then
+      already_exists "run.jobs.create" "job $MIGRATION_JOB"
+    fi
+    touch_state job
+    exit 0
+    ;;
+  "run jobs update"*)
+    if ! exists job; then
+      not_found "run.jobs.update" "job $MIGRATION_JOB"
+    fi
+    touch_state job
+    exit 0
+    ;;
+  "run jobs execute"*)
+    if ! exists job; then
+      not_found "run.jobs.execute" "job $MIGRATION_JOB"
+    fi
+    exit 0
+    ;;
+
+  "scheduler jobs create"*)
+    if exists scheduler; then
+      already_exists "scheduler.jobs.create" "job $SCHEDULER_JOB"
+    fi
+    touch_state scheduler
+    if [[ " $args " == *" --paused "* ]]; then
+      set_scheduler_state PAUSED
+    else
+      set_scheduler_state ENABLED
+    fi
+    exit 0
+    ;;
+  "scheduler jobs update"*)
+    if ! exists scheduler; then
+      not_found "scheduler.jobs.update" "job $SCHEDULER_JOB"
+    fi
+    touch_state scheduler
+    exit 0
+    ;;
+  "scheduler jobs pause"*)
+    if ! exists scheduler; then
+      not_found "scheduler.jobs.pause" "job $SCHEDULER_JOB"
+    fi
+    touch_state scheduler
+    set_scheduler_state PAUSED
+    exit 0
+    ;;
+  "scheduler jobs resume"*)
+    if ! exists scheduler; then
+      not_found "scheduler.jobs.resume" "job $SCHEDULER_JOB"
+    fi
+    touch_state scheduler
+    set_scheduler_state ENABLED
+    exit 0
+    ;;
+
+  "iam workload-identity-pools create"*)
+    if exists wifpool; then
+      already_exists "iam.workload-identity-pools.create" "pool $WIF_POOL"
+    fi
+    touch_state wifpool
+    exit 0
+    ;;
+  "iam workload-identity-pools providers create-oidc"*)
+    if exists wifprovider; then
+      already_exists "iam.workload-identity-pools.providers.create-oidc" "provider $WIF_PROVIDER"
+    fi
+    touch_state wifprovider
+    exit 0
+    ;;
+  "iam workload-identity-pools providers update-oidc"*)
+    if ! exists wifprovider; then
+      not_found "iam.workload-identity-pools.providers.update-oidc" "provider $WIF_PROVIDER"
+    fi
+    touch_state wifprovider
+    exit 0
+    ;;
+
+  "iam roles create"*)
+    if exists role; then
+      already_exists "iam.roles.create" "role $ROLE_ID"
+    fi
+    touch_state role
+    exit 0
+    ;;
+  "iam roles update"*)
+    if ! exists role; then
+      not_found "iam.roles.update" "role $ROLE_ID"
+    fi
+    touch_state role
+    exit 0
+    ;;
+esac
+
+# Bindings IAM e comandos auxiliares: sucesso silencioso, apenas registrados.
+exit 0
