@@ -1,6 +1,6 @@
 # Notas de orquestração: deploy-custo-zero
 Sessão 1 | Codex | 2026-12-07 | ADE: Orca run_2fed8e10d2ed | branch: LucasKohler/Deploy-Futebol
-Próxima tarefa: validar 2.3 e liberar a consolidação do guia (6.1).
+Próxima tarefa: concluir guia 6.1 e validar o change inteiro em 6.2.
 
 ## Decisões
 - A proposta é o único change ativo no worktree. Baseline 37d64d1. OpenSpec spec-driven, 0/16, validação estrita aprovada.
@@ -39,3 +39,9 @@ Próxima tarefa: validar 2.3 e liberar a consolidação do guia (6.1).
 - 2.2 (23f47db): 49 aprovados no filtro incluindo um opt-in não exercitado; 11 falhas HTTP esperadas. Solicitado alinhar elegibilidade de partidas persistidas com NotifyDueOpeningsAsync e testar agenda desativada com janela já gravada e partida manual.
 - 2.2 aceita: 52 testes verdes.
 - 5.4 aceita: actionlint e 37/37 contratos; ajuste 6c8ae92 exige corpo Healthy completo.
+- 2.3 em execução no dispatch ctx_bc8bdd7b2250.
+- Validação web antecipada no f64b06f: npm ci, lint, typecheck, 733 testes e build aprovados. Manifesto confirma rewrites /api e /health para o origin sintético. Lockfile e código web iguais ao baseline 37d64d1.
+- npm audit apontou cross-spawn transitivo no lockfile existente. Registrar a evidência no gate final; nenhuma dependência foi modificada.
+- 2.3: Orca alertou timeout do provedor OpenCode. Worktree limpo e dispatch vivo ao verificar; mantido em execução para a retentativa automática.
+- 2.3 (83a1146/17e8fe9): corrigidos dois usings locais para rodar o gate. Passaram 156 testes com PostgreSQL obrigatório, actionlint e 37/37 contratos de deploy. Solicitada correção da ordem commit/PATCH, caminho desabilitado e máscaras de retorno.
+- 2.3 aceita: e653024 confirma configuração antes da reconciliação serializada e limita campos das respostas. A suíte .NET completa passou 430/430 com PostgreSQL 17 descartável obrigatório.
