@@ -13,8 +13,8 @@ namespace FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations
     /// agenda e as preferências (Pix, multa, promoção) de todos os grupos, e a linha única não depende de
     /// identidade gerada. O estado antigo é importado abaixo, sem exigir JSON válido.
     ///
-    /// O modelo alvo continua no snapshot do contexto (<c>PostgresAppDbContextModelSnapshot</c>); esta
-    /// migração é a mais recente da cadeia e não precisa de um Designer separado.
+    /// O modelo alvo está no Designer desta migração (<c>BuildTargetModel</c>), derivado do snapshot do
+    /// contexto (<c>PostgresAppDbContextModelSnapshot</c>) como nas migrações anteriores.
     /// </summary>
     [DbContext(typeof(PostgresAppDbContext))]
     [Migration("20261207100000_RegistrationScheduleSyncState")]
