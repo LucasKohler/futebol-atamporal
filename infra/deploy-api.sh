@@ -12,7 +12,8 @@
 #                      promote publica a candidata sem tráfego; cutover move
 #                      100% à revisão exata; sem etapa roda as três
 #   smoke <destino>    GET /health/ready em cloud-run ou vercel, com retentativa
-#                      curta para cold start; só aceita 200 com corpo Healthy
+#                      curta para cold start, orçamento total finito; só aceita
+#                      200 com corpo Healthy
 #   summary            resumo do run com revisões, digest, commit e os destinos
 #
 # A interface é por variáveis de ambiente. Nenhum valor de segredo é lido: as
@@ -501,6 +502,7 @@ health_excerpt() {
 smoke_destination() {
   local destination="$1"
   local label url_var marker default_retries hint base retries delay url total attempt status health
+  local total_timeout started remaining max_time sleep_for
   case "${destination}" in
     cloud-run)
       label="Cloud Run"
@@ -546,18 +548,42 @@ smoke_destination() {
       fail "CONFIG_INVALID" "SMOKE_DELAY_SECONDS deve ser um inteiro de segundos, recebido '${delay}'."
       ;;
   esac
+  if [ "${delay}" -gt 60 ]; then
+    fail "CONFIG_INVALID" "SMOKE_DELAY_SECONDS não pode passar de 60 para manter o smoke curto; recebido ${delay}."
+  fi
+  # Orçamento total do smoke: além do teto de tentativas, o laço para quando o
+  # tempo total acaba, então cold start e retentativas nunca viram espera aberta.
+  total_timeout="${SMOKE_TOTAL_TIMEOUT_SECONDS:-120}"
+  case "${total_timeout}" in
+    '' | *[!0-9]*)
+      fail "CONFIG_INVALID" "SMOKE_TOTAL_TIMEOUT_SECONDS deve ser um inteiro de segundos, recebido '${total_timeout}'."
+      ;;
+  esac
+  if [ "${total_timeout}" -lt 30 ] || [ "${total_timeout}" -gt 600 ]; then
+    fail "CONFIG_INVALID" "SMOKE_TOTAL_TIMEOUT_SECONDS deve ficar entre 30 e 600 segundos, recebido ${total_timeout}."
+  fi
   url="${base}/health/ready"
   total=$((retries + 1))
-  attempt=1
+  attempt=0
+  started="${SECONDS}"
   SMOKE_BODY="$(mktemp)"
 
   while :; do
+    remaining=$((total_timeout - (SECONDS - started)))
+    if [ "${remaining}" -le 0 ]; then
+      break
+    fi
+    attempt=$((attempt + 1))
+    max_time=30
+    if [ "${max_time}" -gt "${remaining}" ]; then
+      max_time="${remaining}"
+    fi
     : > "${SMOKE_BODY}"
     status=""
-    if ! status="$(curl --silent --show-error --max-time 30 \
+    if ! status="$(curl --silent --show-error --max-time "${max_time}" \
       --output "${SMOKE_BODY}" --write-out '%{http_code}' "${url}")"; then
       status="000"
-      log "Smoke ${label}: tentativa ${attempt}/${total} sem resposta de ${url}."
+      log "Smoke ${label}: tentativa ${attempt}/${total} sem resposta de ${url} em até ${max_time}s."
     elif [ "${status}" = "200" ]; then
       health="$(tr -d '\r' < "${SMOKE_BODY}" | sed -n '1p')"
       case "${health}" in
@@ -575,11 +601,20 @@ smoke_destination() {
     if [ "${attempt}" -ge "${total}" ]; then
       break
     fi
-    attempt=$((attempt + 1))
-    sleep "${delay}"
+    remaining=$((total_timeout - (SECONDS - started)))
+    if [ "${remaining}" -le 0 ]; then
+      break
+    fi
+    sleep_for="${delay}"
+    if [ "${sleep_for}" -gt "${remaining}" ]; then
+      sleep_for="${remaining}"
+    fi
+    if [ "${sleep_for}" -gt 0 ]; then
+      sleep "${sleep_for}"
+    fi
   done
 
-  fail "${marker}" "${label} não confirmou prontidão em ${url} após ${total} tentativa(s): último HTTP ${status}, corpo '$(health_excerpt)'. ${hint}"
+  fail "${marker}" "${label} não confirmou prontidão em ${url} após ${attempt} tentativa(s) em até ${total_timeout}s: último HTTP ${status}, corpo '$(health_excerpt)'. ${hint}"
 }
 
 # O Summary do run é a fonte para decidir rollback: identifica commit, revisão
@@ -637,7 +672,8 @@ comandos:
                aceita as etapas migrate, promote ou cutover para separar
                a consulta da main do corte de tráfego
   smoke       smoke de prontidão em cloud-run ou vercel: GET /health/ready,
-              aceita só 200 com corpo Healthy e repete para cold start
+              aceita só 200 com corpo Healthy e repete para cold start com
+              orçamento total finito
   summary     resumo do run com revisão anterior, candidata, digest, commit
               e os dois destinos
 USAGE
