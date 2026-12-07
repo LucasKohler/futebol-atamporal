@@ -3,9 +3,12 @@
 #
 # Escopo desta entrega (tarefa 4.2): cria ou reconcilia o Artifact Registry
 # regional com política de duas versões, o serviço Cloud Run de bootstrap, o
-# Cloud Run Job de migração de bootstrap e o Cloud Scheduler pausado na
-# criação. Os vínculos IAM por segredo, o papel customizado do Scheduler e a
-# configuração WIF pertencem à tarefa 4.3.
+# Cloud Run Job de migração de bootstrap e o Cloud Scheduler. O job do
+# Scheduler é criado habilitado, como a CLI documentada exige, e pausado logo
+# em seguida com `gcloud scheduler jobs pause`; se a pausa falhar, a próxima
+# execução a conclui desde que o job ainda use o cron placeholder. Os vínculos
+# IAM por segredo, o papel customizado do Scheduler e a configuração WIF
+# pertencem à tarefa 4.3 e entram em ensure_iam_bootstrap, antes do serviço.
 #
 # Execução manual por Lucas (passo M3), no Cloud Shell autenticado. O script
 # recebe apenas parâmetros públicos: nomes, regiões, identidades, versões e
@@ -44,18 +47,20 @@
 #
 # Saída de verificação: somente campos públicos (nomes e URL do serviço).
 # Recursos ausentes (NOT_FOUND) são criados; PERMISSION_DENIED aborta sem
-# alterar o recurso afetado. Em reexecução, a imagem ativa, o tráfego e o
-# estado/agenda/cabeçalho do Scheduler são preservados; apenas os parâmetros
-# de custo e a política de imagens são reaplicados.
+# alterar o recurso afetado. Em reexecução, a imagem ativa, o tráfego e a
+# definição de um job operado (cron real, estado e cabeçalho) são preservados;
+# apenas custo, política de imagens e a pausa pendente do bootstrap são
+# reaplicados.
 #
 # Validador offline (tarefa 4.1):
 #   bash infra/tests/provision-deploy.contract.test.sh
 
 set -euo pipefail
 
-# Cron inicial válido e inerte: o job nasce pausado e o app grava a agenda
-# efetiva (minuto, hora, dia e mês do próximo instante, dia da semana *) após
-# cada salvamento/execução válida.
+# Cron inicial válido e inerte: o job é criado habilitado, pausado em seguida
+# e o app grava a agenda efetiva (minuto, hora, dia e mês do próximo instante,
+# dia da semana *) após cada salvamento/execução válida. O placeholder também
+# identifica a pausa pendente do bootstrap em uma reexecução.
 SCHEDULER_PLACEHOLDER_SCHEDULE="0 0 1 1 *"
 
 PROJECT=""
@@ -90,7 +95,10 @@ SERVICE_SECRET_BINDINGS=""
 LAST_OUT=""
 LAST_ERR=""
 scheduler_exists=0
+scheduler_state=""
+scheduler_schedule=""
 scheduler_created=0
+scheduler_paused=0
 
 usage() {
   printf '%s\n' 'Uso:
@@ -128,14 +136,16 @@ Flags opcionais:
 
 Observações:
   - O script não lê valores de segredo; use apenas referências nome:versão.
-  - O serviço nasce com ingress interno, mínimo 0, máximo 2, cobrança por
-    requisição (padrão) e invocação pública pré-configurada para o cutover.
+  - O serviço nasce com ingress interno, mínimo 0, máximo 2 e cobrança por
+    requisição explícita (--cpu-throttling), com invocação pública
+    pré-configurada para o cutover.
   - O Job de migração usa somente a conexão Direct, fica com uma tarefa, sem
     retentativa automática, prazo finito e não é executado no provisionamento.
-  - O Scheduler nasce pausado, em UTC, sem cabeçalho; configure
-    X-Registration-Schedule-Secret manualmente no Console antes de habilitar.
-  - Reexecutar preserva imagem ativa, tráfego, estado/agenda/cabeçalho do
-    Scheduler e reaplica somente custo e política de duas versões.'
+  - O Scheduler usa UTC e não recebe cabeçalho; é criado habilitado e pausado
+    em seguida. Configure X-Registration-Schedule-Secret manualmente no
+    Console antes de habilitar a agenda.
+  - Reexecutar preserva imagem ativa, tráfego e um job operado; conclui a
+    pausa apenas quando o job ainda usa o cron placeholder do bootstrap.'
 }
 
 die() {
@@ -330,15 +340,21 @@ first_line() {
 }
 
 check_scheduler() {
+  local sched_name=""
+  local sched_uri=""
+
+  scheduler_exists=0
+  scheduler_state=""
+  scheduler_schedule=""
+
   if describe_or_absent "Cloud Scheduler '${SCHEDULER_JOB}'" \
       gcloud scheduler jobs describe "$SCHEDULER_JOB" \
         --project="$PROJECT" \
         --location="$REGION" \
         --format='value(name,state,schedule,httpTarget.uri)'; then
     scheduler_exists=1
-    info "Cloud Scheduler: ${SCHEDULER_JOB} já existe; estado, agenda e cabeçalho preservados."
-  else
-    scheduler_exists=0
+    IFS=$'\t' read -r sched_name scheduler_state scheduler_schedule sched_uri <<<"$LAST_OUT" || true
+    info "Cloud Scheduler: ${SCHEDULER_JOB} já existe (estado ${scheduler_state:-desconhecido}); definição preservada."
   fi
 }
 
@@ -368,6 +384,16 @@ reconcile_repository() {
   fi
 }
 
+ensure_iam_bootstrap() {
+  # Tarefa 4.3: preencher com os bindings IAM (deploy -> runtime/migração,
+  # secretAccessor do runtime e do Job, papel customizado do Scheduler e WIF).
+  # Precisa rodar antes de reconcile_service: a primeira revisão do Cloud Run
+  # resolve --set-secrets na inicialização; sem o secretAccessor do runtime a
+  # revisão não fica pronta e o deploy falha. Nesta entrega (4.2) a função é
+  # intencionalmente vazia.
+  :
+}
+
 reconcile_service() {
   local url
 
@@ -380,12 +406,13 @@ reconcile_service() {
     [[ -n "$url" ]] || die "o serviço '${SERVICE}' existe, mas a URL não foi retornada"
     SERVICE_URL_VALUE="$url"
 
-    info "Cloud Run: reconciliando mínimo 0 e máximo 2 instâncias no serviço ${SERVICE}."
+    info "Cloud Run: reconciliando mínimo 0, máximo 2 e CPU throttling no serviço ${SERVICE}."
     gcloud run services update "$SERVICE" \
       --project="$PROJECT" \
       --region="$REGION" \
       --min-instances=0 \
       --max-instances=2 \
+      --cpu-throttling \
       --quiet
     return 0
   fi
@@ -398,6 +425,7 @@ reconcile_service() {
     --ingress=internal \
     --min-instances=0 \
     --max-instances=2 \
+    --cpu-throttling \
     --allow-unauthenticated \
     --service-account="$RUNTIME_SA" \
     --set-env-vars="$SERVICE_ENV_VARS" \
@@ -441,15 +469,40 @@ reconcile_job() {
     --quiet
 }
 
+pause_scheduler() {
+  if ! gcloud_capture gcloud scheduler jobs pause "$SCHEDULER_JOB" \
+      --project="$PROJECT" \
+      --location="$REGION" \
+      --quiet; then
+    case "$LAST_ERR" in
+      *PERMISSION_DENIED*|*permission*|*Permission*|*403*)
+        die "o Cloud Scheduler '${SCHEDULER_JOB}' ficou habilitado porque a pausa foi negada (PERMISSION_DENIED); pause-o antes de qualquer disparo e repita o provisionamento"
+        ;;
+      *)
+        die "o Cloud Scheduler '${SCHEDULER_JOB}' ficou habilitado porque a pausa falhou: ${LAST_ERR:-sem detalhes}; pause-o antes de qualquer disparo e repita o provisionamento"
+        ;;
+    esac
+  fi
+
+  scheduler_paused=1
+  info "Cloud Scheduler: ${SCHEDULER_JOB} pausado."
+}
+
 reconcile_scheduler() {
   if [[ "$scheduler_exists" -eq 1 ]]; then
+    if [[ "$scheduler_state" == "ENABLED" && "$scheduler_schedule" == "$SCHEDULER_PLACEHOLDER_SCHEDULE" ]]; then
+      info "Cloud Scheduler: ${SCHEDULER_JOB} está habilitado com o cron placeholder; concluindo a pausa do bootstrap."
+      pause_scheduler
+    else
+      info "Cloud Scheduler: ${SCHEDULER_JOB} já existe; estado, agenda e cabeçalho preservados."
+    fi
     return 0
   fi
 
   [[ -n "$SERVICE_URL_VALUE" ]] ||
     die "URL do serviço indisponível para criar o Cloud Scheduler"
 
-  info "Cloud Scheduler: criando ${SCHEDULER_JOB} pausado (UTC)."
+  info "Cloud Scheduler: criando ${SCHEDULER_JOB} (UTC) e pausando em seguida."
   gcloud scheduler jobs create http "$SCHEDULER_JOB" \
     --project="$PROJECT" \
     --location="$REGION" \
@@ -459,15 +512,17 @@ reconcile_scheduler() {
     --http-method=POST \
     --attempt-deadline=120s \
     --max-retry-attempts=3 \
-    --paused \
     --quiet
   scheduler_created=1
+  pause_scheduler
 }
 
 print_summary() {
   local scheduler_status="estado preservado"
   if [[ "$scheduler_created" -eq 1 ]]; then
-    scheduler_status="criado pausado"
+    scheduler_status="criado e pausado"
+  elif [[ "$scheduler_paused" -eq 1 ]]; then
+    scheduler_status="pausa de bootstrap concluída"
   fi
 
   info ""
@@ -489,6 +544,7 @@ main() {
 
   check_scheduler
   reconcile_repository
+  ensure_iam_bootstrap
   reconcile_service
   reconcile_job
   reconcile_scheduler
