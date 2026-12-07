@@ -116,15 +116,20 @@ public sealed class RegistrationScheduleService(
     public async Task<int> NotifyDueOpeningsAsync(CancellationToken ct = default)
     {
         var now = clock.GetUtcNow();
-        var due = await db.Matches
+        var dueIds = await db.Matches.AsNoTracking()
             .Where(m => m.ScheduleLocalDate != null && m.Status == MatchStatus.RegistrationOpen
                 && ((m.MonthlyOpenNotifiedAt == null && m.MonthlyRegistrationOpensAt != null)
                     || (m.CasualOpenNotifiedAt == null && m.CasualRegistrationOpensAt != null)))
+            .Select(m => m.Id)
             .ToListAsync(ct);
 
         var sent = 0;
-        foreach (var match in due)
+        foreach (var matchId in dueIds)
         {
+            // Releitura rastreada a cada partida: o conflito tratado abaixo limpa o ChangeTracker.
+            var match = await db.Matches.FirstOrDefaultAsync(m => m.Id == matchId, ct);
+            if (match is null) continue;
+
             var monthlyDue = match.MonthlyOpenNotifiedAt is null && match.MonthlyRegistrationOpensAt <= now;
             var casualDue = match.CasualOpenNotifiedAt is null && match.CasualRegistrationOpensAt <= now;
             if (!monthlyDue && !casualDue) continue;
@@ -134,25 +139,34 @@ public sealed class RegistrationScheduleService(
             {
                 await notifications.EnqueueScheduledMatchOpenAsync(match.GroupId, match.Id, monthlyUsers, MonthlyWindow, ct);
                 match.MonthlyOpenNotifiedAt = now;
-                sent++;
             }
             if (casualDue)
             {
                 await notifications.EnqueueScheduledMatchOpenAsync(match.GroupId, match.Id, casualUsers, CasualWindow, ct);
                 match.CasualOpenNotifiedAt = now;
-                sent++;
             }
 
             try
             {
+                // Aviso e marcador no mesmo SaveChanges: o índice único do aviso e o marcador da janela entram
+                // juntos ou não entram. O aviso também não pode ser engolido: sem marcador a retentativa o grava.
                 await db.SaveChangesAsync(ct);
+                sent += (monthlyDue ? 1 : 0) + (casualDue ? 1 : 0);
             }
-            catch (DbUpdateConcurrencyException ex)
+            catch (DbUpdateException ex)
             {
-                // A lista mudou no meio: o próximo ciclo tenta de novo (o dedupe impede aviso duplicado).
-                logger.LogInformation(ex, "Aviso de abertura da partida {MatchId} adiado por concorrência.", match.Id);
-                foreach (var entry in db.ChangeTracker.Entries().ToList()) entry.State = EntityState.Detached;
-                sent -= (monthlyDue ? 1 : 0) + (casualDue ? 1 : 0);
+                // Reentrega concorrente: se outra execução já gravou o aviso e o marcador, confirma o resultado
+                // persistido. Se a janela continua pendente, a falha é recuperável e precisa chegar ao chamador.
+                logger.LogInformation(ex, "Aviso de abertura da partida {MatchId} disputado por outra execução.", match.Id);
+                db.ChangeTracker.Clear();
+                var persisted = await db.Matches.AsNoTracking()
+                    .Where(m => m.Id == match.Id)
+                    .Select(m => new { m.MonthlyOpenNotifiedAt, m.CasualOpenNotifiedAt })
+                    .FirstOrDefaultAsync(ct);
+                if ((monthlyDue && persisted?.MonthlyOpenNotifiedAt is null)
+                    || (casualDue && persisted?.CasualOpenNotifiedAt is null))
+                    throw new InvalidOperationException(
+                        "A janela da abertura continua pendente depois de um conflito de persistência; a retentativa precisa gravar o aviso.", ex);
             }
         }
 

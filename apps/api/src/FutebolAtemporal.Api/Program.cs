@@ -57,6 +57,7 @@ app.UseCors("WebApp");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapRegistrationOpeningsEndpoint();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapHealthChecks("/health/ready");
 

@@ -507,23 +507,21 @@ public sealed class NotificationService : INotificationService, INotificationTri
 
     public void SignalDispatcher() => _wakeup.Signal();
 
+    /// <summary>
+    /// Aviso "Lista da pelada liberada" de uma janela da agenda, uma vez por usuário (dedupe compartilhado com a
+    /// abertura manual). A falha de persistência sobe para o ciclo: o marcador da janela só é gravado no mesmo
+    /// SaveChanges, então a retentativa do Scheduler grava o aviso sem duplicar.
+    /// </summary>
     public async Task EnqueueScheduledMatchOpenAsync(Guid groupId, Guid matchId, IReadOnlyList<Guid> recipientUserIds, string window, CancellationToken ct = default)
     {
-        try
-        {
-            if (recipientUserIds.Count == 0) return;
-            const string title = "⚽ Lista da pelada liberada!";
-            const string body = "⚽ Lista da pelada liberada! Confirme sua presença.";
-            // Mesmo prefixo da abertura manual: quem já recebeu o aviso desta partida não recebe de novo.
-            var dedupeKey = $"match-open:{matchId:D}";
-            await EnqueueAutomaticNotificationsAsync(
-                groupId, matchId, NotificationCategory.MatchOpen, title, body, "/partida",
-                recipientUserIds.Distinct().Select(uid => (uid, title, body, dedupeKey)).ToList(), ct);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Falha ao enfileirar aviso de abertura agendada ({Window}) da partida {MatchId}.", window, matchId);
-        }
+        if (recipientUserIds.Count == 0) return;
+        const string title = "⚽ Lista da pelada liberada!";
+        const string body = "⚽ Lista da pelada liberada! Confirme sua presença.";
+        // Mesmo prefixo da abertura manual: quem já recebeu o aviso desta partida não recebe de novo.
+        var dedupeKey = $"match-open:{matchId:D}";
+        await EnqueueAutomaticNotificationsAsync(
+            groupId, matchId, NotificationCategory.MatchOpen, title, body, "/partida",
+            recipientUserIds.Distinct().Select(uid => (uid, title, body, dedupeKey)).ToList(), ct);
     }
 
     public async Task EnqueueMatchOpenAsync(Guid groupId, Guid matchId, Guid actorUserId, CancellationToken ct = default)
