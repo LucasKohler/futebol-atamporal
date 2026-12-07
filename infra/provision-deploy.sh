@@ -3,12 +3,15 @@
 #
 # Escopo desta entrega (tarefa 4.2): cria ou reconcilia o Artifact Registry
 # regional com política de duas versões, o serviço Cloud Run de bootstrap, o
-# Cloud Run Job de migração de bootstrap e o Cloud Scheduler. O job do
-# Scheduler é criado habilitado, como a CLI documentada exige, e pausado logo
-# em seguida com `gcloud scheduler jobs pause`; se a pausa falhar, a próxima
-# execução a conclui desde que o job ainda use o cron placeholder. Os vínculos
-# IAM por segredo, o papel customizado do Scheduler e a configuração WIF
-# pertencem à tarefa 4.3 e entram em ensure_iam_bootstrap, antes do serviço.
+# Cloud Run Job de migração de bootstrap e o Cloud Scheduler. A política do
+# Artifact Registry é aplicada com `gcloud artifacts repositories
+# set-cleanup-policies` (JSON efetivo, sem recriar nem atualizar o restante do
+# repositório). O job do Scheduler é criado habilitado, como a CLI documentada
+# exige, e pausado logo em seguida com `gcloud scheduler jobs pause`; se a
+# pausa falhar, a próxima execução a conclui desde que o job ainda use o cron
+# placeholder. Os vínculos IAM por segredo, o papel customizado do Scheduler e
+# a configuração WIF pertencem à tarefa 4.3 e entram em ensure_iam_bootstrap,
+# antes do serviço.
 #
 # Execução manual por Lucas (passo M3), no Cloud Shell autenticado. O script
 # recebe apenas parâmetros públicos: nomes, regiões, identidades, versões e
@@ -48,9 +51,10 @@
 # Saída de verificação: somente campos públicos (nomes e URL do serviço).
 # Recursos ausentes (NOT_FOUND) são criados; PERMISSION_DENIED aborta sem
 # alterar o recurso afetado. Em reexecução, a imagem ativa, o tráfego e a
-# definição de um job operado (cron real, estado e cabeçalho) são preservados;
-# apenas custo, política de imagens e a pausa pendente do bootstrap são
-# reaplicados.
+# definição de um job operado (cron real, estado e cabeçalho) são preservados.
+# No serviço existente, somente os limites service-level são reaplicados, para
+# não criar revisão nem mover o tráfego LATEST; a política do Artifact
+# Registry é reaplicada e a pausa pendente do bootstrap é concluída.
 #
 # Validador offline (tarefa 4.1):
 #   bash infra/tests/provision-deploy.contract.test.sh
@@ -62,6 +66,31 @@ set -euo pipefail
 # dia da semana *) após cada salvamento/execução válida. O placeholder também
 # identifica a pausa pendente do bootstrap em uma reexecução.
 SCHEDULER_PLACEHOLDER_SCHEDULE="0 0 1 1 *"
+
+# Política efetiva do Artifact Registry: mantém as duas versões mais recentes
+# de cada pacote e remove as demais, qualquer que seja o estado da tag. O
+# `repositories set-cleanup-policies` substitui apenas a lista de políticas;
+# formato, localização e o restante do recurso são preservados.
+CLEANUP_POLICY_JSON='[
+  {
+    "name": "keep-two-recent",
+    "action": {
+      "type": "Keep"
+    },
+    "mostRecentVersions": {
+      "keepCount": 2
+    }
+  },
+  {
+    "name": "delete-any-tag",
+    "action": {
+      "type": "Delete"
+    },
+    "condition": {
+      "tagState": "ANY"
+    }
+  }
+]'
 
 PROJECT=""
 REGION=""
@@ -136,14 +165,19 @@ Flags opcionais:
 
 Observações:
   - O script não lê valores de segredo; use apenas referências nome:versão.
-  - O serviço nasce com ingress interno, mínimo 0, máximo 2 e cobrança por
-    requisição explícita (--cpu-throttling), com invocação pública
-    pré-configurada para o cutover.
+  - Na criação, o serviço usa ingress interno, limites service-level (--min=0,
+    --max=2), limites de revisão (--min-instances=0, --max-instances=2) e
+    cobrança por requisição explícita (--cpu-throttling), com invocação
+    pública pré-configurada para o cutover. Em serviço existente, somente
+    --min/--max são reaplicados, sem criar revisão nem mover o LATEST.
+  - O Artifact Registry recebe a política efetiva de duas versões via
+    set-cleanup-policies: Delete para tagState ANY e Keep mostRecentVersions
+    keepCount 2, sem --dry-run e sem alterar o restante do repositório.
   - O Job de migração usa somente a conexão Direct, fica com uma tarefa, sem
     retentativa automática, prazo finito e não é executado no provisionamento.
-  - O Scheduler usa UTC e não recebe cabeçalho; é criado habilitado e pausado
-    em seguida. Configure X-Registration-Schedule-Secret manualmente no
-    Console antes de habilitar a agenda.
+  - O Scheduler usa UTC, retry de até 600s e não recebe cabeçalho; é criado
+    habilitado e pausado em seguida. Configure X-Registration-Schedule-Secret
+    manualmente no Console antes de habilitar a agenda.
   - Reexecutar preserva imagem ativa, tráfego e um job operado; conclui a
     pausa apenas quando o job ainda usa o cron placeholder do bootstrap.'
 }
@@ -358,19 +392,38 @@ check_scheduler() {
   fi
 }
 
+apply_cleanup_policy() {
+  local policy_file
+  policy_file="$(mktemp)" || die "não foi possível criar arquivo temporário para a política de limpeza"
+  printf '%s\n' "$CLEANUP_POLICY_JSON" >"$policy_file"
+
+  if ! gcloud_capture gcloud artifacts repositories set-cleanup-policies "$REPOSITORY" \
+      --project="$PROJECT" \
+      --location="$REGION" \
+      --policy="$policy_file" \
+      --quiet; then
+    rm -f "$policy_file"
+    case "$LAST_ERR" in
+      *PERMISSION_DENIED*|*permission*|*Permission*|*403*)
+        die "acesso negado (PERMISSION_DENIED) ao aplicar a política de limpeza do repositório '${REPOSITORY}'"
+        ;;
+      *)
+        die "falha ao aplicar a política de limpeza do repositório '${REPOSITORY}': ${LAST_ERR:-sem detalhes}"
+        ;;
+    esac
+  fi
+
+  rm -f "$policy_file"
+  info "Artifact Registry: política de duas versões aplicada em ${REPOSITORY}."
+}
+
 reconcile_repository() {
   if describe_or_absent "repositório Artifact Registry '${REPOSITORY}'" \
       gcloud artifacts repositories describe "$REPOSITORY" \
         --project="$PROJECT" \
         --location="$REGION" \
         --format='value(name)'; then
-    info "Artifact Registry: reconciliando a política de duas versões em ${REPOSITORY}."
-    gcloud artifacts repositories update "$REPOSITORY" \
-      --project="$PROJECT" \
-      --location="$REGION" \
-      --cleanup-policy=delete \
-      --keep-count=2 \
-      --quiet
+    info "Artifact Registry: reaplicando a política de duas versões em ${REPOSITORY}."
   else
     info "Artifact Registry: criando ${REPOSITORY} (Docker, ${REGION})."
     gcloud artifacts repositories create "$REPOSITORY" \
@@ -378,10 +431,10 @@ reconcile_repository() {
       --location="$REGION" \
       --repository-format=docker \
       --description="Imagens da API Futebol Atemporal" \
-      --cleanup-policy=delete \
-      --keep-count=2 \
       --quiet
   fi
+
+  apply_cleanup_policy
 }
 
 ensure_iam_bootstrap() {
@@ -406,13 +459,12 @@ reconcile_service() {
     [[ -n "$url" ]] || die "o serviço '${SERVICE}' existe, mas a URL não foi retornada"
     SERVICE_URL_VALUE="$url"
 
-    info "Cloud Run: reconciliando mínimo 0, máximo 2 e CPU throttling no serviço ${SERVICE}."
+    info "Cloud Run: reaplicando mínimo 0 e máximo 2 do serviço ${SERVICE} sem criar revisão."
     gcloud run services update "$SERVICE" \
       --project="$PROJECT" \
       --region="$REGION" \
-      --min-instances=0 \
-      --max-instances=2 \
-      --cpu-throttling \
+      --min=0 \
+      --max=2 \
       --quiet
     return 0
   fi
@@ -425,6 +477,8 @@ reconcile_service() {
     --ingress=internal \
     --min-instances=0 \
     --max-instances=2 \
+    --min=0 \
+    --max=2 \
     --cpu-throttling \
     --allow-unauthenticated \
     --service-account="$RUNTIME_SA" \
@@ -512,6 +566,7 @@ reconcile_scheduler() {
     --http-method=POST \
     --attempt-deadline=120s \
     --max-retry-attempts=3 \
+    --max-retry-duration=600s \
     --quiet
   scheduler_created=1
   pause_scheduler
