@@ -37,6 +37,11 @@ jobs:
     env:
       PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
       REGION: ${{ vars.GCP_REGION || 'us-east1' }}
+      # Identificadores públicos do job único do Cloud Scheduler; o script de
+      # release os encaminha ao serviço e nenhum deles é segredo.
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION || 'us-east1' }}
+      CLOUD_SCHEDULER_JOB: ${{ vars.CLOUD_SCHEDULER_JOB }}
       SERVICE_NAME: ${{ vars.CLOUD_RUN_SERVICE }}
       JOB_NAME: ${{ vars.CLOUD_RUN_MIGRATION_JOB }}
       ARTIFACT_REPOSITORY: ${{ vars.ARTIFACT_REPOSITORY }}
@@ -98,7 +103,9 @@ jobs:
         run: |
           set -euo pipefail
           missing=()
-          for name in SECRET_DB_POOLED SECRET_DB_DIRECT SECRET_PFX SECRET_PFX_PASSWORD SECRET_SCHEDULER SEED_ADMIN_PHONE; do
+          # Os três identificadores públicos abaixo são necessários para o
+          # serviço reconciliar o job do Scheduler; a ausência falha antes do build.
+          for name in GCP_PROJECT_ID GCP_REGION CLOUD_SCHEDULER_JOB SECRET_DB_POOLED SECRET_DB_DIRECT SECRET_PFX SECRET_PFX_PASSWORD SECRET_SCHEDULER SEED_ADMIN_PHONE; do
             if [ -z "${!name:-}" ]; then
               missing+=("${name}")
             fi

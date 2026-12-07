@@ -343,6 +343,20 @@ execute_migration() {
 }
 
 deploy_candidate() {
+  # Identificadores públicos do job único do Scheduler. A configuração é
+  # opcional para preservar dev e o harness offline; quando o job é informado,
+  # projeto e região também são obrigatórios. Nenhum valor sensível entra aqui:
+  # o segredo do gatilho continua exclusivamente em --set-secrets.
+  local scheduler_env=""
+  if [ -n "${CLOUD_SCHEDULER_JOB:-}" ]; then
+    local scheduler_project="${GCP_PROJECT_ID:-${PROJECT_ID:-}}"
+    local scheduler_region="${GCP_REGION:-${REGION:-}}"
+    if [ -z "${scheduler_project}" ] || [ -z "${scheduler_region}" ]; then
+      fail "CONFIG_MISSING" "GCP_PROJECT_ID e GCP_REGION são obrigatórios quando CLOUD_SCHEDULER_JOB está definido."
+    fi
+    scheduler_env=",RegistrationSchedule__Scheduler__ProjectId=${scheduler_project},RegistrationSchedule__Scheduler__Location=${scheduler_region},RegistrationSchedule__Scheduler__JobName=${CLOUD_SCHEDULER_JOB}"
+  fi
+
   # gcloud run deploy é síncrono: sem --async, ele só retorna quando a revisão
   # fica pronta (readiness de revisão). A saúde HTTP /health/ready é a tarefa 5.4.
   if ! CANDIDATE_REVISION="$(gcloud run deploy "${SERVICE_NAME}" \
@@ -356,7 +370,7 @@ deploy_candidate() {
     --min=0 \
     --max=2 \
     --set-secrets "${SERVICE_SECRETS}" \
-    --update-env-vars="Database__InitializeOnStartup=false,RegistrationSchedule__WorkerEnabled=false,Seed__AdminPhone=${SEED_ADMIN_PHONE}" \
+    --update-env-vars="Database__InitializeOnStartup=false,RegistrationSchedule__WorkerEnabled=false,Seed__AdminPhone=${SEED_ADMIN_PHONE}${scheduler_env}" \
     --format='value(status.latestCreatedRevisionName)')"; then
     fail "DEPLOY_FAILED" "não foi possível criar a revisão candidata de ${SERVICE_NAME} sem tráfego; o tráfego não foi alterado."
   fi
