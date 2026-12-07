@@ -27,6 +27,7 @@ FAKE_STATE="$TEST_TMP/gcloud-state"
 SERVICE_MUTATE='^gcloud run (deploy|services (replace|update))'
 JOB_MUTATE='^gcloud run jobs (create|update)'
 SCHEDULER_MUTATE='^gcloud scheduler jobs (create|update)'
+SCHEDULER_PLACEHOLDER_SCHEDULE='0 0 1 1 *'
 
 cleanup_contract() {
   rm -rf "$TEST_TMP"
@@ -98,6 +99,7 @@ self_test_fake() {
   local log="$TEST_TMP/selftest.log"
   local err_not_found="$TEST_TMP/selftest-notfound.err"
   local err_denied="$TEST_TMP/selftest-denied.err"
+  local err_paused="$TEST_TMP/selftest-paused.err"
   local out
   local ok=0
 
@@ -131,6 +133,18 @@ self_test_fake() {
   fi
   if ! grep -Fq "PERMISSION_DENIED" "$err_denied"; then
     printf '# self-test: erro de acesso negado sem PERMISSION_DENIED\n'
+    ok=1
+  fi
+
+  if GCLOUD_CALL_LOG="$log" GCLOUD_FAKE_SCENARIO=fresh GCLOUD_FAKE_STATE="$state" \
+    PATH="$FAKE_BIN_DIR:$PATH" \
+    gcloud scheduler jobs create http "$SCHEDULER_JOB" \
+      --schedule="$SCHEDULER_PLACEHOLDER_SCHEDULE" --paused >/dev/null 2>"$err_paused"; then
+    printf '# self-test: create com --paused deveria falhar\n'
+    ok=1
+  fi
+  if ! grep -Fq "unrecognized arguments: --paused" "$err_paused"; then
+    printf '# self-test: create com --paused sem erro de argumento desconhecido\n'
     ok=1
   fi
 

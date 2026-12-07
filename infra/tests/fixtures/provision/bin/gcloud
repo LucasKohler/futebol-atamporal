@@ -31,6 +31,16 @@ SERVICE_URL="${FAKE_SERVICE_URL:-https://fa-api-abc123-ue.a.run.app}"
 ACTIVE_SERVICE_IMAGE="${FAKE_ACTIVE_SERVICE_IMAGE:-us-east1-docker.pkg.dev/fa-provision-test/fa-api/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}"
 ACTIVE_MIGRATION_IMAGE="${FAKE_ACTIVE_MIGRATION_IMAGE:-us-east1-docker.pkg.dev/fa-provision-test/fa-api/api@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb}"
 FAKE_SCHEDULE="${FAKE_SCHEDULE:-0 12 * * *}"
+PLACEHOLDER_SCHEDULE="0 0 1 1 *"
+
+# Cenários de recuperação usam o cron placeholder que o provisionamento grava
+# na criação; um job operado usa o cron real do fixture (FAKE_SCHEDULE).
+case "$GCLOUD_FAKE_SCENARIO" in
+  enabled-placeholder|pause-denied|create-pause-denied)
+    FAKE_SCHEDULE="$PLACEHOLDER_SCHEDULE"
+    ;;
+esac
+
 SCHEDULER_HEADER_SENTINEL="${FAKE_SCHEDULER_HEADER_SENTINEL:-SENTINELA-CABECALHO-NAO-VAZAR}"
 SECRET_VALUE_SENTINEL="${FAKE_SECRET_VALUE_SENTINEL:-SENTINELA-VALOR-DE-SEGREDO-NAO-LER}"
 
@@ -68,7 +78,13 @@ exists() {
     return 0
   fi
   case "$GCLOUD_FAKE_SCENARIO" in
-    existing|denied-service|denied-scheduler)
+    existing|denied-service|denied-scheduler|enabled-placeholder|pause-denied)
+      return 0
+      ;;
+    create-pause-denied)
+      if [[ "$resource" == "scheduler" ]]; then
+        return 1
+      fi
       return 0
       ;;
     missing-service)
@@ -336,15 +352,17 @@ case "$args" in
     ;;
 
   "scheduler jobs create"*)
+    # `gcloud scheduler jobs create http` não documenta --paused; o job nasce
+    # habilitado e o provisionamento o pausa com `gcloud scheduler jobs pause`.
+    if [[ " $args " == *" --paused "* ]]; then
+      printf 'ERROR: (gcloud scheduler.jobs.create) unrecognized arguments: --paused\n' >&2
+      exit 1
+    fi
     if exists scheduler; then
       already_exists "scheduler.jobs.create" "job $SCHEDULER_JOB"
     fi
     touch_state scheduler
-    if [[ " $args " == *" --paused "* ]]; then
-      set_scheduler_state PAUSED
-    else
-      set_scheduler_state ENABLED
-    fi
+    set_scheduler_state ENABLED
     exit 0
     ;;
   "scheduler jobs update"*)
@@ -358,6 +376,11 @@ case "$args" in
     if ! exists scheduler; then
       not_found "scheduler.jobs.pause" "job $SCHEDULER_JOB"
     fi
+    case "$GCLOUD_FAKE_SCENARIO" in
+      pause-denied|create-pause-denied)
+        permission_denied "scheduler.jobs.pause"
+        ;;
+    esac
     touch_state scheduler
     set_scheduler_state PAUSED
     exit 0

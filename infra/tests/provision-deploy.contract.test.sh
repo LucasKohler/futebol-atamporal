@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Harness offline dos contratos de infra/provision-deploy.sh (tarefa 4.1).
+# Harness offline dos contratos de infra/provision-deploy.sh (tarefas 4.1-4.3).
 #
 # Uso:
 #   bash infra/tests/provision-deploy.contract.test.sh
@@ -78,6 +78,9 @@ case_servico() {
   assert_flag_value "$SERVICE_MUTATE" "mínimo de instâncias zero" min-instances 0
   assert_flag_value "$SERVICE_MUTATE" "máximo de duas instâncias" max-instances 2
   assert_call_with "$SERVICE_MUTATE" \
+    "cobrança por requisição explícita (CPU throttling)" \
+    "--cpu-throttling"
+  assert_call_with "$SERVICE_MUTATE" \
     "invocação pública pré-configurada para o cutover" \
     "--allow-unauthenticated"
   assert_no_calls '--no-allow-unauthenticated' \
@@ -152,10 +155,12 @@ case_scheduler() {
   assert_call_with "$filter" \
     "URI do POST dedicado de aberturas" \
     "--uri" "$SERVICE_URL/internal/registration-openings/run"
-  if ! any_call_with "$filter" "--paused" && \
-     ! any_call_with '^gcloud scheduler jobs pause' "$SCHEDULER_JOB"; then
-    fail "Scheduler deve nascer pausado"
-  fi
+  assert_no_calls '--paused' \
+    "gcloud scheduler jobs create http não documenta --paused"
+  assert_calls '^gcloud scheduler jobs pause' \
+    "Scheduler é pausado após a criação"
+  assert_file_contains "$FAKE_STATE/scheduler.state" "PAUSED" \
+    "Scheduler termina pausado após o comando de pausa"
   assert_no_calls '(--headers|--update-headers|--remove-headers|--clear-headers)' \
     "cabeçalho do Scheduler é manual e não pode ser definido pelo script"
   assert_scheduler_describe_limited
@@ -345,6 +350,11 @@ case_reexecucao() {
 
   assert_flag_value "$SERVICE_MUTATE" "reexecução reaplica o mínimo zero" min-instances 0
   assert_flag_value "$SERVICE_MUTATE" "reexecução reaplica o máximo dois" max-instances 2
+  assert_call_with "$SERVICE_MUTATE" \
+    "reexecução mantém cobrança por requisição (CPU throttling)" \
+    "--cpu-throttling"
+  assert_no_calls '--no-cpu-throttling' \
+    "reexecução não liga CPU sempre alocada"
   assert_call_with '^gcloud artifacts repositories update' \
     "reexecução reconcilia a política de duas versões" \
     "--cleanup-policy=delete" "--keep-count=2"
@@ -435,6 +445,91 @@ case_mercadopago() {
     "$MERCADOPAGO_SECRET" "Job não recebe credenciais do Mercado Pago"
 }
 
+case_scheduler_recupera_pausa() {
+  run_provision enabled-placeholder
+  assert_status_zero "recuperação de pausa pendente"
+
+  assert_count '^gcloud scheduler jobs create' 0 \
+    "recuperação não recria o Scheduler"
+  assert_calls '^gcloud scheduler jobs pause' \
+    "Scheduler habilitado com o cron placeholder é pausado"
+  assert_file_contains "$FAKE_STATE/scheduler.state" "PAUSED" \
+    "Scheduler termina pausado após a recuperação"
+  assert_no_calls '^gcloud scheduler jobs (update|resume|delete)' \
+    "recuperação não altera a definição do job"
+  assert_no_calls '--schedule' \
+    "recuperação não altera o cron"
+  assert_no_calls '--paused' \
+    "recuperação não usa o flag não documentado"
+  assert_no_calls '(--headers|--update-headers|--remove-headers|--clear-headers)' \
+    "recuperação não toca no cabeçalho manual"
+  assert_scheduler_describe_limited
+
+  assert_no_calls '^gcloud run services replace' \
+    "recuperação não substitui a definição do serviço"
+  assert_no_calls '(--no-traffic|--to-latest|--update-traffic|--remove-tags|--set-tags|--tag[= ])' \
+    "tráfego e tags preservados na recuperação"
+  assert_no_calls '--ingress[= ]internal' \
+    "recuperação não fecha o ingress depois do cutover"
+  assert_file_not_contains "$CALL_LOG" "$SERVICE_IMAGE" \
+    "recuperação não reaplica a imagem de bootstrap do serviço"
+  assert_file_not_contains "$CALL_LOG" "$MIGRATION_IMAGE" \
+    "recuperação não reaplica a imagem de bootstrap do Job"
+}
+
+case_scheduler_pausa_negada() {
+  run_provision pause-denied
+  if [[ "$RUN_STATUS" -eq 0 ]]; then
+    fail "pausa de recuperação negada deveria falhar"
+  fi
+  assert_file_matches "$RUN_ERR" 'PERMISSION_DENIED|permiss[aã]o|acesso negado|403' \
+    "pausa negada precisa de diagnóstico de permissão"
+  assert_file_not_matches "$RUN_ERR" 'NOT_FOUND|n[aã]o encontrado|ausente' \
+    "pausa negada não pode ser diagnosticada como ausente"
+  assert_calls '^gcloud scheduler jobs pause' \
+    "a pausa de recuperação foi tentada"
+  assert_no_calls '^gcloud scheduler jobs (create|update|resume|delete)' \
+    "pausa negada não recria nem altera o job"
+  assert_no_calls '--schedule' \
+    "pausa negada não altera o cron"
+  assert_no_calls '--paused' \
+    "pausa negada não usa --paused"
+  assert_file_not_contains "$RUN_OUT" "$SCHEDULER_HEADER_SENTINEL" \
+    "saída não pode ecoar o cabeçalho do job"
+  assert_file_not_contains "$RUN_ERR" "$SCHEDULER_HEADER_SENTINEL" \
+    "erros não podem ecoar o cabeçalho do job"
+  assert_scheduler_describe_limited
+}
+
+case_scheduler_criacao_pausa_negada() {
+  run_provision create-pause-denied
+  if [[ "$RUN_STATUS" -eq 0 ]]; then
+    fail "pausa negada após criação deveria falhar"
+  fi
+  assert_calls '^gcloud scheduler jobs create' \
+    "Scheduler foi criado antes da pausa"
+  assert_call_with '^gcloud scheduler jobs create' \
+    "criação usa o cron placeholder" \
+    "--schedule" "$SCHEDULER_PLACEHOLDER_SCHEDULE"
+  assert_calls '^gcloud scheduler jobs pause' \
+    "a pausa foi tentada após a criação"
+  assert_file_contains "$FAKE_STATE/scheduler.state" "ENABLED" \
+    "job fica habilitado quando a pausa falha"
+  assert_file_matches "$RUN_ERR" 'PERMISSION_DENIED|permiss[aã]o|acesso negado|403' \
+    "pausa negada após criação precisa de diagnóstico de permissão"
+  assert_file_not_matches "$RUN_ERR" 'NOT_FOUND|n[aã]o encontrado|ausente' \
+    "pausa negada após criação não pode ser diagnosticada como ausente"
+  assert_no_calls '^gcloud scheduler jobs (update|resume|delete)' \
+    "pausa negada não altera a definição do job"
+  assert_no_calls '--paused' \
+    "criação não usa --paused (não documentado)"
+  assert_file_not_contains "$RUN_OUT" "$SCHEDULER_HEADER_SENTINEL" \
+    "saída não pode ecoar o cabeçalho do job"
+  assert_file_not_contains "$RUN_ERR" "$SCHEDULER_HEADER_SENTINEL" \
+    "erros não podem ecoar o cabeçalho do job"
+  assert_scheduler_describe_limited
+}
+
 # --- runner -----------------------------------------------------------------
 
 run_case() {
@@ -461,7 +556,7 @@ run_case() {
 
 main() {
   printf 'TAP version 13\n'
-  printf '# contrato offline de infra/provision-deploy.sh (tarefa 4.1)\n'
+  printf '# contrato offline de infra/provision-deploy.sh (tarefas 4.1-4.3)\n'
 
   if ! self_test_fake; then
     printf '# self-test do gcloud simulado falhou; abortando para não mascarar erro de fixture.\n'
@@ -482,6 +577,9 @@ main() {
   run_case "scheduler_negado" case_scheduler_negado
   run_case "sem_dados_sensiveis" case_dados_sensiveis
   run_case "mercadopago_opcional" case_mercadopago
+  run_case "scheduler_recupera_pausa_pendente" case_scheduler_recupera_pausa
+  run_case "scheduler_pausa_negada" case_scheduler_pausa_negada
+  run_case "scheduler_criacao_pausa_negada" case_scheduler_criacao_pausa_negada
 
   printf '\n# resumo: %d caso(s), %d com falha\n' "$CASE_INDEX" "$CASE_FAILED"
   if [[ "$CASE_FAILED" -ne 0 ]]; then

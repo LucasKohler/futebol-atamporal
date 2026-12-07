@@ -1,4 +1,4 @@
-# Contrato offline do provisionamento (tarefa 4.1)
+# Contrato offline do provisionamento (tarefas 4.1-4.3)
 
 Testes de contrato de `infra/provision-deploy.sh` com um `gcloud` simulado. Eles
 definem o comportamento que 4.2 (recursos e reexecução) e 4.3 (IAM, segredos e
@@ -13,14 +13,16 @@ bash infra/tests/provision-deploy.contract.test.sh
 
 - `0`: todos os casos passaram.
 - `1`: algum caso de contrato falhou (detalhes em `not ok` e linhas `# falha:`).
-- `2`: `infra/provision-deploy.sh` ainda não existe — falha esperada até 4.2/4.3.
-  O harness roda o autoteste do `gcloud` simulado e mostra que está íntegro.
+- `2`: `infra/provision-deploy.sh` ainda não existe — falha esperada apenas
+  enquanto o script não existe. O harness roda o autoteste do `gcloud` simulado
+  e mostra que está íntegro.
 - `3`: o próprio harness/fixture está quebrado.
 
-Nesta etapa (4.1) o esperado é **exit 2**. Nenhum `gcloud` real é chamado, nenhuma
-credencial é lida e não há rede: o `PATH` da execução começa em
-`infra/tests/fixtures/provision/bin`, cujo `gcloud` apenas registra chamadas e
-responde a partir dos cenários.
+Com 4.2 implementado, o esperado é **exit 1** enquanto a 4.3 não completa os
+casos de IAM/WIF (duas falhas de propósito); os demais casos passam. Nenhum
+`gcloud` real é chamado, nenhuma credencial é lida e não há rede: o `PATH` da
+execução começa em `infra/tests/fixtures/provision/bin`, cujo `gcloud` apenas
+registra chamadas e responde a partir dos cenários.
 
 ## Interface exigida de `infra/provision-deploy.sh`
 
@@ -67,6 +69,9 @@ simulado.
 | `missing-service` | tudo existe menos o serviço |
 | `denied-service` | tudo existe, mas `describe` do serviço retorna `PERMISSION_DENIED` |
 | `denied-scheduler` | tudo existe, mas `describe` do Scheduler retorna `PERMISSION_DENIED` |
+| `enabled-placeholder` | tudo existe; Scheduler habilitado com o cron placeholder (pausa pendente) |
+| `pause-denied` | tudo existe; Scheduler habilitado com o cron placeholder e a pausa retorna `PERMISSION_DENIED` |
+| `create-pause-denied` | tudo existe menos o Scheduler; a criação funciona e a pausa retorna `PERMISSION_DENIED` |
 
 Recursos criados durante uma execução passam a existir nas leituras seguintes
 (por exemplo: criar o serviço e depois buscar `status.url`). `create` sobre
@@ -79,16 +84,20 @@ recurso existente devolve `ALREADY_EXISTS`, como o gcloud real.
   `--keep-count=2`.
 - `gcloud run deploy`/`gcloud run services replace|update` para o serviço; flags
   `--image`, `--ingress`, `--min-instances`, `--max-instances`,
-  `--allow-unauthenticated`, `--service-account`, `--set-env-vars` e
-  `--set-secrets`.
+  `--cpu-throttling`, `--allow-unauthenticated`, `--service-account`,
+  `--set-env-vars` e `--set-secrets`.
 - `gcloud run jobs create|update` para o Job; flags `--image`,
   `--service-account`, `--set-secrets`, `--tasks`, `--max-retries` e
   `--task-timeout`. Nunca `gcloud run jobs execute` no provisionamento.
 - `gcloud scheduler jobs create http` com `--schedule`, `--time-zone=UTC`,
-  `--uri`, `--http-method=POST`, `--attempt-deadline=120s`,
-  `--max-retry-attempts=3` e `--paused`. O cabeçalho
-  `X-Registration-Schedule-Secret` é manual (Console) e **nunca** entra no
-  script.
+  `--uri`, `--http-method=POST`, `--attempt-deadline=120s` e
+  `--max-retry-attempts=3`. A CLI documentada não aceita `--paused` na criação:
+  o job nasce habilitado e o script chama `gcloud scheduler jobs pause` em
+  seguida. O cabeçalho `X-Registration-Schedule-Secret` é manual (Console) e
+  **nunca** entra no script.
+- Em reexecução, a pausa só é repetida quando o job está `ENABLED` e o
+  `schedule` é exatamente o cron placeholder `0 0 1 1 *` (pausa pendente do
+  bootstrap). Job com cron real (operado) não é tocado.
 - `gcloud iam service-accounts add-iam-policy-binding` para `actAs`
   (deploy → runtime e deploy → migração) e para o binding
   `roles/iam.workloadIdentityUser` com `principalSet://.../attribute.repository_id/<id>`.
@@ -120,7 +129,8 @@ formato restrito para que vazamentos apareçam no teste.
 5. `job_direct_sem_execucao`: Job com a imagem bootstrap, identidade de migração,
    só Direct, uma tarefa, sem retentativa automática, prazo finito e sem execução.
 6. `scheduler_pausado_utc`: POST, UTC, 120 s, até 3 tentativas, URI dedicada,
-   job pausado e sem cabeçalho.
+   criação sem `--paused`, pausa via `gcloud scheduler jobs pause`, estado final
+   `PAUSED` e sem cabeçalho.
 7. `tres_identidades_e_iam`: separação estrita entre deploy, runtime e Job,
    matriz conta → papel → recurso e papel customizado do Scheduler.
 8. `wif_claims_autorizadas_e_recusadas`: condição por IDs numéricos, `main` e
@@ -136,6 +146,14 @@ formato restrito para que vazamentos apareçam no teste.
     cabeçalho/valor, saída só com campos públicos (URL).
 14. `mercadopago_opcional`: o JSON entra no serviço quando configurado e nunca
     no Job.
+15. `scheduler_recupera_pausa_pendente`: job `ENABLED` com o cron placeholder é
+    pausado na reexecução; criação, cron real, cabeçalho e estado operado não
+    são alterados.
+16. `scheduler_pausa_negada`: pausa de recuperação negada aborta com diagnóstico
+    de permissão, sem alterar a definição do job.
+17. `scheduler_criacao_pausa_negada`: criação bem-sucedida seguida de pausa
+    negada aborta, deixa o job habilitado e permite a recuperação na próxima
+    execução.
 
 ## Matriz de claims
 
@@ -159,5 +177,9 @@ dono ou de outro repositório é recusado — mesmo com nomes iguais.
 
 - Não cobre os passos M1–M9, provisão real, deploy, segredos reais, workflow de
   deploy (`deploy-api.yml`, tarefa 5.1) nem a API.
-- 4.2 deve criar/reconciliar recursos e reexecução; 4.3 deve completar IAM,
-  segredos e WIF. Até lá, os casos correspondentes falham de propósito.
+- 4.2 cria/reconcilia recursos e reexecução; 4.3 deve completar IAM, segredos e
+  WIF. Até lá, os casos correspondentes falham de propósito.
+- O script de 4.2 deixa `ensure_iam_bootstrap` como ponto de entrada antes do
+  serviço: a primeira revisão do Cloud Run resolve `--set-secrets` na
+  inicialização e precisa do `secretAccessor` do runtime; 4.3 preenche esse
+  passo sem alterar a ordem dos recursos.
