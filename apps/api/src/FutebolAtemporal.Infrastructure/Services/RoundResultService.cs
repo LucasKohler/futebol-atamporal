@@ -23,11 +23,19 @@ public sealed class RoundResultService : IRoundResultService
     private static readonly JsonSerializerOptions Json = CreateJsonOptions();
     private readonly AppDbContext _db;
     private readonly INotificationTriggerService? _notifications;
+    private readonly IRegistrationScheduleService? _schedule;
+    private readonly IRegistrationScheduleSchedulerSynchronizer? _schedulerSync;
 
-    public RoundResultService(AppDbContext db, INotificationTriggerService? notifications = null)
+    public RoundResultService(
+        AppDbContext db,
+        INotificationTriggerService? notifications = null,
+        IRegistrationScheduleService? schedule = null,
+        IRegistrationScheduleSchedulerSynchronizer? schedulerSync = null)
     {
         _db = db;
         _notifications = notifications;
+        _schedule = schedule;
+        _schedulerSync = schedulerSync;
     }
 
     private static JsonSerializerOptions CreateJsonOptions()
@@ -494,7 +502,14 @@ public sealed class RoundResultService : IRoundResultService
 
         await _db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        // A reconciliação abre a própria transação/trava; libera a conexão do fechamento antes.
+        await tx.DisposeAsync();
         _notifications?.SignalDispatcher();
+
+        // deploy-custo-zero: encerrar a rodada libera a ocorrência seguinte e rearma o job do Scheduler.
+        if (_schedule is not null) await _schedule.EnsureNextMatchAsync(match.GroupId, ct);
+        if (_schedulerSync is not null) await _schedulerSync.ReconcileAsync(ct);
+
         return (await GetRoundAsync(userId, matchId, null, ct))!;
     }
 

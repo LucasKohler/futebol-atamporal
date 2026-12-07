@@ -21,16 +21,19 @@ public sealed class RegistrationScheduleService(
     TimeProvider clock,
     IServiceProvider services,
     INotificationTriggerService notifications,
+    IRegistrationScheduleSchedulerSynchronizer schedulerSync,
     ILogger<RegistrationScheduleService> logger) : IRegistrationScheduleService
 {
     private const string MonthlyWindow = "monthly";
     private const string CasualWindow = "casual";
+    private const int MaxOccurrencesAhead = 260;
 
     public async Task<RegistrationScheduleDto> GetAsync(Guid userId, Guid groupId, CancellationToken ct = default)
     {
         await AccessHelper.RequireMemberAsync(db, userId, groupId, ct);
         var group = await db.FootballGroups.AsNoTracking().FirstAsync(g => g.Id == groupId, ct);
-        return ToDto(group, GroupSettings.Parse(group.SettingsJson));
+        var sync = await schedulerSync.ReadStatusAsync(ct);
+        return ToDto(group, GroupSettings.Parse(group.SettingsJson), sync);
     }
 
     public async Task<RegistrationScheduleDto> UpdateAsync(Guid userId, Guid groupId, UpdateRegistrationScheduleRequest request, CancellationToken ct = default)
@@ -51,21 +54,31 @@ public sealed class RegistrationScheduleService(
         };
         RegistrationSchedulePolicy.Validate(schedule);
 
-        var group = await db.FootballGroups.FirstAsync(g => g.Id == groupId, ct);
-        var settings = GroupSettings.Parse(group.SettingsJson);
-        var fine = new CancellationFineSettings
+        // A agenda é gravada e o job é reconciliado na mesma seção serializada por instalação: duas
+        // edições concorrentes não intercalam a confirmação externa e a última agenda salva vence.
+        var serialized = await schedulerSync.RunSerializedAsync<RegistrationScheduleDto>(async () =>
         {
-            Enabled = request.CancellationFineEnabled,
-            DeadlineTime = request.CancellationFineDeadline?.Trim() ?? settings.CancellationFine.DeadlineTime,
-            Amount = request.CancellationFineAmount ?? settings.CancellationFine.Amount,
+            var group = await db.FootballGroups.FirstAsync(g => g.Id == groupId, ct);
+            var settings = GroupSettings.Parse(group.SettingsJson);
+            var fine = new CancellationFineSettings
+            {
+                Enabled = request.CancellationFineEnabled,
+                DeadlineTime = request.CancellationFineDeadline?.Trim() ?? settings.CancellationFine.DeadlineTime,
+                Amount = request.CancellationFineAmount ?? settings.CancellationFine.Amount,
+            };
+            CancellationFinePolicy.Validate(fine);
+            settings.RegistrationSchedule = schedule;
+            settings.AutoPromoteWaitlist = request.AutoPromoteWaitlist;
+            settings.CancellationFine = fine;
+            group.SettingsJson = settings.ToJson();
+            await db.SaveChangesAsync(ct);
+            return ToDto(group, settings);
+        }, ct);
+
+        return serialized.Value with
+        {
+            SchedulerSync = new SchedulerSyncDto(serialized.Sync.Pending, serialized.Sync.Code),
         };
-        CancellationFinePolicy.Validate(fine);
-        settings.RegistrationSchedule = schedule;
-        settings.AutoPromoteWaitlist = request.AutoPromoteWaitlist;
-        settings.CancellationFine = fine;
-        group.SettingsJson = settings.ToJson();
-        await db.SaveChangesAsync(ct);
-        return ToDto(group, settings);
     }
 
     public async Task<Guid?> EnsureNextMatchAsync(Guid groupId, CancellationToken ct = default)
@@ -80,9 +93,25 @@ public sealed class RegistrationScheduleService(
             && m.Status != MatchStatus.Completed && m.Status != MatchStatus.Cancelled, ct);
         if (hasOpen) return null;
 
-        var occurrence = RegistrationSchedulePolicy.Next(schedule, TimeZoneOf(group), clock.GetUtcNow());
-        if (await db.Matches.AsNoTracking().AnyAsync(m => m.GroupId == groupId && m.ScheduleLocalDate == occurrence.LocalDate, ct))
-            return null;
+        // A ocorrência já persistida (inclusive concluída ou cancelada) não é recriada; a política avança
+        // para a semana seguinte, como na projeção do Scheduler. Sem o salto, cancelar cedo deixaria o
+        // grupo sem a próxima partida e o job sem destino.
+        var timeZone = TimeZoneOf(group);
+        var cursor = clock.GetUtcNow();
+        ScheduleOccurrence? occurrence = null;
+        for (var attempt = 0; attempt < MaxOccurrencesAhead; attempt++)
+        {
+            var candidate = RegistrationSchedulePolicy.Next(schedule, timeZone, cursor);
+            if (!await db.Matches.AsNoTracking().AnyAsync(
+                    m => m.GroupId == groupId && m.ScheduleLocalDate == candidate.LocalDate, ct))
+            {
+                occurrence = candidate;
+                break;
+            }
+
+            cursor = candidate.StartsAt;
+        }
+        if (occurrence is null) return null;
 
         var match = new Match
         {
@@ -220,7 +249,8 @@ public sealed class RegistrationScheduleService(
         return (monthly, casual);
     }
 
-    private RegistrationScheduleDto ToDto(FootballGroup group, GroupSettings settings)
+    private RegistrationScheduleDto ToDto(
+        FootballGroup group, GroupSettings settings, SchedulerSyncDto? schedulerSync = null)
     {
         var s = settings.RegistrationSchedule ?? new RegistrationScheduleSettings { Location = string.Empty };
         ScheduleOccurrence? next = null;
@@ -242,7 +272,8 @@ public sealed class RegistrationScheduleService(
             (int)s.MonthlyOpenDay, s.MonthlyOpenTime, (int)s.CasualOpenDay, s.CasualOpenTime,
             settings.AutoPromoteWaitlist, group.TimeZoneId,
             next?.StartsAt, next?.MonthlyOpensAt, next?.CasualOpensAt,
-            settings.CancellationFine.Enabled, settings.CancellationFine.DeadlineTime, settings.CancellationFine.Amount);
+            settings.CancellationFine.Enabled, settings.CancellationFine.DeadlineTime, settings.CancellationFine.Amount,
+            schedulerSync);
     }
 
     private static TimeZoneInfo TimeZoneOf(FootballGroup group)

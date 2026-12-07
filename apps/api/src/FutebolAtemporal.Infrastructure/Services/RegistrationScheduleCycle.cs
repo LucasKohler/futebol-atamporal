@@ -1,4 +1,5 @@
 using FutebolAtemporal.Application.Matches;
+using FutebolAtemporal.Domain.Exceptions;
 using FutebolAtemporal.Domain.Services;
 using FutebolAtemporal.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,7 @@ namespace FutebolAtemporal.Infrastructure.Services;
 public sealed class RegistrationScheduleCycle(
     AppDbContext db,
     IRegistrationScheduleService schedule,
+    IRegistrationScheduleSchedulerSynchronizer schedulerSync,
     ILogger<RegistrationScheduleCycle> logger)
 {
     public async Task RunOnceAsync(CancellationToken ct = default)
@@ -31,6 +33,16 @@ public sealed class RegistrationScheduleCycle(
         }
 
         var notified = await schedule.NotifyDueOpeningsAsync(ct);
+
+        // O fim da execução agendada rearma o job para a próxima janela efetiva (ou o pausa). Se a
+        // confirmação externa falhar, a pendência fica registrada e a chamada pode ser repetida: o ciclo
+        // é idempotente, e o Scheduler deve receber falha recuperável para tentar de novo.
+        var sync = await schedulerSync.ReconcileAsync(ct);
+        if (sync.Pending)
+            throw new ServiceUnavailableException(
+                "A sincronização do job do Scheduler ficou pendente; a chamada pode ser repetida.",
+                SchedulerSyncDto.SyncFailedCode);
+
         if (materialized > 0 || notified > 0)
             logger.LogInformation(
                 "Ciclo da agenda de aberturas: {Matches} partida(s) materializada(s), {Windows} janela(s) avisada(s).",

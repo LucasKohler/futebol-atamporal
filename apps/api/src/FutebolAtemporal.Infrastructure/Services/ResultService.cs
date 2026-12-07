@@ -17,11 +17,19 @@ public sealed class ResultService : IResultService
 {
     private readonly AppDbContext _db;
     private readonly INotificationTriggerService? _notifications;
+    private readonly IRegistrationScheduleService? _schedule;
+    private readonly IRegistrationScheduleSchedulerSynchronizer? _schedulerSync;
 
-    public ResultService(AppDbContext db, INotificationTriggerService? notifications = null)
+    public ResultService(
+        AppDbContext db,
+        INotificationTriggerService? notifications = null,
+        IRegistrationScheduleService? schedule = null,
+        IRegistrationScheduleSchedulerSynchronizer? schedulerSync = null)
     {
         _db = db;
         _notifications = notifications;
+        _schedule = schedule;
+        _schedulerSync = schedulerSync;
     }
 
     public async Task<MatchResultDto> CloseAsync(Guid userId, Guid matchId, CloseMatchRequest request, CancellationToken ct = default)
@@ -106,7 +114,14 @@ public sealed class ResultService : IResultService
 
         await _db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        // A reconciliação abre a própria transação/trava; libera a conexão do fechamento antes.
+        await tx.DisposeAsync();
         _notifications?.SignalDispatcher();
+
+        // deploy-custo-zero: o término libera a ocorrência seguinte da agenda; ela precisa existir e o job
+        // precisa ser rearmado mesmo quando o fechamento vem da súmula e não de uma transição manual.
+        if (_schedule is not null) await _schedule.EnsureNextMatchAsync(match.GroupId, ct);
+        if (_schedulerSync is not null) await _schedulerSync.ReconcileAsync(ct);
 
         return new MatchResultDto(matchId, result.HomeScore, result.AwayScore, result.WinnerTeamId,
             request.ManOfTheMatchPlayerProfileId, result.Notes, result.ClosedAt);

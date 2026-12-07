@@ -111,7 +111,17 @@ public sealed record RegistrationScheduleDto(
     int MonthlyOpenDay, string MonthlyOpenTime, int CasualOpenDay, string CasualOpenTime,
     bool AutoPromoteWaitlist, string GroupTimeZoneId,
     DateTimeOffset? NextStartsAt, DateTimeOffset? NextMonthlyOpensAt, DateTimeOffset? NextCasualOpensAt,
-    bool CancellationFineEnabled = false, string CancellationFineDeadline = "17:00", decimal CancellationFineAmount = 15m);
+    bool CancellationFineEnabled = false, string CancellationFineDeadline = "17:00", decimal CancellationFineAmount = 15m,
+    SchedulerSyncDto? SchedulerSync = null);
+
+/// <summary>
+/// deploy-custo-zero: resultado da última reconciliação do job do Cloud Scheduler. A pendência usa um
+/// código estável (<see cref="SyncFailedCode"/>) e nunca carrega segredos ou detalhes do provedor.
+/// </summary>
+public sealed record SchedulerSyncDto(bool Pending, string? Code)
+{
+    public const string SyncFailedCode = "scheduler_sync_failed";
+}
 
 public sealed record UpdateRegistrationScheduleRequest(
     bool Enabled, int MatchDay, string MatchTime, string Location, string? Title, int PlayerLimit,

@@ -112,6 +112,18 @@ public static class DependencyInjection
         services.AddScoped<Application.Matches.IRegistrationService, RegistrationService>();
         services.AddScoped<Application.Matches.IRegistrationScheduleService, RegistrationScheduleService>();
         services.AddScoped<IRegistrationScheduleProjection, RegistrationScheduleProjection>();
+        // deploy-custo-zero 2.3: cliente do job único do Cloud Scheduler. A credencial vem da identidade
+        // padrão da API (metadados do Cloud Run); o HTTP é resolvido pelo IHttpClientFactory e o seam do
+        // token é substituível no DI. Nenhum segredo do gatilho é usado nas chamadas ao Scheduler.
+        services.AddSingleton(SchedulerOptions.FromConfiguration(configuration));
+        services.AddHttpClient(CloudSchedulerJobClient.HttpClientName, client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(10);
+            })
+            .RemoveAllLoggers();
+        services.AddSingleton<ISchedulerAccessTokenProvider, MetadataSchedulerAccessTokenProvider>();
+        services.AddSingleton<CloudSchedulerJobClient>();
+        services.AddScoped<IRegistrationScheduleSchedulerSynchronizer, RegistrationScheduleSchedulerSynchronizer>();
         services.AddScoped<RegistrationScheduleCycle>();
         services.AddHostedService<RegistrationScheduleWorker>();
         services.AddScoped<Application.Memberships.IMembershipService, MembershipService>();

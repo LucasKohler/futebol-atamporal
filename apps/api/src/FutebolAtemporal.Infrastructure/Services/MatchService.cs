@@ -16,13 +16,20 @@ public sealed class MatchService : IMatchService
 
     private readonly TimeProvider _clock;
     private readonly IRegistrationScheduleService? _schedule;
+    private readonly IRegistrationScheduleSchedulerSynchronizer? _schedulerSync;
 
-    public MatchService(AppDbContext db, TimeProvider clock, INotificationTriggerService? notifications = null, IRegistrationScheduleService? schedule = null)
+    public MatchService(
+        AppDbContext db,
+        TimeProvider clock,
+        INotificationTriggerService? notifications = null,
+        IRegistrationScheduleService? schedule = null,
+        IRegistrationScheduleSchedulerSynchronizer? schedulerSync = null)
     {
         _db = db;
         _clock = clock;
         _notifications = notifications;
         _schedule = schedule;
+        _schedulerSync = schedulerSync;
     }
 
     public async Task<MatchDto> CreateAsync(Guid userId, CreateMatchRequest request, CancellationToken ct = default)
@@ -104,6 +111,16 @@ public sealed class MatchService : IMatchService
             await _notifications.EnqueueMatchOpenAsync(match.GroupId, match.Id, userId, ct);
         await _db.SaveChangesAsync(ct);
         if (target == MatchStatus.RegistrationOpen) _notifications?.SignalDispatcher();
+
+        // deploy-custo-zero: terminar/cancelar libera a ocorrência seguinte; abrir inscrições torna as
+        // janelas da partida elegíveis. O job precisa acompanhar imediatamente, sem esperar o próximo ciclo.
+        if ((target is MatchStatus.Completed or MatchStatus.Cancelled) && _schedule is not null)
+            await _schedule.EnsureNextMatchAsync(match.GroupId, ct);
+
+        if ((target is MatchStatus.Completed or MatchStatus.Cancelled or MatchStatus.RegistrationOpen)
+            && _schedulerSync is not null)
+            await _schedulerSync.ReconcileAsync(ct);
+
         return await ToDtoAsync(match, ct);
     }
 

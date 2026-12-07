@@ -18,17 +18,27 @@ public sealed class RegistrationService : IRegistrationService
     private readonly AppDbContext _db;
     private readonly IMatchService _matches;
     private readonly INotificationTriggerService? _notifications;
+    private readonly IRegistrationScheduleService? _schedule;
+    private readonly IRegistrationScheduleSchedulerSynchronizer? _schedulerSync;
 
     private const string AuditType = "MatchWaitlist";
     private static readonly JsonSerializerOptions AuditJson = new(JsonSerializerDefaults.Web);
     private readonly TimeProvider _clock;
 
-    public RegistrationService(AppDbContext db, IMatchService matches, TimeProvider clock, INotificationTriggerService? notifications = null)
+    public RegistrationService(
+        AppDbContext db,
+        IMatchService matches,
+        TimeProvider clock,
+        INotificationTriggerService? notifications = null,
+        IRegistrationScheduleService? schedule = null,
+        IRegistrationScheduleSchedulerSynchronizer? schedulerSync = null)
     {
         _db = db;
         _matches = matches;
         _clock = clock;
         _notifications = notifications;
+        _schedule = schedule;
+        _schedulerSync = schedulerSync;
     }
 
     public Task<MatchDetailDto> JoinAsync(Guid userId, Guid matchId, JoinMatchRequest? request, CancellationToken ct = default)
@@ -64,9 +74,11 @@ public sealed class RegistrationService : IRegistrationService
             return true;
         }, ct);
 
-    public Task<MatchDetailDto> UpdateWindowsAsync(
+    public async Task<MatchDetailDto> UpdateWindowsAsync(
         Guid userId, Guid matchId, UpdateRegistrationWindowsRequest request, CancellationToken ct)
-        => AdminChangeAsync(userId, matchId, request.ExpectedVersion, request.Reason, "MatchRegistrationWindowsUpdated",
+    {
+        var detail = await AdminChangeAsync(
+            userId, matchId, request.ExpectedVersion, request.Reason, "MatchRegistrationWindowsUpdated",
             (match, _, now) =>
             {
                 var monthly = ParseOpening(request.MonthlyOpensAt);
@@ -77,6 +89,13 @@ public sealed class RegistrationService : IRegistrationService
                 match.UpdatedAt = now;
                 return Task.FromResult<object>(new { });
             }, ct);
+
+        // deploy-custo-zero: uma janela alterada para um horário já vencido precisa produzir o aviso na
+        // hora e rearmar o job; no minuto de uma abertura, processa as vencidas e arma a próxima futura.
+        if (_schedule is not null) await _schedule.NotifyDueOpeningsAsync(ct);
+        if (_schedulerSync is not null) await _schedulerSync.ReconcileAsync(ct);
+        return detail;
+    }
 
     public Task<MatchDetailDto> MoveAsync(Guid userId, Guid matchId, MoveWaitlistRequest request, CancellationToken ct)
         => AdminChangeAsync(userId, matchId, request.ExpectedVersion, request.Reason, "WaitlistReordered",
