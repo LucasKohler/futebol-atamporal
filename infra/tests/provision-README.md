@@ -79,22 +79,29 @@ recurso existente devolve `ALREADY_EXISTS`, como o gcloud real.
 
 ### Superfície de comandos esperada
 
-- `gcloud artifacts repositories create|update` com
-  `--repository-format=docker`, `--location`, `--cleanup-policy=delete` e
-  `--keep-count=2`.
-- `gcloud run deploy`/`gcloud run services replace|update` para o serviço; flags
-  `--image`, `--ingress`, `--min-instances`, `--max-instances`,
-  `--cpu-throttling`, `--allow-unauthenticated`, `--service-account`,
-  `--set-env-vars` e `--set-secrets`.
+- `gcloud artifacts repositories create` com `--repository-format=docker` e
+  `--location`; a política é aplicada por
+  `gcloud artifacts repositories set-cleanup-policies` com `--policy`
+  apontando para um JSON efetivo (sem `--dry-run`) que contém uma ação `Delete`
+  para `tagState: ANY` e uma ação `Keep` com
+  `mostRecentVersions.keepCount: 2`. O comando substitui só as políticas;
+  formato, localização e o restante do repositório são preservados.
+- `gcloud run deploy`/`gcloud run services replace|update` para o serviço. Na
+  criação: `--image`, `--ingress`, `--min=0`, `--max=2` (service-level),
+  `--min-instances=0`, `--max-instances=2` (revisão), `--cpu-throttling`,
+  `--allow-unauthenticated`, `--service-account`, `--set-env-vars` e
+  `--set-secrets`. Em serviço existente, somente `--min=0`/`--max=2`, para não
+  criar revisão nem mover o tráfego `LATEST`.
 - `gcloud run jobs create|update` para o Job; flags `--image`,
   `--service-account`, `--set-secrets`, `--tasks`, `--max-retries` e
   `--task-timeout`. Nunca `gcloud run jobs execute` no provisionamento.
 - `gcloud scheduler jobs create http` com `--schedule`, `--time-zone=UTC`,
-  `--uri`, `--http-method=POST`, `--attempt-deadline=120s` e
-  `--max-retry-attempts=3`. A CLI documentada não aceita `--paused` na criação:
-  o job nasce habilitado e o script chama `gcloud scheduler jobs pause` em
-  seguida. O cabeçalho `X-Registration-Schedule-Secret` é manual (Console) e
-  **nunca** entra no script.
+  `--uri`, `--http-method=POST`, `--attempt-deadline=120s`,
+  `--max-retry-attempts=3` e `--max-retry-duration=600s`. A CLI documentada não
+  aceita `--paused` na criação: o job nasce habilitado e o script chama
+  `gcloud scheduler jobs pause` em seguida. O cabeçalho
+  `X-Registration-Schedule-Secret` é manual (Console) e **nunca** entra no
+  script.
 - Em reexecução, a pausa só é repetida quando o job está `ENABLED` e o
   `schedule` é exatamente o cron placeholder `0 0 1 1 *` (pausa pendente do
   bootstrap). Job com cron real (operado) não é tocado.
@@ -121,23 +128,29 @@ formato restrito para que vazamentos apareçam no teste.
 ## O que os casos cobrem
 
 1. `ajuda_e_interface`: `--help` sem chamadas ao gcloud.
-2. `artefato_com_duas_versoes`: repositório regional e política que mantém 2.
-3. `servico_na_franquia`: imagem bootstrap por digest, ingress interno, mínimo
-   0, máximo 2, cobrança por requisição e invocação pública pré-configurada.
+2. `artefato_com_duas_versoes`: repositório regional criado e política efetiva
+   via `set-cleanup-policies` (Delete para `tagState: ANY`, Keep
+   `mostRecentVersions.keepCount: 2`), sem `--dry-run` e sem alterar o restante.
+3. `servico_na_franquia`: imagem bootstrap por digest, ingress interno, limites
+   service-level 0/2, limites de revisão 0/2, CPU throttling e invocação
+   pública pré-configurada.
 4. `servico_com_cada_segredo`: Pooled, PFX, senha do PFX, segredo do Scheduler e
    `AdminSetupCode` no serviço; Direct e Mercado Pago proibidos no setup.
 5. `job_direct_sem_execucao`: Job com a imagem bootstrap, identidade de migração,
    só Direct, uma tarefa, sem retentativa automática, prazo finito e sem execução.
-6. `scheduler_pausado_utc`: POST, UTC, 120 s, até 3 tentativas, URI dedicada,
-   criação sem `--paused`, pausa via `gcloud scheduler jobs pause`, estado final
-   `PAUSED` e sem cabeçalho.
+6. `scheduler_pausado_utc`: POST, UTC, 120 s, até 3 tentativas em até 600 s,
+   URI dedicada, criação sem `--paused`, pausa via `gcloud scheduler jobs pause`,
+   estado final `PAUSED` e sem cabeçalho.
 7. `tres_identidades_e_iam`: separação estrita entre deploy, runtime e Job,
    matriz conta → papel → recurso e papel customizado do Scheduler.
 8. `wif_claims_autorizadas_e_recusadas`: condição por IDs numéricos, `main` e
    `workflow_ref` exato, binding por `repository_id` e matriz de claims.
 9. `criacao_parcial`: só o que falta é criado; o que existe não é recriado.
 10. `reexecucao_preserva`: sem recriações; imagem ativa, tráfego, cron, estado,
-    cabeçalho manual e ingress externo preservados; custo reaplicado.
+    cabeçalho manual e ingress externo preservados; somente os limites
+    service-level são reaplicados (sem flags de revisão), a política do
+    Artifact Registry é reaplicada sem update/delete do repositório e a pausa
+    pendente do bootstrap é concluída.
 11. `ausente_versus_negado`: ausente é criado; negado aborta com diagnóstico de
     permissão e não altera o serviço.
 12. `scheduler_negado`: negado aborta sem alterar o Scheduler e sem vazar o

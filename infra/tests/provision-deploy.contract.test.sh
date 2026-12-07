@@ -62,9 +62,25 @@ case_artefato() {
   assert_call_with '^gcloud artifacts repositories create' \
     "repositório regional Docker" \
     "--repository-format=docker" "--location" "$REGION"
-  assert_call_with '^gcloud artifacts repositories (create|update)' \
-    "política de limpeza mantém as duas versões mais novas" \
-    "--cleanup-policy=delete" "--keep-count=2"
+  assert_calls '^gcloud artifacts repositories set-cleanup-policies' \
+    "política aplicada com o comando documentado"
+  assert_call_with '^gcloud artifacts repositories set-cleanup-policies' \
+    "política usa arquivo JSON" "--policy"
+  assert_no_calls '--dry-run' "política em modo efetivo"
+  assert_no_calls '(--cleanup-policy|--keep-count)' \
+    "CLI real não usa cleanup-policy/keep-count"
+  assert_no_calls '^gcloud artifacts repositories (update|delete)' \
+    "o restante do repositório é preservado"
+  assert_file_contains "$FAKE_STATE/cleanup-policy.json" '"type": "Delete"' \
+    "política remove versões de qualquer tag"
+  assert_file_contains "$FAKE_STATE/cleanup-policy.json" '"tagState": "ANY"' \
+    "condição Delete cobre qualquer tag"
+  assert_file_contains "$FAKE_STATE/cleanup-policy.json" '"type": "Keep"' \
+    "política mantém versões recentes"
+  assert_file_contains "$FAKE_STATE/cleanup-policy.json" '"mostRecentVersions"' \
+    "política usa mostRecentVersions"
+  assert_file_contains "$FAKE_STATE/cleanup-policy.json" '"keepCount": 2' \
+    "política mantém as duas versões mais recentes"
 }
 
 case_servico() {
@@ -75,8 +91,10 @@ case_servico() {
     "serviço criado com a imagem de bootstrap presa por digest" \
     "--image" "$SERVICE_IMAGE"
   assert_flag_value "$SERVICE_MUTATE" "ingress interno na reserva da URL" ingress internal
-  assert_flag_value "$SERVICE_MUTATE" "mínimo de instâncias zero" min-instances 0
-  assert_flag_value "$SERVICE_MUTATE" "máximo de duas instâncias" max-instances 2
+  assert_flag_value "$SERVICE_MUTATE" "mínimo do serviço zero (service-level)" min 0
+  assert_flag_value "$SERVICE_MUTATE" "máximo do serviço dois (service-level)" max 2
+  assert_flag_value "$SERVICE_MUTATE" "mínimo de instâncias zero (revisão)" min-instances 0
+  assert_flag_value "$SERVICE_MUTATE" "máximo de duas instâncias (revisão)" max-instances 2
   assert_call_with "$SERVICE_MUTATE" \
     "cobrança por requisição explícita (CPU throttling)" \
     "--cpu-throttling"
@@ -151,6 +169,9 @@ case_scheduler() {
   assert_call_with "$filter" "job com agenda inicial válida" "--schedule"
   assert_call_with "$filter" "prazo de 120 segundos" "--attempt-deadline" "120"
   assert_call_with "$filter" "até três novas tentativas" "--max-retry-attempts" "3"
+  assert_call_with "$filter" \
+    "retentativas limitadas a dez minutos" \
+    "--max-retry-duration" "600"
   assert_flag_value "$filter" "fuso UTC configurado no provisionamento" time-zone UTC
   assert_call_with "$filter" \
     "URI do POST dedicado de aberturas" \
@@ -291,6 +312,10 @@ case_criacao_parcial() {
 
   assert_count '^gcloud artifacts repositories create' 0 \
     "repositório existente não pode ser recriado"
+  assert_calls '^gcloud artifacts repositories set-cleanup-policies' \
+    "repositório existente recebe a política de duas versões"
+  assert_no_calls '^gcloud artifacts repositories (update|delete)' \
+    "repositório existente preserva o restante do recurso"
   assert_calls "$SERVICE_MUTATE" "serviço ausente é criado"
   assert_call_with "$SERVICE_MUTATE" \
     "serviço ausente usa a imagem de bootstrap por digest" \
@@ -348,16 +373,29 @@ case_reexecucao() {
   bad_job="$( { grep -E "$JOB_MUTATE" "$CALL_LOG" | grep -- '--image' | grep -Fv -- "$ACTIVE_MIGRATION_IMAGE"; } || true )"
   [[ -z "$bad_job" ]] || fail "reexecução alteraria a imagem ativa do Job: $bad_job"
 
-  assert_flag_value "$SERVICE_MUTATE" "reexecução reaplica o mínimo zero" min-instances 0
-  assert_flag_value "$SERVICE_MUTATE" "reexecução reaplica o máximo dois" max-instances 2
-  assert_call_with "$SERVICE_MUTATE" \
-    "reexecução mantém cobrança por requisição (CPU throttling)" \
-    "--cpu-throttling"
-  assert_no_calls '--no-cpu-throttling' \
-    "reexecução não liga CPU sempre alocada"
-  assert_call_with '^gcloud artifacts repositories update' \
-    "reexecução reconcilia a política de duas versões" \
-    "--cleanup-policy=delete" "--keep-count=2"
+  assert_flag_value "$SERVICE_MUTATE" \
+    "reexecução reaplica o mínimo do serviço zero" min 0
+  assert_flag_value "$SERVICE_MUTATE" \
+    "reexecução reaplica o máximo do serviço dois" max 2
+  assert_no_calls '(--min-instances|--max-instances|--cpu-throttling|--no-cpu-throttling)' \
+    "reexecução não altera flags de revisão (evita nova revisão e LATEST)"
+  assert_calls '^gcloud artifacts repositories set-cleanup-policies' \
+    "reexecução reaplica a política de duas versões"
+  assert_call_with '^gcloud artifacts repositories set-cleanup-policies' \
+    "reexecução usa a política em arquivo" "--policy"
+  assert_no_calls '--dry-run' "reexecução aplica a política em modo efetivo"
+  assert_no_calls '(--cleanup-policy|--keep-count)' \
+    "reexecução não usa flags inexistentes de cleanup"
+  assert_no_calls '^gcloud artifacts repositories (update|delete)' \
+    "reexecução preserva o restante do repositório"
+  assert_file_contains "$FAKE_STATE/cleanup-policy.json" '"type": "Delete"' \
+    "reexecução mantém a remoção de qualquer tag"
+  assert_file_contains "$FAKE_STATE/cleanup-policy.json" '"tagState": "ANY"' \
+    "reexecução mantém a condição de qualquer tag"
+  assert_file_contains "$FAKE_STATE/cleanup-policy.json" '"type": "Keep"' \
+    "reexecução mantém a proteção das versões recentes"
+  assert_file_contains "$FAKE_STATE/cleanup-policy.json" '"keepCount": 2' \
+    "reexecução mantém duas versões"
 
   assert_file_contains "$RUN_OUT" "$SERVICE_URL" \
     "saída de verificação informa a URL pública do serviço"

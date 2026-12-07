@@ -299,6 +299,28 @@ case "$args" in
     touch_state repository
     exit 0
     ;;
+  "artifacts repositories set-cleanup-policies"*)
+    if ! exists repository; then
+      not_found "artifacts.repositories.set-cleanup-policies" "repository $REPOSITORY"
+    fi
+    policy_file=""
+    policy_previous=""
+    for arg in "$@"; do
+      if [[ "$arg" == --policy=* ]]; then
+        policy_file="${arg#--policy=}"
+      fi
+      if [[ "$policy_previous" == "--policy" ]]; then
+        policy_file="$arg"
+      fi
+      policy_previous="$arg"
+    done
+    if [[ -z "$policy_file" || ! -f "$policy_file" ]]; then
+      printf 'ERROR: (gcloud artifacts.repositories.set-cleanup-policies) argument --policy: File not found\n' >&2
+      exit 1
+    fi
+    cat "$policy_file" >"$GCLOUD_FAKE_STATE/cleanup-policy.json"
+    exit 0
+    ;;
 
   "run deploy"*)
     # gcloud run deploy cria ou atualiza o serviço.
