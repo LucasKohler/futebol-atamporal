@@ -1,6 +1,6 @@
 # Notas de orquestração: deploy-custo-zero
 Sessão 1 | Codex | 2026-12-07 | ADE: Orca run_2fed8e10d2ed | branch: LucasKohler/Deploy-Futebol
-Próxima tarefa: verificar 1.2, 4.2 e 5.2 quando entregues.
+Próxima tarefa: validar 2.1, 4.2 e 5.2 quando entregues.
 
 ## Decisões
 - A proposta é o único change ativo no worktree. Baseline 37d64d1. OpenSpec spec-driven, 0/16, validação estrita aprovada.
@@ -14,8 +14,8 @@ Próxima tarefa: verificar 1.2, 4.2 e 5.2 quando entregues.
 - Gates dos testes iniciais, implementação, gates completos e revisão Gemini.
 
 ## Workers em andamento
+- ctx_f812331d9264: 5.2, workflow e publicação por digest (deploy-pipeline).
 - ctx_98eeae2b6bad: 4.2, script de provisionamento (provision-script).
-- ctx_ee3c5f250f85: 1.2, implementação do POST e ciclo compartilhado (sched-trigger).
 
 ## Resultados
 - 3.1 aceita. Commit do worker df9369f, .NET 10.0.404 em C:/Users/lucas/.dotnet/dotnet.exe. O gate reproduziu 13 falhas esperadas da funcionalidade ausente e 43 testes verdes.
@@ -24,3 +24,9 @@ Próxima tarefa: verificar 1.2, 4.2 e 5.2 quando entregues.
 - 3.2 aceita: dda0bfd, com correção pequena 0147753 para omitir nomes de campos desconhecidos nas exceções. Suite MercadoPago/Pix: 56 casos verdes após a correção.
 - 4.1 aceita: 442c786, bash -n verde e harness offline confirmou a distinção entre NOT_FOUND e PERMISSION_DENIED. Exit 2 esperado pela ausência do script da tarefa 4.2. Os 14 contratos serão executados com o script presente.
 - 5.1 aceita: 8cbfd25, 5 autotestes verdes e 29 falhas de contrato esperadas pelos dois arquivos de produção ausentes. Execução local sem GCP nem GitHub.
+
+## Correções solicitadas no primeiro gate
+- 1.2 (7186af3): 124 verdes, 5 falhas HTTP por overload que descarta IResult. Solicitada correção ao worker.
+- 4.2 (13f3c66): 12/14 contratos; IAM e WIF são de 4.3. O flag --paused não existe na CLI documentada. Solicitada pausa por comando separado, recuperação e correção do simulador.
+- 5.2 (83fb60a): actionlint e Docker build linux/amd64 verdes; harness 21/34, com as 13 falhas de tarefas futuras. Solicitada correção do repositório vazio e da medição antes do push.
+- 1.2 aceita na segunda tentativa: 7186af3 + 71f18a7, teste de agenda/notificação/inscrição com 129 casos verdes.

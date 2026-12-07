@@ -144,3 +144,7 @@
 2026-12-07 | 3.2 bundle Mercado Pago | aceita | ok (dotnet test .slnx com filtro MercadoPago/Pix: 56 verdes) | - | 1 | ctx_25fcb4b49080 | Codex
 2026-12-07 | 4.1 contratos de provisionamento | aceita | ok (bash -n e harness offline: self-test verde e exit 2 esperado antes do script) | - | 1 | ctx_d23e677bda74 | Codex
 2026-12-07 | 5.1 contratos offline de deploy | aceita | ok (node infra/tests/deploy-harness.mjs: 5 autotestes verdes e 29 falhas esperadas antes do workflow/script) | - | 1 | ctx_ed2d6146abe7 | Codex
+2026-12-07 | 1.2 POST e ciclo agendado | rejeitada | falhou | 5 respostas HTTP 200 indevidas | 1 | ctx_ee3c5f250f85 | Codex
+2026-12-07 | 4.2 provisionamento | rejeitada | falhou | flag Scheduler --paused não existe na CLI documentada, apesar de passar no mock | 1 | ctx_98eeae2b6bad | Codex
+2026-12-07 | 5.2 workflow e build | rejeitada | falhou | repositório vazio bloqueado e tamanho comprimido não medido antes do push | 1 | ctx_f812331d9264 | Codex
+2026-12-07 | 1.2 POST e ciclo agendado | aceita | ok (dotnet test .slnx com filtro RegistrationSchedule/Notification/MatchRegistration: 129 verdes) | - | 2 | ctx_ee3c5f250f85 | Codex
