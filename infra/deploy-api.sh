@@ -16,7 +16,8 @@
 #   summary            resumo da publicação (tarefa 5.4)
 #
 # A interface é por variáveis de ambiente. Nenhum valor de segredo é lido: as
-# referências .../versions/N seguem para o Cloud Run em --set-secrets.
+# referências .../versions/N são validadas e convertidas para a forma da CLI do
+# Cloud Run (projects/<projeto>/secrets/<recurso>:<numero>) antes de --set-secrets.
 
 set -euo pipefail
 
@@ -93,11 +94,12 @@ emit_env() {
   fi
 }
 
-# Só referências versionadas entram em --set-secrets: nada de latest e nada de
-# valor bruto de segredo. O Cloud Run aceita a forma completa
-# projects/<projeto>/secrets/<recurso>/versions/<numero>, inclusive para segredo
-# do mesmo projeto; a versão fica presa na revisão publicada. Referências não são
-# valores, mas nenhuma mensagem de erro repete o conteúdo recebido.
+# As variáveis de entrada usam a forma versionada completa
+# projects/<projeto>/secrets/<recurso>/versions/<numero>. A CLI do Cloud Run em
+# --set-secrets recebe SECRET_NAME:VERSION ou, para segredo qualificado por
+# projeto, projects/<projeto>/secrets/<recurso>:<numero>; a conversão abaixo
+# prende a versão numérica na revisão publicada. Referências não são valores, e
+# nenhuma mensagem de erro repete o conteúdo recebido.
 is_secret_ref() {
   [[ "${1:-}" =~ ^projects/[^/]+/secrets/[^/]+/versions/[0-9]+$ ]]
 }
@@ -111,6 +113,14 @@ require_secret_ref() {
   if ! is_secret_ref "${value}"; then
     fail "INVALID_SECRET_REF" "${name} deve ser projects/<projeto>/secrets/<recurso>/versions/<numero>, com versão numérica e sem latest."
   fi
+}
+
+# Converte a referência completa validada (projects/P/secrets/S/versions/N) para
+# a forma aceita pela CLI do Cloud Run em --set-secrets: projects/P/secrets/S:N.
+# A versão numérica fica presa na revisão publicada.
+secret_ref_to_cli() {
+  local ref="$1"
+  printf '%s:%s' "${ref%/versions/*}" "${ref##*/versions/}"
 }
 
 preflight() {
@@ -244,33 +254,30 @@ build() {
 #   remove-admin-setup   Pooled, PFX e senha do PFX, sem código de setup
 #   production           igual à remoção do setup, com Mercado Pago quando houver
 # O segredo do Scheduler é comum às três fases e mantém o POST dedicado ativo.
-# O bundle do Mercado Pago só entra fora do setup: no bootstrap o Pix continua
-# sem credenciais de produção.
+# O bundle do Mercado Pago só entra em production: no setup e na remoção do
+# setup o Pix continua sem credenciais de produção.
 build_service_secrets() {
   require_secret_ref SECRET_DB_POOLED
   require_secret_ref SECRET_PFX
   require_secret_ref SECRET_PFX_PASSWORD
   local entries=(
-    "ConnectionStrings__Default=${SECRET_DB_POOLED}"
-    "DataProtection__CertificateBase64=${SECRET_PFX}"
-    "DataProtection__CertificatePassword=${SECRET_PFX_PASSWORD}"
+    "ConnectionStrings__Default=$(secret_ref_to_cli "${SECRET_DB_POOLED}")"
+    "DataProtection__CertificateBase64=$(secret_ref_to_cli "${SECRET_PFX}")"
+    "DataProtection__CertificatePassword=$(secret_ref_to_cli "${SECRET_PFX_PASSWORD}")"
   )
   if [ "${PHASE}" = "bootstrap" ]; then
     require_secret_ref SECRET_SETUP_CODE
-    entries+=("Seed__AdminSetupCode=${SECRET_SETUP_CODE}")
+    entries+=("Seed__AdminSetupCode=$(secret_ref_to_cli "${SECRET_SETUP_CODE}")")
   fi
-  if [ -n "${SECRET_SCHEDULER:-}" ]; then
-    require_secret_ref SECRET_SCHEDULER
-    entries+=("RegistrationSchedule__TriggerSecret=${SECRET_SCHEDULER}")
-  fi
+  # O segredo do Scheduler é comum às três fases e mantém o POST dedicado ativo.
+  require_secret_ref SECRET_SCHEDULER
+  entries+=("RegistrationSchedule__TriggerSecret=$(secret_ref_to_cli "${SECRET_SCHEDULER}")")
   if [ -n "${SECRET_MERCADOPAGO:-}" ]; then
-    if [ "${PHASE}" = "bootstrap" ]; then
-      # O setup mantém Pix sem credenciais de produção; a versão entra na
-      # operação, quando a tarifa da conta permitir Pix a custo zero.
-      log "Fase bootstrap: a referência do Mercado Pago é ignorada; Pix fica pendente até a operação."
-    else
+    if [ "${PHASE}" = "production" ]; then
       require_secret_ref SECRET_MERCADOPAGO
-      entries+=("MercadoPago__CredentialsJson=${SECRET_MERCADOPAGO}")
+      entries+=("MercadoPago__CredentialsJson=$(secret_ref_to_cli "${SECRET_MERCADOPAGO}")")
+    else
+      log "Fase ${PHASE}: a referência do Mercado Pago é ignorada; o bundle só entra em production."
     fi
   fi
   if [ "${#entries[@]}" -gt 6 ]; then
@@ -311,6 +318,7 @@ capture_previous_revision() {
 update_migration_job() {
   # O Job executa a migração com o digest exato da candidata e enxerga somente a
   # conexão Direct. Uma tarefa, sem retentativa automática e com prazo finito.
+  # Seed__AdminPhone é configuração operacional, nunca segredo nem log.
   if ! gcloud run jobs deploy "${JOB_NAME}" \
     --project "${PROJECT_ID}" \
     --region "${REGION}" \
@@ -319,7 +327,8 @@ update_migration_job() {
     --tasks=1 \
     --max-retries=0 \
     --task-timeout=600s \
-    --set-secrets "ConnectionStrings__Default=${SECRET_DB_DIRECT}" \
+    --set-secrets "ConnectionStrings__Default=$(secret_ref_to_cli "${SECRET_DB_DIRECT}")" \
+    --update-env-vars "Seed__AdminPhone=${SEED_ADMIN_PHONE}" \
     --quiet; then
     fail "JOB_UPDATE_FAILED" "não foi possível preparar o Job ${JOB_NAME} com a conexão Direct; a migração não foi executada."
   fi
@@ -336,6 +345,8 @@ execute_migration() {
 }
 
 deploy_candidate() {
+  # gcloud run deploy é síncrono: sem --async, ele só retorna quando a revisão
+  # fica pronta (readiness de revisão). A saúde HTTP /health/ready é a tarefa 5.4.
   if ! CANDIDATE_REVISION="$(gcloud run deploy "${SERVICE_NAME}" \
     --project "${PROJECT_ID}" \
     --region "${REGION}" \
@@ -345,7 +356,7 @@ deploy_candidate() {
     --min-instances=0 \
     --max-instances=2 \
     --set-secrets "${SERVICE_SECRETS}" \
-    --update-env-vars=Database__InitializeOnStartup=false \
+    --update-env-vars="Database__InitializeOnStartup=false,RegistrationSchedule__WorkerEnabled=false,Seed__AdminPhone=${SEED_ADMIN_PHONE}" \
     --format='value(status.latestCreatedRevisionName)')"; then
     fail "DEPLOY_FAILED" "não foi possível criar a revisão candidata de ${SERVICE_NAME} sem tráfego; o tráfego não foi alterado."
   fi
@@ -397,7 +408,7 @@ prepare_release() {
   if [ "${COMMIT_SHA}" != "${LATEST_COMMIT_SHA}" ]; then
     fail "STALE_RUN" "o run do commit ${COMMIT_SHA} ficou atrás da main (${LATEST_COMMIT_SHA}); nada foi migrado nem promovido."
   fi
-  require_vars PROJECT_ID REGION SERVICE_NAME JOB_NAME IMAGE_URI IMAGE_DIGEST SECRET_DB_DIRECT
+  require_vars PROJECT_ID REGION SERVICE_NAME JOB_NAME IMAGE_URI IMAGE_DIGEST SECRET_DB_DIRECT SEED_ADMIN_PHONE
   if ! is_digest "${IMAGE_DIGEST}"; then
     fail "INVALID_DIGEST" "IMAGE_DIGEST deve ser o sha256 de 64 hex do build; recebido '${IMAGE_DIGEST}'."
   fi
@@ -446,15 +457,17 @@ release() {
       emit_env "PREVIOUS_REVISION" "${PREVIOUS_REVISION}"
     fi
     deploy_candidate
-    if [ "${PHASE}" = "bootstrap" ]; then
-      open_bootstrap_ingress
-    fi
     emit_env "CANDIDATE_REVISION" "${CANDIDATE_REVISION}"
     log "Candidata ${CANDIDATE_REVISION} pronta sem tráfego; o corte ainda não foi feito."
   fi
 
   if [ "${stage}" = "all" ] || [ "${stage}" = "cutover" ]; then
     require_vars CANDIDATE_REVISION
+    if [ "${PHASE}" = "bootstrap" ]; then
+      # O ingress externo do primeiro deploy só abre depois da revisão pronta e
+      # da última consulta da main, imediatamente antes do corte de tráfego.
+      open_bootstrap_ingress
+    fi
     promote_candidate
     emit_env "CANDIDATE_REVISION" "${CANDIDATE_REVISION}"
     emit_env "IMAGE_DIGEST" "${IMAGE_DIGEST}"

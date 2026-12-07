@@ -1,2 +1,7 @@
 # log append-only: merge junta as linhas dos dois lados
 .agents/orquestracao.log merge=union
+
+# Scripts de shell são executados diretamente pelo bash do harness e do CI.
+# O checkout precisa manter LF mesmo com core.autocrlf=true.
+*.sh text eol=lf
+infra/tests/fixtures/**/bin/* text eol=lf

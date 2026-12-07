@@ -43,6 +43,15 @@ jobs:
       IMAGE_TAG: sha-${{ github.sha }}
       IMAGE_URI: ${{ format('{0}-docker.pkg.dev/{1}/{2}/{3}', vars.GCP_REGION || 'us-east1', vars.GCP_PROJECT_ID, vars.ARTIFACT_REPOSITORY, vars.IMAGE_NAME || 'futebol-api') }}
       COMMIT_SHA: ${{ github.sha }}
+      PHASE: ${{ inputs.phase || 'production' }}
+      SECRET_DB_POOLED: ${{ vars.SECRET_DB_POOLED }}
+      SECRET_DB_DIRECT: ${{ vars.SECRET_DB_DIRECT }}
+      SECRET_PFX: ${{ vars.SECRET_PFX }}
+      SECRET_PFX_PASSWORD: ${{ vars.SECRET_PFX_PASSWORD }}
+      SECRET_SCHEDULER: ${{ vars.SECRET_SCHEDULER }}
+      SECRET_SETUP_CODE: ${{ vars.SECRET_SETUP_CODE }}
+      SECRET_MERCADOPAGO: ${{ vars.SECRET_MERCADOPAGO }}
+      SEED_ADMIN_PHONE: ${{ vars.SEED_ADMIN_PHONE }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,18 +94,10 @@ jobs:
 
       - name: Conferir referências de segredo da fase
         id: secret-matrix
-        env:
-          PHASE: ${{ inputs.phase || 'production' }}
-          SECRET_DB_POOLED: ${{ vars.SECRET_DB_POOLED }}
-          SECRET_DB_DIRECT: ${{ vars.SECRET_DB_DIRECT }}
-          SECRET_PFX: ${{ vars.SECRET_PFX }}
-          SECRET_PFX_PASSWORD: ${{ vars.SECRET_PFX_PASSWORD }}
-          SECRET_SCHEDULER: ${{ vars.SECRET_SCHEDULER }}
-          SECRET_SETUP_CODE: ${{ vars.SECRET_SETUP_CODE }}
         run: |
           set -euo pipefail
           missing=()
-          for name in SECRET_DB_POOLED SECRET_DB_DIRECT SECRET_PFX SECRET_PFX_PASSWORD SECRET_SCHEDULER; do
+          for name in SECRET_DB_POOLED SECRET_DB_DIRECT SECRET_PFX SECRET_PFX_PASSWORD SECRET_SCHEDULER SEED_ADMIN_PHONE; do
             if [ -z "${!name:-}" ]; then
               missing+=("${name}")
             fi
@@ -238,29 +239,13 @@ jobs:
         id: release-migrate
         run: bash infra/deploy-api.sh release migrate
         env:
-          PHASE: ${{ inputs.phase || 'production' }}
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
-          SECRET_DB_POOLED: ${{ vars.SECRET_DB_POOLED }}
-          SECRET_DB_DIRECT: ${{ vars.SECRET_DB_DIRECT }}
-          SECRET_PFX: ${{ vars.SECRET_PFX }}
-          SECRET_PFX_PASSWORD: ${{ vars.SECRET_PFX_PASSWORD }}
-          SECRET_SCHEDULER: ${{ vars.SECRET_SCHEDULER }}
-          SECRET_SETUP_CODE: ${{ vars.SECRET_SETUP_CODE }}
-          SECRET_MERCADOPAGO: ${{ vars.SECRET_MERCADOPAGO }}
 
       - name: Publicar candidata sem tráfego
         id: release-promote
         run: bash infra/deploy-api.sh release promote
         env:
-          PHASE: ${{ inputs.phase || 'production' }}
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
-          SECRET_DB_POOLED: ${{ vars.SECRET_DB_POOLED }}
-          SECRET_DB_DIRECT: ${{ vars.SECRET_DB_DIRECT }}
-          SECRET_PFX: ${{ vars.SECRET_PFX }}
-          SECRET_PFX_PASSWORD: ${{ vars.SECRET_PFX_PASSWORD }}
-          SECRET_SCHEDULER: ${{ vars.SECRET_SCHEDULER }}
-          SECRET_SETUP_CODE: ${{ vars.SECRET_SETUP_CODE }}
-          SECRET_MERCADOPAGO: ${{ vars.SECRET_MERCADOPAGO }}
 
       - name: Revalidar a main antes do corte
         id: guard-cutover
@@ -287,15 +272,7 @@ jobs:
         id: release-cutover
         run: bash infra/deploy-api.sh release cutover
         env:
-          PHASE: ${{ inputs.phase || 'production' }}
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
-          SECRET_DB_POOLED: ${{ vars.SECRET_DB_POOLED }}
-          SECRET_DB_DIRECT: ${{ vars.SECRET_DB_DIRECT }}
-          SECRET_PFX: ${{ vars.SECRET_PFX }}
-          SECRET_PFX_PASSWORD: ${{ vars.SECRET_PFX_PASSWORD }}
-          SECRET_SCHEDULER: ${{ vars.SECRET_SCHEDULER }}
-          SECRET_SETUP_CODE: ${{ vars.SECRET_SETUP_CODE }}
-          SECRET_MERCADOPAGO: ${{ vars.SECRET_MERCADOPAGO }}
 
       - name: Smoke do Cloud Run
         id: smoke-cloud-run
