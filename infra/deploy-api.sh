@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Publicação da API (tarefas 5.2 e 5.3): preflight de armazenamento, build por
-# digest, Job de migração com Neon Direct e promoção da candidata sem tráfego.
-# Os smokes e o resumo entram na tarefa 5.4 e falham aqui com diagnóstico
-# explícito até lá.
+# Publicação da API (tarefas 5.2 a 5.4): preflight de armazenamento, build por
+# digest, Job de migração com Neon Direct, promoção da candidata sem tráfego e
+# smokes de prontidão nos dois destinos, com resumo do run para o rollback.
 #
 # Uso: bash infra/deploy-api.sh <comando> [argumento]
 #   preflight          valida a margem do Artifact Registry antes do build
@@ -12,8 +11,9 @@
 #                      atualiza o Job com a conexão Direct e aguarda a migração;
 #                      promote publica a candidata sem tráfego; cutover move
 #                      100% à revisão exata; sem etapa roda as três
-#   smoke <destino>    smoke de prontidão (tarefa 5.4)
-#   summary            resumo da publicação (tarefa 5.4)
+#   smoke <destino>    GET /health/ready em cloud-run ou vercel, com retentativa
+#                      curta para cold start; só aceita 200 com corpo Healthy
+#   summary            resumo do run com revisões, digest, commit e os destinos
 #
 # A interface é por variáveis de ambiente. Nenhum valor de segredo é lido: as
 # referências .../versions/N são validadas e convertidas para a forma da CLI do
@@ -26,6 +26,7 @@ BUILD_CONTEXT="apps/api"
 PLATFORM="linux/amd64"
 WORK_DIR=""
 PROBE_LOG=""
+SMOKE_BODY=""
 PREVIOUS_REVISION="${PREVIOUS_REVISION:-}"
 CANDIDATE_REVISION="${CANDIDATE_REVISION:-}"
 SERVICE_SECRETS=""
@@ -36,6 +37,9 @@ cleanup() {
   fi
   if [ -n "${PROBE_LOG}" ]; then
     rm -f "${PROBE_LOG}"
+  fi
+  if [ -n "${SMOKE_BODY}" ] && [ -f "${SMOKE_BODY}" ]; then
+    rm -f "${SMOKE_BODY}"
   fi
 }
 
@@ -50,13 +54,6 @@ fail() {
   shift
   printf '%s: %s\n' "${marker}" "$*" >&2
   exit 1
-}
-
-pending() {
-  local task="$1"
-  shift
-  printf 'PENDING_TASK_%s: %s\n' "${task}" "$*" >&2
-  exit 3
 }
 
 set_output() {
@@ -477,6 +474,156 @@ release() {
   fi
 }
 
+# ---------------------------------------------------------------------------
+# Smokes de prontidão e resumo do run (tarefa 5.4)
+# ---------------------------------------------------------------------------
+
+# O Program.cs mapeia GET /health/ready com o check do banco; o writer padrão do
+# MapHealthChecks responde 200 com o corpo "Healthy". O /health sem /ready só
+# devolve {"status":"ok"} e não consulta o banco, então não serve de aceite.
+# Com escala a zero o Cloud Run devolve 503 enquanto a instância sobe; as
+# tentativas curtas absorvem o cold start, mas o resultado final precisa ser
+# 200 com corpo começando em "Healthy".
+health_excerpt() {
+  if [ -z "${SMOKE_BODY}" ] || [ ! -f "${SMOKE_BODY}" ]; then
+    printf '(corpo indisponível)'
+    return 0
+  fi
+  local text
+  text="$(tr -d '\r' < "${SMOKE_BODY}" | sed -n '1p')"
+  if [ -z "${text}" ]; then
+    printf '(corpo vazio)'
+    return 0
+  fi
+  printf '%s' "${text:0:160}"
+}
+
+smoke_destination() {
+  local destination="$1"
+  local label url_var marker default_retries hint base retries delay url total attempt status health
+  case "${destination}" in
+    cloud-run)
+      label="Cloud Run"
+      url_var="CLOUD_RUN_URL"
+      marker="CLOUD_RUN_SMOKE_FAILED"
+      default_retries=5
+      hint="confira a revisão e os logs do Cloud Run, a conexão Pooled e a saúde do banco Neon."
+      ;;
+    vercel)
+      label="Vercel"
+      url_var="VERCEL_PRODUCTION_URL"
+      marker="VERCEL_SMOKE_FAILED"
+      default_retries=6
+      hint="confira o rewrite de /health/ready em next.config.ts, a API_ORIGIN sem barra final e se o deploy promovido na Vercel é o da main."
+      ;;
+    *)
+      fail "USAGE" "informe o destino do smoke: cloud-run ou vercel."
+      ;;
+  esac
+  base="${!url_var:-}"
+  if [ -z "${base}" ]; then
+    fail "CONFIG_MISSING" "a variável ${url_var} é obrigatória para o smoke ${destination}."
+  fi
+  base="${base%/}"
+  case "${base}" in
+    https://*) ;;
+    *)
+      fail "CONFIG_INVALID" "${url_var} deve ser uma base HTTPS, recebido '${base}'."
+      ;;
+  esac
+  retries="${SMOKE_RETRIES:-${default_retries}}"
+  case "${retries}" in
+    '' | *[!0-9]*)
+      fail "CONFIG_INVALID" "SMOKE_RETRIES deve ser um inteiro de tentativas extras, recebido '${retries}'."
+      ;;
+  esac
+  if [ "${retries}" -gt 10 ]; then
+    fail "CONFIG_INVALID" "SMOKE_RETRIES não pode passar de 10 para não prolongar o run; recebido ${retries}."
+  fi
+  delay="${SMOKE_DELAY_SECONDS:-5}"
+  case "${delay}" in
+    '' | *[!0-9]*)
+      fail "CONFIG_INVALID" "SMOKE_DELAY_SECONDS deve ser um inteiro de segundos, recebido '${delay}'."
+      ;;
+  esac
+  url="${base}/health/ready"
+  total=$((retries + 1))
+  attempt=1
+  SMOKE_BODY="$(mktemp)"
+
+  while :; do
+    : > "${SMOKE_BODY}"
+    status=""
+    if ! status="$(curl --silent --show-error --max-time 30 \
+      --output "${SMOKE_BODY}" --write-out '%{http_code}' "${url}")"; then
+      status="000"
+      log "Smoke ${label}: tentativa ${attempt}/${total} sem resposta de ${url}."
+    elif [ "${status}" = "200" ]; then
+      health="$(tr -d '\r' < "${SMOKE_BODY}" | sed -n '1p')"
+      case "${health}" in
+        Healthy*)
+          log "Smoke ${label}: HTTP 200 com corpo Healthy em ${url} (tentativa ${attempt}/${total})."
+          return 0
+          ;;
+        *)
+          log "Smoke ${label}: tentativa ${attempt}/${total} respondeu 200 com corpo inesperado '${health:0:160}'."
+          ;;
+      esac
+    else
+      log "Smoke ${label}: tentativa ${attempt}/${total} respondeu HTTP ${status} ('$(health_excerpt)')."
+    fi
+    if [ "${attempt}" -ge "${total}" ]; then
+      break
+    fi
+    attempt=$((attempt + 1))
+    sleep "${delay}"
+  done
+
+  fail "${marker}" "${label} não confirmou prontidão em ${url} após ${total} tentativa(s): último HTTP ${status}, corpo '$(health_excerpt)'. ${hint}"
+}
+
+# O Summary do run é a fonte para decidir rollback: identifica commit, revisão
+# anterior, candidata, digest e cada destino. O texto não contém valores
+# sensíveis e é escrito no stdout e em $GITHUB_STEP_SUMMARY.
+summary() {
+  local previous="${PREVIOUS_REVISION:-não registrada}"
+  local candidate="${CANDIDATE_REVISION:-não publicada}"
+  local digest="${IMAGE_DIGEST:-não registrado}"
+  local commit="${COMMIT_SHA:-não registrado}"
+  local cloud_url="${CLOUD_RUN_URL:-não configurado}"
+  local vercel_url="${VERCEL_PRODUCTION_URL:-não configurado}"
+  local cloud="${CLOUD_RUN_SMOKE_RESULT:-skipped}"
+  local vercel="${VERCEL_SMOKE_RESULT:-skipped}"
+  local state="completa"
+  local guidance="Os dois smokes de prontidão passaram; a publicação está concluída."
+
+  if [ "${cloud}" != "success" ] || [ "${vercel}" != "success" ]; then
+    state="incompleta"
+    guidance="Um destino não confirmou prontidão. Não trate a publicação como concluída: corrija o destino com falha ou faça o rollback descrito em docs/DEPLOY_VERCEL_CLOUDRUN_NEON.md, seção 0.2."
+  fi
+
+  local body
+  body="$(cat <<EOF
+## Publicação da API — ${state}
+
+| Campo | Valor |
+| --- | --- |
+| Commit | ${commit} |
+| Revisão anterior | ${previous} |
+| Revisão candidata | ${candidate} |
+| Digest da imagem | ${digest} |
+| Destino Cloud Run | ${cloud_url} — smoke: ${cloud} |
+| Destino Vercel | ${vercel_url} — smoke: ${vercel} |
+
+${guidance}
+EOF
+)"
+  printf '%s\n' "${body}"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    printf '%s\n' "${body}" >> "${GITHUB_STEP_SUMMARY}"
+  fi
+}
+
 usage() {
   cat <<'USAGE'
 uso: bash infra/deploy-api.sh <comando> [argumento]
@@ -489,8 +636,10 @@ comandos:
                publica a candidata com escala zero e promove por revisão;
                aceita as etapas migrate, promote ou cutover para separar
                a consulta da main do corte de tráfego
-  smoke       smoke de prontidão: cloud-run ou vercel (tarefa 5.4)
-  summary     resumo da publicação (tarefa 5.4)
+  smoke       smoke de prontidão em cloud-run ou vercel: GET /health/ready,
+              aceita só 200 com corpo Healthy e repete para cold start
+  summary     resumo do run com revisão anterior, candidata, digest, commit
+              e os dois destinos
 USAGE
 }
 
@@ -508,7 +657,7 @@ case "${COMMAND}" in
   smoke)
     case "${2:-}" in
       cloud-run | vercel)
-        pending 5_4 "o smoke ${2} roda na tarefa 5.4; o preflight e o build por digest já estão disponíveis."
+        smoke_destination "${2}"
         ;;
       *)
         fail "USAGE" "informe o destino do smoke: cloud-run ou vercel."
@@ -516,7 +665,7 @@ case "${COMMAND}" in
     esac
     ;;
   summary)
-    pending 5_4 "o resumo da publicação roda na tarefa 5.4."
+    summary
     ;;
   help | -h | --help)
     usage

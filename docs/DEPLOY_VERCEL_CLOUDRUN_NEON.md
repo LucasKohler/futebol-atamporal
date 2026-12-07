@@ -110,6 +110,30 @@ O validador offline é `bash infra/tests/provision-deploy.contract.test.sh`. Ele
 
 Referências oficiais: [WIF para pipelines de deploy](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines), [controle de acesso do Cloud Scheduler](https://docs.cloud.google.com/scheduler/docs/access-control) e [IAM de recursos do Cloud Run](https://cloud.google.com/run/docs/securing/managing-access).
 
+## 0.2 Verificação pós-deploy e rollback
+
+O workflow `.github/workflows/deploy-api.yml` promove o digest já migrado e só conclui com os dois smokes de prontidão verdes. Cada smoke chama `GET /health/ready` e aceita apenas HTTP 200 com corpo começando em `Healthy`; o endpoint usa o check de banco do `Program.cs`, então `GET /health` (que só devolve `{"status":"ok"}`) não serve de aceite.
+
+| Comando | Variável de destino | Sucesso | Marcador de falha |
+| --- | --- | --- | --- |
+| `bash infra/deploy-api.sh smoke cloud-run` | `CLOUD_RUN_URL` | 200 + `Healthy` no Cloud Run | `CLOUD_RUN_SMOKE_FAILED` |
+| `bash infra/deploy-api.sh smoke vercel` | `VERCEL_PRODUCTION_URL` | 200 + `Healthy` pelo rewrite da Vercel | `VERCEL_SMOKE_FAILED` |
+
+- **Cold start:** com `--min-instances=0`, as primeiras chamadas podem responder `503` enquanto a instância sobe. O smoke repete com `SMOKE_RETRIES` e `SMOKE_DELAY_SECONDS` (padrão 5 s); o workflow passa 5 tentativas quando a variável não está definida, e o script usa 6 na Vercel quando chamado direto. `503` até o fim das tentativas é prontidão não confirmada; aumente as tentativas só se o log mostrar a instância subindo.
+- **Erro de prontidão:** `500`, `503` persistente ou `200` com corpo `Unhealthy`/vazio indicam banco ou inicialização. O resumo do run identifica o destino; confira no Cloud Run os logs da revisão, a referência Pooled e a saúde do Neon antes de agir.
+- **Erro do rewrite:** o smoke da Vercel nunca usa a URL do Cloud Run. Um `500` com `NEXT_REWRITE_FAILED` no HTML, `404` ou uma página do Next no lugar de `Healthy` significa que `/health/ready` não chegou à API. Confira `API_ORIGIN` (HTTPS, sem barra final), o rewrite de `next.config.ts` e se o deploy de produção da Vercel é o da `main`; variável alterada exige novo build.
+- **Resumo:** `bash infra/deploy-api.sh summary` publica no Summary do run o commit, a revisão anterior, a revisão candidata, o digest e o resultado de cada destino. Com qualquer destino diferente de `success`, o texto marca **Publicação incompleta**; o portão final do workflow reprova o run. O smoke do Cloud Run falha o run diretamente; o da Vercel é isolado (`continue-on-error`) para o resumo mostrar o rewrite sem esconder a falha.
+
+### Rollback
+
+Ordem: parar novas promoções, escolher uma revisão anterior compatível com o esquema já migrado e com referências de segredo válidas e só então mexer no tráfego.
+
+1. **Tráfego da API:** no Cloud Run, **Revisões → Gerenciar tráfego**, 100% para a revisão anterior registrada no resumo. Equivalente: `gcloud run services update-traffic <serviço> --region us-east1 --to-revisions=<revisão-anterior>=100`. Não apague a candidata antes de decidir: ela é o diagnóstico.
+2. **Web:** na Vercel, **Deployments**, promover o último deploy saudável de produção. Se `API_ORIGIN` estava errada, corrigir a variável e redeployar, porque a variável só vale em builds novos. Confirmar o rewrite pelo smoke da Vercel.
+3. **Configurações:** voltar as referências de `--set-secrets` e as variáveis comuns da revisão anterior, respeitando a matriz da seção 3. Não reutilize referências de versões destruídas (por exemplo, o código de setup). Se a revisão anterior não executa a agenda agendada ou o Scheduler está em `UPDATE_FAILED`, mantenha o job pausado até publicar uma revisão compatível.
+4. **Dados:** rollback de imagem não desfaz migração. Migrações aditivas em geral são compatíveis com a revisão anterior; migração destrutiva ou incidente de esquema/dados exige procedimento manual validado (backup/restauração do Neon) antes de reabrir tráfego, preservando o banco para diagnóstico. Não rode `--migrate-only` de uma revisão anterior sobre um esquema mais novo sem verificar compatibilidade.
+5. **Confirmação:** repetir os dois smokes na fase correspondente (`production` ou `bootstrap`), conferir login e, com a agenda ativa, a próxima execução do Scheduler. Só então liberar novas promoções.
+
 ## 1. Autenticação (Telefone + Senha vs. PIN)
 - O sistema utiliza **telefone + senha** (sem fluxo de PIN e sem JWT); a identidade do admin vem do seed/setup inicial.
 - O cookie de sessão (`fa_auth`) é `HttpOnly`, sem renovação deslizante (`SlidingExpiration = false`), com `SecurePolicy = Always` automático em `Production`.
