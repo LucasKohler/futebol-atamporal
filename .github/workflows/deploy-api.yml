@@ -1,0 +1,182 @@
+name: deploy-api
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/api/**'
+      - 'infra/deploy-api.sh'
+      - '.github/workflows/deploy-api.yml'
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: 'Fase de configuração de produção'
+        type: choice
+        required: true
+        options:
+          - bootstrap
+          - remove-admin-setup
+          - production
+        default: production
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-api-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || vars.DEPLOY_AUTOMATIC == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION || 'us-east1' }}
+      SERVICE_NAME: ${{ vars.CLOUD_RUN_SERVICE }}
+      JOB_NAME: ${{ vars.CLOUD_RUN_MIGRATION_JOB }}
+      ARTIFACT_REPOSITORY: ${{ vars.ARTIFACT_REPOSITORY }}
+      IMAGE_URI: ${{ format('{0}-docker.pkg.dev/{1}/{2}/{3}', vars.GCP_REGION || 'us-east1', vars.GCP_PROJECT_ID, vars.ARTIFACT_REPOSITORY, vars.IMAGE_NAME || 'futebol-api') }}
+      COMMIT_SHA: ${{ github.sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Toolchain .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.x
+
+      - name: Testes da API
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+          DOTNET_NOLOGO: '1'
+        run: |
+          set -euo pipefail
+          dotnet restore apps/api/FutebolAtemporal.slnx
+          dotnet test apps/api/FutebolAtemporal.slnx --no-restore --configuration Release
+
+      - name: Guarda contra run obsoleto
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          remote="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          latest="${remote%%[[:space:]]*}"
+          if [ -z "${latest}" ]; then
+            echo "::error::Não foi possível consultar a main; nenhum artefato será publicado."
+            exit 1
+          fi
+          {
+            echo "LATEST_COMMIT_SHA=${latest}"
+          } >> "${GITHUB_ENV}"
+          {
+            echo "sha=${latest}"
+          } >> "${GITHUB_OUTPUT}"
+          echo "Commit deste run: ${GITHUB_SHA}; cabeça da main: ${latest}."
+
+      - name: Autenticação federada (WIF)
+        uses: google-github-actions/auth@6fc4af4b145ae7821d527454aa9bd537d1f1935f # v2
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+
+      - name: Autenticar o Docker no Artifact Registry
+        run: |
+          set -euo pipefail
+          registry="${REGION}-docker.pkg.dev"
+          gcloud auth print-access-token \
+            | docker login --username oauth2accesstoken --password-stdin "https://${registry}"
+
+      - name: Medir armazenamento do Artifact Registry
+        id: storage
+        env:
+          IMAGE_COMPRESSED_BYTES_ESTIMATE: ${{ vars.IMAGE_COMPRESSED_BYTES_ESTIMATE || '268435456' }}
+          PENDING_CLEANUP_BYTES: '0'
+        run: |
+          set -euo pipefail
+          raw="$(gcloud artifacts docker images list "${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPOSITORY}" --project "${PROJECT_ID}" --format='value(imageSizeBytes)')"
+          repository_bytes="$(awk 'NF { total += $1; seen = 1 } END { if (seen) print total }' <<< "${raw}")"
+          if [ -z "${repository_bytes}" ]; then
+            echo "::error::Não foi possível medir o repositório ${ARTIFACT_REPOSITORY}; nada será construído."
+            exit 1
+          fi
+          {
+            echo "repository_bytes=${repository_bytes}"
+            echo "image_bytes=${IMAGE_COMPRESSED_BYTES_ESTIMATE}"
+            echo "pending_bytes=${PENDING_CLEANUP_BYTES}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Preflight de armazenamento
+        run: bash infra/deploy-api.sh preflight
+        env:
+          ARTIFACT_REPOSITORY_BYTES: ${{ steps.storage.outputs.repository_bytes }}
+          IMAGE_COMPRESSED_BYTES: ${{ steps.storage.outputs.image_bytes }}
+          PENDING_CLEANUP_BYTES: ${{ steps.storage.outputs.pending_bytes }}
+          STORAGE_LIMIT_BYTES: ${{ vars.ARTIFACT_STORAGE_LIMIT_BYTES || '536870912' }}
+
+      - name: Build e envio por digest
+        id: build
+        run: bash infra/deploy-api.sh build
+
+      - name: Migrar e promover
+        run: bash infra/deploy-api.sh release
+        env:
+          PHASE: ${{ inputs.phase || 'production' }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          SECRET_DB_POOLED: ${{ vars.SECRET_DB_POOLED }}
+          SECRET_DB_DIRECT: ${{ vars.SECRET_DB_DIRECT }}
+          SECRET_PFX: ${{ vars.SECRET_PFX }}
+          SECRET_PFX_PASSWORD: ${{ vars.SECRET_PFX_PASSWORD }}
+          SECRET_SETUP_CODE: ${{ vars.SECRET_SETUP_CODE }}
+          SECRET_MERCADOPAGO: ${{ vars.SECRET_MERCADOPAGO }}
+
+      - name: Smoke do Cloud Run
+        id: smoke-cloud-run
+        run: bash infra/deploy-api.sh smoke cloud-run
+        env:
+          CLOUD_RUN_URL: ${{ vars.CLOUD_RUN_URL }}
+          SMOKE_RETRIES: ${{ vars.SMOKE_RETRIES || '5' }}
+          SMOKE_DELAY_SECONDS: ${{ vars.SMOKE_DELAY_SECONDS || '5' }}
+
+      - name: Smoke da Vercel
+        id: smoke-vercel
+        continue-on-error: true
+        run: bash infra/deploy-api.sh smoke vercel
+        env:
+          VERCEL_PRODUCTION_URL: ${{ vars.VERCEL_PRODUCTION_URL }}
+          SMOKE_RETRIES: ${{ vars.SMOKE_RETRIES || '5' }}
+          SMOKE_DELAY_SECONDS: ${{ vars.SMOKE_DELAY_SECONDS || '5' }}
+
+      - name: Resumo da publicação
+        if: always()
+        run: bash infra/deploy-api.sh summary
+        env:
+          PREVIOUS_REVISION: ${{ env.PREVIOUS_REVISION }}
+          CANDIDATE_REVISION: ${{ env.CANDIDATE_REVISION }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          CLOUD_RUN_URL: ${{ vars.CLOUD_RUN_URL }}
+          VERCEL_PRODUCTION_URL: ${{ vars.VERCEL_PRODUCTION_URL }}
+          CLOUD_RUN_SMOKE_RESULT: ${{ steps.smoke-cloud-run.outcome }}
+          VERCEL_SMOKE_RESULT: ${{ steps.smoke-vercel.outcome }}
+
+      - name: Portão da publicação
+        if: always()
+        run: |
+          set -euo pipefail
+          vercel_outcome="${{ steps.smoke-vercel.outcome }}"
+          if [ "${vercel_outcome}" != "success" ]; then
+            echo "::error::Publicação incompleta: outcome=${vercel_outcome} (failure ou skipped) no smoke da Vercel."
+            exit 1
+          fi
