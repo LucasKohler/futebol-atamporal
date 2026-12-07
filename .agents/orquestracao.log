@@ -171,3 +171,4 @@
 2026-12-07 | 6.2 revisão infraestrutura rodada 1 | revisão | falhou | 8 achados, 4 altos; correções delegadas | 1 | ctx_765e60c769fd Gemini | Codex
 2026-12-07 | 6.2 correções de infraestrutura | aceita | ok (actionlint e 70 contratos offline) | - | 1 | ctx_438764b9c06f | Codex
 2026-12-07 | 6.2 correções de API | rejeitada | falhou | dois testes e corrida de limpeza da pendência | 1 | ctx_7e859b548408 | Codex
+2026-12-07 | 6.2 correções de API | aceita | ok (446 testes .NET com PostgreSQL obrigatório) | - | 2 | ctx_7e859b548408 | Codex
