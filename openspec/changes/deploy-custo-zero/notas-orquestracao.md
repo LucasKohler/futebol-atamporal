@@ -1,6 +1,6 @@
 # Notas de orquestração: deploy-custo-zero
 Sessão 1 | Codex | 2026-12-07 | ADE: Orca run_2fed8e10d2ed | branch: LucasKohler/Deploy-Futebol
-Próxima tarefa: validar 4.1 e 5.1 quando entregues e verificar a implementação 1.2.
+Próxima tarefa: verificar 1.2, 4.2 e 5.1 quando entregues.
 
 ## Decisões
 - A proposta é o único change ativo no worktree. Baseline 37d64d1. OpenSpec spec-driven, 0/16, validação estrita aprovada.
@@ -17,7 +17,7 @@ Próxima tarefa: validar 4.1 e 5.1 quando entregues e verificar a implementaçã
 - ctx_ee3c5f250f85: 1.2, implementação do POST e ciclo compartilhado (sched-trigger).
 
 
-- ctx_d23e677bda74: 4.1, contratos do provisionamento (provision-tests).
+
 - ctx_ed2d6146abe7: 5.1, contratos do workflow (deploy-tests).
 
 ## Resultados
@@ -25,3 +25,4 @@ Próxima tarefa: validar 4.1 e 5.1 quando entregues e verificar a implementaçã
 - OpenCode bloqueia shell de orca e dotnet neste projeto. O coordenador executa o gate e registra a conclusão após verificar o commit e a saída final do worker.
 - 1.1 aceita. Commit do worker 32ffb72, gate local com 8 falhas esperadas por ausência do endpoint e 29 casos verdes.
 - 3.2 aceita: dda0bfd, com correção pequena 0147753 para omitir nomes de campos desconhecidos nas exceções. Suite MercadoPago/Pix: 56 casos verdes após a correção.
+- 4.1 aceita: 442c786, bash -n verde e harness offline confirmou a distinção entre NOT_FOUND e PERMISSION_DENIED. Exit 2 esperado pela ausência do script da tarefa 4.2. Os 14 contratos serão executados com o script presente.
