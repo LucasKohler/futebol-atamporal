@@ -18,8 +18,7 @@ bash infra/tests/provision-deploy.contract.test.sh
   e mostra que está íntegro.
 - `3`: o próprio harness/fixture está quebrado.
 
-Com 4.2 implementado, o esperado é **exit 1** enquanto a 4.3 não completa os
-casos de IAM/WIF (duas falhas de propósito); os demais casos passam. Nenhum
+Com 4.2 e 4.3 implementados, o esperado é **exit 0** nos 23 casos. Nenhum
 `gcloud` real é chamado, nenhuma credencial é lida e não há rede: o `PATH` da
 execução começa em `infra/tests/fixtures/provision/bin`, cujo `gcloud` apenas
 registra chamadas e responde a partir dos cenários.
