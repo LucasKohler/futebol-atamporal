@@ -5,8 +5,6 @@ on:
     branches: [main]
     paths:
       - 'apps/api/**'
-      - 'infra/deploy-api.sh'
-      - '.github/workflows/deploy-api.yml'
   workflow_dispatch:
     inputs:
       phase:
@@ -102,20 +100,35 @@ jobs:
       - name: Medir armazenamento do Artifact Registry
         id: storage
         env:
-          # Estimativa conservadora da imagem comprimida: o preflight roda antes
-          # do build/push, então esta folga precisa cobrir a imagem real.
+          # Estimativa conservadora para o preflight que roda antes do build: a
+          # medição exata da imagem comprimida acontece no passo de build, antes
+          # do primeiro push.
           IMAGE_COMPRESSED_BYTES_ESTIMATE: ${{ vars.IMAGE_COMPRESSED_BYTES_ESTIMATE || '268435456' }}
           # A medição do repositório já inclui o que aguarda a limpeza
           # assíncrona; zero aqui evita contar o mesmo artefato duas vezes.
           PENDING_CLEANUP_BYTES: '0'
         run: |
           set -euo pipefail
-          raw="$(gcloud artifacts docker images list "${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPOSITORY}" --project "${PROJECT_ID}" --format='value(imageSizeBytes)')"
-          repository_bytes="$(awk 'NF { total += $1; seen = 1 } END { if (seen) print total }' <<< "${raw}")"
-          if [ -z "${repository_bytes}" ]; then
-            echo "::error::Não foi possível medir o repositório ${ARTIFACT_REPOSITORY}; nada será construído."
+          # Schema do recurso DockerImage do Artifact Registry: cada imagem traz
+          # name e imageSizeBytes (int64 em string). csv[no-heading] devolve uma
+          # linha por imagem, então lista vazia é repositório novo com zero bytes.
+          if ! rows="$(gcloud artifacts docker images list "${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPOSITORY}" --project "${PROJECT_ID}" --format='csv[no-heading](name,imageSizeBytes)')"; then
+            echo "::error::Falha ao listar as imagens de ${ARTIFACT_REPOSITORY}; nada será construído."
             exit 1
           fi
+          repository_bytes=0
+          while IFS=',' read -r image size; do
+            if [ -z "${image}" ]; then
+              continue
+            fi
+            case "${size}" in
+              '' | *[!0-9]*)
+                echo "::error::A imagem ${image} não informou imageSizeBytes; nada será construído."
+                exit 1
+                ;;
+            esac
+            repository_bytes=$((repository_bytes + size))
+          done <<< "${rows}"
           {
             echo "repository_bytes=${repository_bytes}"
             echo "image_bytes=${IMAGE_COMPRESSED_BYTES_ESTIMATE}"
@@ -133,6 +146,10 @@ jobs:
       - name: Build e envio por digest
         id: build
         run: bash infra/deploy-api.sh build
+        env:
+          ARTIFACT_REPOSITORY_BYTES: ${{ steps.storage.outputs.repository_bytes }}
+          PENDING_CLEANUP_BYTES: ${{ steps.storage.outputs.pending_bytes }}
+          STORAGE_LIMIT_BYTES: ${{ vars.ARTIFACT_STORAGE_LIMIT_BYTES || '536870912' }}
 
       - name: Migrar e promover
         run: bash infra/deploy-api.sh release
