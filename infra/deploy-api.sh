@@ -491,7 +491,7 @@ health_excerpt() {
     return 0
   fi
   local text
-  text="$(tr -d '\r' < "${SMOKE_BODY}" | sed -n '1p')"
+  text="$(tr -d '\r' < "${SMOKE_BODY}")"
   if [ -z "${text}" ]; then
     printf '(corpo vazio)'
     return 0
@@ -585,9 +585,9 @@ smoke_destination() {
       status="000"
       log "Smoke ${label}: tentativa ${attempt}/${total} sem resposta de ${url} em até ${max_time}s."
     elif [ "${status}" = "200" ]; then
-      health="$(tr -d '\r' < "${SMOKE_BODY}" | sed -n '1p')"
+      health="$(tr -d '\r' < "${SMOKE_BODY}")"
       case "${health}" in
-        Healthy*)
+        Healthy)
           log "Smoke ${label}: HTTP 200 com corpo Healthy em ${url} (tentativa ${attempt}/${total})."
           return 0
           ;;
