@@ -167,3 +167,7 @@
 2026-12-07 | 2.3 integração Scheduler | aceita | ok (dotnet test .slnx, 430 verdes com PostgreSQL obrigatório) | - | 2 | ctx_bc8bdd7b2250 | Codex
 2026-12-07 | 6.1 finais de linha das claims WIF | assumida | ok (17 contratos de provisionamento) | correção pequena | 1 | - | Codex
 2026-12-07 | 6.1 guia de deploy | aceita | ok (build web e manifesto, 17 contratos de provisionamento, 37 de deploy) | - | 1 | ctx_2158cd66def3 | Codex
+2026-12-07 | 6.2 revisão API rodada 1 | revisão | falhou | 7 achados, 2 altos; correções delegadas | 1 | ctx_9f74272a3495 Gemini | Codex
+2026-12-07 | 6.2 revisão infraestrutura rodada 1 | revisão | falhou | 8 achados, 4 altos; correções delegadas | 1 | ctx_765e60c769fd Gemini | Codex
+2026-12-07 | 6.2 correções de infraestrutura | aceita | ok (actionlint e 70 contratos offline) | - | 1 | ctx_438764b9c06f | Codex
+2026-12-07 | 6.2 correções de API | rejeitada | falhou | dois testes e corrida de limpeza da pendência | 1 | ctx_7e859b548408 | Codex
