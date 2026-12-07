@@ -48,3 +48,4 @@ Próxima tarefa: concluir guia 6.1 e validar o change inteiro em 6.2.
 - 6.1 em execução no dispatch ctx_2158cd66def3, DeepSeek com esforço max.
 - 6.1 aceita: guia 46f8917, validações de rewrite e provisionamento com 17/17. Correção de fixture 9a7109f fixa LF em arquivos .claims, sem alterar o contrato WIF.
 - 6.2 em execução. Revisão Gemini iniciada sobre 37d64d1...9a7109f, API ctx_9f74272a3495 e infraestrutura ctx_765e60c769fd, somente leitura.
+- Gates locais de 6.2 em 9a7109f (web terminou em 0938884, que só registra acompanhamento): 430 testes .NET com PostgreSQL obrigatório, lint/typecheck/build e 733 testes da web, rewrites confirmados no manifesto, actionlint, 17 contratos de provisionamento, 37 de deploy, OpenSpec strict. Revisão Gemini dessa mesma árvore de código ainda pendente.
