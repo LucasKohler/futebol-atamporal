@@ -111,6 +111,7 @@ public static class DependencyInjection
         services.AddScoped<Application.Matches.IMatchService, MatchService>();
         services.AddScoped<Application.Matches.IRegistrationService, RegistrationService>();
         services.AddScoped<Application.Matches.IRegistrationScheduleService, RegistrationScheduleService>();
+        services.AddScoped<IRegistrationScheduleProjection, RegistrationScheduleProjection>();
         services.AddScoped<RegistrationScheduleCycle>();
         services.AddHostedService<RegistrationScheduleWorker>();
         services.AddScoped<Application.Memberships.IMembershipService, MembershipService>();
