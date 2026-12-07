@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # provision-deploy.sh — provisionamento idempotente da API no GCP (custo zero).
 #
-# Escopo desta entrega (tarefa 4.2): cria ou reconcilia o Artifact Registry
-# regional com política de duas versões, o serviço Cloud Run de bootstrap, o
-# Cloud Run Job de migração de bootstrap e o Cloud Scheduler. A política do
-# Artifact Registry é aplicada com `gcloud artifacts repositories
-# set-cleanup-policies` (JSON efetivo, sem recriar nem atualizar o restante do
-# repositório). O job do Scheduler é criado habilitado, como a CLI documentada
-# exige, e pausado logo em seguida com `gcloud scheduler jobs pause`; se a
-# pausa falhar, a próxima execução a conclui desde que o job ainda use o cron
-# placeholder. Os vínculos IAM por segredo, o papel customizado do Scheduler e
-# a configuração WIF pertencem à tarefa 4.3 e entram em ensure_iam_bootstrap,
-# antes do serviço.
+# Escopo desta entrega (tarefas 4.2 e 4.3): cria ou reconcilia o Artifact
+# Registry regional com política de duas versões, o serviço Cloud Run de
+# bootstrap, o Cloud Run Job de migração de bootstrap, o Cloud Scheduler, os
+# bindings IAM por segredo/identidade, o papel customizado do Scheduler e o
+# provedor de Workload Identity Federation restrito ao workflow de produção na
+# `main`. A política do Artifact Registry é aplicada com `gcloud artifacts
+# repositories set-cleanup-policies` (JSON efetivo, sem recriar nem atualizar o
+# restante do repositório). O job do Scheduler é criado habilitado, como a CLI
+# documentada exige, e pausado logo em seguida com `gcloud scheduler jobs
+# pause`; se a pausa falhar, a próxima execução a conclui desde que o job ainda
+# use o cron placeholder. O IAM entra em ensure_iam_bootstrap, antes do
+# serviço: a primeira revisão do Cloud Run resolve --set-secrets na
+# inicialização e precisa do secretAccessor do runtime.
 #
 # Execução manual por Lucas (passo M3), no Cloud Shell autenticado. O script
 # recebe apenas parâmetros públicos: nomes, regiões, identidades, versões e
@@ -56,7 +58,7 @@
 # não criar revisão nem mover o tráfego LATEST; a política do Artifact
 # Registry é reaplicada e a pausa pendente do bootstrap é concluída.
 #
-# Validador offline (tarefa 4.1):
+# Validador offline (tarefas 4.1-4.3):
 #   bash infra/tests/provision-deploy.contract.test.sh
 
 set -euo pipefail
@@ -66,6 +68,18 @@ set -euo pipefail
 # dia da semana *) após cada salvamento/execução válida. O placeholder também
 # identifica a pausa pendente do bootstrap em uma reexecução.
 SCHEDULER_PLACEHOLDER_SCHEDULE="0 0 1 1 *"
+
+# Papel customizado do Scheduler: consulta de estado, atualização do cron,
+# pausa e retomada. Criação, exclusão e acesso à configuração completa do job
+# continuam reservados ao operador.
+SCHEDULER_ROLE_PERMISSIONS="cloudscheduler.jobs.get,cloudscheduler.jobs.update,cloudscheduler.jobs.pause,cloudscheduler.jobs.resume"
+
+# WIF restrita ao workflow de produção na `main`. O issuer é o do GitHub
+# Actions e a condição usa os claims numéricos do proprietário e do
+# repositório, além da ref e do workflow_ref exatos.
+WIF_ISSUER="https://token.actions.githubusercontent.com"
+WIF_WORKFLOW_PATH=".github/workflows/deploy-api.yml"
+WIF_WORKFLOW_REF=""
 
 # Política efetiva do Artifact Registry: mantém as duas versões mais recentes
 # de cada pacote e remove as demais, qualquer que seja o estado da tag. O
@@ -118,6 +132,7 @@ SECRET_SCHEDULER=""
 SECRET_ADMIN_SETUP=""
 SECRET_MERCADOPAGO=""
 
+PROJECT_NUMBER=""
 SERVICE_URL_VALUE=""
 SERVICE_ENV_VARS=""
 SERVICE_SECRET_BINDINGS=""
@@ -164,6 +179,9 @@ Flags opcionais:
   --help                             mostra esta ajuda e não chama o gcloud
 
 Observações:
+  - Requer as APIs Cloud Run, Artifact Registry, Secret Manager, Cloud
+    Scheduler, IAM, IAM Service Account Credentials e Security Token Service
+    habilitadas no projeto (passo M1). O script não habilita APIs.
   - O script não lê valores de segredo; use apenas referências nome:versão.
   - Na criação, o serviço usa ingress interno, limites service-level (--min=0,
     --max=2), limites de revisão (--min-instances=0, --max-instances=2) e
@@ -178,8 +196,15 @@ Observações:
   - O Scheduler usa UTC, retry de até 600s e não recebe cabeçalho; é criado
     habilitado e pausado em seguida. Configure X-Registration-Schedule-Secret
     manualmente no Console antes de habilitar a agenda.
+  - IAM: o runtime lê apenas os segredos do serviço e recebe o papel
+    customizado do Scheduler; o Job lê somente o Direct; o deploy escreve no
+    repositório, atualiza/executa Cloud Run existente e atua nas duas contas
+    de runtime. O WIF aceita somente o workflow de deploy-api.yml na main,
+    pelos IDs numéricos do proprietário e do repositório.
   - Reexecutar preserva imagem ativa, tráfego e um job operado; conclui a
-    pausa apenas quando o job ainda usa o cron placeholder do bootstrap.'
+    pausa apenas quando o job ainda usa o cron placeholder do bootstrap.
+  - Saída de verificação: somente nomes, estados e a URL pública do serviço;
+    nenhum valor de segredo, cabeçalho ou definição completa de job.'
 }
 
 die() {
@@ -261,8 +286,10 @@ validate_secret_ref() {
   local flag="$1"
   local ref="$2"
   [[ "$ref" == *:* ]] || die "${flag} deve usar o formato nome:versão"
+  [[ "$ref" != *:*:* ]] || die "${flag} deve conter um único separador ':'"
   [[ -n "${ref%%:*}" ]] || die "${flag}: nome do segredo vazio"
   [[ -n "${ref##*:}" ]] || die "${flag}: versão vazia"
+  [[ "${ref##*:}" =~ ^[0-9]+$ ]] || die "${flag}: versão deve ser numérica"
 }
 
 validate_args() {
@@ -309,6 +336,16 @@ validate_args() {
     die "--github-owner-id deve ser numérico"
   [[ "$GITHUB_REPOSITORY_ID" =~ ^[0-9]+$ ]] ||
     die "--github-repository-id deve ser numérico"
+  [[ "$SCHEDULER_ROLE" =~ ^[A-Za-z][A-Za-z0-9._-]{2,63}$ ]] ||
+    die "--scheduler-role deve ser um ID de papel customizado válido"
+
+  if [[ "$RUNTIME_SA" == "$MIGRATION_SA" ]] ||
+      [[ "$RUNTIME_SA" == "$DEPLOY_SA" ]] ||
+      [[ "$MIGRATION_SA" == "$DEPLOY_SA" ]]; then
+    die "as identidades de runtime, migração e deploy precisam ser distintas"
+  fi
+
+  WIF_WORKFLOW_REF="${GITHUB_OWNER}/${GITHUB_REPOSITORY}/${WIF_WORKFLOW_PATH}@refs/heads/main"
 }
 
 build_service_config() {
@@ -371,6 +408,277 @@ first_line() {
   value="${value%%$'\n'*}"
   value="${value%$'\r'}"
   printf '%s' "$value"
+}
+
+# Executa uma mutação e aborta com diagnóstico classificado em caso de falha.
+mutate_or_die() {
+  local label="$1"
+  shift
+
+  if gcloud_capture "$@"; then
+    return 0
+  fi
+
+  case "$LAST_ERR" in
+    *PERMISSION_DENIED*|*permission*|*Permission*|*403*)
+      die "acesso negado (PERMISSION_DENIED) ao ${label}; confirme as permissões do operador e tente novamente"
+      ;;
+    *)
+      die "falha ao ${label}: ${LAST_ERR:-sem detalhes do gcloud}"
+      ;;
+  esac
+}
+
+# Lê o número do projeto, usado no principalSet do WIF.
+read_project_number() {
+  if ! gcloud_capture gcloud projects describe "$PROJECT" \
+      --format='value(projectNumber)'; then
+    case "$LAST_ERR" in
+      *PERMISSION_DENIED*|*permission*|*Permission*|*403*)
+        die "acesso negado (PERMISSION_DENIED) ao consultar o projeto ${PROJECT}"
+        ;;
+      *)
+        die "falha ao consultar o projeto ${PROJECT}: ${LAST_ERR:-sem detalhes do gcloud}"
+        ;;
+    esac
+  fi
+
+  PROJECT_NUMBER="$(first_line "$LAST_OUT")"
+  [[ "$PROJECT_NUMBER" =~ ^[0-9]+$ ]] ||
+    die "o projeto ${PROJECT} não retornou um projectNumber numérico"
+}
+
+bind_project_role() {
+  local member="$1"
+  local role="$2"
+  local label="$3"
+
+  mutate_or_die "$label" \
+    gcloud projects add-iam-policy-binding "$PROJECT" \
+      --member="serviceAccount:${member}" \
+      --role="$role" \
+      --condition=None \
+      --quiet
+}
+
+bind_secret_accessor() {
+  local ref="$1"
+  local member="$2"
+  local label="$3"
+  local secret="${ref%:*}"
+
+  mutate_or_die "${label} (${secret})" \
+    gcloud secrets add-iam-policy-binding "$secret" \
+      --project="$PROJECT" \
+      --member="serviceAccount:${member}" \
+      --role="roles/secretmanager.secretAccessor" \
+      --condition=None \
+      --quiet
+}
+
+ensure_scheduler_role() {
+  local label="papel customizado do Scheduler '${SCHEDULER_ROLE}'"
+
+  if describe_or_absent "$label" \
+      gcloud iam roles describe "$SCHEDULER_ROLE" \
+        --project="$PROJECT" \
+        --format='value(name)'; then
+    info "IAM: atualizando permissões do papel ${SCHEDULER_ROLE}."
+    mutate_or_die "atualizar ${label}" \
+      gcloud iam roles update "$SCHEDULER_ROLE" \
+        --project="$PROJECT" \
+        --permissions="$SCHEDULER_ROLE_PERMISSIONS" \
+        --quiet
+    return 0
+  fi
+
+  info "IAM: criando o papel ${SCHEDULER_ROLE} (get/update/pause/resume)."
+  if gcloud_capture gcloud iam roles create "$SCHEDULER_ROLE" \
+      --project="$PROJECT" \
+      --title="Futebol Atemporal Scheduler Operator" \
+      --description="Consulta estado, atualiza cron, pausa e retoma jobs do Scheduler; sem criar ou excluir jobs." \
+      --permissions="$SCHEDULER_ROLE_PERMISSIONS" \
+      --quiet; then
+    return 0
+  fi
+
+  case "$LAST_ERR" in
+    *ALREADY_EXISTS*)
+      info "IAM: papel ${SCHEDULER_ROLE} já existe; atualizando permissões."
+      mutate_or_die "atualizar ${label}" \
+        gcloud iam roles update "$SCHEDULER_ROLE" \
+          --project="$PROJECT" \
+          --permissions="$SCHEDULER_ROLE_PERMISSIONS" \
+          --quiet
+      ;;
+    *PERMISSION_DENIED*|*permission*|*Permission*|*403*)
+      die "acesso negado (PERMISSION_DENIED) ao criar ${label}; confirme as permissões do operador e tente novamente"
+      ;;
+    *)
+      die "falha ao criar ${label}: ${LAST_ERR:-sem detalhes do gcloud}"
+      ;;
+  esac
+}
+
+ensure_secret_bindings() {
+  bind_secret_accessor "$SECRET_POOLED" "$RUNTIME_SA" \
+    "permitir que o runtime leia o Neon Pooled"
+  bind_secret_accessor "$SECRET_PFX" "$RUNTIME_SA" \
+    "permitir que o runtime leia o PFX"
+  bind_secret_accessor "$SECRET_PFX_PASSWORD" "$RUNTIME_SA" \
+    "permitir que o runtime leia a senha do PFX"
+  bind_secret_accessor "$SECRET_SCHEDULER" "$RUNTIME_SA" \
+    "permitir que o runtime leia o segredo do gatilho"
+  bind_secret_accessor "$SECRET_ADMIN_SETUP" "$RUNTIME_SA" \
+    "permitir que o runtime leia o código de setup"
+
+  if [[ -n "$SECRET_MERCADOPAGO" ]]; then
+    bind_secret_accessor "$SECRET_MERCADOPAGO" "$RUNTIME_SA" \
+      "permitir que o runtime leia o JSON do Mercado Pago"
+  fi
+
+  bind_secret_accessor "$SECRET_DIRECT" "$MIGRATION_SA" \
+    "permitir que o Job leia somente o Neon Direct"
+}
+
+ensure_deploy_access() {
+  mutate_or_die "conceder escrita no repositório à identidade de deploy" \
+    gcloud artifacts repositories add-iam-policy-binding "$REPOSITORY" \
+      --project="$PROJECT" \
+      --location="$REGION" \
+      --member="serviceAccount:${DEPLOY_SA}" \
+      --role="roles/artifactregistry.writer" \
+      --condition=None \
+      --quiet
+
+  bind_project_role "$DEPLOY_SA" "roles/run.developer" \
+    "conceder atualização/execução de Cloud Run existente à identidade de deploy"
+
+  mutate_or_die "permitir que o deploy atue como a identidade do serviço" \
+    gcloud iam service-accounts add-iam-policy-binding "$RUNTIME_SA" \
+      --project="$PROJECT" \
+      --member="serviceAccount:${DEPLOY_SA}" \
+      --role="roles/iam.serviceAccountUser" \
+      --condition=None \
+      --quiet
+
+  mutate_or_die "permitir que o deploy atue como a identidade do Job" \
+    gcloud iam service-accounts add-iam-policy-binding "$MIGRATION_SA" \
+      --project="$PROJECT" \
+      --member="serviceAccount:${DEPLOY_SA}" \
+      --role="roles/iam.serviceAccountUser" \
+      --condition=None \
+      --quiet
+}
+
+ensure_wif_pool() {
+  local label="Workload Identity Pool '${WIF_POOL}'"
+
+  if describe_or_absent "$label" \
+      gcloud iam workload-identity-pools describe "$WIF_POOL" \
+        --project="$PROJECT" \
+        --location=global \
+        --format='value(name)'; then
+    info "WIF: pool ${WIF_POOL} já existe; definição preservada."
+    return 0
+  fi
+
+  info "WIF: criando o pool ${WIF_POOL} (global)."
+  if gcloud_capture gcloud iam workload-identity-pools create "$WIF_POOL" \
+      --project="$PROJECT" \
+      --location=global \
+      --display-name="GitHub Actions" \
+      --description="Federacao OIDC do GitHub Actions para o deploy da API" \
+      --quiet; then
+    return 0
+  fi
+
+  case "$LAST_ERR" in
+    *ALREADY_EXISTS*)
+      info "WIF: pool ${WIF_POOL} criado por outra execução; preservado."
+      ;;
+    *PERMISSION_DENIED*|*permission*|*Permission*|*403*)
+      die "acesso negado (PERMISSION_DENIED) ao criar ${label}; confirme as permissões do operador e tente novamente"
+      ;;
+    *)
+      die "falha ao criar ${label}: ${LAST_ERR:-sem detalhes do gcloud}"
+      ;;
+  esac
+}
+
+ensure_wif_provider() {
+  local label="Workload Identity Provider '${WIF_PROVIDER}'"
+  local mapping condition
+
+  mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id,attribute.repository_owner_id=assertion.repository_owner_id,attribute.ref=assertion.ref,attribute.workflow_ref=assertion.workflow_ref"
+  condition="assertion.repository_owner_id == \"${GITHUB_OWNER_ID}\" && assertion.repository_id == \"${GITHUB_REPOSITORY_ID}\" && assertion.ref == \"refs/heads/main\" && assertion.workflow_ref == \"${WIF_WORKFLOW_REF}\""
+
+  if describe_or_absent "$label" \
+      gcloud iam workload-identity-pools providers describe "$WIF_PROVIDER" \
+        --project="$PROJECT" \
+        --location=global \
+        --workload-identity-pool="$WIF_POOL" \
+        --format='value(name)'; then
+    info "WIF: atualizando a condição do provider ${WIF_PROVIDER}."
+    mutate_or_die "atualizar ${label}" \
+      gcloud iam workload-identity-pools providers update-oidc "$WIF_PROVIDER" \
+        --project="$PROJECT" \
+        --location=global \
+        --workload-identity-pool="$WIF_POOL" \
+        --issuer="$WIF_ISSUER" \
+        --attribute-mapping="$mapping" \
+        --attribute-condition="$condition" \
+        --quiet
+    return 0
+  fi
+
+  info "WIF: criando o provider OIDC ${WIF_PROVIDER} restrito ao deploy-api.yml na main."
+  if gcloud_capture gcloud iam workload-identity-pools providers create-oidc "$WIF_PROVIDER" \
+      --project="$PROJECT" \
+      --location=global \
+      --workload-identity-pool="$WIF_POOL" \
+      --display-name="GitHub Actions deploy-api" \
+      --description="Somente o workflow deploy-api.yml na main do repositorio configurado" \
+      --issuer="$WIF_ISSUER" \
+      --attribute-mapping="$mapping" \
+      --attribute-condition="$condition" \
+      --quiet; then
+    return 0
+  fi
+
+  case "$LAST_ERR" in
+    *ALREADY_EXISTS*)
+      info "WIF: provider ${WIF_PROVIDER} já existe; atualizando a condição."
+      mutate_or_die "atualizar ${label}" \
+        gcloud iam workload-identity-pools providers update-oidc "$WIF_PROVIDER" \
+          --project="$PROJECT" \
+          --location=global \
+          --workload-identity-pool="$WIF_POOL" \
+          --issuer="$WIF_ISSUER" \
+          --attribute-mapping="$mapping" \
+          --attribute-condition="$condition" \
+          --quiet
+      ;;
+    *PERMISSION_DENIED*|*permission*|*Permission*|*403*)
+      die "acesso negado (PERMISSION_DENIED) ao criar ${label}; confirme as permissões do operador e tente novamente"
+      ;;
+    *)
+      die "falha ao criar ${label}: ${LAST_ERR:-sem detalhes do gcloud}"
+      ;;
+  esac
+}
+
+ensure_wif_binding() {
+  local principal
+  principal="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${WIF_POOL}/attribute.repository_id/${GITHUB_REPOSITORY_ID}"
+
+  mutate_or_die "permitir que somente o repositório ${GITHUB_REPOSITORY_ID} federe como ${DEPLOY_SA}" \
+    gcloud iam service-accounts add-iam-policy-binding "$DEPLOY_SA" \
+      --project="$PROJECT" \
+      --member="$principal" \
+      --role="roles/iam.workloadIdentityUser" \
+      --condition=None \
+      --quiet
 }
 
 check_scheduler() {
@@ -438,13 +746,23 @@ reconcile_repository() {
 }
 
 ensure_iam_bootstrap() {
-  # Tarefa 4.3: preencher com os bindings IAM (deploy -> runtime/migração,
-  # secretAccessor do runtime e do Job, papel customizado do Scheduler e WIF).
-  # Precisa rodar antes de reconcile_service: a primeira revisão do Cloud Run
-  # resolve --set-secrets na inicialização; sem o secretAccessor do runtime a
-  # revisão não fica pronta e o deploy falha. Nesta entrega (4.2) a função é
-  # intencionalmente vazia.
-  :
+  # Matriz de identidades: deploy -> repositório/Cloud Run/actAs; runtime ->
+  # segredos do serviço + papel do Scheduler; Job -> somente Direct; WIF
+  # restrita ao workflow de produção na main. Precisa rodar antes de
+  # reconcile_service: a primeira revisão do Cloud Run resolve --set-secrets
+  # na inicialização; sem o secretAccessor do runtime a revisão não fica
+  # pronta e o deploy falha.
+  info "IAM: aplicando bindings de segredo, runtime/deploy, Scheduler e WIF."
+
+  read_project_number
+  ensure_scheduler_role
+  bind_project_role "$RUNTIME_SA" "projects/${PROJECT}/roles/${SCHEDULER_ROLE}" \
+    "conceder o papel customizado do Scheduler à identidade do serviço"
+  ensure_secret_bindings
+  ensure_deploy_access
+  ensure_wif_pool
+  ensure_wif_provider
+  ensure_wif_binding
 }
 
 reconcile_service() {
@@ -587,6 +905,7 @@ print_summary() {
   info "Cloud Run: ${SERVICE}"
   info "Cloud Run Job: ${MIGRATION_JOB} (sem execução)"
   info "Cloud Scheduler: ${SCHEDULER_JOB} (${scheduler_status}; cabeçalho manual)"
+  info "IAM: runtime lê segredos do serviço e opera o Scheduler; Job lê só Direct; deploy federado por WIF (main + deploy-api.yml)"
   info "URL do serviço: ${SERVICE_URL_VALUE}"
 }
 

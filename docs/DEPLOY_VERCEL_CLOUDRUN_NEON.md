@@ -30,6 +30,83 @@ Com escala a zero, o `RegistrationScheduleWorker` só roda quando há uma instâ
 
 Para o aviso sair no horário, crie um job no Cloud Scheduler (ou um cron do GitHub Actions) que chame `GET /health/ready` **apenas no horário de abertura** da lista (por exemplo, um disparo por semana). A chamada sobe uma instância, e o worker roda o primeiro ciclo ao iniciar. Como na cobrança por requisição a CPU é reduzida depois da resposta, o ciclo pode não terminar nessa chamada; se o aviso continuar atrasando, a correção é um endpoint protegido que execute o ciclo dentro da requisição (pendência de código, item 6 da seção 5).
 
+## 0.1 Provisionamento idempotente (IAM, WIF e Scheduler)
+
+O provisionamento da API é feito por `infra/provision-deploy.sh`, executado por Lucas no Cloud Shell autenticado (passo M3). O script cria ou reconcilia o Artifact Registry e a política de duas versões, o serviço e o Job de bootstrap, o Cloud Scheduler pausado, os bindings IAM e o provedor de Workload Identity Federation (WIF). Ele recebe apenas parâmetros públicos — nomes, regiões, identidades, versões e IDs numéricos — e nunca lê, grava ou imprime valores de segredo ou o cabeçalho do Scheduler.
+
+### APIs necessárias
+
+Habilite no projeto antes de executar (M1, **APIs & Services → Library**); o script não habilita APIs e falha com diagnóstico se alguma estiver desligada:
+
+- Cloud Run (`run.googleapis.com`)
+- Artifact Registry (`artifactregistry.googleapis.com`)
+- Secret Manager (`secretmanager.googleapis.com`)
+- Cloud Scheduler (`cloudscheduler.googleapis.com`)
+- Identity and Access Management (`iam.googleapis.com`)
+- IAM Service Account Credentials (`iamcredentials.googleapis.com`)
+- Security Token Service (`sts.googleapis.com`)
+
+### Identidades e matriz conta → recurso → permissão
+
+As três service accounts são distintas e criadas por Lucas. O script aplica exatamente esta matriz:
+
+| Identidade | Papel | Recurso | Uso |
+| --- | --- | --- | --- |
+| deploy | `roles/artifactregistry.writer` | repositório Docker | enviar imagens |
+| deploy | `roles/run.developer` | projeto | atualizar e executar serviço/Job existentes |
+| deploy | `roles/iam.serviceAccountUser` | service account do runtime | atuar como o runtime na revisão |
+| deploy | `roles/iam.serviceAccountUser` | service account do Job | atuar como o Job na migração |
+| deploy | `roles/iam.workloadIdentityUser` | própria service account de deploy, por `principalSet` do `repository_id` | autenticar por WIF |
+| runtime | papel customizado `<scheduler-role>` | projeto | `cloudscheduler.jobs.get/update/pause/resume` |
+| runtime | `roles/secretmanager.secretAccessor` | segredos Pooled, PFX, senha do PFX, gatilho do Scheduler e `AdminSetupCode`; Mercado Pago quando configurado | ler só os segredos do serviço |
+| Job | `roles/secretmanager.secretAccessor` | segredo Direct | ler só a conexão de migração |
+
+O papel customizado do Scheduler tem exatamente quatro permissões: `cloudscheduler.jobs.get`, `cloudscheduler.jobs.update`, `cloudscheduler.jobs.pause` e `cloudscheduler.jobs.resume`. Criar, excluir e ler a configuração completa do job continuam reservados ao operador. O Job não recebe o papel do Scheduler nem a conexão Pooled; o runtime não recebe a conexão Direct nem escrita no Artifact Registry; a identidade de deploy não lê segredos.
+
+O provider WIF aceita um único caminho: o workflow `.github/workflows/deploy-api.yml` na `main` do repositório configurado. A condição usa igualdades, sem `OR`, sobre `repository_owner_id` e `repository_id` numéricos, `ref = refs/heads/main` e `workflow_ref` exato (`<owner>/<repo>/.github/workflows/deploy-api.yml@refs/heads/main`); o binding da service account de deploy usa `principalSet` com `attribute.repository_id`. Tokens de outra branch, de pull request, de outro workflow, de outro dono ou de outro repositório são recusados mesmo com nomes iguais.
+
+### Comando parametrizado
+
+Substitua os valores públicos; referências de segredo usam `nome:versão` e nenhum valor é passado ao script:
+
+```bash
+bash infra/provision-deploy.sh \
+  --project <projeto> \
+  --region us-east1 \
+  --repository <repositório> \
+  --service <serviço> \
+  --migration-job <job-de-migração> \
+  --scheduler-job <job-do-scheduler> \
+  --scheduler-role <papel-customizado> \
+  --runtime-service-account <runtime>@<projeto>.iam.gserviceaccount.com \
+  --migration-service-account <migração>@<projeto>.iam.gserviceaccount.com \
+  --deploy-service-account <deploy>@<projeto>.iam.gserviceaccount.com \
+  --service-image us-east1-docker.pkg.dev/<projeto>/<repositório>/bootstrap-api@sha256:<digest> \
+  --migration-image us-east1-docker.pkg.dev/<projeto>/<repositório>/bootstrap-migrate@sha256:<digest> \
+  --github-owner <owner> \
+  --github-owner-id <id-numérico-do-owner> \
+  --github-repository <repositório-github> \
+  --github-repository-id <id-numérico-do-repositório> \
+  --wif-pool <pool> \
+  --wif-provider <provider> \
+  --secret-pooled <segredo-pooled>:<versão> \
+  --secret-direct <segredo-direct>:<versão> \
+  --secret-pfx <segredo-pfx>:<versão> \
+  --secret-pfx-password <segredo-senha-pfx>:<versão> \
+  --secret-scheduler <segredo-gatilho>:<versão> \
+  --secret-admin-setup <segredo-setup>:<versão>
+```
+
+`--secret-mercadopago <segredo>:<versão>` é opcional e, quando presente, entra apenas no serviço. `--help` lista a interface e não chama o `gcloud`. A reexecução com os mesmos parâmetros é idempotente: não recria o que existe, preserva imagem ativa, tráfego, cron, estado e cabeçalho do Scheduler, e reaplica apenas os limites service-level do Cloud Run e a política de duas versões. A primeira execução cria o Scheduler habilitado com um cron placeholder e o pausa em seguida; configure `X-Registration-Schedule-Secret` manualmente no Console antes de habilitar a agenda.
+
+### Saídas seguras e validação
+
+A saída de verificação mostra apenas projeto, região, nomes dos recursos, estado do Scheduler, resumo do IAM e a URL pública do serviço. Ela não contém valores de segredo, o cabeçalho do Scheduler nem a definição completa do job: as leituras usam `--format=value(...)` com campos mínimos. Para conferir sem expor conteúdo, use listagens de metadados, como `gcloud secrets versions list <nome> --format='value(name,state)'`; nunca `gcloud secrets versions access`.
+
+O validador offline é `bash infra/tests/provision-deploy.contract.test.sh`. Ele usa um `gcloud` simulado, não acessa rede, credenciais ou valores reais, e cobre a interface, os recursos, a reexecução, a distinção entre ausente e acesso negado, a matriz de IAM, as claims autorizadas/recusadas do WIF e a ausência de dados sensíveis na saída.
+
+Referências oficiais: [WIF para pipelines de deploy](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines) e [controle de acesso do Cloud Scheduler](https://docs.cloud.google.com/scheduler/docs/access-control).
+
 ## 1. Autenticação (Telefone + Senha vs. PIN)
 - O sistema utiliza **telefone + senha** (sem fluxo de PIN e sem JWT); a identidade do admin vem do seed/setup inicial.
 - O cookie de sessão (`fa_auth`) é `HttpOnly`, sem renovação deslizante (`SlidingExpiration = false`), com `SecurePolicy = Always` automático em `Production`.
