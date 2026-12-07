@@ -45,3 +45,6 @@ Próxima tarefa: concluir guia 6.1 e validar o change inteiro em 6.2.
 - 2.3: Orca alertou timeout do provedor OpenCode. Worktree limpo e dispatch vivo ao verificar; mantido em execução para a retentativa automática.
 - 2.3 (83a1146/17e8fe9): corrigidos dois usings locais para rodar o gate. Passaram 156 testes com PostgreSQL obrigatório, actionlint e 37/37 contratos de deploy. Solicitada correção da ordem commit/PATCH, caminho desabilitado e máscaras de retorno.
 - 2.3 aceita: e653024 confirma configuração antes da reconciliação serializada e limita campos das respostas. A suíte .NET completa passou 430/430 com PostgreSQL 17 descartável obrigatório.
+- 6.1 em execução no dispatch ctx_2158cd66def3, DeepSeek com esforço max.
+- 6.1 aceita: guia 46f8917, validações de rewrite e provisionamento com 17/17. Correção de fixture 9a7109f fixa LF em arquivos .claims, sem alterar o contrato WIF.
+- 6.2 em execução. Revisão Gemini iniciada sobre 37d64d1...9a7109f, API ctx_9f74272a3495 e infraestrutura ctx_765e60c769fd, somente leitura.
