@@ -163,35 +163,50 @@ limite, antes de qualquer build/push.
 | `SECRET_DB_POOLED` | referência `.../versions/N` do Neon Pooled |
 | `SECRET_DB_DIRECT` | referência do Neon Direct |
 | `SECRET_PFX`, `SECRET_PFX_PASSWORD` | referências do certificado e senha |
+| `SECRET_SCHEDULER` | referência do segredo do gatilho do Scheduler (todas as fases) |
 | `SECRET_SETUP_CODE` | opcional; só usado em `bootstrap` |
 | `SECRET_MERCADOPAGO` | opcional; só em `production` |
+| `SEED_ADMIN_PHONE` | configuração operacional; não é segredo nem aparece em log |
 
 Sequência obrigatória:
 
 1. Valida `PHASE`; fase inválida falha com `INVALID_PHASE` sem chamar nada.
 2. Compara `COMMIT_SHA` com `LATEST_COMMIT_SHA`; diferente falha com `STALE_RUN`
    sem chamar nada.
-3. Captura a revisão anterior com `gcloud run services describe`.
+3. Captura a revisão anterior com `gcloud run services describe` e grava
+   `PREVIOUS_REVISION` antes de qualquer mudança.
 4. Atualiza o Job com a imagem `IMAGE_URI@IMAGE_DIGEST`, `--args=--migrate-only`,
-   uma tarefa e somente o segredo Direct (`ConnectionStrings__Default`).
+   uma tarefa, sem retentativa automática, somente o segredo Direct
+   (`ConnectionStrings__Default`) e `Seed__AdminPhone` como env comum.
 5. Executa `gcloud run jobs execute ... --wait`. Falha do Job => `MIGRATION_FAILED`
    e **nenhuma** alteração de serviço/tráfego.
 6. Publica a candidata com o mesmo digest, `--no-traffic`, `--cpu-throttling`,
-   `--min-instances=0`, `--max-instances=2` e os segredos do serviço.
-7. Move 100% do tráfego para a revisão candidata exata.
+   `--min-instances=0`, `--max-instances=2`, os segredos do serviço e as env
+   `Database__InitializeOnStartup=false`, `RegistrationSchedule__WorkerEnabled=false`
+   e `Seed__AdminPhone`. O deploy é síncrono e só retorna com a revisão pronta;
+   a saúde HTTP fica para 5.4.
+7. Move 100% do tráfego para a revisão candidata exata; no `bootstrap`, abre o
+   ingress externo imediatamente antes do corte, depois da candidata pronta.
 8. Grava em `$GITHUB_ENV`: `PREVIOUS_REVISION`, `CANDIDATE_REVISION`,
    `IMAGE_DIGEST`.
+
+As etapas `migrate`, `promote` e `cutover` permitem ao workflow reler a `main`
+entre a migração e o corte; sem argumento o `release` roda as três.
 
 Matriz de segredos do **serviço** (máximo seis referências):
 
 | Fase | Segredos |
 | --- | --- |
-| `bootstrap` | Pooled, PFX, senha do PFX, `Seed__AdminSetupCode`; Mercado Pago se fornecido |
-| `remove-admin-setup` | Pooled, PFX, senha do PFX; sem setup; Mercado Pago se fornecido |
-| `production` | Pooled, PFX, senha do PFX; sem setup; Mercado Pago se fornecido |
+| `bootstrap` | Pooled, PFX, senha do PFX, `Seed__AdminSetupCode`, Scheduler |
+| `remove-admin-setup` | Pooled, PFX, senha do PFX, Scheduler; sem setup |
+| `production` | Pooled, PFX, senha do PFX, Scheduler; Mercado Pago se fornecido |
 
 O **Job** recebe apenas `ConnectionStrings__Default` com a referência Direct.
-Nenhuma referência pode ser `latest`; todas devem terminar em `/versions/N`.
+As variáveis de entrada usam a forma versionada completa
+`projects/<projeto>/secrets/<recurso>/versions/<numero>`; o script valida a
+versão numérica e converte para a forma da CLI do Cloud Run,
+`projects/<projeto>/secrets/<recurso>:<numero>`, antes de `--set-secrets`.
+Nenhuma referência pode ser `latest` e nenhum valor de segredo é lido.
 
 #### `smoke <cloud-run|vercel>`
 
@@ -250,4 +265,4 @@ determinísticas.
 2. 5.3: implementar `release` com Job Direct, espera, candidata sem tráfego,
    matriz de fases e bloqueio de run atrasado.
 3. 5.4: implementar `smoke` e `summary`; fechar o portão da Vercel. Rodar
-   `node infra/tests/deploy-harness.mjs` até 33/33.
+   `node infra/tests/deploy-harness.mjs` até 37/37.

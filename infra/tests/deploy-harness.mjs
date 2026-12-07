@@ -361,8 +361,17 @@ function releaseEnv(overrides = {}) {
     SECRET_DB_DIRECT: "projects/deploy-test/secrets/neon-direct/versions/3",
     SECRET_PFX: "projects/deploy-test/secrets/pfx/versions/2",
     SECRET_PFX_PASSWORD: "projects/deploy-test/secrets/pfx-password/versions/2",
+    SECRET_SCHEDULER: "projects/deploy-test/secrets/scheduler/versions/1",
+    SEED_ADMIN_PHONE: "11999999999",
     ...overrides,
   };
+}
+
+// A CLI do Cloud Run recebe SECRET_NAME:VERSION (ou projects/P/secrets/S:VERSION);
+// a referência /versions/N é a forma versionada usada nas variáveis de entrada.
+function cliSecret(ref) {
+  const match = /^(projects\/[^/]+\/secrets\/[^/]+)\/versions\/([0-9]+)$/.exec(String(ref));
+  return match ? `${match[1]}:${match[2]}` : String(ref);
 }
 
 function basicScenario(overrides = {}) {
@@ -747,12 +756,12 @@ test("release: migra antes de promover, usa digest e configura custo zero", () =
   assert(hasFlag(deploy.argv, "--min-instances", "0"), "serviço deve ter mínimo zero");
   assert(hasFlag(deploy.argv, "--max-instances", "2"), "serviço deve ter máximo dois");
   assert(hasFlag(deploy.argv, "--no-traffic"), "candidata deve ser criada sem tráfego");
-  assert(deploy.secrets?.["ConnectionStrings__Default"] === releaseEnv().SECRET_DB_POOLED, "serviço deve usar Pooled");
+  assert(deploy.secrets?.["ConnectionStrings__Default"] === cliSecret(releaseEnv().SECRET_DB_POOLED), "serviço deve usar Pooled");
   assert(
-    deploy.secrets?.["ConnectionStrings__Default"] !== releaseEnv().SECRET_DB_DIRECT,
+    deploy.secrets?.["ConnectionStrings__Default"] !== cliSecret(releaseEnv().SECRET_DB_DIRECT),
     "serviço não pode usar Direct"
   );
-  assertEqual(jobDeploy.secrets?.["ConnectionStrings__Default"], releaseEnv().SECRET_DB_DIRECT, "Job deve usar Direct");
+  assertEqual(jobDeploy.secrets?.["ConnectionStrings__Default"], cliSecret(releaseEnv().SECRET_DB_DIRECT), "Job deve usar Direct");
   assertEqual(Object.hasOwn(jobDeploy.secrets ?? {}, "DataProtection__CertificateBase64"), false, "Job não deve ter PFX");
   const traffic = callsOf(result, "traffic.update")[0];
   assert(String(traffic.toRevisions ?? "").includes("=100"), "tráfego deve ir 100% para a candidata");
@@ -825,12 +834,15 @@ test("release: matriz de segredos nas três fases", () => {
       item.expectMp,
       `fase ${item.phase}: presença do bundle do Mercado Pago`
     );
-    assertEqual(secrets["ConnectionStrings__Default"], env.SECRET_DB_POOLED, `fase ${item.phase}: Pooled`);
+    assertEqual(secrets["ConnectionStrings__Default"], cliSecret(env.SECRET_DB_POOLED), `fase ${item.phase}: Pooled`);
     assert(secrets["DataProtection__CertificateBase64"], `fase ${item.phase}: PFX`);
     assert(secrets["DataProtection__CertificatePassword"], `fase ${item.phase}: senha do PFX`);
     assert(Object.keys(secrets).length <= 6, `fase ${item.phase}: no máximo seis versões`);
     for (const [key, value] of Object.entries(secrets)) {
-      assert(/\/versions\/\d+$/.test(String(value)), `fase ${item.phase}: ${key} deve referenciar versão numérica`);
+      assert(
+        /^(projects\/[^/]+\/secrets\/[^/]+):[0-9]+$/.test(String(value)),
+        `fase ${item.phase}: ${key} deve usar projects/<projeto>/secrets/<recurso>:<numero>`
+      );
     }
     const job = callsOf(result, "jobs.deploy")[0];
     assertEqual(
@@ -838,7 +850,7 @@ test("release: matriz de segredos nas três fases", () => {
       JSON.stringify(["ConnectionStrings__Default"]),
       `fase ${item.phase}: Job só pode ter o segredo Direct`
     );
-    assertEqual(job.secrets["ConnectionStrings__Default"], env.SECRET_DB_DIRECT, `fase ${item.phase}: Direct`);
+    assertEqual(job.secrets["ConnectionStrings__Default"], cliSecret(env.SECRET_DB_DIRECT), `fase ${item.phase}: Direct`);
   }
 });
 
