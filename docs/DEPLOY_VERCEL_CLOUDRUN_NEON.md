@@ -253,6 +253,15 @@ O gate `vars.DEPLOY_AUTOMATIC` mantém pushes automáticos desligados até o set
 
 As referências de segredo do workflow são completas (`projects/.../versions/N`) e o script as converte para a forma `projects/.../secrets/<nome>:<N>` aceita pelo Cloud Run. Nenhuma variável acima contém o valor do segredo. `SEED_ADMIN_PHONE` fica em **Settings → Secrets and variables → Actions → Secrets**, não no Secret Manager, para não consumir a cota de seis versões.
 
+`CLOUD_SCHEDULER_JOB` é o nome público do job e é **obrigatório para a agenda**: o workflow trata a ausência como configuração faltante e falha antes do build, e o deploy só grava `RegistrationSchedule__Scheduler__ProjectId`, `...__Location` e `...__JobName` quando ele existe. Sem essa variável, o POST ainda executa o ciclo, mas o app não atualiza, pausa ou retoma o job; o Scheduler criado pelo provisionamento permanece pausado. O job também não é retomado por um deploy: quem o retoma é a reconciliação da agenda ao salvar uma janela elegível.
+
+### Reexecução segura
+
+- Repetir o workflow com o mesmo SHA reusa o digest já publicado, quando existir; não cria imagem nova nem reserva bytes.
+- Repetir `infra/provision-deploy.sh` com os mesmos parâmetros preserva imagem ativa, tráfego, cron, estado e cabeçalho do Scheduler; reaplica IAM, limites service-level e a política de duas versões de forma idempotente. Um job com cron real (operado) não é tocado.
+- Repetir o POST agendado é idempotente: a ocorrência e o aviso têm unicidade, então a reentrega não duplica partida nem aviso.
+- Reexecutar o provisionamento **não** corrige um job em `UPDATE_FAILED` nem o retoma: o app não mascara esse estado; siga a seção 0.5.1 antes de salvar a agenda de novo.
+
 ### Quota por fase
 
 | Fase | Referências do serviço | Referência do Job | Versões ativas | Observação |
@@ -297,7 +306,7 @@ Esta é a ordem dos passos manuais do operador. Ela não é executada pelo worke
 | --- | --- | --- |
 | **M1 · Projeto, faturamento e cotas** | Criar o projeto GCP dedicado; vincular a conta com cartão; criar orçamento de R$ 1 com alerta por e-mail; habilitar as APIs da seção 0.1; conferir as franquias no Billing e o saldo do GitHub Actions | projeto vinculado, alerta visível e margem registrada para todos os recursos |
 | **M2 · Neon e segredos de setup** | Criar o projeto Neon Free em `aws-us-east-1`; copiar as conexões Pooled e Direct em formato Npgsql com TLS; gerar o PFX e a senha (seção 2); criar as versões Pooled, Direct, PFX, senha, setup (20+ caracteres) e segredo do Scheduler; reservar o recurso Mercado Pago sem versão | seis versões ativas, hosts Pooled e Direct diferentes e inventário restrito dos números de versão |
-| **M3 · Provisionamento, WIF e Scheduler** | No Cloud Shell autenticado, executar `bash infra/provision-deploy.sh` com os parâmetros da seção 0.1; no Console do Scheduler, adicionar o cabeçalho `X-Registration-Schedule-Secret` e manter o job pausado; registrar as variáveis do workflow e `SEED_ADMIN_PHONE`; manter `DEPLOY_AUTOMATIC` desligado | serviço, Job e Scheduler únicos, bindings e WIF conforme a matriz, política de duas versões e URL do serviço registrada; cabeçalho conferido sem exportar a definição do job |
+| **M3 · Provisionamento, WIF e Scheduler** | No Cloud Shell autenticado, executar `bash infra/provision-deploy.sh` com os parâmetros da seção 0.1; no Console do Scheduler, adicionar o cabeçalho `X-Registration-Schedule-Secret` e manter o job pausado; registrar as variáveis do workflow, incluindo `CLOUD_SCHEDULER_JOB`, e `SEED_ADMIN_PHONE`; manter `DEPLOY_AUTOMATIC` desligado | serviço, Job e Scheduler únicos, bindings e WIF conforme a matriz, política de duas versões e URL do serviço registrada; cabeçalho conferido sem exportar a definição do job |
 | **M4 · Vercel Hobby** | Importar o projeto, escolher Hobby, Next.js e Root Directory `apps/web`; manter `main` em produção; aplicar `API_ORIGIN` só em Production e deixar `NEXT_PUBLIC_API_URL` vazio; redeployar se as variáveis vieram depois do build; registrar `VERCEL_PRODUCTION_URL` | deploy da `main` e URL de preview de um PR elegível no painel |
 | **M5 · Primeiro deploy e admin** | Em **Actions → Deploy API → Run workflow**, escolher `main` e `bootstrap`; aguardar a migração e os dois smokes; abrir `/configuracao-inicial` na Vercel, informar código, telefone e nova senha; sair e entrar novamente | run verde e login do admin pela URL da Vercel |
 | **M6 · Retirar o código temporário** | Disparar `remove-admin-setup`; confirmar a revisão sem a referência, os smokes e o login; destruir a versão do segredo de setup e remover `SECRET_SETUP_CODE` | cinco versões ativas e login válido na revisão sem a referência |
@@ -321,7 +330,7 @@ O workflow `.github/workflows/deploy-api.yml` promove o digest já migrado e só
 
 ### 0.5.1 Recuperação do Scheduler
 
-O app mantém um único job HTTP. O estado normal é `ENABLED` com o cron da próxima janela ou `PAUSED` quando não há janela elegível. `UPDATE_FAILED` e `DISABLED` são estados que o app **não mascara**: a reconciliação fica pendente com o código estável `scheduler_sync_failed`, a agenda salva é preservada e a chamada do ciclo retorna `503` recuperável.
+O app mantém um único job HTTP. O estado normal é `ENABLED` com o cron da próxima janela ou `PAUSED` quando não há janela elegível. `UPDATE_FAILED` e `DISABLED` são estados que o app **não mascara**: a reconciliação fica pendente com o código estável `scheduler_sync_failed`, a agenda salva é preservada e a chamada do ciclo retorna `503` recuperável. Quando a confirmação externa falha depois de a agenda já ter sido gravada, o app registra `SchedulerSync.Pending=true` nas configurações do grupo; o próximo salvamento ou a próxima chamada agendada relê o estado confirmado, reaplica a reconciliação e limpa a pendência se o provedor voltar a responder.
 
 | Sintoma | O que significa | Ação |
 | --- | --- | --- |
