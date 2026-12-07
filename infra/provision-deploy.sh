@@ -58,9 +58,10 @@
 # nome, mesmo sem versão, sem que o script leia valores.
 #
 # Saída de verificação: somente campos públicos (nomes e URL do serviço).
-# Recursos ausentes (NOT_FOUND) são criados; PERMISSION_DENIED aborta sem
-# alterar o recurso afetado. Em reexecução, a imagem ativa, o tráfego e a
-# definição de um job operado (cron real, estado e cabeçalho) são preservados.
+# Recursos ausentes (NOT_FOUND ou "Cannot find service/job") são criados;
+# PERMISSION_DENIED, API desativada e mensagens ambíguas abortam sem alterar o
+# recurso afetado. Em reexecução, a imagem ativa, o tráfego e a definição de um
+# job operado (cron real, estado e cabeçalho) são preservados.
 # No serviço existente, somente os limites service-level são reaplicados, para
 # não criar revisão nem mover o tráfego LATEST; a política do Artifact
 # Registry é reaplicada e a pausa pendente do bootstrap é concluída.
