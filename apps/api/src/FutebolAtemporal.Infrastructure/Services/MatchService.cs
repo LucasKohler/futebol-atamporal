@@ -53,6 +53,10 @@ public sealed class MatchService : IMatchService
             await _notifications.EnqueueMatchOpenAsync(match.GroupId, match.Id, userId, ct);
         await _db.SaveChangesAsync(ct);
         if (request.OpenRegistrations) _notifications?.SignalDispatcher();
+
+        // deploy-custo-zero: uma partida criada à mão (sem data da agenda) também bloqueia a materialização
+        // da ocorrência seguinte, então o job precisa acompanhar imediatamente — pausando se for o caso.
+        if (_schedulerSync is not null) await _schedulerSync.ReconcileAsync(ct);
         return ToDto(match, 0, 0);
     }
 
@@ -113,11 +117,13 @@ public sealed class MatchService : IMatchService
         if (target == MatchStatus.RegistrationOpen) _notifications?.SignalDispatcher();
 
         // deploy-custo-zero: terminar/cancelar libera a ocorrência seguinte; abrir inscrições torna as
-        // janelas da partida elegíveis. O job precisa acompanhar imediatamente, sem esperar o próximo ciclo.
+        // janelas da partida elegíveis e o fechamento (sorteio) também muda o alvo do job. O job precisa
+        // acompanhar imediatamente, sem esperar o próximo ciclo.
         if ((target is MatchStatus.Completed or MatchStatus.Cancelled) && _schedule is not null)
             await _schedule.EnsureNextMatchAsync(match.GroupId, ct);
 
-        if ((target is MatchStatus.Completed or MatchStatus.Cancelled or MatchStatus.RegistrationOpen)
+        if ((target is MatchStatus.Completed or MatchStatus.Cancelled or MatchStatus.RegistrationClosed
+                or MatchStatus.RegistrationOpen)
             && _schedulerSync is not null)
             await _schedulerSync.ReconcileAsync(ct);
 

@@ -1,8 +1,10 @@
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using FutebolAtemporal.Application.Matches;
+using FutebolAtemporal.Domain.Entities;
 using FutebolAtemporal.Domain.Services;
 using FutebolAtemporal.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -59,25 +61,48 @@ public sealed class SchedulerOptions
 public interface ISchedulerAccessTokenProvider
 {
     Task<string> GetAccessTokenAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Descarta a credencial em cache quando o provedor a recusou (401). Implementação padrão vazia:
+    /// apenas o provedor de metadados mantém cache.
+    /// </summary>
+    void Invalidate(string? accessToken)
+    {
+    }
 }
 
-public sealed class MetadataSchedulerAccessTokenProvider(IHttpClientFactory clients) : ISchedulerAccessTokenProvider
+/// <summary>
+/// Token do servidor de metadados com par token/expiração guardado numa única referência imutável: quem lê
+/// sem a trava nunca combina o token de uma aquisição com a expiração de outra. A validade é sempre menor
+/// que a anunciada por <c>expires_in</c> (margem de 60s ou metade da vida), porque usar um token vencido
+/// só produz 401 e uma nova chamada de rede.
+/// </summary>
+public sealed class MetadataSchedulerAccessTokenProvider(IHttpClientFactory clients, TimeProvider clock)
+    : ISchedulerAccessTokenProvider
 {
     private const string MetadataTokenUrl =
         "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token";
 
+    /// <summary>Vida assumida quando o provedor não anuncia <c>expires_in</c> (valor conservador).</summary>
+    private static readonly TimeSpan UnknownLifetime = TimeSpan.FromSeconds(60);
+
+    private sealed record CachedToken(string AccessToken, DateTimeOffset ExpiresAt);
+
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private string? _token;
-    private DateTimeOffset _expiresAt;
+
+    /// <summary>Par imutável trocado de forma atômica; nunca editado no lugar.</summary>
+    private CachedToken? _cached;
 
     public async Task<string> GetAccessTokenAsync(CancellationToken ct = default)
     {
-        if (IsValid()) return _token!;
+        var cached = Volatile.Read(ref _cached);
+        if (cached is not null && clock.GetUtcNow() < cached.ExpiresAt) return cached.AccessToken;
 
         await _gate.WaitAsync(ct);
         try
         {
-            if (IsValid()) return _token!;
+            cached = Volatile.Read(ref _cached);
+            if (cached is not null && clock.GetUtcNow() < cached.ExpiresAt) return cached.AccessToken;
 
             using var request = new HttpRequestMessage(HttpMethod.Get, MetadataTokenUrl);
             request.Headers.TryAddWithoutValidation("Metadata-Flavor", "Google");
@@ -97,13 +122,17 @@ public sealed class MetadataSchedulerAccessTokenProvider(IHttpClientFactory clie
                 throw new SchedulerUnavailableException(
                     "Os metadados da identidade padrão não retornaram access_token.");
 
-            var expiresIn = root.TryGetProperty("expires_in", out var expiresProperty)
-                            && expiresProperty.TryGetInt32(out var seconds)
-                ? seconds
-                : 300;
-            _token = token;
-            _expiresAt = DateTimeOffset.UtcNow.AddSeconds(Math.Max(30, expiresIn - 60));
-            return token;
+            var lifetime = root.TryGetProperty("expires_in", out var expiresProperty)
+                           && expiresProperty.TryGetInt32(out var seconds)
+                           && seconds > 0
+                ? TimeSpan.FromSeconds(seconds)
+                : UnknownLifetime;
+
+            // Margem nunca maior que metade da vida anunciada: a expiração efetiva fica entre 50% e 100%
+            // do prazo do provedor, e jamais depois dele.
+            var margin = TimeSpan.FromTicks(Math.Min(TimeSpan.FromSeconds(60).Ticks, lifetime.Ticks / 2));
+            Volatile.Write(ref _cached, new CachedToken(token!, clock.GetUtcNow().Add(lifetime - margin)));
+            return token!;
         }
         finally
         {
@@ -111,7 +140,16 @@ public sealed class MetadataSchedulerAccessTokenProvider(IHttpClientFactory clie
         }
     }
 
-    private bool IsValid() => _token is not null && DateTimeOffset.UtcNow < _expiresAt;
+    public void Invalidate(string? accessToken)
+    {
+        var cached = Volatile.Read(ref _cached);
+        if (cached is null) return;
+        if (accessToken is not null && !string.Equals(cached.AccessToken, accessToken, StringComparison.Ordinal))
+            return;
+
+        // Só derruba a entrada recusada: um token novo obtido por outra thread permanece válido.
+        Interlocked.CompareExchange<CachedToken?>(ref _cached, null, cached);
+    }
 
     private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response, CancellationToken ct)
     {
@@ -138,6 +176,10 @@ public sealed class SchedulerUnavailableException(string message, Exception? inn
 /// <summary>
 /// Cliente mínimo da API REST do Cloud Scheduler. A atualização usa PATCH com updateMask=schedule e corpo
 /// apenas com o cron; fuso, URI, cabeçalho do gatilho, prazo e política de retentativa do job são preservados.
+///
+/// Estratégia de 401: a credencial vem do cache de metadados e pode ser revogada ou vencer entre a leitura
+/// e a chamada. Um 401 descarta apenas a credencial usada e repete a requisição uma única vez com um token
+/// novo; um segundo 401 é falha recuperável (pendência), nunca laço ou vazamento do token em mensagens.
 /// </summary>
 public sealed class CloudSchedulerJobClient(
     IHttpClientFactory clients,
@@ -195,31 +237,43 @@ public sealed class CloudSchedulerJobClient(
     private async Task<HttpResponseMessage> SendAsync(
         HttpMethod method, string url, string? json, CancellationToken ct)
     {
-        try
+        for (var attempt = 1; ; attempt++)
         {
             var token = await tokens.GetAccessTokenAsync(ct);
-            using var request = new HttpRequestMessage(method, url);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            if (json is not null)
-                request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+            try
+            {
+                using var request = new HttpRequestMessage(method, url);
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                if (json is not null)
+                    request.Content = new StringContent(json, Encoding.UTF8, "application/json");
 
-            var client = clients.CreateClient(HttpClientName);
-            // Buffer pequeno: o retorno do job é limitado a três campos e o corpo precisa ser lido dentro
-            // do prazo curto do cliente, junto com o tratamento de falha recuperável.
-            var response = await client.SendAsync(request, ct);
-            if (response.IsSuccessStatusCode) return response;
+                var client = clients.CreateClient(HttpClientName);
+                // Buffer pequeno: o retorno do job é limitado a três campos e o corpo precisa ser lido dentro
+                // do prazo curto do cliente, junto com o tratamento de falha recuperável.
+                var response = await client.SendAsync(request, ct);
 
-            var status = (int)response.StatusCode;
-            response.Dispose();
-            throw new SchedulerUnavailableException($"O Cloud Scheduler respondeu {status}.");
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            throw new SchedulerUnavailableException("Tempo esgotado ao chamar o Cloud Scheduler.");
-        }
-        catch (HttpRequestException ex)
-        {
-            throw new SchedulerUnavailableException("Falha de rede ao chamar o Cloud Scheduler.", ex);
+                // Token do cache venceu/foi revogado entre a leitura e a chamada: descarta e repete uma vez.
+                if (response.StatusCode == HttpStatusCode.Unauthorized && attempt == 1)
+                {
+                    response.Dispose();
+                    tokens.Invalidate(token);
+                    continue;
+                }
+
+                if (response.IsSuccessStatusCode) return response;
+
+                var status = (int)response.StatusCode;
+                response.Dispose();
+                throw new SchedulerUnavailableException($"O Cloud Scheduler respondeu {status}.");
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw new SchedulerUnavailableException("Tempo esgotado ao chamar o Cloud Scheduler.");
+            }
+            catch (HttpRequestException ex)
+            {
+                throw new SchedulerUnavailableException("Falha de rede ao chamar o Cloud Scheduler.", ex);
+            }
         }
     }
 
@@ -244,32 +298,44 @@ public interface IRegistrationScheduleSchedulerSynchronizer
     /// Reconcilia o job único a partir da agenda já persistida e confirmada. A gravação da agenda não
     /// participa desta transação: no PostgreSQL a serialização usa uma transação própria com
     /// <c>pg_advisory_xact_lock</c> e a projeção AsNoTracking relê o estado confirmado depois da trava;
-    /// nos demais bancos um portão local do processo faz o mesmo papel. Não abre transação nem varre
+    /// nos demais bancos um portão local do processo faz o mesmo papel. A pendência é registrada num
+    /// registro próprio (não no JSON dos grupos) antes de qualquer I/O. Não abre transação nem varre
     /// grupos quando o Scheduler não está configurado.
     /// </summary>
     Task<SchedulerSyncResult> ReconcileAsync(CancellationToken ct = default);
 
-    /// <summary>Lê a pendência persistida (qualquer grupo) para o contrato da agenda.</summary>
+    /// <summary>Lê a pendência persistida da instalação para o contrato da agenda.</summary>
     Task<SchedulerSyncDto> ReadStatusAsync(CancellationToken ct = default);
 }
 
 /// <summary>
 /// deploy-custo-zero 2.3: mantém o job único do Cloud Scheduler alinhado à próxima janela efetiva. A agenda
 /// salva é confirmada antes da chamada externa; a reconciliação é uma transação separada, então uma falha
-/// ou rollback dela não desfaz a agenda. A pendência fica registrada nas configurações do grupo e a
-/// repetição do salvamento ou de uma chamada agendada reaplica o estado confirmado de forma idempotente.
+/// ou rollback dela não desfaz a agenda. A pendência fica num registro próprio por instalação — marcar ou
+/// limpar não reescreve as configurações dos grupos e não bloqueia quem edita preferências durante a rede.
+///
+/// O cron do Scheduler tem cinco campos (sem ano): um instante no passado só voltaria a casar no mesmo dia
+/// e mês do ano seguinte. Por isso o alvo é reconferido depois de cada chamada externa, com o relógio real,
+/// e reprojetado em tentativas limitadas; se o relógio continuar avançando, a pendência fica explícita.
 /// </summary>
 public sealed class RegistrationScheduleSchedulerSynchronizer(
     AppDbContext db,
     IRegistrationScheduleProjection projection,
     CloudSchedulerJobClient client,
     SchedulerOptions options,
+    TimeProvider clock,
     ILogger<RegistrationScheduleSchedulerSynchronizer> logger)
     : IRegistrationScheduleSchedulerSynchronizer
 {
     /// <summary>Trava de transação por instalação; hashtext mantém a chave estável e limitada a um int4.</summary>
     public const string AdvisoryLockSql =
         "SELECT pg_advisory_xact_lock(hashtext('futebol-atemporal:registration-schedule'))";
+
+    /// <summary>Tentativas de projetar/armar quando o relógio avança durante as chamadas externas.</summary>
+    private const int MaxArmAttempts = 3;
+
+    /// <summary>Prazo do registro de pendência antes do I/O, independente do cancelamento do cliente.</summary>
+    private static readonly TimeSpan PendingWriteTimeout = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// Fallback apenas para provedores sem trava de transação compartilhável (SQLite/dev). No PostgreSQL
@@ -282,13 +348,20 @@ public sealed class RegistrationScheduleSchedulerSynchronizer(
         // Caminho local sem Scheduler: nenhuma transação nem varredura de grupos.
         if (!options.IsConfigured) return SchedulerSyncResult.Synced;
 
-        if (db.Database.IsNpgsql())
-            return await ReconcileInTransactionAsync(ct);
+        // Sinal durável ANTES do I/O: se o cliente cancelar ou o processo cair no meio da chamada externa,
+        // a pendência já está gravada e a próxima leitura/repetição sabe que precisa reconciliar de novo.
+        await TryMarkPendingBeforeIoAsync();
 
+        if (db.Database.IsNpgsql())
+            return await ReconcileWithAdvisoryLockAsync(ct);
+
+        // SQLite/dev: serialização em processo, sem transação aberta durante a rede. Um "BEGIN IMMEDIATE"
+        // manteria a trava de escrita do arquivo inteiro enquanto o Scheduler responde, impedindo quem
+        // edita preferências; as escritas da pendência aqui são curtas e independentes.
         await LocalGate.WaitAsync(ct);
         try
         {
-            return await ReconcileInTransactionAsync(ct);
+            return await ReconcileCoreAsync(ct);
         }
         finally
         {
@@ -301,25 +374,23 @@ public sealed class RegistrationScheduleSchedulerSynchronizer(
         // Em dev/sem Scheduler a pendência não é coletada nem varrida.
         if (!options.IsConfigured) return new SchedulerSyncDto(false, null);
 
-        var settings = await db.FootballGroups.AsNoTracking()
-            .Select(group => group.SettingsJson)
-            .ToListAsync(ct);
+        var state = await db.RegistrationScheduleSyncStates.AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == RegistrationScheduleSyncState.SingletonId, ct);
 
-        foreach (var json in settings)
-        {
-            if (GroupSettings.Parse(json).SchedulerSync?.Pending == true)
-                return new SchedulerSyncDto(true, SchedulerSyncDto.SyncFailedCode);
-        }
-
-        return new SchedulerSyncDto(false, null);
+        return state is { Pending: true }
+            ? new SchedulerSyncDto(true, string.IsNullOrWhiteSpace(state.Code)
+                ? SchedulerSyncDto.SyncFailedCode
+                : state.Code)
+            : new SchedulerSyncDto(false, null);
     }
 
-    private async Task<SchedulerSyncResult> ReconcileInTransactionAsync(CancellationToken ct)
+    private async Task<SchedulerSyncResult> ReconcileWithAdvisoryLockAsync(CancellationToken ct)
     {
-        // Transação separada da gravação da agenda: um rollback daqui nunca desfaz o cron já aplicado.
+        // Transação separada da gravação da agenda: um rollback daqui nunca desfaz o cron já aplicado nem
+        // a agenda. A trava serializa reconciliações entre instâncias no PostgreSQL; nenhum FootballGroup
+        // é escrito nesta transação — a trava não bloqueia quem edita preferências.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        if (db.Database.IsNpgsql())
-            await db.Database.ExecuteSqlRawAsync(AdvisoryLockSql, ct);
+        await db.Database.ExecuteSqlRawAsync(AdvisoryLockSql, ct);
 
         var sync = await ReconcileCoreAsync(ct);
         await transaction.CommitAsync(ct);
@@ -328,26 +399,46 @@ public sealed class RegistrationScheduleSchedulerSynchronizer(
 
     private async Task<SchedulerSyncResult> ReconcileCoreAsync(CancellationToken ct)
     {
-        try
+        for (var attempt = 1; ; attempt++)
         {
-            var target = await projection.NextAsync(ct);
-            var job = await client.GetAsync(ct);
-            if (target is null)
+            try
             {
-                if (CloudSchedulerJobClient.IsEnabled(job.State))
-                    await client.PauseAsync(ct);
-                else if (!CloudSchedulerJobClient.IsPaused(job.State))
+                var target = await projection.NextAsync(ct);
+                var job = await client.GetAsync(ct);
+
+                // O relógio pode ter avançado durante o GET. Um alvo que já venceu não pode ser armado:
+                // o cron sem ano cairia no mesmo dia/mês do ano seguinte. Reprojetar transforma a janela
+                // vencida no disparo de recuperação do próximo minuto (e o ciclo grava o aviso uma vez).
+                if (target is not null && HasExpired(target))
+                {
+                    if (attempt < MaxArmAttempts) continue;
                     throw new SchedulerUnavailableException(
-                        $"O job do Scheduler está em {DescribeState(job.State)}; é preciso recuperá-lo antes de pausar ou retomar.");
-            }
-            else
-            {
-                if (CloudSchedulerJobClient.IsPaused(job.State) || CloudSchedulerJobClient.IsEnabled(job.State))
+                        "A janela efetiva venceu durante a chamada ao Scheduler; a reconciliação será repetida.");
+                }
+
+                if (target is null)
+                {
+                    if (CloudSchedulerJobClient.IsEnabled(job.State))
+                        await client.PauseAsync(ct);
+                    else if (!CloudSchedulerJobClient.IsPaused(job.State))
+                        throw new SchedulerUnavailableException(
+                            $"O job do Scheduler está em {DescribeState(job.State)}; é preciso recuperá-lo antes de pausar ou retomar.");
+                }
+                else if (CloudSchedulerJobClient.IsPaused(job.State) || CloudSchedulerJobClient.IsEnabled(job.State))
                 {
                     if (!string.Equals(job.Schedule, target.Cron, StringComparison.Ordinal))
                         await client.UpdateScheduleAsync(target.Cron, ct);
                     if (CloudSchedulerJobClient.IsPaused(job.State))
                         await client.ResumeAsync(ct);
+
+                    // Confirma o instante depois do PATCH/resume: o cron só é válido se ainda estiver no
+                    // futuro. Se o relógio virou durante a chamada, reprojeta e rearma (limitado).
+                    if (HasExpired(target))
+                    {
+                        if (attempt < MaxArmAttempts) continue;
+                        throw new SchedulerUnavailableException(
+                            "A janela efetiva venceu depois da atualização do job; a reconciliação será repetida.");
+                    }
                 }
                 else
                 {
@@ -356,61 +447,92 @@ public sealed class RegistrationScheduleSchedulerSynchronizer(
                     throw new SchedulerUnavailableException(
                         $"O job do Scheduler está em {DescribeState(job.State)}; é preciso recuperá-lo antes de atualizar o cron.");
                 }
-            }
 
-            await ClearPendingAsync(ct);
-            return SchedulerSyncResult.Synced;
-        }
-        catch (SchedulerUnavailableException ex)
-        {
-            logger.LogWarning(
-                "Reconciliação do job do Scheduler ficou pendente: {Reason}", ex.Message);
-            await MarkPendingAsync(ct);
-            return SchedulerSyncResult.PendingSync;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException)
-        {
-            logger.LogWarning(
-                "Reconciliação do job do Scheduler ficou pendente: {Reason}", ex.Message);
-            await MarkPendingAsync(ct);
-            return SchedulerSyncResult.PendingSync;
+                await ClearPendingAsync(ct);
+                return SchedulerSyncResult.Synced;
+            }
+            catch (SchedulerUnavailableException ex)
+            {
+                logger.LogWarning(
+                    "Reconciliação do job do Scheduler ficou pendente: {Reason}", ex.Message);
+                await MarkPendingAsync(ct);
+                return SchedulerSyncResult.PendingSync;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException)
+            {
+                logger.LogWarning(
+                    "Reconciliação do job do Scheduler ficou pendente: {Reason}", ex.Message);
+                await MarkPendingAsync(ct);
+                return SchedulerSyncResult.PendingSync;
+            }
         }
     }
+
+    private bool HasExpired(RegistrationScheduleFireTarget target) => clock.GetUtcNow() >= target.FireAt;
 
     private static string DescribeState(string? state)
         => string.IsNullOrWhiteSpace(state) ? "estado desconhecido" : state;
 
+    /// <summary>
+    /// Grava a pendência antes do I/O com prazo próprio: o cancelamento do cliente não pode apagar o sinal
+    /// de recuperação de uma edição já confirmada. Uma falha aqui é registrada e a reconciliação segue —
+    /// a própria reconciliação volta a marcar a pendência quando o provedor falhar.
+    /// </summary>
+    private async Task TryMarkPendingBeforeIoAsync()
+    {
+        using var deadline = new CancellationTokenSource(PendingWriteTimeout);
+        try
+        {
+            await MarkPendingAsync(deadline.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            logger.LogWarning(
+                "Não foi possível registrar a pendência do Scheduler antes do I/O dentro de {Timeout}s.",
+                PendingWriteTimeout.TotalSeconds);
+        }
+        catch (DbUpdateException ex)
+        {
+            logger.LogWarning(ex,
+                "Não foi possível registrar a pendência do Scheduler antes do I/O; a reconciliação segue.");
+            db.ChangeTracker.Clear();
+        }
+    }
+
     private async Task MarkPendingAsync(CancellationToken ct)
     {
-        var groups = await db.FootballGroups.ToListAsync(ct);
-        foreach (var group in groups)
+        // Um único registro por instalação; nunca toca no SettingsJson dos grupos.
+        var state = await db.RegistrationScheduleSyncStates
+            .FirstOrDefaultAsync(item => item.Id == RegistrationScheduleSyncState.SingletonId, ct);
+        if (state is null)
         {
-            var settings = GroupSettings.Parse(group.SettingsJson);
-            settings.SchedulerSync = new SchedulerSyncSettings
+            db.RegistrationScheduleSyncStates.Add(new RegistrationScheduleSyncState
             {
+                Id = RegistrationScheduleSyncState.SingletonId,
                 Pending = true,
                 Code = SchedulerSyncDto.SyncFailedCode,
-            };
-            group.SettingsJson = settings.ToJson();
+                UpdatedAt = clock.GetUtcNow(),
+            });
+        }
+        else if (!state.Pending)
+        {
+            state.Pending = true;
+            state.Code = SchedulerSyncDto.SyncFailedCode;
+            state.UpdatedAt = clock.GetUtcNow();
         }
 
-        if (groups.Count > 0) await db.SaveChangesAsync(ct);
+        await db.SaveChangesAsync(ct);
     }
 
     private async Task ClearPendingAsync(CancellationToken ct)
     {
-        var groups = await db.FootballGroups.ToListAsync(ct);
-        var changed = false;
-        foreach (var group in groups)
-        {
-            var settings = GroupSettings.Parse(group.SettingsJson);
-            if (settings.SchedulerSync is null) continue;
+        var state = await db.RegistrationScheduleSyncStates
+            .FirstOrDefaultAsync(item => item.Id == RegistrationScheduleSyncState.SingletonId, ct);
+        if (state is null || !state.Pending) return;
 
-            settings.SchedulerSync = null;
-            group.SettingsJson = settings.ToJson();
-            changed = true;
-        }
-
-        if (changed) await db.SaveChangesAsync(ct);
+        state.Pending = false;
+        state.Code = null;
+        state.UpdatedAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);
     }
 }

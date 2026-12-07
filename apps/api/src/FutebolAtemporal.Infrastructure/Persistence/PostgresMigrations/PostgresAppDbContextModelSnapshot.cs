@@ -1070,6 +1070,26 @@ namespace FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations
                     b.ToTable("PushSubscriptions");
                 });
 
+            modelBuilder.Entity("FutebolAtemporal.Domain.Entities.RegistrationScheduleSyncState", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("Pending")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("RegistrationScheduleSyncStates");
+                });
+
             modelBuilder.Entity("FutebolAtemporal.Domain.Entities.TeamDraw", b =>
                 {
                     b.Property<Guid>("Id")

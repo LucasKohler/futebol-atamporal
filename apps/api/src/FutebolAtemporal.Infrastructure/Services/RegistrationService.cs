@@ -15,6 +15,12 @@ public sealed class RegistrationService : IRegistrationService
 {
     private const int MaxAttempts = 5;
 
+    /// <summary>
+    /// Prazo do pós-commit da edição de janelas (aviso + rearme). Independente do cancelamento do cliente:
+    /// a edição já foi confirmada e o sinal de recuperação não pode ser descartado junto com a requisição.
+    /// </summary>
+    private static readonly TimeSpan PostCommitTimeout = TimeSpan.FromSeconds(30);
+
     private readonly AppDbContext _db;
     private readonly IMatchService _matches;
     private readonly INotificationTriggerService? _notifications;
@@ -92,8 +98,41 @@ public sealed class RegistrationService : IRegistrationService
 
         // deploy-custo-zero: uma janela alterada para um horário já vencido precisa produzir o aviso na
         // hora e rearmar o job; no minuto de uma abertura, processa as vencidas e arma a próxima futura.
-        if (_schedule is not null) await _schedule.NotifyDueOpeningsAsync(ct);
-        if (_schedulerSync is not null) await _schedulerSync.ReconcileAsync(ct);
+        // O aviso e o rearme rodam depois do commit, com prazo próprio: se o cliente desconectar, a edição
+        // confirmada continua com o sinal de recuperação persistido e o job é rearmado mesmo assim.
+        Exception? notifyFailure = null;
+        using (var deadline = new CancellationTokenSource(PostCommitTimeout))
+        {
+            if (_schedule is not null)
+            {
+                try
+                {
+                    await _schedule.NotifyDueOpeningsAsync(deadline.Token);
+                }
+                catch (ServiceUnavailableException ex)
+                    when (ex.Code == RegistrationScheduleService.RegistrationOpeningsPendingCode)
+                {
+                    notifyFailure = ex;
+                }
+            }
+
+            if (_schedulerSync is not null)
+            {
+                try
+                {
+                    // A pendência é registrada antes do I/O; o rearme acontece para a janela de recuperação.
+                    await _schedulerSync.ReconcileAsync(deadline.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Pendência já durável (registrada antes do I/O); o diagnóstico fica no contrato da agenda.
+                }
+            }
+        }
+
+        // A edição ficou confirmada, mas a gravação de algum aviso não concluiu: falha recuperável explícita
+        // (o rearme já foi feito, então a próxima execução do Scheduler grava o aviso uma única vez).
+        if (notifyFailure is not null) throw notifyFailure;
         return detail;
     }
 

@@ -189,6 +189,13 @@ internal sealed class SchedulerStub : HttpMessageHandler
 
     public IReadOnlyList<SchedulerCall> Calls => _calls.ToArray();
 
+    /// <summary>
+    /// Gancho opcional executado a cada pedido ao Scheduler (depois de registrar a chamada). Os cenários de
+    /// relógio avançando durante I/O usam o gancho para mover o <see cref="SchedulerTestClock"/> dentro da
+    /// própria chamada externa.
+    /// </summary>
+    public Action? OnCall { get; set; }
+
     public IReadOnlyList<SchedulerCall> Updates => Calls.Where(call => call.Method == "PATCH").ToList();
 
     public IReadOnlyList<SchedulerCall> Pauses => Calls.Where(call => SchedulerUrl.IsPause(call.Uri)).ToList();
@@ -294,6 +301,8 @@ internal sealed class SchedulerStub : HttpMessageHandler
             }
 
             _calls.Enqueue(new SchedulerCall(request.Method.Method, uri, body, headers));
+
+            OnCall?.Invoke();
 
             if (SchedulerUrl.IsPause(uri))
             {

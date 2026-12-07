@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using FutebolAtemporal.Domain.Entities;
 using FutebolAtemporal.Domain.Enums;
 using FutebolAtemporal.Domain.Exceptions;
@@ -23,13 +22,6 @@ public sealed class GroupSettings
     /// <summary>cancellation-fine: multa por saída depois do horário-limite do dia do jogo (inativa por padrão).</summary>
     public CancellationFineSettings CancellationFine { get; set; } = new();
 
-    /// <summary>
-    /// deploy-custo-zero: última tentativa de confirmar a agenda no job do Cloud Scheduler. Nulo quando a
-    /// instalação está em dia; preenchido quando a confirmação externa falhou e precisa ser repetida.
-    /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public SchedulerSyncSettings? SchedulerSync { get; set; }
-
     public string ToJson() => JsonSerializer.Serialize(this);
 
     public static GroupSettings Parse(string? json)
@@ -50,13 +42,7 @@ public sealed class GroupSettings
     }
 }
 
-/// <summary>deploy-custo-zero: pendência de sincronização do job do Scheduler (código estável, sem segredos).</summary>
-public sealed class SchedulerSyncSettings
-{
-    public bool Pending { get; set; }
-    public string? Code { get; set; }
-}
-
+/// <summary>Regras de inscrição preservadas entre a abertura, o sorteio e o início da partida.</summary>
 public static class RegistrationPolicy
 {
     public static void EnsureCanRegister(MatchStatus status)

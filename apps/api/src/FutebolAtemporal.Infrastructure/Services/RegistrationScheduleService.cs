@@ -28,6 +28,12 @@ public sealed class RegistrationScheduleService(
     private const string CasualWindow = "casual";
     private const int MaxOccurrencesAhead = 260;
 
+    /// <summary>Prazo próprio da reconciliação depois do commit: não depende do cancelamento do cliente.</summary>
+    private static readonly TimeSpan ReconcileAfterCommitTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>Código estável para a retentativa recuperável da gravação de avisos.</summary>
+    public const string RegistrationOpeningsPendingCode = "registration_openings_pending";
+
     public async Task<RegistrationScheduleDto> GetAsync(Guid userId, Guid groupId, CancellationToken ct = default)
     {
         await AccessHelper.RequireMemberAsync(db, userId, groupId, ct);
@@ -76,7 +82,25 @@ public sealed class RegistrationScheduleService(
         // concorrente pode ter gravado uma agenda mais nova enquanto esta chamada ainda estava aberta.
         db.ChangeTracker.Clear();
 
-        var sync = await schedulerSync.ReconcileAsync(ct);
+        // Depois do commit a reconciliação tem prazo próprio e não participa da transação da edição: um
+        // cancelamento do cliente no meio da rede não pode apagar o sinal de recuperação (a pendência é
+        // registrada antes do I/O pelo sincronizador). Esgotado o prazo, o contrato reporta pendência.
+        SchedulerSyncResult sync;
+        using (var deadline = new CancellationTokenSource(ReconcileAfterCommitTimeout))
+        {
+            try
+            {
+                sync = await schedulerSync.ReconcileAsync(deadline.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                logger.LogWarning(
+                    "Reconciliação do Scheduler excedeu {Timeout}s depois da agenda confirmada; fica pendente.",
+                    ReconcileAfterCommitTimeout.TotalSeconds);
+                sync = SchedulerSyncResult.PendingSync;
+            }
+        }
+
         return ToDto(group, settings, new SchedulerSyncDto(sync.Pending, sync.Code));
     }
 
@@ -86,6 +110,20 @@ public sealed class RegistrationScheduleService(
         if (group is null) return null;
         var schedule = GroupSettings.Parse(group.SettingsJson).RegistrationSchedule;
         if (schedule is not { Enabled: true }) return null;
+
+        // Agenda antiga/inválida (ex.: "9:00" em vez de "09:00") não derruba o ciclo: ela deixa de
+        // materializar ocorrência nova, e as partidas já persistidas continuam recebendo os avisos.
+        try
+        {
+            RegistrationSchedulePolicy.Validate(schedule);
+        }
+        catch (DomainException ex)
+        {
+            logger.LogWarning(
+                "Agenda do grupo {GroupId} inválida para materializar a próxima partida ({Code}).",
+                groupId, ex.Code);
+            return null;
+        }
 
         // Já existe partida em andamento ou futura: nada a fazer.
         var hasOpen = await db.Matches.AsNoTracking().AnyAsync(m => m.GroupId == groupId
@@ -152,10 +190,48 @@ public sealed class RegistrationScheduleService(
             .ToListAsync(ct);
 
         var sent = 0;
+        List<Exception>? failures = null;
         foreach (var matchId in dueIds)
         {
-            // Releitura do estado confirmado no banco (não do cache do escopo): status e janelas podem ter mudado
-            // desde a consulta inicial, e uma execução concorrente pode já ter gravado o marcador.
+            // Uma partida com problema não interrompe as outras: cada aviso/marcador tem seu SaveChanges,
+            // então o que já foi persistido permanece e a retentativa cuida só do que faltou.
+            try
+            {
+                sent += await NotifyMatchAsync(matchId, now, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                (failures ??= new List<Exception>()).Add(ex);
+                logger.LogWarning(ex,
+                    "Aviso da janela da partida {MatchId} ficou pendente; as demais seguem neste ciclo.",
+                    matchId);
+            }
+        }
+
+        if (sent > 0) notifications.SignalDispatcher();
+
+        if (failures is not null)
+            throw new ServiceUnavailableException(
+                "A gravação de um aviso de abertura ficou pendente; a chamada pode ser repetida.",
+                RegistrationOpeningsPendingCode);
+
+        return sent;
+    }
+
+    /// <summary>
+    /// Grava o aviso e o marcador da janela numa tentativa limitada. Se o <see cref="Match.Version"/> mudar
+    /// entre a leitura e a gravação (ex.: admin ajustando a lista), o SaveChanges falha inteiro — nada é
+    /// duplicado — e a releitura do estado confirmado permite repetir. Esgotadas as tentativas, a falha é
+    /// explícita para o chamador e a janela continua sem marcador, pronta para a retentativa do Scheduler.
+    /// </summary>
+    private async Task<int> NotifyMatchAsync(Guid matchId, DateTimeOffset now, CancellationToken ct)
+    {
+        const int maxAttempts = 3;
+
+        for (var attempt = 1; ; attempt++)
+        {
+            // Releitura do estado confirmado no banco (não do cache do escopo): status e janelas podem ter
+            // mudado desde a consulta inicial, e uma execução concorrente pode já ter gravado o marcador.
             var confirmed = await db.Matches.AsNoTracking()
                 .Where(m => m.Id == matchId)
                 .Select(m => new
@@ -167,15 +243,15 @@ public sealed class RegistrationScheduleService(
                     m.CasualOpenNotifiedAt
                 })
                 .FirstOrDefaultAsync(ct);
-            if (confirmed is null || confirmed.Status != MatchStatus.RegistrationOpen) continue;
+            if (confirmed is null || confirmed.Status != MatchStatus.RegistrationOpen) return 0;
 
             var monthlyDue = confirmed.MonthlyOpenNotifiedAt is null && confirmed.MonthlyRegistrationOpensAt <= now;
             var casualDue = confirmed.CasualOpenNotifiedAt is null && confirmed.CasualRegistrationOpensAt <= now;
-            if (!monthlyDue && !casualDue) continue;
+            if (!monthlyDue && !casualDue) return 0;
 
             // Rastreada só para gravar o marcador no mesmo SaveChanges do aviso.
             var match = await db.Matches.FirstOrDefaultAsync(m => m.Id == matchId, ct);
-            if (match is null) continue;
+            if (match is null) return 0;
 
             // Audiência e elegibilidade relidas agora, na hora de avisar.
             var (monthlyUsers, casualUsers) = await AudienceAsync(match.GroupId, now, ct);
@@ -195,12 +271,22 @@ public sealed class RegistrationScheduleService(
                 // Aviso e marcador no mesmo SaveChanges: o índice único do aviso e o marcador da janela entram
                 // juntos ou não entram. O aviso também não pode ser engolido: sem marcador a retentativa o grava.
                 await db.SaveChangesAsync(ct);
-                sent += (monthlyDue ? 1 : 0) + (casualDue ? 1 : 0);
+                return (monthlyDue ? 1 : 0) + (casualDue ? 1 : 0);
+            }
+            catch (DbUpdateConcurrencyException ex) when (attempt < maxAttempts)
+            {
+                // Match.Version mudou durante a audiência/I-O: o aviso e o marcador desta tentativa não foram
+                // gravados. Descarta o cache do escopo, relê o estado confirmado e repete sem duplicar.
+                logger.LogInformation(ex,
+                    "Aviso da janela da partida {MatchId} disputou a versão da partida; relendo e repetindo.",
+                    match.Id);
+                db.ChangeTracker.Clear();
             }
             catch (DbUpdateException ex)
             {
-                // Reentrega concorrente: se outra execução já gravou o aviso e o marcador, confirma o resultado
-                // persistido. Se a janela continua pendente, a falha é recuperável e precisa chegar ao chamador.
+                // Reentrega concorrente ou esgotamento das tentativas: se outra execução já gravou o aviso e o
+                // marcador, confirma o resultado persistido. Se a janela continua pendente, a falha é
+                // recuperável e precisa chegar ao chamador (o ciclo rearma e o Scheduler repete).
                 logger.LogInformation(ex, "Aviso de abertura da partida {MatchId} disputado por outra execução.", match.Id);
                 db.ChangeTracker.Clear();
                 var persisted = await db.Matches.AsNoTracking()
@@ -211,11 +297,9 @@ public sealed class RegistrationScheduleService(
                     || (casualDue && persisted?.CasualOpenNotifiedAt is null))
                     throw new InvalidOperationException(
                         "A janela da abertura continua pendente depois de um conflito de persistência; a retentativa precisa gravar o aviso.", ex);
+                return 0;
             }
         }
-
-        if (sent > 0) notifications.SignalDispatcher();
-        return sent;
     }
 
     public async Task<MatchDetailDto> OpenNowAsync(Guid userId, Guid matchId, OpenNowRequest request, CancellationToken ct = default)
