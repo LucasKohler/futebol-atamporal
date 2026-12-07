@@ -20,25 +20,35 @@ public static class RegistrationOpeningsEndpoint
 
     public static IEndpointRouteBuilder MapRegistrationOpeningsEndpoint(this IEndpointRouteBuilder app)
     {
-        app.MapPost(Route, async (HttpContext http) => await HandleAsync(http));
+        // Handler como RequestDelegate: cada IResult é executado aqui dentro, sem depender da overload do MapPost.
+        app.MapPost(Route, HandleAsync);
         return app;
     }
 
-    private static async Task<IResult> HandleAsync(HttpContext http)
+    private static async Task HandleAsync(HttpContext http)
     {
         // Sem segredo configurado a integração está desligada: nem confirma que a rota existe.
         var expected = http.RequestServices.GetRequiredService<IConfiguration>()[SecretConfigurationKey];
-        if (string.IsNullOrWhiteSpace(expected)) return Results.NotFound();
+        if (string.IsNullOrWhiteSpace(expected))
+        {
+            await Results.NotFound().ExecuteAsync(http);
+            return;
+        }
 
         // Rejeita ausente, vazio, duplicado e qualquer tentativa por cookie ou query string. Nada da agenda
         // é acessado antes desta checagem.
-        if (!HasSingleValidSecret(http.Request.Headers[SecretHeader], expected)) return Results.Unauthorized();
+        if (!HasSingleValidSecret(http.Request.Headers[SecretHeader], expected))
+        {
+            await Results.Unauthorized().ExecuteAsync(http);
+            return;
+        }
 
         // Escopo por execução (o da requisição): AppDbContext e cancelamento são os da chamada do Scheduler.
         // Uma falha de persistência sobe como falha recuperável e a retentativa grava o aviso uma única vez.
         var cycle = http.RequestServices.GetRequiredService<RegistrationScheduleCycle>();
         await cycle.RunOnceAsync(http.RequestAborted);
-        return Results.NoContent();
+
+        await Results.NoContent().ExecuteAsync(http);
     }
 
     /// <summary>Exige exatamente um valor, não vazio, de mesmo tamanho: comparação em tempo constante.</summary>

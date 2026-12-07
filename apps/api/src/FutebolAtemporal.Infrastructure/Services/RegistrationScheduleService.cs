@@ -126,14 +126,30 @@ public sealed class RegistrationScheduleService(
         var sent = 0;
         foreach (var matchId in dueIds)
         {
-            // Releitura rastreada a cada partida: o conflito tratado abaixo limpa o ChangeTracker.
+            // Releitura do estado confirmado no banco (não do cache do escopo): status e janelas podem ter mudado
+            // desde a consulta inicial, e uma execução concorrente pode já ter gravado o marcador.
+            var confirmed = await db.Matches.AsNoTracking()
+                .Where(m => m.Id == matchId)
+                .Select(m => new
+                {
+                    m.Status,
+                    m.MonthlyRegistrationOpensAt,
+                    m.CasualRegistrationOpensAt,
+                    m.MonthlyOpenNotifiedAt,
+                    m.CasualOpenNotifiedAt
+                })
+                .FirstOrDefaultAsync(ct);
+            if (confirmed is null || confirmed.Status != MatchStatus.RegistrationOpen) continue;
+
+            var monthlyDue = confirmed.MonthlyOpenNotifiedAt is null && confirmed.MonthlyRegistrationOpensAt <= now;
+            var casualDue = confirmed.CasualOpenNotifiedAt is null && confirmed.CasualRegistrationOpensAt <= now;
+            if (!monthlyDue && !casualDue) continue;
+
+            // Rastreada só para gravar o marcador no mesmo SaveChanges do aviso.
             var match = await db.Matches.FirstOrDefaultAsync(m => m.Id == matchId, ct);
             if (match is null) continue;
 
-            var monthlyDue = match.MonthlyOpenNotifiedAt is null && match.MonthlyRegistrationOpensAt <= now;
-            var casualDue = match.CasualOpenNotifiedAt is null && match.CasualRegistrationOpensAt <= now;
-            if (!monthlyDue && !casualDue) continue;
-
+            // Audiência e elegibilidade relidas agora, na hora de avisar.
             var (monthlyUsers, casualUsers) = await AudienceAsync(match.GroupId, now, ct);
             if (monthlyDue)
             {
