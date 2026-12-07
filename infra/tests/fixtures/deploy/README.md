@@ -14,8 +14,10 @@ arquivos de produção ainda não existem. O harness precisa continuar funcional
   do arquivo ausente;
 - nenhuma falha de infraestrutura do próprio harness.
 
-Os workers de 5.2–5.4 **não alteram estes testes**. Eles implementam o workflow
-e o script até o harness ficar verde.
+Os workers de 5.2–5.4 implementam o workflow e o script até o harness ficar
+verde. A revisão do contrato de `build` (exportação OCI medida e `skopeo copy
+--preserve-digests`) e dos simuladores foi autorizada pelo orquestrador na
+tarefa 5.2, em commit separado, sem enfraquecer nenhum cenário.
 
 ## Como rodar
 
@@ -44,6 +46,7 @@ infra/tests/deploy-yaml.mjs           leitor YAML mínimo, sem dependências
 infra/tests/fixtures/deploy/
   bin/gcloud|docker|curl              shims bash para os simuladores
   bin/gcloud.py|docker.py|curl.py     simuladores (stdlib)
+  bin/skopeo|skopeo.py                shim e simulador da cópia do OCI
   bin/fake_common.py                  cenário, chamadas e estado
   bin/prepend-path.sh                 BASH_ENV que prioriza os fakes
   scenarios/*.json                    cenários de comando/HTTP
@@ -99,6 +102,13 @@ Todas as ações devem estar fixadas por 40 hex; `:latest` é proibido. Nenhum p
 pode executar `gcloud secrets versions access` nem passar segredo por
 `--set-env-vars`.
 
+A federação WIF e o `docker login` vêm antes das consultas autenticadas e do
+push de imagem. Um passo de sonda consulta o digest da tag antes do preflight:
+com digest existente, a medição e o preflight são pulados e o build apenas
+devolve o digest, sem reservar bytes para uma imagem nova. O runner prepara um
+builder `docker-container` (exportação OCI) e instala `skopeo` para publicar o
+mesmo artefato que foi medido.
+
 ### `infra/deploy-api.sh`
 
 Bash, executado da raiz do repositório, com os comandos abaixo. Variáveis de
@@ -123,12 +133,23 @@ limite, antes de qualquer build/push.
 | `PROJECT_ID`, `REGION` | projeto/região |
 | `IMAGE_URI` | repositório + nome da imagem, sem tag |
 | `COMMIT_SHA` | SHA de 40 hex |
-| `IMAGE_TAG` | opcional; padrão `sha-<12 primeiros do SHA>` |
+| `IMAGE_TAG` | opcional; padrão `sha-<SHA completo>` |
+| `ARTIFACT_REPOSITORY_BYTES` | ocupação atual do repositório |
+| `STORAGE_LIMIT_BYTES` | limite de armazenamento |
+| `PENDING_CLEANUP_BYTES` | opcional; bytes ainda fora da medição (padrão 0) |
 
-Consulta o digest existente para a tag (reuso do mesmo SHA, sem reconstruir).
-Quando ausente, constrói com `--platform linux/amd64` e envia ao Artifact
-Registry. Emite o digest `sha256:...` no stdout e em `$GITHUB_OUTPUT` (`digest=`).
-A tag não pode ser `latest`.
+1. Consulta o digest da tag. `NOT_FOUND` significa "construir"; erro de acesso ou
+   resposta sem digest falha com `REGISTRY_ACCESS_FAILED`/`REGISTRY_ANSWER_INVALID`.
+2. Digest existente e válido: reusa, sem exportar, medir, reservar bytes ou
+   enviar (`skopeo`/`docker push` não são chamados) — a quota não bloqueia reuso.
+3. Digest ausente: exige `ARTIFACT_REPOSITORY_BYTES` e `STORAGE_LIMIT_BYTES`
+   (falha fechada com `CONFIG_MISSING` e sem push se faltarem), exporta o OCI
+   local com `docker buildx build --output type=oci,dest=...`, mede o tamanho do
+   próprio tar (sem recomprimir), bloqueia com `IMAGE_QUOTA_EXCEEDED` quando
+   ocupação + tar + pendentes excede o limite e só então publica **o mesmo** OCI
+   com `skopeo copy --preserve-digests --digestfile ...`. Emite o digest
+   `sha256:...` no stdout e em `$GITHUB_OUTPUT` (`digest=`).
+   A tag não pode ser `latest` e o digest devolvido precisa ter 64 hex.
 
 #### `release`
 
@@ -201,7 +222,11 @@ for `success`.
   `run services update-traffic`. Falha de migração vem de `migrateExit`; o
   digest de reuso de `existingDigest`. `secrets versions access` sai com 99.
 - **docker**: `build`/`buildx` com `--platform`, `--push`, `--tag`,
-  `--metadata-file` e `--iidfile`; `push`; `manifest inspect`.
+  `--metadata-file`, `--iidfile` e `--output type=oci,dest=<arquivo>` (cria o
+  arquivo com `imageArchiveBytes`, padrão 120 MB, para a medição do tar);
+  `push`; `manifest inspect`.
+- **skopeo**: `copy` com `--preserve-digests` e `--digestfile` (grava o digest
+  do cenário); qualquer outro comando sai com 96.
 - **curl**: sequências de `http[url] = [{status, body|bodyFile}]`; implementa
   `-o`, `-w %{http_code}`, `-f`, `--retry` e as opções usadas nos smokes.
 - Estado por execução em `infra/tests/fixtures/deploy/.tmp/<id>/`:

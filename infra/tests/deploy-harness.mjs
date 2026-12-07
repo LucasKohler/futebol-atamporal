@@ -377,6 +377,20 @@ function basicScenario(overrides = {}) {
   };
 }
 
+function buildEnv(overrides = {}) {
+  return {
+    PROJECT_ID: "deploy-test",
+    REGION: "us-east1",
+    IMAGE_URI: "us-east1-docker.pkg.dev/deploy-test/repo/futebol-api",
+    COMMIT_SHA: COMMIT,
+    IMAGE_TAG: `sha-${COMMIT.slice(0, 12)}`,
+    ARTIFACT_REPOSITORY_BYTES: "0",
+    PENDING_CLEANUP_BYTES: "0",
+    STORAGE_LIMIT_BYTES: "500000000",
+    ...overrides,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Testes
 // ---------------------------------------------------------------------------
@@ -863,45 +877,80 @@ test("preflight: margem disponível libera o build", () => {
 });
 
 test("build: reusa o digest do mesmo SHA sem reconstruir", () => {
-  const env = {
-    PROJECT_ID: "deploy-test",
-    REGION: "us-east1",
-    IMAGE_URI: "us-east1-docker.pkg.dev/deploy-test/repo/futebol-api",
-    COMMIT_SHA: COMMIT,
-    IMAGE_TAG: `sha-${COMMIT.slice(0, 12)}`,
-  };
   const result = runDeploy(["build"], {
-    env,
+    env: buildEnv(),
     scenario: { existingDigest: DIGEST, digest: DIGEST },
   });
   requireZero(result, "build com digest existente");
   assert(result.stdout.includes(DIGEST), "build deve devolver o digest reutilizado");
-  assertEqual(callsOf(result, "docker.build").length, 0, "não pode reconstruir o mesmo SHA");
-  assertEqual(callsOf(result, "docker.buildx").length, 0, "não pode reconstruir o mesmo SHA");
-  assertEqual(callsOf(result, "builds.submit").length, 0, "não pode reenviar o mesmo SHA");
+  for (const kind of ["docker.build", "docker.buildx", "builds.submit", "docker.push", "skopeo.copy"]) {
+    assertEqual(callsOf(result, kind).length, 0, `reuso não pode executar ${kind}`);
+  }
 });
 
-test("build: publica linux/amd64 com tag do SHA e digest explícito", () => {
-  const env = {
-    PROJECT_ID: "deploy-test",
-    REGION: "us-east1",
-    IMAGE_URI: "us-east1-docker.pkg.dev/deploy-test/repo/futebol-api",
-    COMMIT_SHA: COMMIT,
-    IMAGE_TAG: `sha-${COMMIT.slice(0, 12)}`,
-  };
-  const result = runDeploy(["build"], { env, scenario: { digest: DIGEST } });
+test("build: reuso não reserva imagem nova com quota esgotada", () => {
+  const result = runDeploy(["build"], {
+    env: buildEnv({ ARTIFACT_REPOSITORY_BYTES: "600000000" }),
+    scenario: { existingDigest: DIGEST, digest: DIGEST },
+  });
+  requireZero(result, "reuso com quota esgotada");
+  assert(result.stdout.includes(DIGEST), "reuso deve devolver o digest publicado");
+  for (const kind of ["docker.build", "docker.buildx", "docker.push", "builds.submit", "skopeo.copy"]) {
+    assertEqual(callsOf(result, kind).length, 0, `reuso com quota esgotada não pode executar ${kind}`);
+  }
+});
+
+test("build: exporta OCI local, mede e publica o mesmo artefato linux/amd64", () => {
+  const result = runDeploy(["build"], {
+    env: buildEnv(),
+    scenario: { digest: DIGEST, imageArchiveBytes: 120000000 },
+  });
   requireZero(result, "build novo");
   const builds = result.calls.filter((call) => ["docker.build", "docker.buildx", "builds.submit"].includes(call.kind));
-  assert(builds.length > 0, "build precisa construir a imagem");
-  assert(builds.some((call) => call.platform === "linux/amd64"), "build precisa usar --platform linux/amd64");
+  assertEqual(builds.length, 1, "deve existir um único build; o mesmo OCI é publicado");
+  assertEqual(builds[0].platform, "linux/amd64", "build precisa usar --platform linux/amd64");
+  assertEqual(Boolean(builds[0].push), false, "o build não pode enviar antes da medição");
+  assert(String(builds[0].output ?? "").includes("type=oci"), "build precisa exportar OCI local");
+  assert(String(builds[0].dest ?? "").length > 0, "a exportação precisa apontar o arquivo OCI");
   const tags = builds.flatMap((call) => call.tags ?? []);
   assert(tags.some((tag) => tag.includes(COMMIT.slice(0, 12))), "tag deve conter o SHA do commit");
   assert(!tags.some((tag) => tag.endsWith(":latest")), "build não pode publicar :latest");
   assert(result.stdout.includes(DIGEST), "build deve devolver o digest");
-  const pushed =
-    builds.some((call) => call.push) ||
-    result.calls.some((call) => ["docker.push", "builds.submit"].includes(call.kind));
-  assert(pushed, "build deve enviar a imagem ao Artifact Registry");
+  const copies = callsOf(result, "skopeo.copy");
+  assertEqual(copies.length, 1, "o OCI medido precisa ser publicado uma única vez");
+  assertEqual(copies[0].preserveDigests, true, "a cópia precisa preservar os digests");
+  assert(String(copies[0].source ?? "").startsWith("oci-archive:"), "a origem da cópia é o arquivo OCI medido");
+  assert(String(copies[0].destination ?? "").includes(COMMIT.slice(0, 12)), "a cópia precisa publicar a tag do SHA");
+  assertEqual(callsOf(result, "docker.push").length, 0, "não pode usar docker push");
+  assertEqual(callsOf(result, "builds.submit").length, 0, "não pode usar gcloud builds submit");
+});
+
+test("build: imagem acima do limite falha antes de qualquer push", () => {
+  const result = runDeploy(["build"], {
+    env: buildEnv({ ARTIFACT_REPOSITORY_BYTES: "450000000" }),
+    scenario: { digest: DIGEST, imageArchiveBytes: 120000000 },
+  });
+  requireNonZero(result, "imagem acima do limite", "IMAGE_QUOTA_EXCEEDED");
+  for (const kind of ["skopeo.copy", "docker.push", "builds.submit"]) {
+    assertEqual(callsOf(result, kind).length, 0, `imagem acima do limite não pode executar ${kind}`);
+  }
+});
+
+test("build: sem medição e limite falha fechado sem push", () => {
+  const result = runDeploy(["build"], {
+    env: {
+      PROJECT_ID: "deploy-test",
+      REGION: "us-east1",
+      IMAGE_URI: "us-east1-docker.pkg.dev/deploy-test/repo/futebol-api",
+      COMMIT_SHA: COMMIT,
+      IMAGE_TAG: `sha-${COMMIT.slice(0, 12)}`,
+    },
+    scenario: { digest: DIGEST, imageArchiveBytes: 120000000 },
+  });
+  requireNonZero(result, "build sem medição e limite", "CONFIG_MISSING");
+  for (const kind of ["docker.build", "docker.buildx", "skopeo.copy", "docker.push", "builds.submit"]) {
+    assertEqual(callsOf(result, kind).length, 0, `build sem quota não pode executar ${kind}`);
+  }
 });
 
 test("smoke: Cloud Run aceita cold start e exige estado Healthy", () => {

@@ -9,6 +9,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake_common import append_call, bool_flag, flag_value, flag_values, scenario  # noqa: E402
 
+DEFAULT_ARCHIVE_BYTES = 120_000_000
+
+
+def write_archive(dest: str, size_bytes: int) -> None:
+    """Cria o arquivo exportado com o tamanho lógico pedido (esparso quando o FS permite)."""
+    target = Path(dest)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("wb") as handle:
+        handle.truncate(max(0, int(size_bytes)))
+
 
 def main() -> int:
     argv = sys.argv[1:]
@@ -39,6 +49,17 @@ def main() -> int:
     iidfile = flag_value(argv, "--iidfile")
     if iidfile:
         entry["iidFile"] = iidfile
+    output = flag_value(argv, "--output")
+    dest = ""
+    if output:
+        entry["output"] = output
+        for part in output.split(","):
+            part = part.strip()
+            if part.startswith("dest="):
+                dest = part.split("=", 1)[1]
+    if dest:
+        entry["dest"] = dest
+        entry["archiveBytes"] = int(data.get("imageArchiveBytes", DEFAULT_ARCHIVE_BYTES))
     append_call(entry)
 
     if kind == "docker.build":
@@ -54,6 +75,8 @@ def main() -> int:
             target = Path(iidfile)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(digest, encoding="utf-8")
+        if dest:
+            write_archive(dest, entry["archiveBytes"])
         return 0
 
     if kind == "docker.buildx":
@@ -69,6 +92,8 @@ def main() -> int:
             target = Path(iidfile)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(digest, encoding="utf-8")
+        if dest:
+            write_archive(dest, entry["archiveBytes"])
         print(digest)
         return 0
 
