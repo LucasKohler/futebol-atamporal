@@ -17,8 +17,10 @@
 #   summary            resumo do run com revisões, digest, commit e os destinos
 #
 # A interface é por variáveis de ambiente. Nenhum valor de segredo é lido: as
-# referências .../versions/N são validadas e convertidas para a forma da CLI do
-# Cloud Run (projects/<projeto>/secrets/<recurso>:<numero>) antes de --set-secrets.
+# referências .../versions/N do mesmo projeto são validadas e convertidas para a
+# forma curta da CLI do Cloud Run (<recurso>:<numero>) antes de --set-secrets.
+# Referências de outro projeto são recusadas: o desenho usa só segredos do
+# projeto do deploy, e a forma qualificada permite ambiguidade de projeto.
 
 set -euo pipefail
 
@@ -93,13 +95,14 @@ emit_env() {
 }
 
 # As variáveis de entrada usam a forma versionada completa
-# projects/<projeto>/secrets/<recurso>/versions/<numero>. A CLI do Cloud Run em
-# --set-secrets recebe SECRET_NAME:VERSION ou, para segredo qualificado por
-# projeto, projects/<projeto>/secrets/<recurso>:<numero>; a conversão abaixo
-# prende a versão numérica na revisão publicada. Referências não são valores, e
-# nenhuma mensagem de erro repete o conteúdo recebido.
+# projects/<projeto>/secrets/<recurso>/versions/<numero>. O projeto da
+# referência precisa ser exatamente PROJECT_ID: o desenho usa segredos do mesmo
+# projeto. A CLI do Cloud Run em --set-secrets recebe <recurso>:<numero>; a
+# conversão abaixo prende a versão numérica na revisão publicada. Referências
+# não são valores, e nenhuma mensagem de erro repete o conteúdo recebido.
 is_secret_ref() {
-  [[ "${1:-}" =~ ^projects/[^/]+/secrets/[^/]+/versions/[0-9]+$ ]]
+  [[ "${1:-}" =~ ^projects/([^/]+)/secrets/([A-Za-z0-9_-]+)/versions/([0-9]+)$ ]] || return 1
+  [[ "${BASH_REMATCH[1]}" == "${PROJECT_ID:-}" ]]
 }
 
 require_secret_ref() {
@@ -108,17 +111,23 @@ require_secret_ref() {
   if [ -z "${value}" ]; then
     fail "CONFIG_MISSING" "a variável ${name} é obrigatória para a fase ${PHASE}."
   fi
-  if ! is_secret_ref "${value}"; then
+  if ! [[ "${value}" =~ ^projects/([^/]+)/secrets/([A-Za-z0-9_-]+)/versions/([0-9]+)$ ]]; then
     fail "INVALID_SECRET_REF" "${name} deve ser projects/<projeto>/secrets/<recurso>/versions/<numero>, com versão numérica e sem latest."
+  fi
+  if [ "${BASH_REMATCH[1]}" != "${PROJECT_ID}" ]; then
+    fail "INVALID_SECRET_PROJECT" "${name} aponta para o projeto '${BASH_REMATCH[1]}'; o deploy usa somente segredos do projeto ${PROJECT_ID}."
   fi
 }
 
 # Converte a referência completa validada (projects/P/secrets/S/versions/N) para
-# a forma aceita pela CLI do Cloud Run em --set-secrets: projects/P/secrets/S:N.
-# A versão numérica fica presa na revisão publicada.
+# a forma curta aceita pela CLI do Cloud Run em --set-secrets: S:N. A versão
+# numérica fica presa na revisão publicada e o projeto já foi conferido.
 secret_ref_to_cli() {
   local ref="$1"
-  printf '%s:%s' "${ref%/versions/*}" "${ref##*/versions/}"
+  if ! is_secret_ref "${ref}"; then
+    fail "INVALID_SECRET_REF" "referência de segredo inválida para a CLI do Cloud Run; use projects/<projeto>/secrets/<recurso>/versions/<numero>."
+  fi
+  printf '%s:%s' "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"
 }
 
 preflight() {
@@ -301,7 +310,7 @@ capture_previous_revision() {
     detail="$(tr -d '\r\n' < "${error_log}")"
     rm -f "${error_log}"
     case "${detail}" in
-      *NOT_FOUND* | *"not found"* | *"NOT FOUND"*)
+      *NOT_FOUND* | *"not found"* | *"NOT FOUND"* | *"Cannot find service"*)
         # Primeiro deploy: o serviço ainda não tem revisão servindo tráfego.
         PREVIOUS_REVISION=""
         ;;
@@ -313,33 +322,68 @@ capture_previous_revision() {
   rm -f "${error_log}"
 }
 
+# O CI só atualiza recursos que o provisionamento criou. Uma mensagem de
+# recurso ausente vira BOOTSTRAP_MISSING em vez de deixar o gcloud criar algo
+# implicitamente; API desativada também recebe diagnóstico próprio.
+classify_run_update_failure() {
+  local marker="$1"
+  local label="$2"
+  local detail="$3"
+  case "${detail}" in
+    *"Cannot find service"* | *"Cannot find job"* | *NOT_FOUND*)
+      fail "BOOTSTRAP_MISSING" "${label} não existe; o bootstrap não foi feito. Rode infra/provision-deploy.sh antes; o CI não cria recursos implicitamente. Detalhe: ${detail}"
+      ;;
+    *SERVICE_DISABLED* | *accessNotConfigured* | *"has not been used in project"* | *"it is disabled"*)
+      fail "API_DISABLED" "a API necessária para ${label} está desativada; habilite as APIs do passo M1 e repita. Detalhe: ${detail}"
+      ;;
+    *)
+      fail "${marker}" "não foi possível ${label}: ${detail:-sem detalhes do gcloud}"
+      ;;
+  esac
+}
+
+# Executa uma atualização sem criar recurso e aborta com o diagnóstico
+# classificado. Usado nas mutações do release.
+run_update() {
+  local marker="$1"
+  local label="$2"
+  shift 2
+  local error_log detail
+  error_log="$(mktemp)"
+  if "$@" 2>"${error_log}"; then
+    rm -f "${error_log}"
+    return 0
+  fi
+  detail="$(tr -d '\r\n' < "${error_log}")"
+  rm -f "${error_log}"
+  classify_run_update_failure "${marker}" "${label}" "${detail}"
+}
+
 update_migration_job() {
   # O Job executa a migração com o digest exato da candidata e enxerga somente a
   # conexão Direct. Uma tarefa, sem retentativa automática e com prazo finito.
   # Seed__AdminPhone é configuração operacional, nunca segredo nem log.
-  if ! gcloud run jobs deploy "${JOB_NAME}" \
-    --project "${PROJECT_ID}" \
-    --region "${REGION}" \
-    --image "${IMAGE_URI}@${IMAGE_DIGEST}" \
-    --args=--migrate-only \
-    --tasks=1 \
-    --max-retries=0 \
-    --task-timeout=600s \
-    --set-secrets "ConnectionStrings__Default=$(secret_ref_to_cli "${SECRET_DB_DIRECT}")" \
-    --update-env-vars "Seed__AdminPhone=${SEED_ADMIN_PHONE}" \
-    --quiet; then
-    fail "JOB_UPDATE_FAILED" "não foi possível preparar o Job ${JOB_NAME} com a conexão Direct; a migração não foi executada."
-  fi
+  run_update "JOB_UPDATE_FAILED" "atualizar o Job ${JOB_NAME} com a conexão Direct" \
+    gcloud run jobs update "${JOB_NAME}" \
+      --project "${PROJECT_ID}" \
+      --region "${REGION}" \
+      --image "${IMAGE_URI}@${IMAGE_DIGEST}" \
+      --args=--migrate-only \
+      --tasks=1 \
+      --max-retries=0 \
+      --task-timeout=600s \
+      --set-secrets "ConnectionStrings__Default=$(secret_ref_to_cli "${SECRET_DB_DIRECT}")" \
+      --update-env-vars "Seed__AdminPhone=${SEED_ADMIN_PHONE}" \
+      --quiet
 }
 
 execute_migration() {
   # --wait é obrigatório: o tráfego só pode mudar depois do sucesso do Job.
-  if ! gcloud run jobs execute "${JOB_NAME}" \
-    --project "${PROJECT_ID}" \
-    --region "${REGION}" \
-    --wait; then
-    fail "MIGRATION_FAILED" "o Job ${JOB_NAME} falhou ou excedeu o prazo; a revisão candidata não foi publicada e o tráfego continua na revisão anterior."
-  fi
+  run_update "MIGRATION_FAILED" "executar o Job ${JOB_NAME}" \
+    gcloud run jobs execute "${JOB_NAME}" \
+      --project "${PROJECT_ID}" \
+      --region "${REGION}" \
+      --wait
 }
 
 deploy_candidate() {
@@ -357,9 +401,13 @@ deploy_candidate() {
     scheduler_env=",RegistrationSchedule__Scheduler__ProjectId=${scheduler_project},RegistrationSchedule__Scheduler__Location=${scheduler_region},RegistrationSchedule__Scheduler__JobName=${CLOUD_SCHEDULER_JOB}"
   fi
 
-  # gcloud run deploy é síncrono: sem --async, ele só retorna quando a revisão
-  # fica pronta (readiness de revisão). A saúde HTTP /health/ready é a tarefa 5.4.
-  if ! CANDIDATE_REVISION="$(gcloud run deploy "${SERVICE_NAME}" \
+  # gcloud run services update atualiza um serviço existente e é síncrono: sem
+  # --async, ele só retorna quando a revisão fica pronta. Não usamos "run
+  # deploy" no CI para não criar um serviço quando o bootstrap não foi feito.
+  # A saúde HTTP /health/ready é a tarefa 5.4.
+  local error_log detail output
+  error_log="$(mktemp)"
+  if output="$(gcloud run services update "${SERVICE_NAME}" \
     --project "${PROJECT_ID}" \
     --region "${REGION}" \
     --image "${IMAGE_URI}@${IMAGE_DIGEST}" \
@@ -371,8 +419,13 @@ deploy_candidate() {
     --max=2 \
     --set-secrets "${SERVICE_SECRETS}" \
     --update-env-vars="Database__InitializeOnStartup=false,RegistrationSchedule__WorkerEnabled=false,Seed__AdminPhone=${SEED_ADMIN_PHONE}${scheduler_env}" \
-    --format='value(status.latestCreatedRevisionName)')"; then
-    fail "DEPLOY_FAILED" "não foi possível criar a revisão candidata de ${SERVICE_NAME} sem tráfego; o tráfego não foi alterado."
+    --format='value(status.latestCreatedRevisionName)' 2>"${error_log}")"; then
+    rm -f "${error_log}"
+    CANDIDATE_REVISION="${output}"
+  else
+    detail="$(tr -d '\r\n' < "${error_log}")"
+    rm -f "${error_log}"
+    classify_run_update_failure "DEPLOY_FAILED" "publicar a candidata de ${SERVICE_NAME} sem tráfego" "${detail}"
   fi
   CANDIDATE_REVISION="$(printf '%s' "${CANDIDATE_REVISION}" | tr -d '\r\n')"
   if [ -z "${CANDIDATE_REVISION}" ]; then
@@ -380,26 +433,26 @@ deploy_candidate() {
   fi
 }
 
-# O provisionamento reserva a URL com ingress interno. No primeiro deploy, o
-# acesso externo só abre depois da migração e da candidata pronta, imediatamente
-# antes do corte de tráfego; a revisão anterior continua servindo até lá.
+# O provisionamento reserva a URL com ingress interno. No primeiro deploy, a
+# candidata recebe 100% do tráfego ainda fechada no ingress interno e só então o
+# acesso externo é aberto. Se o corte falhar, o serviço continua interno; se a
+# abertura falhar, o tráfego já está na candidata e o serviço continua interno
+# até que a abertura seja repetida ou o tráfego volte à revisão anterior.
 open_bootstrap_ingress() {
-  if ! gcloud run services update "${SERVICE_NAME}" \
-    --project "${PROJECT_ID}" \
-    --region "${REGION}" \
-    --ingress=all \
-    --quiet; then
-    fail "INGRESS_FAILED" "não foi possível abrir o ingress externo de ${SERVICE_NAME}; o tráfego não foi alterado."
-  fi
+  run_update "INGRESS_FAILED" "abrir o ingress externo de ${SERVICE_NAME}" \
+    gcloud run services update "${SERVICE_NAME}" \
+      --project "${PROJECT_ID}" \
+      --region "${REGION}" \
+      --ingress=all \
+      --quiet
 }
 
 promote_candidate() {
-  if ! gcloud run services update-traffic "${SERVICE_NAME}" \
-    --project "${PROJECT_ID}" \
-    --region "${REGION}" \
-    --to-revisions="${CANDIDATE_REVISION}=100"; then
-    fail "TRAFFIC_FAILED" "não foi possível mover 100% do tráfego para ${CANDIDATE_REVISION}; o tráfego não foi alterado."
-  fi
+  run_update "TRAFFIC_FAILED" "mover 100% do tráfego para ${CANDIDATE_REVISION}" \
+    gcloud run services update-traffic "${SERVICE_NAME}" \
+      --project "${PROJECT_ID}" \
+      --region "${REGION}" \
+      --to-revisions="${CANDIDATE_REVISION}=100"
 }
 
 prepare_release() {
@@ -432,9 +485,7 @@ prepare_release() {
       fail "INVALID_IMAGE" "IMAGE_URI deve ser o repositório sem tag nem digest; recebido '${IMAGE_URI}'."
       ;;
   esac
-  if ! is_secret_ref "${SECRET_DB_DIRECT}"; then
-    fail "INVALID_SECRET_REF" "SECRET_DB_DIRECT deve ser projects/<projeto>/secrets/<recurso>/versions/<numero>, com versão numérica e sem latest."
-  fi
+  require_secret_ref SECRET_DB_DIRECT
   build_service_secrets
 }
 
@@ -477,12 +528,15 @@ release() {
 
   if [ "${stage}" = "all" ] || [ "${stage}" = "cutover" ]; then
     require_vars CANDIDATE_REVISION
+    # No bootstrap, o tráfego vai primeiro para a candidata enquanto o serviço
+    # ainda está com ingress interno. A abertura externa é a última ação. Se o
+    # corte falhar, nada ficou exposto; se a abertura falhar, o estado
+    # intermediário é "tráfego na candidata, serviço interno" e o rollback está
+    # documentado na seção 0.5.2 do guia.
+    promote_candidate
     if [ "${PHASE}" = "bootstrap" ]; then
-      # O ingress externo do primeiro deploy só abre depois da revisão pronta e
-      # da última consulta da main, imediatamente antes do corte de tráfego.
       open_bootstrap_ingress
     fi
-    promote_candidate
     emit_env "CANDIDATE_REVISION" "${CANDIDATE_REVISION}"
     emit_env "IMAGE_DIGEST" "${IMAGE_DIGEST}"
     log "100% do tráfego de ${SERVICE_NAME} foi para ${CANDIDATE_REVISION} (anterior: ${PREVIOUS_REVISION:-primeiro deploy})."
@@ -648,7 +702,7 @@ summary() {
 
   if [ "${cloud}" != "success" ] || [ "${vercel}" != "success" ]; then
     state="incompleta"
-    guidance="Um destino não confirmou prontidão. Não trate a publicação como concluída: corrija o destino com falha ou faça o rollback descrito em docs/DEPLOY_VERCEL_CLOUDRUN_NEON.md, seção 0.2."
+    guidance="Um destino não confirmou prontidão. Não trate a publicação como concluída: corrija o destino com falha ou faça o rollback descrito em docs/DEPLOY_VERCEL_CLOUDRUN_NEON.md, seção 0.5.2."
   fi
 
   local body

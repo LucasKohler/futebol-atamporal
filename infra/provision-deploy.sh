@@ -77,9 +77,10 @@ set -euo pipefail
 SCHEDULER_PLACEHOLDER_SCHEDULE="0 0 1 1 *"
 
 # Papel customizado do Scheduler: consulta de estado, atualização do cron,
-# pausa e retomada. Criação, exclusão e acesso à configuração completa do job
-# continuam reservados ao operador.
-SCHEDULER_ROLE_PERMISSIONS="cloudscheduler.jobs.get,cloudscheduler.jobs.update,cloudscheduler.jobs.pause,cloudscheduler.jobs.resume"
+# pausa e retomada. A API do Scheduler expõe a retomada como jobs.enable; não
+# existe cloudscheduler.jobs.resume. Criação, exclusão e acesso à configuração
+# completa do job continuam reservados ao operador.
+SCHEDULER_ROLE_PERMISSIONS="cloudscheduler.jobs.get,cloudscheduler.jobs.update,cloudscheduler.jobs.pause,cloudscheduler.jobs.enable"
 
 # WIF restrita ao workflow de produção na `main`. O issuer é o do GitHub
 # Actions e a condição usa os claims numéricos do proprietário e do
@@ -181,14 +182,20 @@ Flags obrigatórias:
   --secret-pfx NAME:VERSION
   --secret-pfx-password NAME:VERSION
   --secret-scheduler NAME:VERSION
-  --secret-admin-setup NAME:VERSION
 
 Flags opcionais:
+  --secret-admin-setup NAME:VERSION
+      Código temporário de setup. Informe somente enquanto a fase de setup
+      estiver ativa; omita na reexecução depois de removê-lo e de destruir a
+      versão. O script nunca reintroduz uma referência que não foi informada.
   --secret-mercadopago NAME:VERSION
       JSON do Mercado Pago já publicado; entra no serviço e recebe o binding.
+      Não pode ser combinado com --secret-admin-setup: o bundle só entra em
+      production, depois da remoção do código de setup.
   --secret-mercadopago-resource NAME
       Recurso reservado do Mercado Pago, sem versão: somente recebe o binding
-      secretAccessor do runtime; o serviço não é alterado.
+      secretAccessor do runtime; o serviço não é alterado. Pode ser usado na
+      fase de setup, inclusive junto de --secret-admin-setup.
   --help
       mostra esta ajuda e não chama o gcloud
 
@@ -199,6 +206,10 @@ Observações:
   - O script não lê valores de segredo; use apenas referências nome:versão.
     O recurso reservado do Mercado Pago, ainda sem versão, pode receber o
     binding pelo nome com --secret-mercadopago-resource.
+  - --secret-admin-setup é opcional: sem ele, o serviço é criado ou preservado
+    sem Seed__AdminSetupCode e sem o binding do código de setup. Use essa forma
+    na reexecução depois da fase remove-admin-setup; nunca informe uma versão
+    que já foi destruída.
   - Na criação, o serviço usa ingress interno, limites service-level (--min=0,
     --max=2), limites de revisão (--min-instances=0, --max-instances=2) e
     cobrança por requisição explícita (--cpu-throttling), com invocação
@@ -343,19 +354,27 @@ validate_args() {
   require_value --secret-pfx "$SECRET_PFX"
   require_value --secret-pfx-password "$SECRET_PFX_PASSWORD"
   require_value --secret-scheduler "$SECRET_SCHEDULER"
-  require_value --secret-admin-setup "$SECRET_ADMIN_SETUP"
 
   validate_secret_ref --secret-pooled "$SECRET_POOLED"
   validate_secret_ref --secret-direct "$SECRET_DIRECT"
   validate_secret_ref --secret-pfx "$SECRET_PFX"
   validate_secret_ref --secret-pfx-password "$SECRET_PFX_PASSWORD"
   validate_secret_ref --secret-scheduler "$SECRET_SCHEDULER"
-  validate_secret_ref --secret-admin-setup "$SECRET_ADMIN_SETUP"
+  if [[ -n "$SECRET_ADMIN_SETUP" ]]; then
+    validate_secret_ref --secret-admin-setup "$SECRET_ADMIN_SETUP"
+  fi
   if [[ -n "$SECRET_MERCADOPAGO" ]]; then
     validate_secret_ref --secret-mercadopago "$SECRET_MERCADOPAGO"
   fi
   if [[ -n "$SECRET_MERCADOPAGO_RESOURCE" ]]; then
     validate_secret_name --secret-mercadopago-resource "$SECRET_MERCADOPAGO_RESOURCE"
+  fi
+
+  # A versão do Mercado Pago só entra em production, depois de o código de
+  # setup sair da revisão. Combinar as duas referências reintroduziria o setup
+  # ao mesmo tempo em que consome a margem da fase de operação.
+  if [[ -n "$SECRET_ADMIN_SETUP" && -n "$SECRET_MERCADOPAGO" ]]; then
+    die "--secret-admin-setup e --secret-mercadopago não podem ser combinados: o bundle do Mercado Pago só entra depois da remoção do código de setup"
   fi
 
   [[ "$SERVICE_IMAGE" == *@sha256:* ]] ||
@@ -385,7 +404,9 @@ build_service_config() {
   SERVICE_SECRET_BINDINGS+=",DataProtection__CertificateBase64=${SECRET_PFX}"
   SERVICE_SECRET_BINDINGS+=",DataProtection__CertificatePassword=${SECRET_PFX_PASSWORD}"
   SERVICE_SECRET_BINDINGS+=",RegistrationSchedule__TriggerSecret=${SECRET_SCHEDULER}"
-  SERVICE_SECRET_BINDINGS+=",Seed__AdminSetupCode=${SECRET_ADMIN_SETUP}"
+  if [[ -n "$SECRET_ADMIN_SETUP" ]]; then
+    SERVICE_SECRET_BINDINGS+=",Seed__AdminSetupCode=${SECRET_ADMIN_SETUP}"
+  fi
   if [[ -n "$SECRET_MERCADOPAGO" ]]; then
     SERVICE_SECRET_BINDINGS+=",MercadoPago__CredentialsJson=${SECRET_MERCADOPAGO}"
   fi
@@ -410,8 +431,40 @@ gcloud_capture() {
   return 1
 }
 
-# Distingue recurso ausente (retorna 1) de falha de permissão ou erro
-# inesperado (aborta). Só é chamado em contexto de `if`.
+# Diagnósticos reais da CLI. A ausência precisa ser reconhecida por padrões
+# precisos: o Cloud Run responde "Cannot find service/job" sem NOT_FOUND,
+# enquanto autorização, API desativada e falhas ambíguas nunca podem ser
+# tratadas como "recurso ausente".
+is_absent_diagnostic() {
+  case "${1:-}" in
+    *NOT_FOUND*|*"Cannot find service"*|*"Cannot find job"*|*"Cannot find repository"*|*"Cannot find role"*|*"Cannot find pool"*|*"Cannot find provider"*)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+is_api_disabled_diagnostic() {
+  case "${1:-}" in
+    *SERVICE_DISABLED*|*accessNotConfigured*|*"has not been used in project"*|*"API is not enabled"*|*"API has not been enabled"*|*"it is disabled"*)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+is_permission_diagnostic() {
+  case "${1:-}" in
+    *PERMISSION_DENIED*|*"does not have permission"*|*"Permission denied"*|*"permission denied"*|*"caller does not have permission"*|*403*)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+# Distingue recurso ausente (retorna 1) de permissão, API desativada ou erro
+# inesperado (aborta com diagnóstico próprio). Só é chamado em contexto de
+# `if`, para que o status 1 signifique "pode criar".
 describe_or_absent() {
   local label="$1"
   shift
@@ -420,17 +473,18 @@ describe_or_absent() {
     return 0
   fi
 
-  case "$LAST_ERR" in
-    *NOT_FOUND*)
-      return 1
-      ;;
-    *PERMISSION_DENIED*|*permission*|*Permission*|*403*)
-      die "acesso negado (PERMISSION_DENIED) ao consultar ${label}; confirme as permissões do operador e tente novamente"
-      ;;
-    *)
-      die "falha ao consultar ${label}: ${LAST_ERR:-sem detalhes do gcloud}"
-      ;;
-  esac
+  # Autorização e API desativada vêm antes de ausência: a mensagem de API
+  # desativada contém PERMISSION_DENIED e a de permissão pode citar o recurso.
+  if is_api_disabled_diagnostic "$LAST_ERR"; then
+    die "a API necessária para consultar ${label} está desativada no projeto ${PROJECT}; habilite as APIs do passo M1 e repita o provisionamento"
+  fi
+  if is_permission_diagnostic "$LAST_ERR"; then
+    die "acesso negado (PERMISSION_DENIED) ao consultar ${label}; confirme as permissões do operador e tente novamente"
+  fi
+  if is_absent_diagnostic "$LAST_ERR"; then
+    return 1
+  fi
+  die "falha ao consultar ${label}: ${LAST_ERR:-sem detalhes do gcloud}"
 }
 
 first_line() {
@@ -449,28 +503,26 @@ mutate_or_die() {
     return 0
   fi
 
-  case "$LAST_ERR" in
-    *PERMISSION_DENIED*|*permission*|*Permission*|*403*)
-      die "acesso negado (PERMISSION_DENIED) ao ${label}; confirme as permissões do operador e tente novamente"
-      ;;
-    *)
-      die "falha ao ${label}: ${LAST_ERR:-sem detalhes do gcloud}"
-      ;;
-  esac
+  if is_api_disabled_diagnostic "$LAST_ERR"; then
+    die "a API necessária para ${label} está desativada no projeto ${PROJECT}; habilite as APIs do passo M1 e repita o provisionamento"
+  fi
+  if is_permission_diagnostic "$LAST_ERR"; then
+    die "acesso negado (PERMISSION_DENIED) ao ${label}; confirme as permissões do operador e tente novamente"
+  fi
+  die "falha ao ${label}: ${LAST_ERR:-sem detalhes do gcloud}"
 }
 
 # Lê o número do projeto, usado no principalSet do WIF.
 read_project_number() {
   if ! gcloud_capture gcloud projects describe "$PROJECT" \
       --format='value(projectNumber)'; then
-    case "$LAST_ERR" in
-      *PERMISSION_DENIED*|*permission*|*Permission*|*403*)
-        die "acesso negado (PERMISSION_DENIED) ao consultar o projeto ${PROJECT}"
-        ;;
-      *)
-        die "falha ao consultar o projeto ${PROJECT}: ${LAST_ERR:-sem detalhes do gcloud}"
-        ;;
-    esac
+    if is_api_disabled_diagnostic "$LAST_ERR"; then
+      die "a API necessária para consultar o projeto ${PROJECT} está desativada; habilite as APIs do passo M1 e repita o provisionamento"
+    fi
+    if is_permission_diagnostic "$LAST_ERR"; then
+      die "acesso negado (PERMISSION_DENIED) ao consultar o projeto ${PROJECT}"
+    fi
+    die "falha ao consultar o projeto ${PROJECT}: ${LAST_ERR:-sem detalhes do gcloud}"
   fi
 
   PROJECT_NUMBER="$(first_line "$LAST_OUT")"
@@ -529,7 +581,7 @@ ensure_scheduler_role() {
     return 0
   fi
 
-  info "IAM: criando o papel ${SCHEDULER_ROLE} (get/update/pause/resume)."
+  info "IAM: criando o papel ${SCHEDULER_ROLE} (get/update/pause/enable)."
   if gcloud_capture gcloud iam roles create "$SCHEDULER_ROLE" \
       --project="$PROJECT" \
       --title="Futebol Atemporal Scheduler Operator" \
@@ -548,10 +600,13 @@ ensure_scheduler_role() {
           --permissions="$SCHEDULER_ROLE_PERMISSIONS" \
           --quiet
       ;;
-    *PERMISSION_DENIED*|*permission*|*Permission*|*403*)
-      die "acesso negado (PERMISSION_DENIED) ao criar ${label}; confirme as permissões do operador e tente novamente"
-      ;;
     *)
+      if is_api_disabled_diagnostic "$LAST_ERR"; then
+        die "a API necessária para criar ${label} está desativada no projeto ${PROJECT}; habilite as APIs do passo M1 e repita o provisionamento"
+      fi
+      if is_permission_diagnostic "$LAST_ERR"; then
+        die "acesso negado (PERMISSION_DENIED) ao criar ${label}; confirme as permissões do operador e tente novamente"
+      fi
       die "falha ao criar ${label}: ${LAST_ERR:-sem detalhes do gcloud}"
       ;;
   esac
@@ -566,8 +621,10 @@ ensure_secret_bindings() {
     "permitir que o runtime leia a senha do PFX"
   bind_secret_accessor "$SECRET_SCHEDULER" "$RUNTIME_SA" \
     "permitir que o runtime leia o segredo do gatilho"
-  bind_secret_accessor "$SECRET_ADMIN_SETUP" "$RUNTIME_SA" \
-    "permitir que o runtime leia o código de setup"
+  if [[ -n "$SECRET_ADMIN_SETUP" ]]; then
+    bind_secret_accessor "$SECRET_ADMIN_SETUP" "$RUNTIME_SA" \
+      "permitir que o runtime leia o código de setup"
+  fi
 
   if [[ -n "$SECRET_MERCADOPAGO" ]]; then
     bind_secret_accessor "$SECRET_MERCADOPAGO" "$RUNTIME_SA" \
@@ -659,10 +716,13 @@ ensure_wif_pool() {
     *ALREADY_EXISTS*)
       info "WIF: pool ${WIF_POOL} criado por outra execução; preservado."
       ;;
-    *PERMISSION_DENIED*|*permission*|*Permission*|*403*)
-      die "acesso negado (PERMISSION_DENIED) ao criar ${label}; confirme as permissões do operador e tente novamente"
-      ;;
     *)
+      if is_api_disabled_diagnostic "$LAST_ERR"; then
+        die "a API necessária para criar ${label} está desativada no projeto ${PROJECT}; habilite as APIs do passo M1 e repita o provisionamento"
+      fi
+      if is_permission_diagnostic "$LAST_ERR"; then
+        die "acesso negado (PERMISSION_DENIED) ao criar ${label}; confirme as permissões do operador e tente novamente"
+      fi
       die "falha ao criar ${label}: ${LAST_ERR:-sem detalhes do gcloud}"
       ;;
   esac
@@ -687,7 +747,7 @@ ensure_wif_provider() {
         --project="$PROJECT" \
         --location=global \
         --workload-identity-pool="$WIF_POOL" \
-        --issuer="$WIF_ISSUER" \
+        --issuer-uri="$WIF_ISSUER" \
         --attribute-mapping="$mapping" \
         --attribute-condition="$condition" \
         --quiet
@@ -701,7 +761,7 @@ ensure_wif_provider() {
       --workload-identity-pool="$WIF_POOL" \
       --display-name="GitHub Actions deploy-api" \
       --description="Somente o workflow deploy-api.yml na main do repositorio configurado" \
-      --issuer="$WIF_ISSUER" \
+      --issuer-uri="$WIF_ISSUER" \
       --attribute-mapping="$mapping" \
       --attribute-condition="$condition" \
       --quiet; then
@@ -716,15 +776,18 @@ ensure_wif_provider() {
           --project="$PROJECT" \
           --location=global \
           --workload-identity-pool="$WIF_POOL" \
-          --issuer="$WIF_ISSUER" \
+          --issuer-uri="$WIF_ISSUER" \
           --attribute-mapping="$mapping" \
           --attribute-condition="$condition" \
           --quiet
       ;;
-    *PERMISSION_DENIED*|*permission*|*Permission*|*403*)
-      die "acesso negado (PERMISSION_DENIED) ao criar ${label}; confirme as permissões do operador e tente novamente"
-      ;;
     *)
+      if is_api_disabled_diagnostic "$LAST_ERR"; then
+        die "a API necessária para criar ${label} está desativada no projeto ${PROJECT}; habilite as APIs do passo M1 e repita o provisionamento"
+      fi
+      if is_permission_diagnostic "$LAST_ERR"; then
+        die "acesso negado (PERMISSION_DENIED) ao criar ${label}; confirme as permissões do operador e tente novamente"
+      fi
       die "falha ao criar ${label}: ${LAST_ERR:-sem detalhes do gcloud}"
       ;;
   esac
@@ -773,14 +836,13 @@ apply_cleanup_policy() {
       --policy="$policy_file" \
       --quiet; then
     rm -f "$policy_file"
-    case "$LAST_ERR" in
-      *PERMISSION_DENIED*|*permission*|*Permission*|*403*)
-        die "acesso negado (PERMISSION_DENIED) ao aplicar a política de limpeza do repositório '${REPOSITORY}'"
-        ;;
-      *)
-        die "falha ao aplicar a política de limpeza do repositório '${REPOSITORY}': ${LAST_ERR:-sem detalhes}"
-        ;;
-    esac
+    if is_api_disabled_diagnostic "$LAST_ERR"; then
+      die "a API do Artifact Registry está desativada no projeto ${PROJECT}; habilite as APIs do passo M1 e repita o provisionamento"
+    fi
+    if is_permission_diagnostic "$LAST_ERR"; then
+      die "acesso negado (PERMISSION_DENIED) ao aplicar a política de limpeza do repositório '${REPOSITORY}'"
+    fi
+    die "falha ao aplicar a política de limpeza do repositório '${REPOSITORY}': ${LAST_ERR:-sem detalhes}"
   fi
 
   rm -f "$policy_file"
@@ -914,14 +976,13 @@ pause_scheduler() {
       --project="$PROJECT" \
       --location="$REGION" \
       --quiet; then
-    case "$LAST_ERR" in
-      *PERMISSION_DENIED*|*permission*|*Permission*|*403*)
-        die "o Cloud Scheduler '${SCHEDULER_JOB}' ficou habilitado porque a pausa foi negada (PERMISSION_DENIED); pause-o antes de qualquer disparo e repita o provisionamento"
-        ;;
-      *)
-        die "o Cloud Scheduler '${SCHEDULER_JOB}' ficou habilitado porque a pausa falhou: ${LAST_ERR:-sem detalhes}; pause-o antes de qualquer disparo e repita o provisionamento"
-        ;;
-    esac
+    if is_api_disabled_diagnostic "$LAST_ERR"; then
+      die "o Cloud Scheduler '${SCHEDULER_JOB}' ficou habilitado porque a API do Scheduler está desativada; habilite-a (M1), pause o job manualmente antes de qualquer disparo e repita o provisionamento"
+    fi
+    if is_permission_diagnostic "$LAST_ERR"; then
+      die "o Cloud Scheduler '${SCHEDULER_JOB}' ficou habilitado porque a pausa foi negada (PERMISSION_DENIED); pause-o antes de qualquer disparo e repita o provisionamento"
+    fi
+    die "o Cloud Scheduler '${SCHEDULER_JOB}' ficou habilitado porque a pausa falhou: ${LAST_ERR:-sem detalhes}; pause-o antes de qualquer disparo e repita o provisionamento"
   fi
 
   scheduler_paused=1
@@ -983,6 +1044,11 @@ main() {
   build_service_config
 
   info "Provisionando ${PROJECT} em ${REGION} (recursos de custo zero)."
+  if [[ -n "$SECRET_ADMIN_SETUP" ]]; then
+    info "Setup: AdminSetupCode será aplicado ao serviço (fase de setup)."
+  else
+    info "Setup: AdminSetupCode omitido; nenhuma referência será criada ou reintroduzida (fase pós-remoção)."
+  fi
 
   check_scheduler
   reconcile_repository

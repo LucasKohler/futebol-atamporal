@@ -95,13 +95,13 @@ As três service accounts são distintas e criadas por Lucas. O script aplica ex
 | deploy | `roles/iam.serviceAccountUser` | service account do runtime | atuar como o runtime na revisão |
 | deploy | `roles/iam.serviceAccountUser` | service account do Job | atuar como o Job na migração |
 | deploy | `roles/iam.workloadIdentityUser` | própria service account de deploy, por `principalSet` do `repository_id` | autenticar por WIF |
-| runtime | papel customizado `<scheduler-role>` | projeto | `cloudscheduler.jobs.get/update/pause/resume` |
+| runtime | papel customizado `<scheduler-role>` | projeto | `cloudscheduler.jobs.get/update/pause/enable` |
 | runtime | `roles/secretmanager.secretAccessor` | segredos Pooled, PFX, senha do PFX, gatilho do Scheduler e `AdminSetupCode`; Mercado Pago quando configurado | ler só os segredos do serviço |
 | Job | `roles/secretmanager.secretAccessor` | segredo Direct | ler só a conexão de migração |
 
 Os bindings `secretAccessor` do runtime e do Job são aplicados antes de o serviço existir. O CI não recebe `roles/run.developer` no projeto: o papel é concedido no serviço e no Job individualmente, somente depois que o provisionamento os cria ou reconcilia. A identidade de deploy escreve apenas no repositório de imagens, atua nas duas contas de runtime e não lê segredos.
 
-O papel customizado do Scheduler tem exatamente quatro permissões: `cloudscheduler.jobs.get`, `cloudscheduler.jobs.update`, `cloudscheduler.jobs.pause` e `cloudscheduler.jobs.resume`. A criação e a exclusão ficam com o operador. A permissão get permite ler a definição do job. O app solicita somente os campos necessários à reconciliação. O Job não recebe o papel do Scheduler nem a conexão Pooled; o runtime não recebe a conexão Direct nem escrita no Artifact Registry.
+O papel customizado do Scheduler tem exatamente quatro permissões: `cloudscheduler.jobs.get`, `cloudscheduler.jobs.update`, `cloudscheduler.jobs.pause` e `cloudscheduler.jobs.enable`. A retomada (`gcloud scheduler jobs resume`) usa a permissão `cloudscheduler.jobs.enable`; `cloudscheduler.jobs.resume` não existe na API. A criação e a exclusão ficam com o operador. A permissão get permite ler a definição do job. O app solicita somente os campos necessários à reconciliação. O Job não recebe o papel do Scheduler nem a conexão Pooled; o runtime não recebe a conexão Direct nem escrita no Artifact Registry.
 
 Use um pool dedicado a este deploy, com apenas o provider configurado pelo script. A federação aceita um único caminho: o workflow `.github/workflows/deploy-api.yml` na `main` do repositório configurado. A condição usa igualdades, sem `OR`, sobre `repository_owner_id` e `repository_id` numéricos, `ref = refs/heads/main` e `workflow_ref` exato (`<owner>/<repo>/.github/workflows/deploy-api.yml@refs/heads/main`); o binding da service account de deploy usa `principalSet` com `attribute.repository_id`. Tokens de outra branch, de pull request, de outro workflow, de outro dono ou de outro repositório são recusados mesmo com nomes iguais.
 
@@ -137,11 +137,15 @@ bash infra/provision-deploy.sh \
   --secret-admin-setup <segredo-setup>:<versão>
 ```
 
-`--secret-mercadopago <segredo>:<versão>` é opcional e, quando presente, entra apenas no serviço. Durante o setup, a referência versionada pode não existir: use `--secret-mercadopago-resource <segredo>` para conceder `secretAccessor` do runtime ao recurso reservado **pelo nome**, sem versão e sem ler valores; o serviço não recebe essa variável até a fase `production`. `--help` lista a interface e não chama o `gcloud`. A reexecução com os mesmos parâmetros é idempotente: não recria o que existe, preserva imagem ativa, tráfego, cron, estado e cabeçalho do Scheduler, e reaplica apenas os limites service-level do Cloud Run e a política de duas versões. A primeira execução cria o Scheduler habilitado com um cron placeholder (`0 0 1 1 *`) e o pausa em seguida; configure `X-Registration-Schedule-Secret` manualmente no Console antes de habilitar a agenda.
+`--secret-admin-setup <segredo>:<versão>` é opcional e só deve ser informado enquanto a fase de setup estiver ativa. Na reexecução depois de `remove-admin-setup`, omita a flag: o script cria ou preserva o serviço sem `Seed__AdminSetupCode` e sem o binding desse segredo, e nunca reintroduz uma versão que não foi informada. Não informe uma versão já destruída.
+
+`--secret-mercadopago <segredo>:<versão>` é opcional, entra apenas no serviço e não pode ser combinado com `--secret-admin-setup`: o bundle do Mercado Pago só entra em `production`, depois da remoção do código de setup. Durante o setup, a referência versionada pode não existir: use `--secret-mercadopago-resource <segredo>` para conceder `secretAccessor` do runtime ao recurso reservado **pelo nome**, sem versão e sem ler valores; o serviço não recebe essa variável até a fase `production`. `--secret-mercadopago-resource` pode ser usado junto de `--secret-admin-setup`, porque não adiciona versão ao serviço. `--help` lista a interface e não chama o `gcloud`. A reexecução com os mesmos parâmetros é idempotente: não recria o que existe, preserva imagem ativa, tráfego, cron, estado e cabeçalho do Scheduler, e reaplica apenas os limites service-level do Cloud Run e a política de duas versões. A primeira execução cria o Scheduler habilitado com um cron placeholder (`0 0 1 1 *`) e o pausa em seguida; configure `X-Registration-Schedule-Secret` manualmente no Console antes de habilitar a agenda.
 
 ### Saídas seguras e validação
 
 A saída de verificação mostra apenas projeto, região, nomes dos recursos, estado do Scheduler, resumo do IAM e a URL pública do serviço. Ela não contém valores de segredo, o cabeçalho do Scheduler nem a definição completa do job: as leituras usam `--format=value(...)` com campos mínimos. Para conferir sem expor conteúdo, use listagens de metadados, como `gcloud secrets versions list <nome> --format='value(name,state)'`; nunca `gcloud secrets versions access`.
+
+O provisionamento distingue ausência real de falha de autorização e de API desativada. `Cannot find service`/`Cannot find job` e `NOT_FOUND` significam criar; `PERMISSION_DENIED`/403, `SERVICE_DISABLED`/API não habilitada e mensagens ambíguas abortam com diagnóstico próprio, sem alterar o recurso. O CI de deploy não cria recursos implicitamente: o release usa atualização de serviço e Job existentes e falha com `BOOTSTRAP_MISSING` se o provisionamento não tiver sido feito.
 
 O validador offline é `bash infra/tests/provision-deploy.contract.test.sh`. Ele usa um `gcloud` simulado, não acessa rede, credenciais ou valores reais, e cobre a interface, os recursos, a reexecução, a distinção entre ausente e acesso negado, a matriz de IAM, as claims autorizadas/recusadas do WIF e a ausência de dados sensíveis na saída.
 
@@ -213,14 +217,14 @@ O workflow `.github/workflows/deploy-api.yml` é o único caminho de publicaçã
 ### Sequência do workflow
 
 1. Testes da API (`dotnet test apps/api/FutebolAtemporal.slnx`).
-2. Guarda contra run obsoleto: consulta o topo da `main` e grava `LATEST_COMMIT_SHA`.
+2. Guarda contra run obsoleto: consulta o topo da `main`, grava `LATEST_COMMIT_SHA` e rejeita o run antes de qualquer build/push se o commit não for o topo.
 3. Conferência da configuração da fase, antes do build; falta de variável falha sem migrar.
 4. Autenticação WIF e login no Artifact Registry.
 5. Sonda do digest do SHA; se já existe, reusa sem reservar imagem nova.
-6. Preflight de armazenamento e build do OCI; mede o artefato e bloqueia o push acima do limite.
-7. Revalida a `main`, atualiza o Job com a imagem exata e executa `--migrate-only` com Neon Direct; aguarda o Job.
-8. Publica a candidata com o mesmo digest, `--no-traffic`, `--cpu-throttling`, mínimo 0, máximo 2 e `Database__InitializeOnStartup=false`.
-9. Revalida a `main` e move 100% do tráfego para a revisão exata. No `bootstrap`, abre o ingress externo imediatamente antes do corte.
+6. Preflight de armazenamento, revalidação da `main` e build do OCI; mede o artefato e bloqueia o push acima do limite.
+7. Revalida a `main`, atualiza o Job existente com a imagem exata e executa `--migrate-only` com Neon Direct; aguarda o Job.
+8. Publica a candidata no serviço existente com o mesmo digest, `--no-traffic`, `--cpu-throttling`, mínimo 0, máximo 2 e `Database__InitializeOnStartup=false`.
+9. Revalida a `main` e move 100% do tráfego para a revisão exata. No `bootstrap`, a candidata recebe o tráfego ainda com ingress interno e só depois o acesso externo é aberto; se o corte falhar, o serviço continua interno.
 10. Smoke do Cloud Run, smoke da Vercel e resumo do run; o portão final reprova a publicação se a Vercel não confirmar `Healthy`.
 
 O gate `vars.DEPLOY_AUTOMATIC` mantém pushes automáticos desligados até o setup e a Vercel serem confirmados. `workflow_dispatch` continua disponível na `main` para as fases `bootstrap`, `remove-admin-setup` e `production`; o padrão é `production`.
@@ -251,14 +255,14 @@ O gate `vars.DEPLOY_AUTOMATIC` mantém pushes automáticos desligados até o set
 | `SMOKE_RETRIES`, `SMOKE_DELAY_SECONDS` | Variable, opcional | retentativas e intervalo dos smokes |
 | `SEED_ADMIN_PHONE` | **Secret** | telefone do admin; chega como `Seed__AdminPhone` e fica mascarado nos logs |
 
-As referências de segredo do workflow são completas (`projects/.../versions/N`) e o script as converte para a forma `projects/.../secrets/<nome>:<N>` aceita pelo Cloud Run. Nenhuma variável acima contém o valor do segredo. `SEED_ADMIN_PHONE` fica em **Settings → Secrets and variables → Actions → Secrets**, não no Secret Manager, para não consumir a cota de seis versões.
+As referências de segredo do workflow são completas (`projects/<projeto>/secrets/<nome>/versions/<N>`). O script valida que o projeto da referência é exatamente `PROJECT_ID`, recusa projetos externos e converte para a forma curta `<nome>:<N>` aceita pelo Cloud Run. Nenhuma variável acima contém o valor do segredo. `SEED_ADMIN_PHONE` fica em **Settings → Secrets and variables → Actions → Secrets**, não no Secret Manager, para não consumir a cota de seis versões.
 
 `CLOUD_SCHEDULER_JOB` é o nome público do job e é **obrigatório para a agenda**: o workflow trata a ausência como configuração faltante e falha antes do build, e o deploy só grava `RegistrationSchedule__Scheduler__ProjectId`, `...__Location` e `...__JobName` quando ele existe. Sem essa variável, o POST ainda executa o ciclo, mas o app não atualiza, pausa ou retoma o job; o Scheduler criado pelo provisionamento permanece pausado. O job também não é retomado por um deploy: quem o retoma é a reconciliação da agenda ao salvar uma janela elegível.
 
 ### Reexecução segura
 
 - Repetir o workflow com o mesmo SHA reusa o digest já publicado, quando existir; não cria imagem nova nem reserva bytes.
-- Repetir `infra/provision-deploy.sh` com os mesmos parâmetros preserva imagem ativa, tráfego, cron, estado e cabeçalho do Scheduler; reaplica IAM, limites service-level e a política de duas versões de forma idempotente. Um job com cron real (operado) não é tocado.
+- Repetir `infra/provision-deploy.sh` com os mesmos parâmetros preserva imagem ativa, tráfego, cron, estado e cabeçalho do Scheduler; reaplica IAM, limites service-level e a política de duas versões de forma idempotente. Um job com cron real (operado) não é tocado. Depois da remoção do setup, repita sem `--secret-admin-setup` para não reintroduzir um código destruído.
 - Repetir o POST agendado é idempotente: a ocorrência e o aviso têm unicidade, então a reentrega não duplica partida nem aviso.
 - Reexecutar o provisionamento **não** corrige um job em `UPDATE_FAILED` nem o retoma: o app não mascara esse estado; siga a seção 0.5.1 antes de salvar a agenda de novo.
 
@@ -296,7 +300,7 @@ bash -n infra/provision-deploy.sh
 actionlint .github/workflows/deploy-api.yml
 ```
 
-O harness cobre os 37 contratos do workflow e do script de deploy, incluindo cold start, erro de prontidão, erro do rewrite, migração falha, reuso de digest e quota de imagem. O contrato de provisionamento cobre recursos, reexecução, IAM, WIF, segredos e recuperação de pausa do Scheduler.
+O harness cobre 42 contratos do workflow e do script de deploy, incluindo cold start, erro de prontidão, erro do rewrite, migração falha, reuso de digest, quota de imagem, guardas de run obsoleto, normalização de segredos e ordem do cutover no bootstrap. O contrato de provisionamento cobre 23 casos: recursos, reexecução, IAM, WIF, segredos, setup opcional, ausência versus permissão/API desativada e recuperação de pausa do Scheduler.
 
 ## 0.4 Sequência de primeiro deploy (M1–M9)
 
@@ -355,6 +359,8 @@ Use **Run now** no Console quando não quiser lidar com a CLI. Uma execução ma
 ### 0.5.2 Checklist de rollback
 
 Registre antes de agir: commit, revisão anterior, revisão candidata, digest e resultado dos smokes no Summary do run. O rollback de imagem não desfaz migração; a compatibilidade com o esquema já migrado é pré-requisito.
+
+No `bootstrap`, o cutover move o tráfego para a candidata **antes** de abrir o ingress externo. Se a promoção falhar, o serviço permanece interno e nenhum tráfego foi exposto; se a abertura do ingress falhar depois da promoção, o estado intermediário é tráfego 100% na candidata com serviço ainda interno. Nesse caso, repita a abertura (`gcloud run services update <serviço> --region us-east1 --ingress=all`) ou faça rollback do tráfego para a revisão anterior antes de reabrir; não trate o serviço como público até o ingress externo confirmar.
 
 - [ ] **Parar novas promoções:** definir `DEPLOY_AUTOMATIC=false`, cancelar runs enfileirados e não cancelar uma migração em andamento. Não apague a revisão candidata: ela é o diagnóstico.
 - [ ] **Escolher a revisão anterior:** confirmar no Cloud Run a revisão que servia tráfego e que ela aceita as referências de segredo ainda existentes. Revisões com referências destruídas (por exemplo, o código de setup) ficam fora do conjunto de rollback.

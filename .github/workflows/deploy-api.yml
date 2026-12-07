@@ -88,6 +88,10 @@ jobs:
             echo "::error::Não foi possível consultar a main; nenhum artefato será publicado."
             exit 1
           fi
+          if [ "${latest}" != "${GITHUB_SHA}" ]; then
+            echo "::error::O run do commit ${GITHUB_SHA} ficou atrás da main (${latest}); nenhum build ou push será executado."
+            exit 1
+          fi
           {
             echo "LATEST_COMMIT_SHA=${latest}"
           } >> "${GITHUB_ENV}"
@@ -212,6 +216,28 @@ jobs:
           IMAGE_COMPRESSED_BYTES: ${{ steps.storage.outputs.image_bytes }}
           PENDING_CLEANUP_BYTES: ${{ steps.storage.outputs.pending_bytes }}
           STORAGE_LIMIT_BYTES: ${{ vars.ARTIFACT_STORAGE_LIMIT_BYTES || '536870912' }}
+
+      - name: Revalidar a main antes do build
+        id: guard-build
+        env:
+          # O build é o último ponto antes do primeiro upload (o skopeo publica
+          # dentro dele). A consulta usa o token só neste passo.
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          remote="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          latest="${remote%%[[:space:]]*}"
+          if [ -z "${latest}" ]; then
+            echo "::error::Não foi possível revalidar a main; o build e o push foram bloqueados."
+            exit 1
+          fi
+          if [ "${latest}" != "${GITHUB_SHA}" ]; then
+            echo "::error::O run do commit ${GITHUB_SHA} ficou atrás da main (${latest}); o build e o push foram bloqueados e o tráfego não foi alterado."
+            exit 1
+          fi
+          {
+            echo "LATEST_COMMIT_SHA=${latest}"
+          } >> "${GITHUB_ENV}"
 
       - name: Build e envio por digest
         id: build
