@@ -29,7 +29,9 @@ namespace FutebolAtemporal.Api.Tests;
 ///   preferências de nenhum grupo, e um banco legado importa a pendência antiga pela migração.
 /// - Aviso vencido convive com a concorrência de Match.Version: releitura e tentativa limitada, sem duplicar;
 ///   agenda legada inválida de um grupo não interrompe os demais nem os avisos já persistidos.
-/// - Depois do commit, o sinal de recuperação é durável antes do I/O e não depende da conexão do cliente.
+/// - Depois do commit, o sinal de recuperação é durável antes do I/O e não depende da conexão do cliente;
+///   cada marcação incrementa uma geração atômica e a reconciliação antiga não limpa a pendência de uma
+///   agenda confirmada no meio do caminho.
 /// </summary>
 public sealed class RegistrationScheduleRecoveryTests : IClassFixture<WebApplicationFactory<Program>>, IAsyncLifetime
 {
@@ -323,6 +325,8 @@ public sealed class RegistrationScheduleRecoveryTests : IClassFixture<WebApplica
         };
         var legacyGroupId = await AddGroupAsync(host, invalidSettings.ToJson());
         var legacyMatchId = await AddMatchAsync(host, legacyGroupId, SchedulerContractDefaults.Friday.AddHours(-1));
+        // Grupo válido com agenda ativa: é ele que precisa materializar mesmo com a agenda legada inválida vizinha.
+        await SaveAsync(admin, groupId, SchedulerContractDefaults.Schedule());
 
         await RunCycleAsync(host);
 
@@ -370,6 +374,55 @@ public sealed class RegistrationScheduleRecoveryTests : IClassFixture<WebApplica
         await WaitForPendingClearedAsync(host);
         var saved = await SchedulerHttp.ReadAsync(await admin.GetAsync(Route(groupId)));
         Assert.Equal("12:00", saved.GetProperty("monthlyOpenTime").GetString());
+    }
+
+    [Fact]
+    public async Task In_flight_reconciliation_does_not_clear_the_pending_marked_by_a_newer_schedule()
+    {
+        var clock = new SchedulerTestClock(SchedulerContractDefaults.Friday);
+        var scheduler = new SchedulerStub(holdFirstUpdateUntilReleased: true);
+        var host = CreateHost(scheduler, clock);
+        var (admin, groupId) = await AdminAsync(host);
+
+        // A: primeira agenda (12:00) entra na reconciliação e fica retida no PATCH.
+        var savingA = admin.PutAsJsonAsync(Route(groupId), SchedulerContractDefaults.Schedule(monthlyTime: "12:00"));
+        await scheduler.WaitForFirstUpdateAsync(TimeSpan.FromSeconds(15));
+
+        // B: confirma a agenda nova (13:00) e marca a pendência antes de esperar a trava de A.
+        await WithDbActionAsync(host, async db =>
+        {
+            var group = await db.FootballGroups.SingleAsync(item => item.Id == groupId);
+            var settings = GroupSettings.Parse(group.SettingsJson);
+            settings.RegistrationSchedule!.MonthlyOpenTime = "13:00";
+            group.SettingsJson = settings.ToJson();
+            await db.SaveChangesAsync();
+        });
+
+        var generationBeforeB = await ReadGenerationAsync(host);
+        await using var scopeB = host.Services.CreateAsyncScope();
+        var synchronizerB = scopeB.ServiceProvider
+            .GetRequiredService<IRegistrationScheduleSchedulerSynchronizer>();
+        using var cancelB = new CancellationTokenSource();
+        var reconcileB = synchronizerB.ReconcileAsync(cancelB.Token);
+        // A marcação de B já foi gravada (geração nova) e B está esperando a vez; só então cancela.
+        await WaitForGenerationAsync(host, generationBeforeB + 1);
+        cancelB.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reconcileB);
+
+        // A termina depois do cancelamento de B: não pode limpar a pendência da geração mais nova.
+        scheduler.ReleaseFirstUpdate();
+        var responseA = await SchedulerHttp.ReadAsync(await savingA);
+        SchedulerAssertions.SyncPending(responseA, pending: true,
+            "reconciliação antiga não limpa a pendência de uma agenda nova");
+        Assert.True(await PendingInDbAsync(host));
+
+        // A próxima execução reaplica a agenda confirmada (13:00) e só então limpa a pendência.
+        await RunCycleAsync(host);
+        Assert.False(await PendingInDbAsync(host));
+        SchedulerContractDefaults.AssertCron(
+            SchedulerContractDefaults.CronFor(SchedulerContractDefaults.MonthlyOpens.AddHours(1)),
+            scheduler.LastSchedule,
+            "a agenda confirmada por B depois da reconciliação antiga");
     }
 
     private static string Route(Guid groupId) => $"/api/groups/{groupId}/registration-schedule";
@@ -480,16 +533,37 @@ public sealed class RegistrationScheduleRecoveryTests : IClassFixture<WebApplica
         var deadline = DateTime.UtcNow.AddSeconds(15);
         while (DateTime.UtcNow < deadline)
         {
-            var pending = await WithDbAsync(host, db => db.RegistrationScheduleSyncStates.AsNoTracking()
-                .Where(state => state.Id == RegistrationScheduleSyncState.SingletonId)
-                .Select(state => state.Pending)
-                .SingleOrDefaultAsync());
-            if (!pending) return;
+            if (!await PendingInDbAsync(host)) return;
             await Task.Delay(50);
         }
 
         throw new Xunit.Sdk.XunitException(
             "A reconciliação que já estava em andamento não concluiu depois da liberação do PATCH.");
+    }
+
+    private static async Task<bool> PendingInDbAsync(WebApplicationFactory<Program> host)
+        => await WithDbAsync(host, db => db.RegistrationScheduleSyncStates.AsNoTracking()
+            .Where(state => state.Id == RegistrationScheduleSyncState.SingletonId)
+            .Select(state => state.Pending)
+            .SingleOrDefaultAsync());
+
+    private static async Task<long> ReadGenerationAsync(WebApplicationFactory<Program> host)
+        => await WithDbAsync(host, db => db.RegistrationScheduleSyncStates.AsNoTracking()
+            .Where(state => state.Id == RegistrationScheduleSyncState.SingletonId)
+            .Select(state => state.Generation)
+            .SingleOrDefaultAsync());
+
+    private static async Task WaitForGenerationAsync(WebApplicationFactory<Program> host, long expected)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (await ReadGenerationAsync(host) >= expected) return;
+            await Task.Delay(50);
+        }
+
+        throw new Xunit.Sdk.XunitException(
+            $"A marcação da pendência não incrementou a geração para {expected} dentro do prazo.");
     }
 
     private static string? ParseSchedule(string? body)
@@ -593,13 +667,18 @@ public sealed class RegistrationScheduleSyncStateMigrationTests : IDisposable
 
         await using (var db = CreateContext())
         {
-            await db.Database.ExecuteSqlRawAsync(
-                """
-                INSERT INTO "FootballGroups" ("Id", "Name", "Slug", "TimeZoneId", "SettingsJson", "CreatedAt")
-                VALUES ('11111111-1111-1111-1111-111111111111', 'Legado', 'legado', 'America/Sao_Paulo',
-                        '{"DefaultPlayerLimit":14,"SchedulerSync":{"Pending":true,"Code":"scheduler_sync_failed"}}',
-                        '2026-12-01 00:00:00+00:00')
-                """);
+            // Inserção pela EF: o JSON da configuração antiga vai como parâmetro, não como texto do comando.
+            db.FootballGroups.Add(new FootballGroup
+            {
+                Id = Guid.Parse("11111111-1111-1111-1111-111111111111"),
+                Name = "Legado",
+                Slug = "legado",
+                TimeZoneId = "America/Sao_Paulo",
+                SettingsJson =
+                    """{"DefaultPlayerLimit":14,"SchedulerSync":{"Pending":true,"Code":"scheduler_sync_failed"}}""",
+                CreatedAt = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero),
+            });
+            await db.SaveChangesAsync();
         }
 
         await using (var db = CreateContext())
@@ -609,6 +688,7 @@ public sealed class RegistrationScheduleSyncStateMigrationTests : IDisposable
             Assert.Equal(RegistrationScheduleSyncState.SingletonId, state.Id);
             Assert.True(state.Pending);
             Assert.Equal("scheduler_sync_failed", state.Code);
+            Assert.True(state.Generation > 0);
         }
     }
 

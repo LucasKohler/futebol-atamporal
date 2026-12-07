@@ -30,6 +30,7 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                     Id = table.Column<int>(type: "INTEGER", nullable: false),
                     Pending = table.Column<bool>(type: "INTEGER", nullable: false),
                     Code = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true),
+                    Generation = table.Column<long>(type: "INTEGER", nullable: false),
                     UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>
@@ -42,8 +43,8 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
             // registro próprio. LIKE evita depender de JSON válido em configurações antigas.
             migrationBuilder.Sql(
                 """
-                INSERT INTO "RegistrationScheduleSyncStates" ("Id", "Pending", "Code", "UpdatedAt")
-                SELECT 1, 1, 'scheduler_sync_failed', strftime('%Y-%m-%d %H:%M:%f+00:00', 'now')
+                INSERT INTO "RegistrationScheduleSyncStates" ("Id", "Pending", "Code", "Generation", "UpdatedAt")
+                SELECT 1, 1, 'scheduler_sync_failed', 1, strftime('%Y-%m-%d %H:%M:%f+00:00', 'now')
                 WHERE NOT EXISTS (SELECT 1 FROM "RegistrationScheduleSyncStates")
                   AND EXISTS (
                       SELECT 1 FROM "FootballGroups"

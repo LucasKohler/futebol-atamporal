@@ -399,6 +399,11 @@ public sealed class RegistrationScheduleSchedulerSynchronizer(
 
     private async Task<SchedulerSyncResult> ReconcileCoreAsync(CancellationToken ct)
     {
+        // Geração observada ANTES de projetar (leitura sem tracking): a limpeza só vale se nada marcou a
+        // pendência depois daqui. Uma edição confirmada por outra requisição incrementa a geração e a
+        // reconciliação antiga não pode apagar o sinal nem deixar o cron velho sem pendência.
+        var observedGeneration = await ReadGenerationAsync(ct);
+
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -448,21 +453,30 @@ public sealed class RegistrationScheduleSchedulerSynchronizer(
                         $"O job do Scheduler está em {DescribeState(job.State)}; é preciso recuperá-lo antes de atualizar o cron.");
                 }
 
-                await ClearPendingAsync(ct);
+                // Limpeza condicional à geração observada antes da projeção. Se outra marcação aconteceu
+                // durante o I/O (agenda nova confirmada), a pendência permanece e a próxima reconciliação
+                // reaplica o estado confirmado — nunca se apaga um sinal mais novo.
+                if (!await TryClearPendingAsync(observedGeneration, ct))
+                {
+                    logger.LogInformation(
+                        "A pendência do Scheduler foi marcada de novo durante a reconciliação; permanece para a próxima execução.");
+                    return await CurrentStatusAsync(ct);
+                }
+
                 return SchedulerSyncResult.Synced;
             }
             catch (SchedulerUnavailableException ex)
             {
                 logger.LogWarning(
                     "Reconciliação do job do Scheduler ficou pendente: {Reason}", ex.Message);
-                await MarkPendingAsync(ct);
+                await TryMarkPendingAsync(ct);
                 return SchedulerSyncResult.PendingSync;
             }
             catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException)
             {
                 logger.LogWarning(
                     "Reconciliação do job do Scheduler ficou pendente: {Reason}", ex.Message);
-                await MarkPendingAsync(ct);
+                await TryMarkPendingAsync(ct);
                 return SchedulerSyncResult.PendingSync;
             }
         }
@@ -483,7 +497,9 @@ public sealed class RegistrationScheduleSchedulerSynchronizer(
         using var deadline = new CancellationTokenSource(PendingWriteTimeout);
         try
         {
-            await MarkPendingAsync(deadline.Token);
+            if (!await TryMarkPendingAsync(deadline.Token))
+                logger.LogWarning(
+                    "A pendência do Scheduler não pôde ser registrada antes do I/O; a reconciliação segue.");
         }
         catch (OperationCanceledException)
         {
@@ -491,48 +507,62 @@ public sealed class RegistrationScheduleSchedulerSynchronizer(
                 "Não foi possível registrar a pendência do Scheduler antes do I/O dentro de {Timeout}s.",
                 PendingWriteTimeout.TotalSeconds);
         }
-        catch (DbUpdateException ex)
+        catch (Exception ex)
         {
+            // Melhor esforço: sem o sinal antecipado a reconciliação segue e volta a marcar se o provedor falhar.
             logger.LogWarning(ex,
                 "Não foi possível registrar a pendência do Scheduler antes do I/O; a reconciliação segue.");
-            db.ChangeTracker.Clear();
         }
     }
 
-    private async Task MarkPendingAsync(CancellationToken ct)
+    /// <summary>
+    /// Marca a pendência com um UPSERT atômico (a mesma sintaxe vale no SQLite e no PostgreSQL): a geração
+    /// cresce no próprio comando, então marcar de novo nunca é um no-op e uma reconciliação antiga sempre
+    /// perde a condição de limpeza. A linha única nasce aqui, sem corrida de criação. Nunca toca no
+    /// SettingsJson dos grupos e nunca rastreia a entidade no contexto.
+    /// </summary>
+    private async Task<bool> TryMarkPendingAsync(CancellationToken ct)
+        => await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "RegistrationScheduleSyncStates" ("Id", "Pending", "Code", "Generation", "UpdatedAt")
+            VALUES ({RegistrationScheduleSyncState.SingletonId}, {true}, {SchedulerSyncDto.SyncFailedCode}, {1L}, {clock.GetUtcNow()})
+            ON CONFLICT ("Id") DO UPDATE SET
+                "Pending" = {true},
+                "Code" = {SchedulerSyncDto.SyncFailedCode},
+                "Generation" = "Generation" + {1L},
+                "UpdatedAt" = {clock.GetUtcNow()}
+            """, ct) > 0;
+
+    /// <summary>
+    /// Lê a geração sem tracking, antes de projetar. Zero quando a linha ainda não existe (primeira execução
+    /// antes da marcação) — e nesse caso a limpeza condicional simplesmente não casa nenhuma linha.
+    /// </summary>
+    private async Task<long> ReadGenerationAsync(CancellationToken ct)
+        => await db.RegistrationScheduleSyncStates.AsNoTracking()
+            .Where(item => item.Id == RegistrationScheduleSyncState.SingletonId)
+            .Select(item => item.Generation)
+            .FirstOrDefaultAsync(ct);
+
+    /// <summary>
+    /// Limpa somente a geração observada antes da projeção e que ainda esteja pendente. Uma marcação mais
+    /// nova (agenda confirmada durante o I/O) mantém a pendência para a próxima reconciliação.
+    /// </summary>
+    private async Task<bool> TryClearPendingAsync(long observedGeneration, CancellationToken ct)
+        => await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE "RegistrationScheduleSyncStates"
+            SET "Pending" = {false},
+                "Code" = NULL,
+                "UpdatedAt" = {clock.GetUtcNow()}
+            WHERE "Id" = {RegistrationScheduleSyncState.SingletonId}
+              AND "Generation" = {observedGeneration}
+              AND "Pending" = {true}
+            """, ct) > 0;
+
+    /// <summary>Relê o estado depois de uma limpeza recusada, sem inventar pendência que já não existe.</summary>
+    private async Task<SchedulerSyncResult> CurrentStatusAsync(CancellationToken ct)
     {
-        // Um único registro por instalação; nunca toca no SettingsJson dos grupos.
-        var state = await db.RegistrationScheduleSyncStates
-            .FirstOrDefaultAsync(item => item.Id == RegistrationScheduleSyncState.SingletonId, ct);
-        if (state is null)
-        {
-            db.RegistrationScheduleSyncStates.Add(new RegistrationScheduleSyncState
-            {
-                Id = RegistrationScheduleSyncState.SingletonId,
-                Pending = true,
-                Code = SchedulerSyncDto.SyncFailedCode,
-                UpdatedAt = clock.GetUtcNow(),
-            });
-        }
-        else if (!state.Pending)
-        {
-            state.Pending = true;
-            state.Code = SchedulerSyncDto.SyncFailedCode;
-            state.UpdatedAt = clock.GetUtcNow();
-        }
-
-        await db.SaveChangesAsync(ct);
-    }
-
-    private async Task ClearPendingAsync(CancellationToken ct)
-    {
-        var state = await db.RegistrationScheduleSyncStates
-            .FirstOrDefaultAsync(item => item.Id == RegistrationScheduleSyncState.SingletonId, ct);
-        if (state is null || !state.Pending) return;
-
-        state.Pending = false;
-        state.Code = null;
-        state.UpdatedAt = clock.GetUtcNow();
-        await db.SaveChangesAsync(ct);
+        var status = await ReadStatusAsync(ct);
+        return status.Pending
+            ? new SchedulerSyncResult(true, status.Code ?? SchedulerSyncDto.SyncFailedCode)
+            : SchedulerSyncResult.Synced;
     }
 }
