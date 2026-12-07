@@ -174,3 +174,4 @@
 2026-12-07 | 6.2 correções de API | aceita | ok (446 testes .NET com PostgreSQL obrigatório) | - | 2 | ctx_7e859b548408 | Codex
 2026-12-07 | 6.2 revisão infraestrutura rodada 2 | revisão | ok (aprovado com ressalvas) | 2 médias e 2 baixas em correção | 2 | ctx_3a5dde5d30cc Gemini | Codex
 2026-12-07 | 6.2 revisão API rodada 2 | revisão | falhou | 1 alta, 1 média e 3 baixas em correção | 2 | ctx_c4a94ff2a427 Gemini | Codex
+2026-12-07 | 6.2 ressalvas finais de infraestrutura | aceita | ok (bash -n, actionlint e 80 contratos offline) | - | 1 | ctx_cc4b51ff30f3 | Codex

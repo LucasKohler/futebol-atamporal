@@ -61,3 +61,4 @@ Próxima tarefa: concluir guia 6.1 e validar o change inteiro em 6.2.
 - Ajustes remanescentes de infraestrutura em ctx_cc4b51ff30f3 (DeepSeek max). Validar pelo gate local após retorno.
 - Gemini API rodada 2 (9a7109f..4c07ce3, ctx_c4a94ff2a427): 1 alta, 1 média, 3 baixas. Os testes PostgreSQL verdes não exercitaram gravação/limpeza de pendência após falha externa; a leitura estática identificou Generation ambígua no UPSERT PostgreSQL.
 - Correções finais de API em ctx_d3910175c6c3 (DeepSeek max). Exigir regressão PostgreSQL real de pending, pós-commit e pontos de fechamento/sorteio, consistência do aviso e BuildTargetModel das duas migrações.
+- Ressalvas finais de infraestrutura integradas em 168ef76. Bash -n, actionlint, 55 contratos de deploy e 25 de provisionamento verdes. Conferidos os quatro cenários da rodada 2.
