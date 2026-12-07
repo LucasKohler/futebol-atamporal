@@ -8,8 +8,10 @@
 #   preflight          valida a margem do Artifact Registry antes do build
 #   build              reusa o digest do SHA; senão exporta o OCI, mede o
 #                      arquivo, bloqueia acima do limite e publica o MESMO OCI
-#   release            atualiza o Job com a conexão Direct, aguarda a migração,
-#                      publica a candidata com escala zero e promove por revisão
+#   release [migrate|promote|cutover]
+#                      atualiza o Job com a conexão Direct e aguarda a migração;
+#                      promote publica a candidata sem tráfego; cutover move
+#                      100% à revisão exata; sem etapa roda as três
 #   smoke <destino>    smoke de prontidão (tarefa 5.4)
 #   summary            resumo da publicação (tarefa 5.4)
 #
@@ -23,8 +25,8 @@ BUILD_CONTEXT="apps/api"
 PLATFORM="linux/amd64"
 WORK_DIR=""
 PROBE_LOG=""
-PREVIOUS_REVISION=""
-CANDIDATE_REVISION=""
+PREVIOUS_REVISION="${PREVIOUS_REVISION:-}"
+CANDIDATE_REVISION="${CANDIDATE_REVISION:-}"
 SERVICE_SECRETS=""
 
 cleanup() {
@@ -92,7 +94,10 @@ emit_env() {
 }
 
 # Só referências versionadas entram em --set-secrets: nada de latest e nada de
-# valor bruto de segredo.
+# valor bruto de segredo. O Cloud Run aceita a forma completa
+# projects/<projeto>/secrets/<recurso>/versions/<numero>, inclusive para segredo
+# do mesmo projeto; a versão fica presa na revisão publicada. Referências não são
+# valores, mas nenhuma mensagem de erro repete o conteúdo recebido.
 is_secret_ref() {
   [[ "${1:-}" =~ ^projects/[^/]+/secrets/[^/]+/versions/[0-9]+$ ]]
 }
@@ -104,7 +109,7 @@ require_secret_ref() {
     fail "CONFIG_MISSING" "a variável ${name} é obrigatória para a fase ${PHASE}."
   fi
   if ! is_secret_ref "${value}"; then
-    fail "INVALID_SECRET_REF" "${name} deve ser projects/<projeto>/secrets/<recurso>/versions/<numero>, com versão numérica; recebido '${value}'."
+    fail "INVALID_SECRET_REF" "${name} deve ser projects/<projeto>/secrets/<recurso>/versions/<numero>, com versão numérica e sem latest."
   fi
 }
 
@@ -279,6 +284,9 @@ capture_previous_revision() {
   PREVIOUS_REVISION=""
   local error_log detail output
   error_log="$(mktemp)"
+  # Lê a revisão que está servindo tráfego antes de qualquer mudança. O deploy
+  # da candidata usa --no-traffic e o corte referencia a revisão exata, então a
+  # anterior continua existindo (o Cloud Run não a apaga) e elegível a rollback.
   if output="$(gcloud run services describe "${SERVICE_NAME}" \
     --project "${PROJECT_ID}" \
     --region "${REGION}" \
@@ -328,12 +336,6 @@ execute_migration() {
 }
 
 deploy_candidate() {
-  local ingress_args=()
-  if [ "${PHASE}" = "bootstrap" ]; then
-    # O cutover do primeiro deploy abre o ingress externo, já configurado como
-    # público no provisionamento, somente depois da migração.
-    ingress_args=(--ingress=all)
-  fi
   if ! CANDIDATE_REVISION="$(gcloud run deploy "${SERVICE_NAME}" \
     --project "${PROJECT_ID}" \
     --region "${REGION}" \
@@ -344,8 +346,7 @@ deploy_candidate() {
     --max-instances=2 \
     --set-secrets "${SERVICE_SECRETS}" \
     --update-env-vars=Database__InitializeOnStartup=false \
-    --format='value(status.latestCreatedRevisionName)' \
-    ${ingress_args[@]+"${ingress_args[@]}"})"; then
+    --format='value(status.latestCreatedRevisionName)')"; then
     fail "DEPLOY_FAILED" "não foi possível criar a revisão candidata de ${SERVICE_NAME} sem tráfego; o tráfego não foi alterado."
   fi
   CANDIDATE_REVISION="$(printf '%s' "${CANDIDATE_REVISION}" | tr -d '\r\n')"
@@ -354,16 +355,29 @@ deploy_candidate() {
   fi
 }
 
+# O provisionamento reserva a URL com ingress interno. No primeiro deploy, o
+# acesso externo só abre depois da migração e da candidata pronta, imediatamente
+# antes do corte de tráfego; a revisão anterior continua servindo até lá.
+open_bootstrap_ingress() {
+  if ! gcloud run services update "${SERVICE_NAME}" \
+    --project "${PROJECT_ID}" \
+    --region "${REGION}" \
+    --ingress=all \
+    --quiet; then
+    fail "INGRESS_FAILED" "não foi possível abrir o ingress externo de ${SERVICE_NAME}; o tráfego não foi alterado."
+  fi
+}
+
 promote_candidate() {
   if ! gcloud run services update-traffic "${SERVICE_NAME}" \
     --project "${PROJECT_ID}" \
     --region "${REGION}" \
     --to-revisions="${CANDIDATE_REVISION}=100"; then
-    fail "TRAFFIC_FAILED" "não foi possível mover 100% do tráfego para ${CANDIDATE_REVISION}; a revisão anterior continua servindo."
+    fail "TRAFFIC_FAILED" "não foi possível mover 100% do tráfego para ${CANDIDATE_REVISION}; o tráfego não foi alterado."
   fi
 }
 
-release() {
+prepare_release() {
   case "${PHASE:-}" in
     bootstrap | remove-admin-setup | production) ;;
     "")
@@ -377,7 +391,9 @@ release() {
   if [ "${#COMMIT_SHA}" -ne 40 ]; then
     fail "INVALID_COMMIT" "COMMIT_SHA deve ter 40 caracteres, recebido ${#COMMIT_SHA}."
   fi
-  # Um run atrasado não pode migrar nem promover: o topo da main já é outro.
+  # Um run atrasado não pode migrar nem promover: o topo da main já é outro. A
+  # guarda do workflow relê a main imediatamente antes de cada etapa e atualiza
+  # LATEST_COMMIT_SHA; este processo nunca usa um valor antigo do job.
   if [ "${COMMIT_SHA}" != "${LATEST_COMMIT_SHA}" ]; then
     fail "STALE_RUN" "o run do commit ${COMMIT_SHA} ficou atrás da main (${LATEST_COMMIT_SHA}); nada foi migrado nem promovido."
   fi
@@ -392,19 +408,58 @@ release() {
       ;;
   esac
   if ! is_secret_ref "${SECRET_DB_DIRECT}"; then
-    fail "INVALID_SECRET_REF" "SECRET_DB_DIRECT deve ser projects/<projeto>/secrets/<recurso>/versions/<numero>; recebido '${SECRET_DB_DIRECT}'."
+    fail "INVALID_SECRET_REF" "SECRET_DB_DIRECT deve ser projects/<projeto>/secrets/<recurso>/versions/<numero>, com versão numérica e sem latest."
+  fi
+  build_service_secrets
+}
+
+# Etapas separadas permitem que o workflow releia a main entre a migração e o
+# corte de tráfego, com o token somente nos passos de consulta. A candidata fica
+# pronta sem tráfego antes da última consulta; o corte referencia a revisão
+# exata. Sem argumento, o release roda as etapas no mesmo processo (contrato
+# offline da tarefa 5.1).
+release() {
+  local stage="${1:-all}"
+  case "${stage}" in
+    all | migrate | promote | cutover) ;;
+    *)
+      fail "INVALID_STAGE" "etapa '${stage}' não existe; use migrate, promote, cutover ou nenhuma para o fluxo completo."
+      ;;
+  esac
+
+  prepare_release
+
+  if [ "${stage}" = "all" ] || [ "${stage}" = "migrate" ]; then
+    capture_previous_revision
+    # Preserva a revisão anterior mesmo se a migração falhar: o resumo e o
+    # rollback precisam do nome que ainda está servindo.
+    emit_env "PREVIOUS_REVISION" "${PREVIOUS_REVISION}"
+    emit_env "IMAGE_DIGEST" "${IMAGE_DIGEST}"
+    update_migration_job
+    execute_migration
+    log "Migração concluída com ${JOB_NAME}; o tráfego ainda não foi alterado (anterior: ${PREVIOUS_REVISION:-primeiro deploy})."
   fi
 
-  build_service_secrets
-  capture_previous_revision
-  update_migration_job
-  execute_migration
-  deploy_candidate
-  promote_candidate
-  emit_env "PREVIOUS_REVISION" "${PREVIOUS_REVISION}"
-  emit_env "CANDIDATE_REVISION" "${CANDIDATE_REVISION}"
-  emit_env "IMAGE_DIGEST" "${IMAGE_DIGEST}"
-  log "Migração concluída com ${JOB_NAME}; 100% do tráfego de ${SERVICE_NAME} foi para ${CANDIDATE_REVISION} (anterior: ${PREVIOUS_REVISION:-primeiro deploy})."
+  if [ "${stage}" = "all" ] || [ "${stage}" = "promote" ]; then
+    if [ -z "${PREVIOUS_REVISION}" ]; then
+      capture_previous_revision
+      emit_env "PREVIOUS_REVISION" "${PREVIOUS_REVISION}"
+    fi
+    deploy_candidate
+    if [ "${PHASE}" = "bootstrap" ]; then
+      open_bootstrap_ingress
+    fi
+    emit_env "CANDIDATE_REVISION" "${CANDIDATE_REVISION}"
+    log "Candidata ${CANDIDATE_REVISION} pronta sem tráfego; o corte ainda não foi feito."
+  fi
+
+  if [ "${stage}" = "all" ] || [ "${stage}" = "cutover" ]; then
+    require_vars CANDIDATE_REVISION
+    promote_candidate
+    emit_env "CANDIDATE_REVISION" "${CANDIDATE_REVISION}"
+    emit_env "IMAGE_DIGEST" "${IMAGE_DIGEST}"
+    log "100% do tráfego de ${SERVICE_NAME} foi para ${CANDIDATE_REVISION} (anterior: ${PREVIOUS_REVISION:-primeiro deploy})."
+  fi
 }
 
 usage() {
@@ -416,7 +471,9 @@ comandos:
   build       reusa o digest do SHA; senão exporta o OCI, mede o arquivo e
               bloqueia acima do limite antes de publicar o mesmo OCI
   release      atualiza o Job com a conexão Direct, aguarda a migração,
-               publica a candidata com escala zero e promove por revisão
+               publica a candidata com escala zero e promove por revisão;
+               aceita as etapas migrate, promote ou cutover para separar
+               a consulta da main do corte de tráfego
   smoke       smoke de prontidão: cloud-run ou vercel (tarefa 5.4)
   summary     resumo da publicação (tarefa 5.4)
 USAGE
@@ -431,7 +488,7 @@ case "${COMMAND}" in
     build
     ;;
   release)
-    release
+    release "${2:-all}"
     ;;
   smoke)
     case "${2:-}" in

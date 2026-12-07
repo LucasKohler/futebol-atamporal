@@ -213,15 +213,17 @@ jobs:
           STORAGE_LIMIT_BYTES: ${{ vars.ARTIFACT_STORAGE_LIMIT_BYTES || '536870912' }}
 
       - name: Revalidar a main antes de migrar
-        id: guard-release
+        id: guard-migrate
         env:
+          # O token só existe neste passo de consulta; ele não entra no passo da
+          # migração nem no da promoção.
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           remote="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
           latest="${remote%%[[:space:]]*}"
           if [ -z "${latest}" ]; then
-            echo "::error::Não foi possível revalidar a main; a migração e a promoção foram bloqueadas."
+            echo "::error::Não foi possível revalidar a main; a migração foi bloqueada e o tráfego não foi alterado."
             exit 1
           fi
           if [ "${latest}" != "${GITHUB_SHA}" ]; then
@@ -232,8 +234,58 @@ jobs:
             echo "LATEST_COMMIT_SHA=${latest}"
           } >> "${GITHUB_ENV}"
 
-      - name: Migrar e promover
-        run: bash infra/deploy-api.sh release
+      - name: Migrar com Neon Direct
+        id: release-migrate
+        run: bash infra/deploy-api.sh release migrate
+        env:
+          PHASE: ${{ inputs.phase || 'production' }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          SECRET_DB_POOLED: ${{ vars.SECRET_DB_POOLED }}
+          SECRET_DB_DIRECT: ${{ vars.SECRET_DB_DIRECT }}
+          SECRET_PFX: ${{ vars.SECRET_PFX }}
+          SECRET_PFX_PASSWORD: ${{ vars.SECRET_PFX_PASSWORD }}
+          SECRET_SCHEDULER: ${{ vars.SECRET_SCHEDULER }}
+          SECRET_SETUP_CODE: ${{ vars.SECRET_SETUP_CODE }}
+          SECRET_MERCADOPAGO: ${{ vars.SECRET_MERCADOPAGO }}
+
+      - name: Publicar candidata sem tráfego
+        id: release-promote
+        run: bash infra/deploy-api.sh release promote
+        env:
+          PHASE: ${{ inputs.phase || 'production' }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          SECRET_DB_POOLED: ${{ vars.SECRET_DB_POOLED }}
+          SECRET_DB_DIRECT: ${{ vars.SECRET_DB_DIRECT }}
+          SECRET_PFX: ${{ vars.SECRET_PFX }}
+          SECRET_PFX_PASSWORD: ${{ vars.SECRET_PFX_PASSWORD }}
+          SECRET_SCHEDULER: ${{ vars.SECRET_SCHEDULER }}
+          SECRET_SETUP_CODE: ${{ vars.SECRET_SETUP_CODE }}
+          SECRET_MERCADOPAGO: ${{ vars.SECRET_MERCADOPAGO }}
+
+      - name: Revalidar a main antes do corte
+        id: guard-cutover
+        env:
+          # Token restrito ao passo que relê a main imediatamente antes do corte.
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          remote="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          latest="${remote%%[[:space:]]*}"
+          if [ -z "${latest}" ]; then
+            echo "::error::Não foi possível revalidar a main; o corte foi bloqueado e o tráfego continua na revisão anterior."
+            exit 1
+          fi
+          if [ "${latest}" != "${GITHUB_SHA}" ]; then
+            echo "::error::O run do commit ${GITHUB_SHA} ficou atrás da main (${latest}); a candidata não receberá tráfego."
+            exit 1
+          fi
+          {
+            echo "LATEST_COMMIT_SHA=${latest}"
+          } >> "${GITHUB_ENV}"
+
+      - name: Cortar o tráfego para a candidata
+        id: release-cutover
+        run: bash infra/deploy-api.sh release cutover
         env:
           PHASE: ${{ inputs.phase || 'production' }}
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
