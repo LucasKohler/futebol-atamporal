@@ -156,3 +156,4 @@
 2026-12-07 | 5.3 migração e promoção | rejeitada | falhou | CRLF quebra harness; referências de segredos incompatíveis com CLI e ajustes na matriz/corte | 1 | ctx_582207d9a265 | Codex
 2026-12-07 | 4.3 binding do Job e guia | assumida | ok (bash -n e 17 contratos de provisionamento) | correção pequena | 1 | - | Codex
 2026-12-07 | 4.3 IAM e WIF | aceita | ok (bash -n e 17 contratos de provisionamento) | - | 1 | ctx_8d6a3ae239ee | Codex
+2026-12-07 | 2.1 contratos do Scheduler | aceita | ok (dotnet test RegistrationSchedule e PostgreSQL descartável: falhas esperadas pela integração ausente) | - | 1 | ctx_dc1277dee94f | Codex

@@ -1,6 +1,6 @@
 # Notas de orquestração: deploy-custo-zero
 Sessão 1 | Codex | 2026-12-07 | ADE: Orca run_2fed8e10d2ed | branch: LucasKohler/Deploy-Futebol
-Próxima tarefa: validar 2.1 e 5.3 quando entregues.
+Próxima tarefa: validar 2.2 e 5.3 quando entregues.
 
 ## Decisões
 - A proposta é o único change ativo no worktree. Baseline 37d64d1. OpenSpec spec-driven, 0/16, validação estrita aprovada.
@@ -15,7 +15,6 @@ Próxima tarefa: validar 2.1 e 5.3 quando entregues.
 
 ## Workers em andamento
 - ctx_582207d9a265: 5.3, migração e promoção por digest (deploy-release).
-- ctx_dc1277dee94f: 2.1, testes de projeção e sincronização do Scheduler (sched-sync-tests).
 
 ## Resultados
 - 3.1 aceita. Commit do worker df9369f, .NET 10.0.404 em C:/Users/lucas/.dotnet/dotnet.exe. O gate reproduziu 13 falhas esperadas da funcionalidade ausente e 43 testes verdes.
@@ -36,3 +35,4 @@ Próxima tarefa: validar 2.1 e 5.3 quando entregues.
 - 4.2 aceita na terceira tentativa: 8c02a3c + 8972d6a, bash -n e 15/17 contratos. Duas falhas são os casos IAM e WIF de 4.3. No re-run, alterações de escala são no serviço, sem criar revisão.
 - 5.3: 40dd4d5 passou actionlint, harness 17/37 com CRLF e divergência da sintaxe oficial de referências. Solicitado ao worker alinhar checkout, matriz, escala e ordem de ingress.
 - 4.3 aceita: 7c99ff6 e 157f9cf. Correção pequena df4e8fe remove flag não documentada do binding do Job e esclarece pool dedicado, imagens de bootstrap pré-existentes e escopo do get do Scheduler. Bash -n e 17/17 contratos offline verdes.
+- 2.1 aceita: 9dc46ef. Filtro RegistrationSchedule: 37 aprovados, um caso PostgreSQL opt-in, 11 falhas esperadas antes da integração. PostgreSQL 17 descartável obrigatório executado em separado: inicializou dois hosts e falhou no PATCH ausente, como previsto.
