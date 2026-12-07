@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using FutebolAtemporal.Application.Matches;
 using FutebolAtemporal.Application.Notifications;
 using FutebolAtemporal.Domain.Entities;
 using FutebolAtemporal.Domain.Enums;
@@ -425,6 +426,141 @@ public sealed class RegistrationScheduleRecoveryTests : IClassFixture<WebApplica
             "a agenda confirmada por B depois da reconciliação antiga");
     }
 
+    /// <summary>
+    /// Achado baixo da rodada 2: criar o sorteio fecha as inscrições de uma partida aberta. A mudança de
+    /// elegibilidade é confirmada no commit e o job precisa pausar na hora, sem esperar o próximo ciclo.
+    /// </summary>
+    [Fact]
+    public async Task Draw_creation_closes_registrations_and_reconciles_the_job_immediately()
+    {
+        var clock = new SchedulerTestClock(SchedulerContractDefaults.Friday);
+        var scheduler = new SchedulerStub();
+        var host = CreateHost(scheduler, clock);
+        var (admin, groupId) = await AdminAsync(host);
+        await SaveAsync(admin, groupId, SchedulerContractDefaults.Schedule());
+        // Depois das duas janelas: a partida materializada já nasce com a lista liberada para os jogadores.
+        clock.Now = SchedulerContractDefaults.CasualOpens.AddMinutes(1);
+        var matchId = await PrepareDrawAsync(host, admin, groupId);
+        scheduler.ClearCalls();
+
+        var created = await admin.PostAsJsonAsync($"/api/matches/{matchId}/draw", new { seed = "agenda" });
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+        await created.Content.ReadAsStringAsync();
+
+        // Sem janela elegível (lista encerrada), o job precisa ser pausado imediatamente.
+        Assert.NotEmpty(scheduler.Pauses);
+        Assert.Empty(scheduler.Updates);
+    }
+
+    /// <summary>
+    /// Confirmar um sorteio que ainda encontra a lista aberta fecha e sorteia a partida no mesmo commit.
+    /// A reconciliação só acontece quando há mudança de elegibilidade: a confirmação repetida é idempotente
+    /// e não chama o Scheduler.
+    /// </summary>
+    [Fact]
+    public async Task Draw_confirmation_reconciles_only_when_it_closes_open_registrations()
+    {
+        var clock = new SchedulerTestClock(SchedulerContractDefaults.Friday);
+        var scheduler = new SchedulerStub();
+        var host = CreateHost(scheduler, clock);
+        var (admin, groupId) = await AdminAsync(host);
+        await SaveAsync(admin, groupId, SchedulerContractDefaults.Schedule());
+        clock.Now = SchedulerContractDefaults.CasualOpens.AddMinutes(1);
+        var matchId = await PrepareDrawAsync(host, admin, groupId);
+
+        var draw = await SchedulerHttp.ReadAsync(
+            await admin.PostAsJsonAsync($"/api/matches/{matchId}/draw", new { seed = "confirmacao" }));
+        var drawId = draw.GetProperty("id").GetGuid();
+
+        // Reabre a lista: a confirmação volta a fechar (RegistrationOpen -> RegistrationClosed -> Drawn).
+        var reopened = await admin.PostAsJsonAsync($"/api/matches/{matchId}/transition", new { status = "RegistrationOpen" });
+        Assert.Equal(HttpStatusCode.OK, reopened.StatusCode);
+        await reopened.Content.ReadAsStringAsync();
+        scheduler.ClearCalls();
+
+        var confirmed = await admin.PostAsync($"/api/matches/{matchId}/draw/{drawId}/confirm", null);
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+        await confirmed.Content.ReadAsStringAsync();
+        Assert.NotEmpty(scheduler.Pauses);
+        Assert.Empty(scheduler.Updates);
+
+        // Confirmação repetida: nada mudou, nenhuma chamada externa.
+        scheduler.ClearCalls();
+        var again = await admin.PostAsync($"/api/matches/{matchId}/draw/{drawId}/confirm", null);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        await again.Content.ReadAsStringAsync();
+        Assert.Empty(scheduler.Calls);
+    }
+
+    /// <summary>
+    /// Achado médio da rodada 2: se a materialização da ocorrência seguinte falhar depois do commit, o
+    /// rearme do job não pode ser pulado. O prazo é interno e o cliente não dita o pós-commit.
+    /// </summary>
+    [Fact]
+    public async Task Failed_materialization_after_commit_still_rearms_the_job()
+    {
+        var clock = new SchedulerTestClock(SchedulerContractDefaults.Friday);
+        var scheduler = new SchedulerStub();
+        var host = CreateHost(scheduler, clock, services =>
+        {
+            services.RemoveAll<IRegistrationScheduleService>();
+            services.AddScoped<IRegistrationScheduleService>(provider =>
+                new FailingMaterialization(
+                    ActivatorUtilities.CreateInstance<RegistrationScheduleService>(provider)));
+        });
+        var (admin, groupId) = await AdminAsync(host);
+        await SaveAsync(admin, groupId, SchedulerContractDefaults.Schedule());
+        var matchId = await AddMatchAsync(host, groupId, SchedulerContractDefaults.CasualOpens.AddHours(1));
+        // Muda a agenda sem reconciliar: o alvo depois do cancelamento fica diferente do cron atual,
+        // então o rearme deixa um PATCH observável mesmo com o relógio parado.
+        await WithDbActionAsync(host, async db =>
+        {
+            var group = await db.FootballGroups.SingleAsync(item => item.Id == groupId);
+            var settings = GroupSettings.Parse(group.SettingsJson);
+            settings.RegistrationSchedule!.MonthlyOpenTime = "12:30";
+            group.SettingsJson = settings.ToJson();
+            await db.SaveChangesAsync();
+        });
+        scheduler.ClearCalls();
+
+        var cancelled = await admin.PostAsJsonAsync($"/api/matches/{matchId}/transition", new { status = "Cancelled" });
+        Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
+        await cancelled.Content.ReadAsStringAsync();
+
+        // A partida de 10/12 já persistida é pulada pela política: o próximo disparo é a janela mensal
+        // da ocorrência seguinte (15/12), com o horário alterado para 12:30.
+        SchedulerContractDefaults.AssertCron(
+            SchedulerContractDefaults.CronFor(SchedulerContractDefaults.FollowingMonthOpens.AddMinutes(30)),
+            scheduler.LastSchedule,
+            "o rearme mesmo com a materialização da ocorrência seguinte falhando");
+    }
+
+    private static async Task<Guid> PrepareDrawAsync(
+        WebApplicationFactory<Program> host, HttpClient admin, Guid groupId)
+    {
+        var upcoming = await SchedulerHttp.ReadAsync(
+            await admin.GetAsync($"/api/matches/upcoming?groupId={groupId}"));
+        var matchId = upcoming.GetProperty("match").GetProperty("id").GetGuid();
+        (await admin.PostAsync($"/api/matches/{matchId}/join", null)).EnsureSuccessStatusCode();
+
+        foreach (var phone in new[] { "11977775001", "11977775002" })
+        {
+            var client = host.CreateClient();
+            var registered = await SchedulerHttp.ReadAsync(await client.PostAsJsonAsync("/api/auth/register", new
+            {
+                phone,
+                displayName = $"Jogador {phone[^1]}",
+                password = TestAuth.Password,
+            }));
+            var profileId = registered.GetProperty("playerProfileId").GetGuid();
+            (await admin.PostAsJsonAsync($"/api/groups/{groupId}/memberships", new { playerProfileId }))
+                .EnsureSuccessStatusCode();
+            (await client.PostAsync($"/api/matches/{matchId}/join", null)).EnsureSuccessStatusCode();
+        }
+
+        return matchId;
+    }
+
     private static string Route(Guid groupId) => $"/api/groups/{groupId}/registration-schedule";
 
     private WebApplicationFactory<Program> CreateHost(
@@ -601,6 +737,30 @@ public sealed class RegistrationScheduleRecoveryTests : IClassFixture<WebApplica
     public async Task DisposeAsync()
     {
         foreach (var host in _hosts) await host.DisposeAsync();
+    }
+
+    /// <summary>
+    /// Simula o prazo interno esgotado na materialização depois do commit, sem falhar nas demais operações
+    /// da agenda (salvar a configuração continua funcionando).
+    /// </summary>
+    private sealed class FailingMaterialization(IRegistrationScheduleService inner) : IRegistrationScheduleService
+    {
+        public Task<Guid?> EnsureNextMatchAsync(Guid groupId, CancellationToken ct = default)
+            => throw new OperationCanceledException("prazo interno da materialização esgotado");
+
+        public Task<RegistrationScheduleDto> GetAsync(Guid userId, Guid groupId, CancellationToken ct = default)
+            => inner.GetAsync(userId, groupId, ct);
+
+        public Task<RegistrationScheduleDto> UpdateAsync(
+            Guid userId, Guid groupId, UpdateRegistrationScheduleRequest request, CancellationToken ct = default)
+            => inner.UpdateAsync(userId, groupId, request, ct);
+
+        public Task<int> NotifyDueOpeningsAsync(CancellationToken ct = default)
+            => inner.NotifyDueOpeningsAsync(ct);
+
+        public Task<MatchDetailDto> OpenNowAsync(
+            Guid userId, Guid matchId, OpenNowRequest request, CancellationToken ct = default)
+            => inner.OpenNowAsync(userId, matchId, request, ct);
     }
 
     /// <summary>

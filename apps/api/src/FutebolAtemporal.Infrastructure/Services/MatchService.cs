@@ -11,6 +11,12 @@ namespace FutebolAtemporal.Infrastructure.Services;
 
 public sealed class MatchService : IMatchService
 {
+    /// <summary>
+    /// Prazo próprio do pós-commit (materialização da ocorrência e reconciliação do job). A alteração já foi
+    /// confirmada e o sinal de recuperação não pode ser descartado junto com a conexão do cliente.
+    /// </summary>
+    private static readonly TimeSpan PostCommitTimeout = TimeSpan.FromSeconds(30);
+
     private readonly AppDbContext _db;
     private readonly INotificationTriggerService? _notifications;
 
@@ -56,7 +62,7 @@ public sealed class MatchService : IMatchService
 
         // deploy-custo-zero: uma partida criada à mão (sem data da agenda) também bloqueia a materialização
         // da ocorrência seguinte, então o job precisa acompanhar imediatamente — pausando se for o caso.
-        if (_schedulerSync is not null) await _schedulerSync.ReconcileAsync(ct);
+        await RunPostCommitAsync(nextGroupId: null);
         return ToDto(match, 0, 0);
     }
 
@@ -118,16 +124,54 @@ public sealed class MatchService : IMatchService
 
         // deploy-custo-zero: terminar/cancelar libera a ocorrência seguinte; abrir inscrições torna as
         // janelas da partida elegíveis e o fechamento (sorteio) também muda o alvo do job. O job precisa
-        // acompanhar imediatamente, sem esperar o próximo ciclo.
-        if ((target is MatchStatus.Completed or MatchStatus.Cancelled) && _schedule is not null)
-            await _schedule.EnsureNextMatchAsync(match.GroupId, ct);
-
-        if ((target is MatchStatus.Completed or MatchStatus.Cancelled or MatchStatus.RegistrationClosed
-                or MatchStatus.RegistrationOpen)
-            && _schedulerSync is not null)
-            await _schedulerSync.ReconcileAsync(ct);
+        // acompanhar imediatamente, sem esperar o próximo ciclo, com prazo próprio depois do commit.
+        var releasesNextMatch = target is MatchStatus.Completed or MatchStatus.Cancelled;
+        var changesEligibility = target is MatchStatus.Completed or MatchStatus.Cancelled
+            or MatchStatus.RegistrationClosed or MatchStatus.RegistrationOpen;
+        if (changesEligibility)
+            await RunPostCommitAsync(releasesNextMatch ? match.GroupId : null);
 
         return await ToDtoAsync(match, ct);
+    }
+
+    /// <summary>
+    /// Pós-commit com prazo interno: materializa a ocorrência seguinte (quando a alteração libera a vaga) e
+    /// reconcilia o job único. Cada etapa tem o próprio prazo e não herda o <c>ct</c> da requisição. Se a
+    /// materialização falhar ou esgotar o prazo, a reconciliação ainda é tentada — a pendência é gravada
+    /// antes do I/O pelo sincronizador — para que o job seja rearmado/pausado o quanto antes.
+    /// </summary>
+    private async Task RunPostCommitAsync(Guid? nextGroupId)
+    {
+        try
+        {
+            if (nextGroupId is { } groupId && _schedule is not null)
+            {
+                using var materialize = new CancellationTokenSource(PostCommitTimeout);
+                try
+                {
+                    await _schedule.EnsureNextMatchAsync(groupId, materialize.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    // O próximo ciclo materializa a ocorrência; o rearme abaixo não pode ser pulado.
+                }
+            }
+        }
+        finally
+        {
+            if (_schedulerSync is not null)
+            {
+                using var reconcile = new CancellationTokenSource(PostCommitTimeout);
+                try
+                {
+                    await _schedulerSync.ReconcileAsync(reconcile.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    // A pendência já ficou durável antes do I/O; o contrato da agenda expõe o código.
+                }
+            }
+        }
     }
 
     public async Task<MatchDetailDto?> GetAsync(Guid userId, Guid matchId, CancellationToken ct = default)
