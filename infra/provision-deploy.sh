@@ -630,7 +630,6 @@ ensure_cloud_run_access() {
       --region="$REGION" \
       --member="serviceAccount:${DEPLOY_SA}" \
       --role="roles/run.developer" \
-      --condition=None \
       --quiet
 }
 

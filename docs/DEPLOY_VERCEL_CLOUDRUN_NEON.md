@@ -64,13 +64,13 @@ As três service accounts são distintas e criadas por Lucas. O script aplica ex
 
 Os bindings `secretAccessor` do runtime e do Job são aplicados antes de o serviço existir. O CI não recebe `roles/run.developer` no projeto: o papel é concedido no serviço e no Job individualmente, somente depois que o provisionamento os cria ou reconcilia. A identidade de deploy escreve apenas no repositório de imagens, atua nas duas contas de runtime e não lê segredos.
 
-O papel customizado do Scheduler tem exatamente quatro permissões: `cloudscheduler.jobs.get`, `cloudscheduler.jobs.update`, `cloudscheduler.jobs.pause` e `cloudscheduler.jobs.resume`. Criar, excluir e ler a configuração completa do job continuam reservados ao operador. O Job não recebe o papel do Scheduler nem a conexão Pooled; o runtime não recebe a conexão Direct nem escrita no Artifact Registry.
+O papel customizado do Scheduler tem exatamente quatro permissões: `cloudscheduler.jobs.get`, `cloudscheduler.jobs.update`, `cloudscheduler.jobs.pause` e `cloudscheduler.jobs.resume`. A criação e a exclusão ficam com o operador. A permissão get permite ler a definição do job. O app solicita somente os campos necessários à reconciliação. O Job não recebe o papel do Scheduler nem a conexão Pooled; o runtime não recebe a conexão Direct nem escrita no Artifact Registry.
 
-O provider WIF aceita um único caminho: o workflow `.github/workflows/deploy-api.yml` na `main` do repositório configurado. A condição usa igualdades, sem `OR`, sobre `repository_owner_id` e `repository_id` numéricos, `ref = refs/heads/main` e `workflow_ref` exato (`<owner>/<repo>/.github/workflows/deploy-api.yml@refs/heads/main`); o binding da service account de deploy usa `principalSet` com `attribute.repository_id`. Tokens de outra branch, de pull request, de outro workflow, de outro dono ou de outro repositório são recusados mesmo com nomes iguais.
+Use um pool dedicado a este deploy, com apenas o provider configurado pelo script. A federação aceita um único caminho: o workflow `.github/workflows/deploy-api.yml` na `main` do repositório configurado. A condição usa igualdades, sem `OR`, sobre `repository_owner_id` e `repository_id` numéricos, `ref = refs/heads/main` e `workflow_ref` exato (`<owner>/<repo>/.github/workflows/deploy-api.yml@refs/heads/main`); o binding da service account de deploy usa `principalSet` com `attribute.repository_id`. Tokens de outra branch, de pull request, de outro workflow, de outro dono ou de outro repositório são recusados mesmo com nomes iguais.
 
 ### Comando parametrizado
 
-Substitua os valores públicos; referências de segredo usam `nome:versão` e nenhum valor é passado ao script:
+Use imagens de bootstrap existentes e acessíveis ao Cloud Run, fixadas por digest. Para um registry novo e vazio, informe imagens de um repositório já populado. Substitua os valores públicos. As referências de segredo usam `nome:versão` e nenhum valor é passado ao script:
 
 ```bash
 bash infra/provision-deploy.sh \
@@ -84,8 +84,8 @@ bash infra/provision-deploy.sh \
   --runtime-service-account <runtime>@<projeto>.iam.gserviceaccount.com \
   --migration-service-account <migração>@<projeto>.iam.gserviceaccount.com \
   --deploy-service-account <deploy>@<projeto>.iam.gserviceaccount.com \
-  --service-image us-east1-docker.pkg.dev/<projeto>/<repositório>/bootstrap-api@sha256:<digest> \
-  --migration-image us-east1-docker.pkg.dev/<projeto>/<repositório>/bootstrap-migrate@sha256:<digest> \
+  --service-image <imagem-api-existente>@sha256:<digest> \
+  --migration-image <imagem-job-existente>@sha256:<digest> \
   --github-owner <owner> \
   --github-owner-id <id-numérico-do-owner> \
   --github-repository <repositório-github> \
