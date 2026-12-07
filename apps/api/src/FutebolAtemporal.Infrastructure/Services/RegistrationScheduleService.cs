@@ -130,21 +130,28 @@ public sealed class RegistrationScheduleService(
             && m.Status != MatchStatus.Completed && m.Status != MatchStatus.Cancelled, ct);
         if (hasOpen) return null;
 
-        // A ocorrência já persistida (inclusive concluída ou cancelada) não é recriada; a política avança
-        // para a semana seguinte, como na projeção do Scheduler. Sem o salto, cancelar cedo deixaria o
-        // grupo sem a próxima partida e o job sem destino.
+        // A ocorrência já persistida só libera a semana seguinte quando encerrou (concluída ou cancelada).
+        // Uma ocorrência ainda ativa — inclusive a que outra requisição materializou entre a checagem de
+        // hasOpen e esta busca — encerra a busca aqui: avançar criaria uma segunda partida ativa para o
+        // mesmo grupo, quebrando a unicidade garantida pelo índice (GroupId, ScheduleLocalDate).
         var timeZone = TimeZoneOf(group);
         var cursor = clock.GetUtcNow();
         ScheduleOccurrence? occurrence = null;
         for (var attempt = 0; attempt < MaxOccurrencesAhead; attempt++)
         {
             var candidate = RegistrationSchedulePolicy.Next(schedule, timeZone, cursor);
-            if (!await db.Matches.AsNoTracking().AnyAsync(
-                    m => m.GroupId == groupId && m.ScheduleLocalDate == candidate.LocalDate, ct))
+            var existing = await db.Matches.AsNoTracking()
+                .Where(m => m.GroupId == groupId && m.ScheduleLocalDate == candidate.LocalDate)
+                .Select(m => new { m.Status })
+                .FirstOrDefaultAsync(ct);
+            if (existing is null)
             {
                 occurrence = candidate;
                 break;
             }
+
+            if (existing.Status is not (MatchStatus.Completed or MatchStatus.Cancelled))
+                return null;
 
             cursor = candidate.StartsAt;
         }
