@@ -121,6 +121,7 @@ self_test_fake() {
   local err_not_found="$TEST_TMP/selftest-notfound.err"
   local err_denied="$TEST_TMP/selftest-denied.err"
   local err_api_disabled="$TEST_TMP/selftest-api-disabled.err"
+  local err_issuer="$TEST_TMP/selftest-issuer.err"
   local err_paused="$TEST_TMP/selftest-paused.err"
   local out
   local ok=0
@@ -166,6 +167,19 @@ self_test_fake() {
   fi
   if ! grep -Fq "has not been used in project" "$err_api_disabled"; then
     printf '# self-test: erro de API desativada sem o diagnóstico real\n'
+    ok=1
+  fi
+
+  if GCLOUD_CALL_LOG="$log" GCLOUD_FAKE_SCENARIO=fresh GCLOUD_FAKE_STATE="$state" \
+    PATH="$FAKE_BIN_DIR:$PATH" \
+    gcloud iam workload-identity-pools providers create-oidc "$WIF_PROVIDER" \
+      --workload-identity-pool "$WIF_POOL" --location global \
+      --issuer "https://token.actions.githubusercontent.com" >/dev/null 2>"$err_issuer"; then
+    printf '# self-test: create-oidc com --issuer deveria falhar\n'
+    ok=1
+  fi
+  if ! grep -Fq "unrecognized arguments: --issuer" "$err_issuer"; then
+    printf '# self-test: create-oidc com --issuer sem erro de argumento desconhecido\n'
     ok=1
   fi
 
