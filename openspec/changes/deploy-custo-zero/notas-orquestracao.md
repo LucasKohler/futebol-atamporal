@@ -1,6 +1,6 @@
 # Notas de orquestração: deploy-custo-zero
 Sessão 1 | Codex | 2026-12-07 | ADE: Orca run_2fed8e10d2ed | branch: LucasKohler/Deploy-Futebol
-Próxima tarefa: validar 2.1, 4.2 e 5.3 quando entregues.
+Próxima tarefa: validar 2.1, 4.3 e 5.3 quando entregues.
 
 ## Decisões
 - A proposta é o único change ativo no worktree. Baseline 37d64d1. OpenSpec spec-driven, 0/16, validação estrita aprovada.
@@ -14,8 +14,8 @@ Próxima tarefa: validar 2.1, 4.2 e 5.3 quando entregues.
 - Gates dos testes iniciais, implementação, gates completos e revisão Gemini.
 
 ## Workers em andamento
+- ctx_582207d9a265: 5.3, migração e promoção por digest (deploy-release).
 - ctx_dc1277dee94f: 2.1, testes de projeção e sincronização do Scheduler (sched-sync-tests).
-- ctx_98eeae2b6bad: 4.2, script de provisionamento (provision-script).
 
 ## Resultados
 - 3.1 aceita. Commit do worker df9369f, .NET 10.0.404 em C:/Users/lucas/.dotnet/dotnet.exe. O gate reproduziu 13 falhas esperadas da funcionalidade ausente e 43 testes verdes.
@@ -33,3 +33,4 @@ Próxima tarefa: validar 2.1, 4.2 e 5.3 quando entregues.
 - 5.2, segunda tentativa (6bbfa7f): actionlint verde e 21/34 contratos como antes. Pendentes reuso antes do preflight, publicação do mesmo OCI medido e bloqueio de push sem quota. Correção direcionada ao mesmo worker.
 - 4.2 segunda tentativa: 15/17, duas falhas de IAM/WIF previstas. Solicitado corrigir comandos da política de limpeza e preservar a revisão servida na reexecução; ajuste de min/max e prazo do Scheduler no worktree filho.
 - 5.2 aceita: c809587 com ajuste 941f039 para metadata.imageSizeBytes da CLI. Actionlint, build linux/amd64 local e 24 contratos verdes. As 13 falhas restantes são de 5.3 e 5.4. Nenhum push real.
+- 4.2 aceita na terceira tentativa: 8c02a3c + 8972d6a, bash -n e 15/17 contratos. Duas falhas são os casos IAM e WIF de 4.3. No re-run, alterações de escala são no serviço, sem criar revisão.
