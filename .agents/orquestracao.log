@@ -179,3 +179,5 @@
 2026-12-07 | 6.2 atributos das migrações e fixture | assumida | ok (dotnet test .slnx, 450 verdes) | correção pequena | 1 | - | Codex
 2026-12-07 | 6.2 ressalvas finais da API | aceita | ok (450 testes com PostgreSQL obrigatório e 8 repetições do gatilho) | - | 2 | ctx_2dec0a13c764 | Codex
 2026-12-07 | 6.2 gate final | aceita | ok (450 .NET, 733 web, lint, typecheck, build, actionlint, 80 contratos, OpenSpec strict) | - | 1 | - | Codex
+2026-12-08 | PR 15 scanners | aceita | ok (55 contratos, Semgrep focado e Gitleaks no histórico) | - | 1 | ctx_bd07eca9b2ea | Codex
+2026-12-08 | PR 15 fontes locais | aceita | ok (25 testes de tipografia; worker: lint, typecheck, 736 testes e build) | - | 1 | ctx_e081586c1d67 | Codex
