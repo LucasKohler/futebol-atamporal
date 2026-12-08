@@ -138,3 +138,47 @@
 2026-12-05 | correção dos scanners PR 8 | aceita | ok (CI 47506915506; Gitleaks, Semgrep e Trivy com zero achados) | - | 1 | ctx_07f3eda83488 | Codex
 2026-12-05 | revisão cruzada dos scanners PR 8 | revisão | ok (Gemini, d5fc697..85ed72e; nenhum achado) | - | 1 | ctx_69bdec6800e2 | Codex
 2026-12-05 | CI security-scanners: semgrep detect-replaceall-sanitization em stitch-pairs.mjs | assumida | ok (semgrep 1.187.0 p/default: 0 achados; lint) | correção pequena | 1 | - | Claude
+2026-12-07 | 3.1 testes do bundle Mercado Pago | aceita | ok (dotnet test .slnx com filtro MercadoPago/Pix: 13 falhas de contrato esperadas, 43 casos verdes) | - | 1 | ctx_e69fa9ceee34 | Codex
+2026-12-07 | 1.1 testes do gatilho agendado | aceita | ok (dotnet test .slnx com filtro RegistrationSchedule: 8 falhas de contrato esperadas, 29 casos verdes) | - | 1 | ctx_215b2438d3d8 | Codex
+2026-12-07 | 3.2 sanitização do diagnóstico | assumida | ok (dotnet test .slnx com filtro MercadoPago/Pix) | correção pequena | 1 | - | Codex
+2026-12-07 | 3.2 bundle Mercado Pago | aceita | ok (dotnet test .slnx com filtro MercadoPago/Pix: 56 verdes) | - | 1 | ctx_25fcb4b49080 | Codex
+2026-12-07 | 4.1 contratos de provisionamento | aceita | ok (bash -n e harness offline: self-test verde e exit 2 esperado antes do script) | - | 1 | ctx_d23e677bda74 | Codex
+2026-12-07 | 5.1 contratos offline de deploy | aceita | ok (node infra/tests/deploy-harness.mjs: 5 autotestes verdes e 29 falhas esperadas antes do workflow/script) | - | 1 | ctx_ed2d6146abe7 | Codex
+2026-12-07 | 1.2 POST e ciclo agendado | rejeitada | falhou | 5 respostas HTTP 200 indevidas | 1 | ctx_ee3c5f250f85 | Codex
+2026-12-07 | 4.2 provisionamento | rejeitada | falhou | flag Scheduler --paused não existe na CLI documentada, apesar de passar no mock | 1 | ctx_98eeae2b6bad | Codex
+2026-12-07 | 5.2 workflow e build | rejeitada | falhou | repositório vazio bloqueado e tamanho comprimido não medido antes do push | 1 | ctx_f812331d9264 | Codex
+2026-12-07 | 1.2 POST e ciclo agendado | aceita | ok (dotnet test .slnx com filtro RegistrationSchedule/Notification/MatchRegistration: 129 verdes) | - | 2 | ctx_ee3c5f250f85 | Codex
+2026-12-07 | 5.2 workflow e build | rejeitada | falhou | preflight ainda bloqueia reuso, artefato medido difere do enviado e há caminho de push sem quota | 2 | ctx_f812331d9264 | Codex
+2026-12-07 | 4.2 provisionamento | rejeitada | falhou | comandos de cleanup não correspondem à CLI e alteração de template pode promover LATEST | 2 | ctx_98eeae2b6bad | Codex
+2026-12-07 | 5.2 campos da listagem da CLI | assumida | ok (actionlint e harness offline) | correção pequena | 1 | - | Codex
+2026-12-07 | 5.2 workflow e build | aceita | ok (actionlint, docker build sem push e 24 contratos aprovados) | - | 3 | ctx_f812331d9264 | Codex
+2026-12-07 | 4.2 provisionamento | aceita | ok (bash -n e 15 contratos da tarefa; IAM/WIF pendentes em 4.3) | - | 3 | ctx_98eeae2b6bad | Codex
+2026-12-07 | 5.3 migração e promoção | rejeitada | falhou | CRLF quebra harness; referências de segredos incompatíveis com CLI e ajustes na matriz/corte | 1 | ctx_582207d9a265 | Codex
+2026-12-07 | 4.3 binding do Job e guia | assumida | ok (bash -n e 17 contratos de provisionamento) | correção pequena | 1 | - | Codex
+2026-12-07 | 4.3 IAM e WIF | aceita | ok (bash -n e 17 contratos de provisionamento) | - | 1 | ctx_8d6a3ae239ee | Codex
+2026-12-07 | 2.1 contratos do Scheduler | aceita | ok (dotnet test RegistrationSchedule e PostgreSQL descartável: falhas esperadas pela integração ausente) | - | 1 | ctx_dc1277dee94f | Codex
+2026-12-07 | 5.3 escala do serviço e mascaramento do telefone | assumida | ok (actionlint e harness: 30 contratos) | correção pequena | 1 | - | Codex
+2026-12-07 | 5.3 migração e promoção | aceita | ok (actionlint e 30 contratos; sete cenários exclusivos de 5.4 pendentes) | - | 2 | ctx_582207d9a265 | Codex
+2026-12-07 | 2.2 projeção da agenda | rejeitada | falhou | elegibilidade da projeção diverge do ciclo nas partidas agendadas persistidas e manuais | 1 | ctx_d6ce13f8c2de | Codex
+2026-12-07 | 2.2 projeção da agenda | aceita | ok (52 testes de projeção, política, API e gatilho) | - | 2 | ctx_d6ce13f8c2de | Codex
+2026-12-07 | 5.4 aceite do corpo de prontidão | assumida | ok (37 contratos offline) | correção pequena | 1 | - | Codex
+2026-12-07 | 5.4 smokes e resumo | aceita | ok (actionlint e 37 contratos offline) | - | 2 | ctx_9f10c03fd7e8 | Codex
+2026-12-07 | 2.3 sincronização do Scheduler | rejeitada | falhou | PATCH antes do commit pode persistir um cron sem agenda correspondente | 1 | ctx_bc8bdd7b2250 | Codex
+2026-12-07 | 2.3 integração Scheduler | aceita | ok (dotnet test .slnx, 430 verdes com PostgreSQL obrigatório) | - | 2 | ctx_bc8bdd7b2250 | Codex
+2026-12-07 | 6.1 finais de linha das claims WIF | assumida | ok (17 contratos de provisionamento) | correção pequena | 1 | - | Codex
+2026-12-07 | 6.1 guia de deploy | aceita | ok (build web e manifesto, 17 contratos de provisionamento, 37 de deploy) | - | 1 | ctx_2158cd66def3 | Codex
+2026-12-07 | 6.2 revisão API rodada 1 | revisão | falhou | 7 achados, 2 altos; correções delegadas | 1 | ctx_9f74272a3495 Gemini | Codex
+2026-12-07 | 6.2 revisão infraestrutura rodada 1 | revisão | falhou | 8 achados, 4 altos; correções delegadas | 1 | ctx_765e60c769fd Gemini | Codex
+2026-12-07 | 6.2 correções de infraestrutura | aceita | ok (actionlint e 70 contratos offline) | - | 1 | ctx_438764b9c06f | Codex
+2026-12-07 | 6.2 correções de API | rejeitada | falhou | dois testes e corrida de limpeza da pendência | 1 | ctx_7e859b548408 | Codex
+2026-12-07 | 6.2 correções de API | aceita | ok (446 testes .NET com PostgreSQL obrigatório) | - | 2 | ctx_7e859b548408 | Codex
+2026-12-07 | 6.2 revisão infraestrutura rodada 2 | revisão | ok (aprovado com ressalvas) | 2 médias e 2 baixas em correção | 2 | ctx_3a5dde5d30cc Gemini | Codex
+2026-12-07 | 6.2 revisão API rodada 2 | revisão | falhou | 1 alta, 1 média e 3 baixas em correção | 2 | ctx_c4a94ff2a427 Gemini | Codex
+2026-12-07 | 6.2 ressalvas finais de infraestrutura | aceita | ok (bash -n, actionlint e 80 contratos offline) | - | 1 | ctx_cc4b51ff30f3 | Codex
+2026-12-07 | 6.2 ressalvas finais de API | rejeitada | falhou | uma falha de concorrência no gatilho após sanar compilação | 1 | ctx_d3910175c6c3 | Codex
+2026-12-07 | 6.2 atributos das migrações e fixture | assumida | ok (dotnet test .slnx, 450 verdes) | correção pequena | 1 | - | Codex
+2026-12-07 | 6.2 ressalvas finais da API | aceita | ok (450 testes com PostgreSQL obrigatório e 8 repetições do gatilho) | - | 2 | ctx_2dec0a13c764 | Codex
+2026-12-07 | 6.2 gate final | aceita | ok (450 .NET, 733 web, lint, typecheck, build, actionlint, 80 contratos, OpenSpec strict) | - | 1 | - | Codex
+2026-12-08 | PR 15 scanners | aceita | ok (55 contratos, Semgrep focado e Gitleaks no histórico) | - | 1 | ctx_bd07eca9b2ea | Codex
+2026-12-08 | PR 15 fontes locais | aceita | ok (25 testes de tipografia; worker: lint, typecheck, 736 testes e build) | - | 1 | ctx_e081586c1d67 | Codex
+2026-12-08 | PR 15 revisão das correções | revisão | ok (GitHub Actions 48015242479) | Gemini revisou 19e9308..900e2ed sem achados | 1 | ctx_3bfc7db7d7ae | Codex

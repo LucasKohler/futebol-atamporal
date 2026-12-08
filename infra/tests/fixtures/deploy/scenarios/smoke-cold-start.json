@@ -1,0 +1,17 @@
+{
+  "previousRevision": "futebol-api-00001-anterior",
+  "candidateRevision": "futebol-api-00002-candidata",
+  "serviceUrl": "https://api.example",
+  "migrateExit": 0,
+  "deployExit": 0,
+  "trafficExit": 0,
+  "http": {
+    "https://api.example/health/ready": [
+      { "status": 503, "bodyFile": "http/cold-start-503.txt" },
+      { "status": 200, "bodyFile": "http/healthy.txt" }
+    ],
+    "https://app.example/health/ready": [
+      { "status": 200, "bodyFile": "http/healthy.txt" }
+    ]
+  }
+}

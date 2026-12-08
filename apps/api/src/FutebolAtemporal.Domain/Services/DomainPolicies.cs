@@ -42,6 +42,7 @@ public sealed class GroupSettings
     }
 }
 
+/// <summary>Regras de inscrição preservadas entre a abertura, o sorteio e o início da partida.</summary>
 public static class RegistrationPolicy
 {
     public static void EnsureCanRegister(MatchStatus status)

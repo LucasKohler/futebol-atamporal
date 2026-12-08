@@ -13,13 +13,22 @@ namespace FutebolAtemporal.Infrastructure.Services;
 public sealed class DrawService : IDrawService
 {
     private const int MaxSeedLength = 80;
+
+    /// <summary>Prazo próprio da reconciliação depois do commit, independente do cancelamento do cliente.</summary>
+    private static readonly TimeSpan PostCommitTimeout = TimeSpan.FromSeconds(30);
+
     private readonly AppDbContext _db;
     private readonly INotificationTriggerService? _notifications;
+    private readonly IRegistrationScheduleSchedulerSynchronizer? _schedulerSync;
 
-    public DrawService(AppDbContext db, INotificationTriggerService? notifications = null)
+    public DrawService(
+        AppDbContext db,
+        INotificationTriggerService? notifications = null,
+        IRegistrationScheduleSchedulerSynchronizer? schedulerSync = null)
     {
         _db = db;
         _notifications = notifications;
+        _schedulerSync = schedulerSync;
     }
 
     public async Task<DrawDto> CreateDrawAsync(Guid userId, Guid matchId, string? seed, CancellationToken ct = default)
@@ -78,7 +87,9 @@ public sealed class DrawService : IDrawService
         }
 
         _db.TeamDraws.Add(draw);
-        // A prévia nova ainda não vale: a lista fica encerrada aguardando confirmação.
+        // A prévia nova ainda não vale: a lista fica encerrada aguardando confirmação. Só o fechamento de
+        // uma partida com inscrições abertas muda a elegibilidade do Scheduler.
+        var closedRegistrations = match.Status == MatchStatus.RegistrationOpen;
         if (match.Status is MatchStatus.RegistrationOpen or MatchStatus.Drawn)
             match.Status = MatchStatus.RegistrationClosed;
         match.UpdatedAt = DateTimeOffset.UtcNow;
@@ -92,6 +103,9 @@ public sealed class DrawService : IDrawService
         });
 
         await _db.SaveChangesAsync(ct);
+        // O sorteio fechou as inscrições depois do commit: o job precisa pausar/reaplicar agora, com prazo
+        // próprio. Sem mudança de elegibilidade (já fechada), nenhuma chamada externa é feita.
+        if (closedRegistrations) await ReconcileAfterCommitAsync();
         return (await MapAsync(userId, match, draw.Id, ct))!;
     }
 
@@ -111,6 +125,8 @@ public sealed class DrawService : IDrawService
 
         draw.Status = TeamDrawStatus.Confirmed;
         draw.ConfirmedAt = DateTimeOffset.UtcNow;
+        // A confirmação pode partir de uma partida ainda aberta: fechar e sortear muda a elegibilidade.
+        var closedRegistrations = match.Status == MatchStatus.RegistrationOpen;
         if (match.Status == MatchStatus.RegistrationOpen)
         {
             MatchTransitions.EnsureTransition(match.Status, MatchStatus.RegistrationClosed);
@@ -135,6 +151,7 @@ public sealed class DrawService : IDrawService
 
         await _db.SaveChangesAsync(ct);
         _notifications?.SignalDispatcher();
+        if (closedRegistrations) await ReconcileAfterCommitAsync();
         return (await MapAsync(userId, match, drawId, ct))!;
     }
 
@@ -199,6 +216,24 @@ public sealed class DrawService : IDrawService
 
         await _db.SaveChangesAsync(ct);
         return (await MapAsync(userId, match, draw.Id, ct))!;
+    }
+
+    /// <summary>
+    /// Reconciliação pós-commit com prazo interno: o sorteio já foi confirmado no banco e o cancelamento
+    /// do cliente não pode impedir o rearme. A pendência é registrada antes do I/O pelo sincronizador.
+    /// </summary>
+    private async Task ReconcileAfterCommitAsync()
+    {
+        if (_schedulerSync is null) return;
+        using var deadline = new CancellationTokenSource(PostCommitTimeout);
+        try
+        {
+            await _schedulerSync.ReconcileAsync(deadline.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Pendência durável; o contrato da agenda expõe schedulerSync.pending.
+        }
     }
 
     private static void EnsureCanTakeRole(TeamRole newRole, MatchTeamMember member, PlayerProfile profile, string name)

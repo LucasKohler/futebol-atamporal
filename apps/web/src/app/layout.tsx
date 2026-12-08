@@ -1,23 +1,27 @@
 import type { Metadata, Viewport } from "next";
-import { Barlow_Condensed, Inter, Permanent_Marker, Roboto_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { SessionProvider } from "@/lib/useSession";
 import "./globals.css";
 
 // Design system (references/stitch-export-2026-12): Barlow Condensed para o "esportivo" (títulos, placar, números),
 // Inter para a interface, Permanent Marker só em pinceladas de marca, Roboto Mono só para o código Pix.
-const inter = Inter({
-  subsets: ["latin"],
+// WOFF2 Latin versionados em ./fonts: o build não depende de fontes remotas do Google.
+const inter = localFont({
+  src: "./fonts/inter/inter-latin.woff2",
+  weight: "400 800",
   variable: "--font-inter",
-  weight: ["400", "600", "700", "800"],
 });
-const barlow = Barlow_Condensed({
-  subsets: ["latin"],
+const barlow = localFont({
+  src: [
+    { path: "./fonts/barlow-condensed/barlow-condensed-700-latin.woff2", weight: "700", style: "normal" },
+    { path: "./fonts/barlow-condensed/barlow-condensed-800-latin.woff2", weight: "800", style: "normal" },
+    { path: "./fonts/barlow-condensed/barlow-condensed-700-latin-italic.woff2", weight: "700", style: "italic" },
+    { path: "./fonts/barlow-condensed/barlow-condensed-800-latin-italic.woff2", weight: "800", style: "italic" },
+  ],
   variable: "--font-barlow",
-  weight: ["700", "800"],
-  style: ["normal", "italic"],
 });
-const marker = Permanent_Marker({ subsets: ["latin"], variable: "--font-marker", weight: "400" });
-const mono = Roboto_Mono({ subsets: ["latin"], variable: "--font-roboto-mono", weight: ["400"] });
+const marker = localFont({ src: "./fonts/permanent-marker/permanent-marker-400-latin.woff2", weight: "400", variable: "--font-marker" });
+const mono = localFont({ src: "./fonts/roboto-mono/roboto-mono-400-latin.woff2", weight: "400", variable: "--font-roboto-mono" });
 
 export const metadata: Metadata = {
   title: "Futebol Atemporal",

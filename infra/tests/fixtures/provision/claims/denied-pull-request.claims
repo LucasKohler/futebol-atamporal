@@ -1,0 +1,7 @@
+# Token de pull request não pode federar como identidade de deploy.
+# expect: deny
+event_name=push
+repository_owner_id=100000001
+repository_id=100000002
+ref=refs/pull/42/merge
+workflow_ref=LucasKohler/FutebolAtemporal/.github/workflows/deploy-api.yml@refs/pull/42/merge

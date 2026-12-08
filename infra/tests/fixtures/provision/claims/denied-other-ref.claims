@@ -1,0 +1,7 @@
+# Push em branch de feature não pode federar como identidade de deploy.
+# expect: deny
+event_name=push
+repository_owner_id=100000001
+repository_id=100000002
+ref=refs/heads/feature/provision
+workflow_ref=LucasKohler/FutebolAtemporal/.github/workflows/deploy-api.yml@refs/heads/feature/provision

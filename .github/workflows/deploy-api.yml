@@ -1,0 +1,356 @@
+name: deploy-api
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/api/**'
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: 'Fase de configuração de produção'
+        type: choice
+        required: true
+        options:
+          - bootstrap
+          - remove-admin-setup
+          - production
+        default: production
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-api-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || vars.DEPLOY_AUTOMATIC == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION || 'us-east1' }}
+      # Identificadores públicos do job único do Cloud Scheduler; o script de
+      # release os encaminha ao serviço e nenhum deles é segredo.
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION || 'us-east1' }}
+      CLOUD_SCHEDULER_JOB: ${{ vars.CLOUD_SCHEDULER_JOB }}
+      SERVICE_NAME: ${{ vars.CLOUD_RUN_SERVICE }}
+      JOB_NAME: ${{ vars.CLOUD_RUN_MIGRATION_JOB }}
+      ARTIFACT_REPOSITORY: ${{ vars.ARTIFACT_REPOSITORY }}
+      IMAGE_TAG: sha-${{ github.sha }}
+      IMAGE_URI: ${{ format('{0}-docker.pkg.dev/{1}/{2}/{3}', vars.GCP_REGION || 'us-east1', vars.GCP_PROJECT_ID, vars.ARTIFACT_REPOSITORY, vars.IMAGE_NAME || 'futebol-api') }}
+      COMMIT_SHA: ${{ github.sha }}
+      PHASE: ${{ inputs.phase || 'production' }}
+      SECRET_DB_POOLED: ${{ vars.SECRET_DB_POOLED }}
+      SECRET_DB_DIRECT: ${{ vars.SECRET_DB_DIRECT }}
+      SECRET_PFX: ${{ vars.SECRET_PFX }}
+      SECRET_PFX_PASSWORD: ${{ vars.SECRET_PFX_PASSWORD }}
+      SECRET_SCHEDULER: ${{ vars.SECRET_SCHEDULER }}
+      SECRET_SETUP_CODE: ${{ vars.SECRET_SETUP_CODE }}
+      SECRET_MERCADOPAGO: ${{ vars.SECRET_MERCADOPAGO }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Toolchain .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.x
+
+      - name: Testes da API
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+          DOTNET_NOLOGO: '1'
+        run: |
+          set -euo pipefail
+          dotnet restore apps/api/FutebolAtemporal.slnx
+          dotnet test apps/api/FutebolAtemporal.slnx --no-restore --configuration Release
+
+      - name: Guarda contra run obsoleto
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          remote="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          latest="${remote%%[[:space:]]*}"
+          if [ -z "${latest}" ]; then
+            echo "::error::Não foi possível consultar a main; nenhum artefato será publicado."
+            exit 1
+          fi
+          if [ "${latest}" != "${GITHUB_SHA}" ]; then
+            echo "::error::O run do commit ${GITHUB_SHA} ficou atrás da main (${latest}); nenhum build ou push será executado."
+            exit 1
+          fi
+          {
+            echo "LATEST_COMMIT_SHA=${latest}"
+          } >> "${GITHUB_ENV}"
+          {
+            echo "sha=${latest}"
+          } >> "${GITHUB_OUTPUT}"
+          echo "Commit deste run: ${GITHUB_SHA}; cabeça da main: ${latest}."
+
+      - name: Conferir configuração da fase
+        id: secret-matrix
+        env:
+          SEED_ADMIN_PHONE: ${{ secrets.SEED_ADMIN_PHONE }}
+        run: |
+          set -euo pipefail
+          missing=()
+          # Os três identificadores públicos abaixo são necessários para o
+          # serviço reconciliar o job do Scheduler; a ausência falha antes do build.
+          for name in GCP_PROJECT_ID GCP_REGION CLOUD_SCHEDULER_JOB SECRET_DB_POOLED SECRET_DB_DIRECT SECRET_PFX SECRET_PFX_PASSWORD SECRET_SCHEDULER SEED_ADMIN_PHONE; do
+            if [ -z "${!name:-}" ]; then
+              missing+=("${name}")
+            fi
+          done
+          if [ "${PHASE}" = "bootstrap" ] && [ -z "${SECRET_SETUP_CODE:-}" ]; then
+            missing+=("SECRET_SETUP_CODE")
+          fi
+          if [ "${#missing[@]}" -gt 0 ]; then
+            printf '::error::Configuração de deploy ausente para a fase %s: %s. Nenhuma migração foi executada.\n' "${PHASE}" "${missing[*]}"
+            exit 1
+          fi
+          echo "Configuração da fase ${PHASE} presente; os valores não são lidos."
+
+      - name: Preparar builder com exportação OCI
+        run: |
+          set -euo pipefail
+          if ! docker buildx inspect deploy-oci >/dev/null 2>&1; then
+            docker buildx create --name deploy-oci --driver docker-container
+          fi
+          docker buildx use deploy-oci
+          docker buildx inspect --bootstrap
+
+      - name: Instalar skopeo
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq skopeo
+          skopeo --version
+
+      - name: Autenticação federada (WIF)
+        uses: google-github-actions/auth@6fc4af4b145ae7821d527454aa9bd537d1f1935f # v2
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+
+      - name: Autenticar o Docker no Artifact Registry
+        run: |
+          set -euo pipefail
+          registry="${REGION}-docker.pkg.dev"
+          gcloud auth print-access-token \
+            | docker login --username oauth2accesstoken --password-stdin "https://${registry}"
+
+      - name: Sondar digest do commit
+        id: digest
+        run: |
+          set -euo pipefail
+          if digest="$(gcloud artifacts docker images describe "${IMAGE_URI}:${IMAGE_TAG}" --project "${PROJECT_ID}" --format='value(image_summary.digest)' 2>/dev/null)" && [ -n "${digest}" ]; then
+            {
+              echo "exists=true"
+              echo "digest=${digest}"
+            } >> "${GITHUB_OUTPUT}"
+            echo "Digest já publicado para este commit: ${digest}."
+          else
+            echo "exists=false" >> "${GITHUB_OUTPUT}"
+            echo "Nenhum digest publicado para este commit."
+          fi
+
+      - name: Medir armazenamento do Artifact Registry
+        id: storage
+        if: steps.digest.outputs.exists != 'true'
+        env:
+          # Estimativa conservadora para o preflight que roda antes do build: a
+          # medição exata da imagem comprimida acontece no passo de build, antes
+          # do primeiro push.
+          IMAGE_COMPRESSED_BYTES_ESTIMATE: ${{ vars.IMAGE_COMPRESSED_BYTES_ESTIMATE || '268435456' }}
+          # A medição do repositório já inclui o que aguarda a limpeza
+          # assíncrona; zero aqui evita contar o mesmo artefato duas vezes.
+          PENDING_CLEANUP_BYTES: '0'
+        run: |
+          set -euo pipefail
+          # A listagem da CLI retorna versões, com package e metadata.imageSizeBytes.
+          # csv[no-heading] devolve uma
+          # linha por imagem, então lista vazia é repositório novo com zero bytes.
+          if ! rows="$(gcloud artifacts docker images list "${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPOSITORY}" --project "${PROJECT_ID}" --format='csv[no-heading](package,metadata.imageSizeBytes)')"; then
+            echo "::error::Falha ao listar as imagens de ${ARTIFACT_REPOSITORY}; nada será construído."
+            exit 1
+          fi
+          repository_bytes=0
+          while IFS=',' read -r image size; do
+            if [ -z "${image}" ]; then
+              continue
+            fi
+            case "${size}" in
+              '' | *[!0-9]*)
+                echo "::error::A imagem ${image} não informou imageSizeBytes; nada será construído."
+                exit 1
+                ;;
+            esac
+            repository_bytes=$((repository_bytes + size))
+          done <<< "${rows}"
+          {
+            echo "repository_bytes=${repository_bytes}"
+            echo "image_bytes=${IMAGE_COMPRESSED_BYTES_ESTIMATE}"
+            echo "pending_bytes=${PENDING_CLEANUP_BYTES}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Preflight de armazenamento
+        if: steps.digest.outputs.exists != 'true'
+        run: bash infra/deploy-api.sh preflight
+        env:
+          ARTIFACT_REPOSITORY_BYTES: ${{ steps.storage.outputs.repository_bytes }}
+          IMAGE_COMPRESSED_BYTES: ${{ steps.storage.outputs.image_bytes }}
+          PENDING_CLEANUP_BYTES: ${{ steps.storage.outputs.pending_bytes }}
+          STORAGE_LIMIT_BYTES: ${{ vars.ARTIFACT_STORAGE_LIMIT_BYTES || '536870912' }}
+
+      - name: Revalidar a main antes do build
+        id: guard-build
+        env:
+          # O build é o último ponto antes do primeiro upload (o skopeo publica
+          # dentro dele). A consulta usa o token só neste passo.
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          remote="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          latest="${remote%%[[:space:]]*}"
+          if [ -z "${latest}" ]; then
+            echo "::error::Não foi possível revalidar a main; o build e o push foram bloqueados."
+            exit 1
+          fi
+          if [ "${latest}" != "${GITHUB_SHA}" ]; then
+            echo "::error::O run do commit ${GITHUB_SHA} ficou atrás da main (${latest}); o build e o push foram bloqueados e o tráfego não foi alterado."
+            exit 1
+          fi
+          {
+            echo "LATEST_COMMIT_SHA=${latest}"
+          } >> "${GITHUB_ENV}"
+
+      - name: Build e envio por digest
+        id: build
+        run: bash infra/deploy-api.sh build
+        env:
+          # O token existe só neste passo: o script relê a main imediatamente
+          # antes do skopeo copy e, em divergência ou falha da consulta, não
+          # envia o OCI medido. Nenhum valor do token é impresso.
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          ARTIFACT_REPOSITORY_BYTES: ${{ steps.storage.outputs.repository_bytes }}
+          PENDING_CLEANUP_BYTES: ${{ steps.storage.outputs.pending_bytes }}
+          STORAGE_LIMIT_BYTES: ${{ vars.ARTIFACT_STORAGE_LIMIT_BYTES || '536870912' }}
+
+      - name: Revalidar a main antes de migrar
+        id: guard-migrate
+        env:
+          # O token só existe neste passo de consulta; ele não entra no passo da
+          # migração nem no da promoção.
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          remote="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          latest="${remote%%[[:space:]]*}"
+          if [ -z "${latest}" ]; then
+            echo "::error::Não foi possível revalidar a main; a migração foi bloqueada e o tráfego não foi alterado."
+            exit 1
+          fi
+          if [ "${latest}" != "${GITHUB_SHA}" ]; then
+            echo "::error::O run do commit ${GITHUB_SHA} ficou atrás da main (${latest}); nenhuma migração será executada e o tráfego não será alterado."
+            exit 1
+          fi
+          {
+            echo "LATEST_COMMIT_SHA=${latest}"
+          } >> "${GITHUB_ENV}"
+
+      - name: Migrar com Neon Direct
+        id: release-migrate
+        run: bash infra/deploy-api.sh release migrate
+        env:
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          SEED_ADMIN_PHONE: ${{ secrets.SEED_ADMIN_PHONE }}
+
+      - name: Publicar candidata sem tráfego
+        id: release-promote
+        run: bash infra/deploy-api.sh release promote
+        env:
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          SEED_ADMIN_PHONE: ${{ secrets.SEED_ADMIN_PHONE }}
+
+      - name: Revalidar a main antes do corte
+        id: guard-cutover
+        env:
+          # Token restrito ao passo que relê a main imediatamente antes do corte.
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          remote="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          latest="${remote%%[[:space:]]*}"
+          if [ -z "${latest}" ]; then
+            echo "::error::Não foi possível revalidar a main; o corte foi bloqueado e o tráfego continua na revisão anterior."
+            exit 1
+          fi
+          if [ "${latest}" != "${GITHUB_SHA}" ]; then
+            echo "::error::O run do commit ${GITHUB_SHA} ficou atrás da main (${latest}); a candidata não receberá tráfego."
+            exit 1
+          fi
+          {
+            echo "LATEST_COMMIT_SHA=${latest}"
+          } >> "${GITHUB_ENV}"
+
+      - name: Cortar o tráfego para a candidata
+        id: release-cutover
+        run: bash infra/deploy-api.sh release cutover
+        env:
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          SEED_ADMIN_PHONE: ${{ secrets.SEED_ADMIN_PHONE }}
+
+      - name: Smoke do Cloud Run
+        id: smoke-cloud-run
+        run: bash infra/deploy-api.sh smoke cloud-run
+        env:
+          CLOUD_RUN_URL: ${{ vars.CLOUD_RUN_URL }}
+          SMOKE_RETRIES: ${{ vars.SMOKE_RETRIES || '5' }}
+          SMOKE_DELAY_SECONDS: ${{ vars.SMOKE_DELAY_SECONDS || '5' }}
+
+      - name: Smoke da Vercel
+        id: smoke-vercel
+        continue-on-error: true
+        run: bash infra/deploy-api.sh smoke vercel
+        env:
+          VERCEL_PRODUCTION_URL: ${{ vars.VERCEL_PRODUCTION_URL }}
+          SMOKE_RETRIES: ${{ vars.SMOKE_RETRIES || '5' }}
+          SMOKE_DELAY_SECONDS: ${{ vars.SMOKE_DELAY_SECONDS || '5' }}
+
+      - name: Resumo da publicação
+        if: always()
+        run: bash infra/deploy-api.sh summary
+        env:
+          PREVIOUS_REVISION: ${{ env.PREVIOUS_REVISION }}
+          CANDIDATE_REVISION: ${{ env.CANDIDATE_REVISION }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          CLOUD_RUN_URL: ${{ vars.CLOUD_RUN_URL }}
+          VERCEL_PRODUCTION_URL: ${{ vars.VERCEL_PRODUCTION_URL }}
+          CLOUD_RUN_SMOKE_RESULT: ${{ steps.smoke-cloud-run.outcome }}
+          VERCEL_SMOKE_RESULT: ${{ steps.smoke-vercel.outcome }}
+
+      - name: Portão da publicação
+        if: always()
+        run: |
+          set -euo pipefail
+          vercel_outcome="${{ steps.smoke-vercel.outcome }}"
+          if [ "${vercel_outcome}" != "success" ]; then
+            echo "::error::Publicação incompleta: outcome=${vercel_outcome} (failure ou skipped) no smoke da Vercel."
+            exit 1
+          fi

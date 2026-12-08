@@ -1,0 +1,59 @@
+# Trecho representativo do workflow esperado, usado nos self-tests do leitor YAML.
+name: deploy-api
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/api/**'
+      - '.github/workflows/deploy-api.yml'
+  workflow_dispatch:
+    inputs:
+      phase:
+        type: choice
+        options:
+          - bootstrap
+          - remove-admin-setup
+          - production
+        default: production
+permissions:
+  contents: read
+concurrency:
+  group: deploy-api-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || vars.DEPLOY_AUTOMATIC == 'true')
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Pré-voo
+        run: |
+          bash infra/deploy-api.sh preflight
+          bash infra/deploy-api.sh build
+      - uses: google-github-actions/auth@6fc4af4b145ae7821d527454aa9bd537d1f1935f
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+      - name: Release
+        run: bash infra/deploy-api.sh release
+        env:
+          PHASE: ${{ github.event_name == 'workflow_dispatch' && inputs.phase || 'production' }}
+      - name: Smoke Cloud Run
+        run: bash infra/deploy-api.sh smoke cloud-run
+      - id: vercel-smoke
+        name: Smoke Vercel
+        run: bash infra/deploy-api.sh smoke vercel
+        continue-on-error: true
+      - name: Resumo
+        if: always()
+        run: bash infra/deploy-api.sh summary
+      - name: Portão
+        if: always()
+        run: |
+          if [ "${{ steps.vercel-smoke.outcome }}" = "failure" ]; then exit 1; fi

@@ -32,7 +32,7 @@ public class DatabaseProviderMigrationTests
         Assert.Equal(!useSqlite, db.Database.IsNpgsql());
         var migrations = db.Database.GetMigrations().ToArray();
         Assert.EndsWith(expectedBaseline, migrations[0], StringComparison.Ordinal);
-        Assert.EndsWith("_RegistrationWaitlistedAt", migrations[^1], StringComparison.Ordinal);
+        Assert.EndsWith("_RegistrationScheduleSyncState", migrations[^1], StringComparison.Ordinal);
         var queue = Array.FindIndex(migrations, id => id.EndsWith("_MatchRegistrationWindows", StringComparison.Ordinal));
         var pwa = Array.FindIndex(migrations, id => id.EndsWith(useSqlite ? "_UserSessions" : "_PwaNotificationsAndUserSessions", StringComparison.Ordinal));
         Assert.True(queue >= 0 && pwa >= 0);

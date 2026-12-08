@@ -1,0 +1,62 @@
+using System;
+using FutebolAtemporal.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore.Migrations;
+
+#nullable disable
+
+namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
+{
+    /// <summary>
+    /// deploy-custo-zero: a pendência de sincronização do job do Cloud Scheduler sai do SettingsJson dos
+    /// grupos e ganha um registro próprio por instalação. Marcar/limpar a pendência deixa de reescrever a
+    /// agenda e as preferências (Pix, multa, promoção) de todos os grupos, e a linha única não depende de
+    /// identidade gerada. O estado antigo é importado abaixo, sem exigir JSON válido.
+    ///
+    /// O modelo alvo está no Designer desta migração (<c>BuildTargetModel</c>), derivado do snapshot do
+    /// contexto (<c>AppDbContextModelSnapshot</c>) como nas migrações anteriores.
+    /// </summary>
+    public partial class RegistrationScheduleSyncState : Migration
+    {
+        /// <inheritdoc />
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.CreateTable(
+                name: "RegistrationScheduleSyncStates",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "INTEGER", nullable: false),
+                    Pending = table.Column<bool>(type: "INTEGER", nullable: false),
+                    Code = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true),
+                    Generation = table.Column<long>(type: "INTEGER", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_RegistrationScheduleSyncStates", x => x.Id);
+                });
+
+            // Compatibilidade com bancos existentes: a pendência que versões anteriores gravavam em
+            // SettingsJson ({"SchedulerSync":{"Pending":true,...}}, ou camelCase) passa a existir no
+            // registro próprio. LIKE evita depender de JSON válido em configurações antigas.
+            migrationBuilder.Sql(
+                """
+                INSERT INTO "RegistrationScheduleSyncStates" ("Id", "Pending", "Code", "Generation", "UpdatedAt")
+                SELECT 1, 1, 'scheduler_sync_failed', 1, strftime('%Y-%m-%d %H:%M:%f+00:00', 'now')
+                WHERE NOT EXISTS (SELECT 1 FROM "RegistrationScheduleSyncStates")
+                  AND EXISTS (
+                      SELECT 1 FROM "FootballGroups"
+                      WHERE ("SettingsJson" LIKE '%"SchedulerSync"%'
+                             AND "SettingsJson" LIKE '%"Pending":true%')
+                         OR ("SettingsJson" LIKE '%"schedulerSync"%'
+                             AND "SettingsJson" LIKE '%"pending":true%'));
+                """);
+        }
+
+        /// <inheritdoc />
+        protected override void Down(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.DropTable(
+                name: "RegistrationScheduleSyncStates");
+        }
+    }
+}

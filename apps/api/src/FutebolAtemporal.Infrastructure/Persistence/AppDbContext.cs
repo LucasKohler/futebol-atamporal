@@ -39,6 +39,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
     public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
     public DbSet<NotificationDelivery> NotificationDeliveries => Set<NotificationDelivery>();
     public DbSet<NotificationCooldown> NotificationCooldowns => Set<NotificationCooldown>();
+    public DbSet<RegistrationScheduleSyncState> RegistrationScheduleSyncStates => Set<RegistrationScheduleSyncState>();
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -61,6 +62,15 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
             e.HasIndex(x => x.Slug).IsUnique();
             e.Property(x => x.TimeZoneId).HasMaxLength(80).IsRequired();
             e.Property(x => x.SettingsJson).HasColumnType("text");
+        });
+
+        // deploy-custo-zero: pendência do Scheduler fora do SettingsJson dos grupos (uma linha por
+        // instalação, chave fixa) para não reescrever a agenda/Pix ao marcar ou limpar a pendência.
+        builder.Entity<RegistrationScheduleSyncState>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Code).HasMaxLength(64);
         });
 
         builder.Entity<GroupMembership>(e =>

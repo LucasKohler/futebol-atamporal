@@ -1,0 +1,12 @@
+{
+  "previousRevision": "futebol-api-00001-anterior",
+  "candidateRevision": "futebol-api-00002-candidata",
+  "http": {
+    "https://api.example/health/ready": [
+      { "status": 200, "bodyFile": "http/healthy.txt" }
+    ],
+    "https://app.example/health/ready": [
+      { "status": 500, "bodyFile": "http/vercel-rewrite-500.txt" }
+    ]
+  }
+}
