@@ -343,8 +343,10 @@ build_service_secrets() {
   if [ "${#entries[@]}" -gt 6 ]; then
     fail "SECRET_MATRIX_EXCEEDED" "a fase ${PHASE} levaria ${#entries[@]} referências ao serviço; o teto da instalação é seis."
   fi
-  local IFS=','
-  SERVICE_SECRETS="${entries[*]}"
+  # Junta sem tocar em IFS (semgrep bash.lang.security.ifs-tampering): o printf
+  # acrescenta uma vírgula por item e a remoção final preserva o formato da CLI.
+  printf -v SERVICE_SECRETS '%s,' "${entries[@]}"
+  SERVICE_SECRETS="${SERVICE_SECRETS%,}"
 }
 
 capture_previous_revision() {

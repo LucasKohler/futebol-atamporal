@@ -1,2 +1,11 @@
 # Fixture Playwright: a senha do admin é fictícia e o SQLite desta fase é descartável.
 4fa0ae52d594d5951344893f2e98bf32ad3d4c5e:apps/web/e2e/integration/access.spec.ts:generic-api-key:151
+
+# Harness do contrato do Scheduler: o TriggerSecret é fictício, vive só em
+# constantes de teste e é injetado no host via UseSetting; não vem de produção.
+b33d330c9c8337d3a995fcd69f94d76bfefa30c5:apps/api/tests/FutebolAtemporal.Api.Tests/SchedulerContractHarness.cs:generic-api-key:41
+88fc72f58907de9e81d82ce49882ec0d37f275ca:apps/api/tests/FutebolAtemporal.Api.Tests/RegistrationScheduleTriggerTests.cs:generic-api-key:27
+
+# Fixture do bundle do Mercado Pago: o doc da classe declara as credenciais
+# sintéticas; o valor tem marcador SYNTHETIC e só alimenta configuração de teste.
+dda71c67f41fdddc8dbfa142518ac73a7fa9e1d4:apps/api/tests/FutebolAtemporal.Api.Tests/MercadoPagoCredentialsJsonTests.cs:generic-api-key:39
