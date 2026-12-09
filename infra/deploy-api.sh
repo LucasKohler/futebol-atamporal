@@ -293,7 +293,9 @@ build() {
     emit_digest "${digest}" "${reference}"
     return 0
   fi
-  if ! grep -qi 'NOT_FOUND' "${PROBE_LOG}"; then
+  # O gcloud real responde "Image not found." sem o código NOT_FOUND quando a
+  # tag ainda não existe; as duas formas significam "construir".
+  if ! grep -qiE 'NOT_FOUND|Image not found' "${PROBE_LOG}"; then
     local detail
     detail="$(tr -d '\r\n' < "${PROBE_LOG}")"
     fail "REGISTRY_ACCESS_FAILED" "não foi possível consultar ${reference} para decidir entre reuso e build: ${detail}"
