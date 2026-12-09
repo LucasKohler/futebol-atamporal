@@ -126,7 +126,12 @@ def main() -> int:
         entry["found"] = bool(found)
         append_call(entry)
         if not found:
-            print("ERROR: (gcloud.artifacts.docker.images.describe) NOT_FOUND: image not found", file=sys.stderr)
+            # Padrão: a mensagem que o gcloud real devolve para tag inexistente.
+            missing = data.get("artifactsMissingStderr") or (
+                "ERROR: (gcloud.artifacts.docker.images.describe) Image not found."
+                "A valid container image can be referenced by tag or digest"
+            )
+            print(missing, file=sys.stderr)
             return 1
         print(found)
         return int(data.get("artifactsExit", 0))

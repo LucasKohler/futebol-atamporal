@@ -1136,6 +1136,31 @@ test("build: exporta OCI local, mede e publica o mesmo artefato linux/amd64", ()
   assertEqual(callsOf(result, "builds.submit").length, 0, "não pode usar gcloud builds submit");
 });
 
+test("build: NOT_FOUND explícito na sondagem também segue para o build", () => {
+  const result = runDeploy(["build"], {
+    env: buildEnv(),
+    scenario: {
+      digest: DIGEST,
+      imageArchiveBytes: 120000000,
+      artifactsMissingStderr: "ERROR: (gcloud.artifacts.docker.images.describe) NOT_FOUND: image not found",
+    },
+  });
+  requireZero(result, "build com NOT_FOUND explícito");
+  assertEqual(callsOf(result, "skopeo.copy").length, 1, "tag ausente precisa seguir para o build e a publicação");
+});
+
+test("build: falha de acesso na sondagem bloqueia o build", () => {
+  const result = runDeploy(["build"], {
+    env: buildEnv(),
+    scenario: {
+      digest: DIGEST,
+      artifactsMissingStderr: "ERROR: (gcloud.artifacts.docker.images.describe) PERMISSION_DENIED: Permission denied",
+    },
+  });
+  requireNonZero(result, "sondagem sem permissão", "REGISTRY_ACCESS_FAILED");
+  assertEqual(callsOf(result, "skopeo.copy").length, 0, "falha de acesso não pode publicar imagem");
+});
+
 test("build: revalida a main dentro do build, depois da exportação e antes do upload", () => {
   const result = runDeploy(["build"], {
     env: buildEnv(),
