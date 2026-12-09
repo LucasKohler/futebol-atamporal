@@ -140,7 +140,7 @@ jobs:
           skopeo --version
 
       - name: Autenticação federada (WIF)
-        uses: google-github-actions/auth@6fc4af4b145ae7821d527454aa9bd537d1f1935f # v2
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
         with:
           project_id: ${{ vars.GCP_PROJECT_ID }}
           workload_identity_provider: ${{ vars.WIF_PROVIDER }}
