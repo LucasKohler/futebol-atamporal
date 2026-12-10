@@ -1,0 +1,398 @@
+<!DOCTYPE html><html lang="pt-BR"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nova · Ícone do app (PWA) — Futebol Atemporal</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="80bc56891f9f27ef===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ink-1000': '#050506',
+        'ink-950': '#0A0A0B',
+        'ink-900': '#121214',
+        'ink-850': '#1C1C20',
+        'ink-800': '#27272C',
+        'ink-700': '#3A3A41',
+        'ink-600': '#6E6E78',
+        'gray-500': '#8A8A94',
+        'gray-400': '#A1A1AA',
+        'gray-300': '#C8C8D0',
+        'gray-200': '#D4D4D8',
+        'gray-50': '#F5F5F4',
+        'white': '#FFFFFF',
+        'black': '#0A0A0A',
+        'gold-300': '#FFDF5E',
+        'gold-500': '#FFC20E',
+        'gold-600': '#F0A800',
+        'gold-700': '#C98500',
+        'gold-950': '#2B2105',
+        'orange-400': '#FFA94D',
+        'orange-500': '#F08C1A',
+        'orange-600': '#FF6A13',
+        'orange-950': '#2E1B07',
+        'silver-300': '#C9CDD2',
+        'green-400': '#4ADE80',
+        'green-500': '#22C55E',
+        'green-950': '#0D2617',
+        'red-400': '#F87171',
+        'red-500': '#DC2626',
+        'red-950': '#2D1113',
+        'bg-page': '#0A0A0B',
+        'surface': '#1C1C20',
+        'surface-subtle': '#121214',
+        'surface-raised': '#27272C',
+        'surface-selected': '#2B2105',
+        'text-primary': '#F5F5F4',
+        'text-secondary': '#C8C8D0',
+        'text-muted': '#A1A1AA',
+        'text-placeholder': '#8A8A94',
+        'text-on-brand': '#050506',
+        'text-on-color': '#FFFFFF',
+        'text-brand': '#FFC20E',
+        'border-subtle': '#3A3A41',
+        'border-control': '#6E6E78',
+        'focus-ring': '#FFDF5E',
+        'action-primary': '#FFC20E',
+        'action-primary-pressed': '#F0A800',
+        'action-danger': '#DC2626',
+        'brand-highlight': '#FFDF5E',
+        'brand-deep': '#C98500',
+        'glow-brand': '#FFC20E61',
+        'success-text': '#4ADE80',
+        'success-bg': '#0D2617',
+        'warning-text': '#FFA94D',
+        'warning-bg': '#2E1B07',
+        'danger-text': '#F87171',
+        'danger-bg': '#2D1113',
+        'info-text': '#D4D4D8',
+        'info-bg': '#27272C',
+        'scrim': '#000000A3',
+        'team-orange': '#FF6A13',
+        'team-orange-text': '#FFA94D',
+        'team-black': '#0A0A0A',
+        'team-green': '#22C55E',
+        'team-green-text': '#4ADE80',
+        'podium-gold': '#FFC20E',
+        'podium-silver': '#C9CDD2',
+        'podium-bronze': '#F08C1A',
+        'primary': '#FFC20E',
+        'on-primary': '#050506',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '999px',
+      },
+      spacing: {
+        'space-1': '4px',
+        'space-2': '8px',
+        'space-3': '12px',
+        'space-4': '16px',
+        'space-5': '20px',
+        'space-6': '24px',
+        'space-8': '32px',
+      },
+      fontFamily: {
+        'display': ['"Barlow Condensed"', 'sans-serif'],
+        'brush': ['"Permanent Marker"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'subtitle': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'button': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'caption': ['"Inter"', 'sans-serif'],
+        'overline': ['"Inter"', 'sans-serif'],
+        'code': ['"Roboto Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-score': ['47px', { lineHeight: '47px', fontWeight: '800' }],
+        'display-screen': ['33px', { lineHeight: '34px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'display-card': ['23px', { lineHeight: '26px', letterSpacing: '1px', fontWeight: '700' }],
+        'display-hero': ['32px', { lineHeight: '32px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'display-brand': ['21px', { lineHeight: '24px', letterSpacing: '2px', fontWeight: '800' }],
+        'display-stat': ['26px', { lineHeight: '28px', fontWeight: '800' }],
+        'brush': ['42px', { lineHeight: '44px', letterSpacing: '1px', fontWeight: '400' }],
+        'title-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.28px', fontWeight: '600' }],
+        'title': ['20px', { lineHeight: '28px', fontWeight: '600' }],
+        'subtitle': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-strong': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'button': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'label': ['12px', { lineHeight: '16px', letterSpacing: '0.6px', fontWeight: '600' }],
+        'caption': ['12px', { lineHeight: '16px', letterSpacing: '0.6px', fontWeight: '400' }],
+        'overline': ['10px', { lineHeight: '12px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'code': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'instant': '80ms',
+        'fast': '120ms',
+        'base': '200ms',
+        'slow': '280ms',
+        'exit': '160ms',
+        'celebrate': '480ms',
+      },
+      transitionTimingFunction: {
+        'instant': 'cubic-bezier(0.2, 0, 0, 1)',
+        'fast': 'cubic-bezier(0.2, 0, 0, 1)',
+        'base': 'cubic-bezier(0.2, 0, 0, 1)',
+        'slow': 'cubic-bezier(0.2, 0, 0, 1)',
+        'exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'celebrate': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,800&amp;family=Inter:wght@400;600;800&amp;family=Roboto+Mono:wght@400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .checker-transparent {
+      background-color: #121214;
+      background-image:
+        linear-gradient(45deg, #1C1C20 25%, transparent 25%),
+        linear-gradient(-45deg, #1C1C20 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1C1C20 75%),
+        linear-gradient(-45deg, transparent 75%, #1C1C20 75%);
+      background-size: 12px 12px;
+      background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+    }
+  </style>
+</head>
+<body class="bg-bg-page text-text-primary font-body antialiased selection:bg-action-primary selection:text-text-on-brand">
+  <div class="min-h-screen w-full max-w-[390px] mx-auto bg-bg-page flex flex-col relative">
+
+    <!-- Header -->
+    <header class="sticky top-0 z-30 bg-bg-page/90 backdrop-blur-md border-b border-border-subtle/60 px-space-6 py-space-3 flex items-center justify-between shadow-[0_8px_24px_#00000080]">
+      <div class="flex items-center gap-space-3">
+        <div class="w-9 h-9 rounded-full bg-surface-raised border-2 border-action-primary shadow-[0_16px_30px_-6px_#000000B2,0_0_24px_#FFC20E59] flex items-center justify-center shrink-0">
+          <span class="font-display italic text-label text-text-brand" data-design-text-token="label">FA</span>
+        </div>
+        <span class="font-display italic uppercase text-display-brand tracking-wider text-text-primary" data-design-text-token="display-brand">
+          FUTEBOL <span class="text-text-brand">ATEMPORAL</span>
+        </span>
+      </div>
+      <span class="inline-flex items-center px-2.5 py-1 rounded-sm bg-surface-selected text-text-brand border border-text-brand/40 font-code text-caption" data-design-text-token="code">PWA</span>
+    </header>
+
+    <main class="flex-1 px-space-6 pt-space-4 pb-space-8 flex flex-col gap-space-5">
+
+      <!-- Título da tela -->
+      <section class="flex flex-col gap-space-1">
+        <span class="font-code text-caption uppercase tracking-wider text-text-brand" data-design-text-token="code">ESPECIFICAÇÃO · MANIFEST.JSON</span>
+        <h1 class="font-display italic uppercase text-display-screen text-text-primary" data-design-text-token="display-screen">ÍCONE DO <span class="text-text-brand">APP</span></h1>
+        <p class="font-body text-body text-text-muted text-pretty">Identidade oficial para instalação na tela inicial e notificações push.</p>
+      </section>
+
+      <!-- 1) Destaque 512x512 com cantos arredondados -->
+      <section class="rounded-lg bg-surface border border-border-subtle p-space-4 shadow-[0_12px_28px_-8px_#00000080] flex flex-col items-center gap-space-4">
+        <div class="w-full flex items-center justify-between gap-space-2">
+          <span class="font-code text-caption text-text-brand" data-design-text-token="code">512×512 · principal</span>
+          <span class="font-code text-caption text-text-muted" data-design-text-token="code">purpose: any</span>
+        </div>
+
+        <!-- Ícone 512x512 preview grande -->
+        <div class="w-40 h-40 rounded-lg bg-bg-page border border-border-subtle shadow-[0_18px_40px_-10px_#00000099,0_0_40px_-6px_#FFC20E1A] relative overflow-hidden flex items-center justify-center">
+          <svg viewBox="0 0 120 120" class="w-32 h-32 text-text-brand opacity-30 absolute -right-3 -bottom-3 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="60" cy="60" r="46"></circle>
+            <polygon points="60,34 77,46 70,66 50,66 43,46"></polygon>
+            <line x1="60" y1="34" x2="60" y2="14"></line>
+            <line x1="77" y1="46" x2="101" y2="38"></line>
+            <line x1="70" y1="66" x2="88" y2="95"></line>
+            <line x1="50" y1="66" x2="32" y2="95"></line>
+            <line x1="43" y1="46" x2="19" y2="38"></line>
+          </svg>
+          <span class="relative z-10 font-display italic font-extrabold text-[68px] leading-none tracking-tight text-text-brand select-none">FA</span>
+        </div>
+
+        <p class="font-code text-caption text-text-muted text-center" data-design-text-token="code">512×512 · Cantos arredondados · Splash e instalação</p>
+      </section>
+
+      <!-- Grade de especificações (2, 3, 4, 5) -->
+      <section class="grid grid-cols-2 gap-space-3">
+
+        <!-- 2) Maskable 512 com área segura 80% -->
+        <div class="rounded-lg bg-surface border border-border-subtle p-space-3 flex flex-col items-center gap-space-3">
+          <div class="w-24 h-24 bg-bg-page border border-border-subtle relative overflow-hidden flex items-center justify-center">
+            <svg viewBox="0 0 120 120" class="w-20 h-20 text-text-brand opacity-30 absolute -right-2 -bottom-2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <circle cx="60" cy="60" r="46"></circle>
+              <polygon points="60,34 77,46 70,66 50,66 43,46"></polygon>
+              <line x1="60" y1="34" x2="60" y2="14"></line>
+              <line x1="77" y1="46" x2="101" y2="38"></line>
+              <line x1="70" y1="66" x2="88" y2="95"></line>
+              <line x1="50" y1="66" x2="32" y2="95"></line>
+              <line x1="43" y1="46" x2="19" y2="38"></line>
+            </svg>
+            <span class="relative z-10 font-display italic font-extrabold text-[38px] leading-none text-text-brand select-none">FA</span>
+            <!-- Círculo tracejado 80% safe zone -->
+            <div class="w-[80%] h-[80%] rounded-full border-2 border-dashed border-text-brand/80 absolute inset-0 m-auto pointer-events-none" aria-hidden="true"></div>
+          </div>
+          <div class="flex flex-col items-center text-center gap-0.5">
+            <span class="font-code text-caption text-text-primary" data-design-text-token="code">512 maskable</span>
+            <span class="font-code text-overline text-text-muted">Área segura 80%</span>
+          </div>
+        </div>
+
+        <!-- 3) 192x192 -->
+        <div class="rounded-lg bg-surface border border-border-subtle p-space-3 flex flex-col items-center justify-between gap-space-3">
+          <div class="h-24 flex items-center justify-center">
+            <div class="w-16 h-16 rounded-md bg-bg-page border border-border-subtle relative overflow-hidden flex items-center justify-center">
+              <svg viewBox="0 0 120 120" class="w-14 h-14 text-text-brand opacity-30 absolute -right-1.5 -bottom-1.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                <circle cx="60" cy="60" r="46"></circle>
+                <polygon points="60,34 77,46 70,66 50,66 43,46"></polygon>
+                <line x1="60" y1="34" x2="60" y2="14"></line>
+                <line x1="77" y1="46" x2="101" y2="38"></line>
+                <line x1="70" y1="66" x2="88" y2="95"></line>
+                <line x1="50" y1="66" x2="32" y2="95"></line>
+                <line x1="43" y1="46" x2="19" y2="38"></line>
+              </svg>
+              <span class="relative z-10 font-display italic font-extrabold text-[28px] leading-none text-text-brand select-none">FA</span>
+            </div>
+          </div>
+          <div class="flex flex-col items-center text-center gap-0.5">
+            <span class="font-code text-caption text-text-primary" data-design-text-token="code">192×192</span>
+            <span class="font-code text-overline text-text-muted">Launcher Android</span>
+          </div>
+        </div>
+
+        <!-- 4) apple-touch-icon 180 com cantos iOS -->
+        <div class="rounded-lg bg-surface border border-border-subtle p-space-3 flex flex-col items-center justify-between gap-space-3">
+          <div class="h-24 flex items-center justify-center">
+            <div class="w-16 h-16 rounded-lg bg-bg-page border border-border-subtle relative overflow-hidden flex items-center justify-center">
+              <svg viewBox="0 0 120 120" class="w-14 h-14 text-text-brand opacity-30 absolute -right-1.5 -bottom-1.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                <circle cx="60" cy="60" r="46"></circle>
+                <polygon points="60,34 77,46 70,66 50,66 43,46"></polygon>
+                <line x1="60" y1="34" x2="60" y2="14"></line>
+                <line x1="77" y1="46" x2="101" y2="38"></line>
+                <line x1="70" y1="66" x2="88" y2="95"></line>
+                <line x1="50" y1="66" x2="32" y2="95"></line>
+                <line x1="43" y1="46" x2="19" y2="38"></line>
+              </svg>
+              <span class="relative z-10 font-display italic font-extrabold text-[28px] leading-none text-text-brand select-none">FA</span>
+            </div>
+          </div>
+          <div class="flex flex-col items-center text-center gap-0.5">
+            <span class="font-code text-caption text-text-primary" data-design-text-token="code">180×180 iOS</span>
+            <span class="font-code text-overline text-text-muted">apple-touch-icon</span>
+          </div>
+        </div>
+
+        <!-- 5) Badge de notificação 96 monocromático branco sobre transparente -->
+        <div class="rounded-lg bg-surface border border-border-subtle p-space-3 flex flex-col items-center justify-between gap-space-3">
+          <div class="h-24 flex items-center justify-center">
+            <div class="w-16 h-16 rounded-md checker-transparent border border-border-subtle flex items-center justify-center">
+              <span class="font-display italic font-extrabold text-[30px] leading-none text-white select-none">FA</span>
+            </div>
+          </div>
+          <div class="flex flex-col items-center text-center gap-0.5">
+            <span class="font-code text-caption text-text-primary" data-design-text-token="code">96×96 badge</span>
+            <span class="font-code text-overline text-text-muted">Mono push Android</span>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- Mockup tela inicial do Android -->
+      <section class="rounded-lg bg-surface border border-border-subtle p-space-4 flex flex-col gap-space-3">
+        <div class="flex items-center justify-between gap-space-2">
+          <h2 class="font-subtitle text-subtitle text-text-primary" data-design-text-token="subtitle">Tela inicial Android</h2>
+          <span class="font-code text-caption text-text-muted" data-design-text-token="code">Preview</span>
+        </div>
+
+        <!-- Frame simulado do Android -->
+        <div class="rounded-lg bg-surface-subtle border border-border-subtle overflow-hidden flex flex-col">
+          <!-- Status bar Android -->
+          <div class="bg-bg-page px-space-4 py-1.5 flex items-center justify-between border-b border-border-subtle/40">
+            <span class="font-code text-overline text-text-secondary tabular-nums">09:41</span>
+            <div class="flex items-center gap-1.5 text-text-secondary" aria-hidden="true">
+              <span class="material-symbols-outlined text-[14px]">signal_cellular_alt</span>
+              <span class="material-symbols-outlined text-[14px]">wifi</span>
+              <span class="material-symbols-outlined text-[14px]">battery_full</span>
+            </div>
+          </div>
+
+          <!-- Grade de apps -->
+          <div class="px-space-4 py-space-5 grid grid-cols-4 gap-x-space-2 gap-y-space-4 text-center">
+            <div class="flex flex-col items-center gap-1 min-w-0">
+              <div class="w-12 h-12 rounded-md bg-surface border border-border-subtle flex items-center justify-center text-text-muted">
+                <span class="material-symbols-outlined text-[22px]" aria-hidden="true">chat</span>
+              </div>
+              <span class="font-caption text-overline text-text-muted">Chat</span>
+            </div>
+            <div class="flex flex-col items-center gap-1">
+              <div class="w-12 h-12 rounded-md bg-surface border border-border-subtle flex items-center justify-center text-text-muted">
+                <span class="material-symbols-outlined text-[22px]" aria-hidden="true">public</span>
+              </div>
+              <span class="font-caption text-overline text-text-muted">Chrome</span>
+            </div>
+            <!-- App 3: Futebol Atemporal -->
+            <div class="flex flex-col items-center gap-1">
+              <div class="w-12 h-12 rounded-md bg-bg-page border border-text-brand/70 shadow-[0_6px_18px_-2px_#FFC20E73] relative overflow-hidden flex items-center justify-center">
+                <svg viewBox="0 0 120 120" class="w-10 h-10 text-text-brand opacity-30 absolute -right-1 -bottom-1 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true">
+                  <circle cx="60" cy="60" r="46"></circle>
+                  <polygon points="60,34 77,46 70,66 50,66 43,46"></polygon>
+                  <line x1="60" y1="34" x2="60" y2="14"></line>
+                  <line x1="77" y1="46" x2="101" y2="38"></line>
+                  <line x1="70" y1="66" x2="88" y2="95"></line>
+                  <line x1="50" y1="66" x2="32" y2="95"></line>
+                  <line x1="43" y1="46" x2="19" y2="38"></line>
+                </svg>
+                <span class="relative z-10 font-display italic font-extrabold text-[20px] leading-none text-text-brand select-none">FA</span>
+              </div>
+              <span class="font-label text-overline text-text-primary leading-tight">Futebol Atemporal</span>
+            </div>
+            <div class="flex flex-col items-center gap-1">
+              <div class="w-12 h-12 rounded-md bg-surface border border-border-subtle flex items-center justify-center text-text-muted">
+                <span class="material-symbols-outlined text-[22px]" aria-hidden="true">photo_camera</span>
+              </div>
+              <span class="font-caption text-overline text-text-muted">Câmera</span>
+            </div>
+            <div class="flex flex-col items-center gap-1">
+              <div class="w-12 h-12 rounded-md bg-surface border border-border-subtle flex items-center justify-center text-text-muted">
+                <span class="material-symbols-outlined text-[22px]" aria-hidden="true">calendar_month</span>
+              </div>
+              <span class="font-caption text-overline text-text-muted">Agenda</span>
+            </div>
+            <div class="flex flex-col items-center gap-1">
+              <div class="w-12 h-12 rounded-md bg-surface border border-border-subtle flex items-center justify-center text-text-muted">
+                <span class="material-symbols-outlined text-[22px]" aria-hidden="true">account_balance</span>
+              </div>
+              <span class="font-caption text-overline text-text-muted">Banco</span>
+            </div>
+            <div class="flex flex-col items-center gap-1">
+              <div class="w-12 h-12 rounded-md bg-surface border border-border-subtle flex items-center justify-center text-text-muted">
+                <span class="material-symbols-outlined text-[22px]" aria-hidden="true">music_note</span>
+              </div>
+              <span class="font-caption text-overline text-text-muted">Música</span>
+            </div>
+            <div class="flex flex-col items-center gap-1">
+              <div class="w-12 h-12 rounded-md bg-surface border border-border-subtle flex items-center justify-center text-text-muted">
+                <span class="material-symbols-outlined text-[22px]" aria-hidden="true">settings</span>
+              </div>
+              <span class="font-caption text-overline text-text-muted">Ajustes</span>
+            </div>
+          </div>
+
+          <!-- Barra de navegação do sistema Android em #0A0A0B -->
+          <div class="bg-bg-page border-t border-border-subtle/50 px-space-8 py-space-2 flex items-center justify-around text-text-muted" aria-hidden="true">
+            <span class="material-symbols-outlined text-[16px]">arrow_back_ios</span>
+            <span class="w-4 h-4 rounded-full border-2 border-text-secondary"></span>
+            <span class="w-3.5 h-3.5 rounded-sm border-2 border-text-muted"></span>
+          </div>
+        </div>
+
+        <p class="font-code text-caption text-text-muted text-center" data-design-text-token="code">theme_color e background_color = #0A0A0B</p>
+      </section>
+
+    </main>
+
+  </div>
+
+
+</body></html>

@@ -10,6 +10,8 @@
     { "action": "read", "resource": "*.env", "effect": "deny" },
     { "action": "read", "resource": "**/*.env", "effect": "deny" },
     { "action": "read", "resource": "**/.env.*", "effect": "deny" },
+    // .env.example é modelo sem segredo: o worker precisa ler para documentar variáveis
+    { "action": "read", "resource": "**/.env.example", "effect": "allow" },
     { "action": "shell", "resource": "*", "effect": "deny" },
     { "action": "shell", "resource": "npm --prefix apps/web*", "effect": "allow" },
     { "action": "shell", "resource": "dotnet test*", "effect": "allow" },
