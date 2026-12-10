@@ -1162,7 +1162,8 @@ public sealed class PixPaymentService : IPixPaymentService
 
         return !string.IsNullOrWhiteSpace(email) && email.Contains('@')
             ? email
-            : $"jogador+{playerProfileId:N}@futebolatemporal.local";
+            // O Mercado Pago recusa domínios .local; usamos o domínio do app, que não tem caixa de e-mail.
+            : $"jogador+{playerProfileId:N}@futebol-atemporal.vercel.app";
     }
 
     private GatewayStatusDto BuildGatewayStatus(GroupSettings settings)
