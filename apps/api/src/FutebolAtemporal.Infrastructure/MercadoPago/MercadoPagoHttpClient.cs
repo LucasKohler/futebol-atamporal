@@ -57,7 +57,8 @@ public sealed class MercadoPagoHttpClient : IMercadoPagoClient
 
         if (!resp.IsSuccessStatusCode)
         {
-            _logger.LogWarning("Mercado Pago CreatePixPayment falhou com HTTP {StatusCode} para ref {ExternalRef}", (int)resp.StatusCode, request.ExternalReference);
+            _logger.LogWarning("Mercado Pago CreatePixPayment falhou com HTTP {StatusCode} para ref {ExternalRef}: {ProviderMessage}",
+                (int)resp.StatusCode, request.ExternalReference, ReadErrorMessage(body));
             throw new DomainException($"Não foi possível gerar a cobrança Pix no Mercado Pago (HTTP {(int)resp.StatusCode}). Verifique se a chave Pix da conta está ativa.");
         }
 
@@ -141,5 +142,35 @@ public sealed class MercadoPagoHttpClient : IMercadoPagoClient
             JsonValueKind.String => idEl.GetString() ?? string.Empty,
             _ => string.Empty
         };
+    }
+
+    // Extrai só "message" e "cause[].description" do erro do Mercado Pago, sem ecoar o corpo inteiro (que pode trazer dados do pagador).
+    private static string ReadErrorMessage(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return "(sem detalhes)";
+
+            var parts = new List<string>();
+            if (root.TryGetProperty("message", out var msg) && msg.ValueKind == JsonValueKind.String)
+                parts.Add(msg.GetString()!);
+            if (root.TryGetProperty("cause", out var cause) && cause.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var c in cause.EnumerateArray())
+                {
+                    if (c.ValueKind == JsonValueKind.Object
+                        && c.TryGetProperty("description", out var d)
+                        && d.ValueKind == JsonValueKind.String)
+                        parts.Add(d.GetString()!);
+                }
+            }
+            return parts.Count > 0 ? string.Join(" | ", parts.Distinct()) : "(sem detalhes)";
+        }
+        catch (JsonException)
+        {
+            return "(resposta não-JSON)";
+        }
     }
 }
