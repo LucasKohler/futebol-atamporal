@@ -13,7 +13,7 @@
 | Identidade PWA | `app/manifest.ts`, `app/layout.tsx`, `public/icons/*`, SW | `theme_color #065f46` e `background_color #002d1f` deixam a barra do Android verde; ícones antigos. | Protótipo A |
 | Banner | `components/pwa/*` (banner de instalação), `app/page.tsx` | Banner encostado no card do jogador. | Protótipo B |
 | Nome da pelada | `app/page.tsx:391`, `app/admin/fila/page.tsx:153`, `app/login/page.tsx:90`, `app/admin/aberturas`, `RegistrationScheduleService.cs:54,164` | "Pelada de quinta" fixo; a API já guarda `Title` (null se vazio) e o copia para a partida. | Protótipo C |
-| Navegação admin | `components/admin/AdminShell.tsx`, `AdminTabs.tsx`, `AdminModuleNav`, `app/admin/page.tsx:298` | Chips com todos os módulos em cada tela ("balões"), fora do Stitch. | Protótipo E e tela 7 do Stitch |
+| Navegação admin | `components/admin/AdminShell.tsx`, `AdminTabs.tsx`, `AdminModuleNav`, `app/admin/page.tsx:298` | Chips com todos os módulos em cada tela ("balões"), fora do Stitch. | Protótipo E (Central) e protótipos F (`F-admin-elenco-antes`/`-depois`, `F-admin-mensalidades`; telas 09–12 do Stitch) |
 
 Riscos principais: refatorar a moldura para um layout compartilhado mexe em todas as rotas; cache em memória pode mostrar dado velho se uma escrita esquecer de invalidar; trocar ícones exige reinstalar o PWA em alguns aparelhos.
 
