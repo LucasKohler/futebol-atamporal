@@ -4,25 +4,20 @@ import { expect, test, type Page } from "@playwright/test";
 import { createState, MOCK_NOW, mockApi } from "./fixtures/mock-api";
 
 /**
- * Regressão visual da tela /partida do admin com inscrições abertas (375 px da referência):
- *
- * 1. O banner "Etapa 1 de 4 · Gerenciar rodada" (`AdminRoundBar`) grudava no topo ao rolar
- *    (`sticky top-14 z-20`); ele precisa sair naturalmente da viewport, sem derrubar o
- *    cabeçalho global nem a navegação inferior.
- * 2. O rótulo CONFIRMADOS do primeiro `StatCard` transbordava o próprio cartão em
- *    320/360/375 px; o texto medido com `Range` tem de caber inteiro (uma linha) dentro
- *    da borda do seu cartão, mantendo a grade de 3 legível e alinhada.
- *
- * Comparação geométrica (caixas do `Range`), sem snapshot de fonte:
+ * Regressão visual da tela /partida do admin (320/360/375 px):
+ * 1. O banner (`AdminRoundBar`) precisa sair da viewport ao rolar, sem derrubar a moldura.
+ * 2. Rótulos dos StatCards inteiros (1 linha) dentro dos cartões, também com fonte raiz
+ *    20/24 px (só aqui); na fonte padrão, os 3 cartões seguem em uma linha.
+ * 3. Moldura global colada e visível no topo/rodapé da viewport.
  *
  *   npm --prefix apps/web run test:e2e -- partida-layout --project=mobile-375
- *
- * Com `E2E_LAYOUT_SHOTS_DIR` definido, grava `partida-<largura>-topo.png` e
- * `partida-<largura>-scrolled.png` nesse diretório para o orquestrador conferir.
+ * Com E2E_LAYOUT_SHOTS_DIR, grava partida-<largura>-topo.png / -scrolled.png.
  */
 
 const FIXED_NOW = new Date(MOCK_NOW);
 const WIDTHS = [320, 360, 375] as const;
+/** 16 = fonte raiz padrão (sem estilo inline); 20/24 = ampliação explícita só deste teste. */
+const ROOT_FONT_SIZES = [16, 20, 24] as const;
 const SHOTS_DIR = process.env.E2E_LAYOUT_SHOTS_DIR;
 
 type Box = { top: number; bottom: number; left: number; right: number; width: number; height: number };
@@ -32,7 +27,6 @@ type StatGeometry = {
   card: Box;
   text: Box;
   rects: number;
-  lines: number;
 };
 
 /** Admin ativo com a lista aberta (mesma simulação das capturas do Stitch), na tela /partida. */
@@ -45,14 +39,13 @@ async function openAdminMatch(page: Page) {
   await page.goto("/partida", { waitUntil: "domcontentloaded" });
   await expect(page.getByText("GERENCIAR LISTA").first()).toBeVisible();
   await expect(page.getByText("CONFIRMADOS", { exact: true })).toBeVisible();
+  // Aguarda o combobox (carga do histórico) antes de medir.
+  await expect(page.getByRole("combobox", { name: /Partida para administrar/ })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }
 
-/**
- * Mede cada rótulo dos três StatCards com `Range` sobre o nó de texto e compara com a
- * borda do cartão pai (`Range.getBoundingClientRect()` é a caixa de layout do texto, não
- * a caixa do elemento — é ela que denuncia o transbordo do rótulo mais comprido).
- */
+/** Mede cada rótulo com Range (caixa do texto) contra a borda do cartão pai.
+ * Ordem do DOM: na quebra de linha, ordenar por left embaralharia os rótulos. */
 async function measureStats(page: Page): Promise<StatGeometry[]> {
   return page.evaluate(() => {
     const toBox = (rect: DOMRect): StatGeometry["card"] => ({
@@ -63,9 +56,9 @@ async function measureStats(page: Page): Promise<StatGeometry[]> {
       width: rect.width,
       height: rect.height,
     });
-    const labels = [...document.querySelectorAll("span")]
-      .filter((el) => ["CONFIRMADOS", "LIVRES", "NA FILA"].includes(el.textContent?.trim() ?? ""))
-      .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+    const labels = [...document.querySelectorAll("span")].filter((el) =>
+      ["CONFIRMADOS", "LIVRES", "NA FILA"].includes(el.textContent?.trim() ?? ""),
+    );
     return labels.map((label) => {
       const card = label.parentElement!;
       const textNode = [...label.childNodes].find((node) => node.nodeType === Node.TEXT_NODE);
@@ -74,7 +67,7 @@ async function measureStats(page: Page): Promise<StatGeometry[]> {
       else range.selectNodeContents(label);
       const text = toBox(range.getBoundingClientRect());
       const rects = range.getClientRects().length;
-      return { label: label.textContent?.trim() ?? "", card: toBox(card.getBoundingClientRect()), text, rects, lines: rects };
+      return { label: label.textContent?.trim() ?? "", card: toBox(card.getBoundingClientRect()), text, rects };
     });
   });
 }
@@ -105,27 +98,55 @@ test.describe("/partida admin · banner sai ao rolar e CONFIRMADOS cabe no cart�
       await page.setViewportSize({ width, height: 812 });
       await openAdminMatch(page);
 
-      // --- Grade de 3 StatCards: texto inteiro dentro da borda do próprio cartão. ---
-      const stats = await measureStats(page);
-      console.log(`PARTIDA_LAYOUT ${width}px ${JSON.stringify(stats)}`);
-      expect(stats.map((stat) => stat.label)).toEqual(["CONFIRMADOS", "LIVRES", "NA FILA"]);
-      for (const stat of stats) {
-        // Tolerância de 0,5 px: a caixa do Range é a caixa de layout do texto.
-        expect(stat.text.left, `${stat.label} vaza pela esquerda em ${width}px`).toBeGreaterThanOrEqual(stat.card.left + 0.5);
-        expect(stat.text.right, `${stat.label} vaza pela direita em ${width}px`).toBeLessThanOrEqual(stat.card.right - 0.5);
-        expect(stat.text.top, `${stat.label} vaza pelo topo em ${width}px`).toBeGreaterThanOrEqual(stat.card.top + 0.5);
-        expect(stat.text.bottom, `${stat.label} vaza pela base em ${width}px`).toBeLessThanOrEqual(stat.card.bottom - 0.5);
+      // Rótulos inteiros (1 linha) nos cartões, sem sobreposição entre vizinhos, em toda fonte raiz.
+      for (const rootFontSize of ROOT_FONT_SIZES) {
+        await page.evaluate((size) => {
+          document.documentElement.style.fontSize = size === 16 ? "" : `${size}px`;
+        }, rootFontSize);
+        const stats = await measureStats(page);
+        console.log(`PARTIDA_LAYOUT ${width}px root=${rootFontSize}px ${JSON.stringify(stats)}`);
+        expect(stats.map((stat) => stat.label), `rótulos em ${width}px root=${rootFontSize}px`).toEqual([
+          "CONFIRMADOS",
+          "LIVRES",
+          "NA FILA",
+        ]);
+        for (const stat of stats) {
+          const where = `${stat.label} em ${width}px root=${rootFontSize}px`;
+          // Tolerância de 0,5 px: a caixa do Range é a caixa de layout do texto.
+          expect(stat.text.left, `${where} vaza pela esquerda`).toBeGreaterThanOrEqual(stat.card.left + 0.5);
+          expect(stat.text.right, `${where} vaza pela direita`).toBeLessThanOrEqual(stat.card.right - 0.5);
+          expect(stat.text.top, `${where} vaza pelo topo`).toBeGreaterThanOrEqual(stat.card.top + 0.5);
+          expect(stat.text.bottom, `${where} vaza pela base`).toBeLessThanOrEqual(stat.card.bottom - 0.5);
+          // "Inteiro" é uma linha só, para todos os rótulos e em qualquer fonte raiz.
+          expect(stat.rects, `${where} tem de ficar numa linha só`).toBe(1);
+          expect(stat.card.left, `${where}: cartão fora da viewport pela esquerda`).toBeGreaterThanOrEqual(-0.5);
+          expect(stat.card.right, `${where}: cartão fora da viewport pela direita`).toBeLessThanOrEqual(width + 0.5);
+        }
+        for (let i = 1; i < stats.length; i++) {
+          const prev = stats[i - 1].card;
+          const next = stats[i].card;
+          // Mesma linha: prev.right <= next.left; linha nova: next.top >= prev.bottom.
+          if (Math.abs(next.top - prev.top) < 1) {
+            expect(prev.right, `cartões vizinhos se sobrepõem em ${width}px root=${rootFontSize}px`).toBeLessThanOrEqual(
+              next.left + 0.5,
+            );
+          } else {
+            expect(next.top, `linha seguinte sobrepõe a anterior em ${width}px root=${rootFontSize}px`).toBeGreaterThanOrEqual(
+              prev.bottom - 0.5,
+            );
+          }
+        }
+        if (rootFontSize === 16) {
+          // Fonte padrão: 3 colunas numa linha só (mesmo topo/altura).
+          expect(stats[1].card.top).toBeCloseTo(stats[0].card.top, 1);
+          expect(stats[2].card.top).toBeCloseTo(stats[0].card.top, 1);
+          expect(stats[1].card.height).toBeCloseTo(stats[0].card.height, 1);
+          expect(stats[2].card.height).toBeCloseTo(stats[0].card.height, 1);
+        }
       }
-      const confirmed = stats[0];
-      // "Inteiro" é uma linha só: quebrar CONFIRMADOS em duas linhas mudaria a leitura da grade.
-      expect(confirmed.rects, "CONFIRMADOS tem de ficar numa linha só").toBe(1);
-      // Grade de 3 legível: cartões alinhados no topo, mesma altura e da esquerda para a direita.
-      expect(stats[1].card.top).toBeCloseTo(stats[0].card.top, 1);
-      expect(stats[2].card.top).toBeCloseTo(stats[0].card.top, 1);
-      expect(stats[1].card.height).toBeCloseTo(stats[0].card.height, 1);
-      expect(stats[2].card.height).toBeCloseTo(stats[0].card.height, 1);
-      expect(stats[1].card.left).toBeGreaterThan(stats[0].card.left);
-      expect(stats[2].card.left).toBeGreaterThan(stats[1].card.left);
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "";
+      });
 
       // --- Banner: deslocamento real negativo ao rolar (sai da viewport, não gruda). ---
       const before = await bannerBox(page);
@@ -148,19 +169,14 @@ test.describe("/partida admin · banner sai ao rolar e CONFIRMADOS cabe no cart�
       // Saída completa da viewport: a base do banner passa do topo (não basta descer 100 px).
       expect(after.bottom, "o banner precisa sair inteiro da viewport ao rolar").toBeLessThanOrEqual(0);
 
-      // A moldura global continua: cabeçalho no topo e navegação inferior visíveis.
-      const chrome = await page.evaluate(() => {
-        const header = document.querySelector("header:not([hidden])")?.getBoundingClientRect();
-        const nav = document.querySelector('nav[aria-label="Principal"]')?.getBoundingClientRect();
-        return {
-          headerTop: header?.top ?? null,
-          headerBottom: header?.bottom ?? null,
-          navBottom: nav?.bottom ?? null,
-          viewportHeight: window.innerHeight,
-        };
-      });
-      expect(chrome.headerTop).toBeLessThanOrEqual(0.5);
-      expect(chrome.navBottom).toBeGreaterThanOrEqual(chrome.viewportHeight - 0.5);
+      // Moldura: colada nos dois lados (bilateral) e visível na viewport.
+      const header = await page.locator("header:not([hidden])").boundingBox();
+      const nav = await page.locator('nav[aria-label="Principal"]').boundingBox();
+      const viewportHeight = page.viewportSize()?.height ?? NaN;
+      expect(Math.abs((header?.y ?? NaN) - 0), "cabeçalho global longe do topo").toBeLessThanOrEqual(0.5);
+      expect(Math.abs((nav ? nav.y + nav.height : NaN) - viewportHeight), "navegação global longe do rodapé").toBeLessThanOrEqual(0.5);
+      expect(header ? header.y + header.height : NaN, "cabeçalho global fora da viewport").toBeGreaterThan(0);
+      expect(nav?.y ?? NaN, "navegação global fora da viewport").toBeLessThan(viewportHeight);
 
       await shot(page, width, "scrolled");
     });

@@ -232,3 +232,5 @@
 2026-12-11 | 6.5 Data do teste de multa | assumida | ok (dotnet test apps/api/FutebolAtemporal.slnx, 452/452) | correção pequena restrita ao cenário de teste | 1 | - | Codex
 2026-12-11 | 6.5 Gate integrado | aceita | ok (web, 452 .NET, 45 Playwright, rede e capturas) | - | 2 | - | Codex
 2026-12-11 | Partida mobile: banner e confirmados | aceita | ok (lint, typecheck, build, 862 Vitest e 3 Playwright em 320/360/375 px) | - | 1 | pi ctx_b8ed1e2dca84 | Codex
+2026-12-11 | Partida mobile: revisão 1 (b2d8a5e) | revisão | ok (lint, typecheck, build, Vitest e Playwright) | 4 achados tratados: fonte ampliada, seletor, grade e moldura | 1 | agy ctx_1d1c42e26ee6 | Codex
+2026-12-11 | Partida mobile: ajustes da revisão | aceita | ok (lint, typecheck, build, 862 Vitest e 7 Playwright em build de produção com API simulada) | - | 1 | pi ctx_5e99c8ac632e | Codex

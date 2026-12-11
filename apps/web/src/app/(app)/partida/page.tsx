@@ -815,11 +815,9 @@ function AdminMatchView({
       </section>
 
       <Card className="flex flex-col gap-3">
-        {/* Em 320 px o rótulo CONFIRMADOS (82 px no overline padrão) transbordava a
-            primeira coluna igualitária: ela ganha piso de 98 px e, abaixo de sm, os
-            cartões respiram 6 px nas laterais. LIVRES/NA FILA cabem no restante e, com
-            largura de sobra, as três colunas voltam a ficar iguais. */}
-        <div className="grid grid-cols-[minmax(98px,1fr)_repeat(2,minmax(0,1fr))] gap-2 max-sm:[&>*]:px-1.5">
+        {/* Flex sem piso fixo: `[&&>*]:min-w-max` vence o `min-w-0` do StatCard e dá a cada
+            cartão a largura intrínseca do rótulo; sem espaço para os três, `flex-wrap` quebra a linha. */}
+        <div className="flex flex-wrap gap-2 [&>*]:flex-1 [&&>*]:min-w-max max-sm:[&>*]:px-1.5">
           {/* 04a: só a fila usa o dourado; confirmados e vagas ficam no texto primário. */}
           <StatCard value={<span className="text-fg">{match.confirmedCount}</span>} label="CONFIRMADOS" />
           <StatCard value={<span className="text-fg">{match.spotsRemaining}</span>} label="LIVRES" />
