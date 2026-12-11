@@ -32,7 +32,11 @@ import { createState, MOCK_NOW, mockApi, type MockOptions, type MockState } from
 const REVIEW_DIR = process.env.UX_REVIEW_DIR;
 const FIXED_NOW = new Date(MOCK_NOW);
 const VIEWPORT_WIDTH = 375;
-const PROTOTYPES_DIR = resolve(process.cwd(), "..", "..", "openspec", "changes", "ux-fluidez-pos-deploy", "prototipos");
+const changesDir = resolve(process.cwd(), "..", "..", "openspec", "changes");
+const activePrototypes = join(changesDir, "ux-fluidez-pos-deploy", "prototipos");
+const PROTOTYPES_DIR = existsSync(activePrototypes)
+  ? activePrototypes
+  : join(changesDir, "archive", "2026-12-11-ux-fluidez-pos-deploy", "prototipos");
 
 /** Protótipo de cada tela (o D vale para o Perfil e para a Central de avisos). */
 const PROTOTYPE = {
@@ -226,12 +230,7 @@ async function confirmSession(page: Page, subpage = false) {
 
 // ---------- Captura e pares lado a lado ----------
 
-function escapeHtml(value: string): string {
-  // Só nomes de telas/protótipos do próprio repositório, num HTML local usado para compor a imagem.
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-}
-
-function pairHtml(label: string, prototype: Buffer, app: Buffer): string {
+function pairHtml(prototype: Buffer, app: Buffer): string {
   const image = (alt: string, buffer: Buffer) =>
     `<img alt="${alt}" src="data:image/png;base64,${buffer.toString("base64")}">`;
   return `<!doctype html>
@@ -245,8 +244,8 @@ function pairHtml(label: string, prototype: Buffer, app: Buffer): string {
   img { display: block; width: ${VIEWPORT_WIDTH}px; height: auto; background: #050506; }
 </style></head>
 <body><main>
-  <figure><figcaption><span>Protótipo</span><span>${escapeHtml(label)}</span></figcaption>${image("Protótipo de referência", prototype)}</figure>
-  <figure><figcaption><span>App</span><span>${escapeHtml(label)}</span></figcaption>${image("Captura do app", app)}</figure>
+  <figure><figcaption><span>Protótipo</span><span data-label></span></figcaption>${image("Protótipo de referência", prototype)}</figure>
+  <figure><figcaption><span>App</span><span data-label></span></figcaption>${image("Captura do app", app)}</figure>
 </main></body></html>`;
 }
 
@@ -255,7 +254,12 @@ async function writePair(context: BrowserContext, label: string, prototypePath: 
   const composer = await context.newPage();
   try {
     await composer.setViewportSize({ width: VIEWPORT_WIDTH * 2 + 24, height: 900 });
-    await composer.setContent(pairHtml(label, readFileSync(prototypePath), readFileSync(appPath)), { waitUntil: "load" });
+    await composer.setContent(pairHtml(readFileSync(prototypePath), readFileSync(appPath)), { waitUntil: "load" });
+    await composer.locator("[data-label]").evaluateAll((labels, text) => {
+      labels.forEach((element) => {
+        element.textContent = text;
+      });
+    }, label);
     await composer.evaluate(() => Promise.all([...document.images].map((image) => image.decode())));
     await composer.screenshot({ path: outPath, fullPage: true, animations: "disabled" });
   } finally {
