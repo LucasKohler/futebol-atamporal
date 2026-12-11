@@ -40,6 +40,7 @@ SMOKE_BODY=""
 PREVIOUS_REVISION="${PREVIOUS_REVISION:-}"
 CANDIDATE_REVISION="${CANDIDATE_REVISION:-}"
 SERVICE_SECRETS=""
+WEBPUSH_MODE="Disabled"
 
 cleanup() {
   if [ -n "${WORK_DIR}" ]; then
@@ -318,6 +319,44 @@ build() {
 # O segredo do Scheduler é comum às três fases e mantém o POST dedicado ativo.
 # O bundle do Mercado Pago só entra em production: no setup e na remoção do
 # setup o Pix continua sem credenciais de produção.
+# O par VAPID do Web Push é opcional nas três fases: presente, entra como
+# segredo versionado e liga WebPush__Mode=Live; ausente, o serviço recebe
+# WebPush__Mode=Disabled explicitamente. Par parcial falha aqui, antes de
+# qualquer comando do release (o workflow também confere antes do build).
+# Com o par, WEBPUSH_SUBJECT (variável comum não sensível) é obrigatória e
+# validada por validate_webpush_subject antes de qualquer efeito.
+
+# Contato VAPID do remetente: mailto operacional (domínio público, nunca
+# .local) ou URI HTTPS válida de contato. Vírgula e espaço são rejeitados
+# porque quebrariam a lista separada por vírgulas do --update-env-vars.
+validate_webpush_subject() {
+  local subject="${WEBPUSH_SUBJECT:-}"
+  if [ -z "${subject}" ]; then
+    fail "WEBPUSH_SUBJECT_MISSING" "WEBPUSH_SUBJECT é obrigatória quando o par VAPID do Web Push está configurado: defina a variável comum do workflow com um mailto operacional ou uma URI HTTPS de contato. Nenhum comando de deploy foi executado."
+  fi
+  case "${subject}" in
+    *[[:space:],]*)
+      fail "WEBPUSH_SUBJECT_INVALID" "WEBPUSH_SUBJECT não pode conter vírgula nem espaço (quebraria a lista de variáveis do deploy); use um mailto operacional ou uma URI HTTPS de contato. Nenhum comando de deploy foi executado."
+      ;;
+  esac
+  local lower domain host_pattern
+  lower="$(printf '%s' "${subject}" | tr '[:upper:]' '[:lower:]')"
+  host_pattern='([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}'
+  if [[ "${lower}" =~ ^mailto:[a-z0-9._%+-]+@${host_pattern}$ ]]; then
+    domain="${lower##*@}"
+  elif [[ "${lower}" =~ ^https://${host_pattern}(:[0-9]+)?(/[^[:space:],]*)?$ ]]; then
+    domain="${lower#https://}"
+    domain="${domain%%[:/]*}"
+  else
+    fail "WEBPUSH_SUBJECT_INVALID" "WEBPUSH_SUBJECT deve ser mailto:<endereço operacional> (domínio público com TLD, nunca .local) ou https://<host público de contato>; formato inválido. Nenhum comando de deploy foi executado."
+  fi
+  case "${domain}" in
+    *.local)
+      fail "WEBPUSH_SUBJECT_INVALID" "WEBPUSH_SUBJECT usa domínio .local (${domain}), que não é contato operacional válido para VAPID em produção; use um endereço ou URI público. Nenhum comando de deploy foi executado."
+      ;;
+  esac
+}
+
 build_service_secrets() {
   require_secret_ref SECRET_DB_POOLED
   require_secret_ref SECRET_PFX
@@ -342,8 +381,31 @@ build_service_secrets() {
       log "Fase ${PHASE}: a referência do Mercado Pago é ignorada; o bundle só entra em production."
     fi
   fi
-  if [ "${#entries[@]}" -gt 6 ]; then
-    fail "SECRET_MATRIX_EXCEEDED" "a fase ${PHASE} levaria ${#entries[@]} referências ao serviço; o teto da instalação é seis."
+  # Web Push opt-in: só o par completo (pública + privada VAPID) configura o
+  # serviço; uma referência sozinha é configuração parcial e aborta antes da
+  # migração e da promoção. As referências seguem o mesmo padrão versionado
+  # dos demais segredos e são associadas aos nomes .NET WebPush__*.
+  local webpush_public="${SECRET_WEBPUSH_PUBLIC:-}"
+  local webpush_private="${SECRET_WEBPUSH_PRIVATE:-}"
+  if [ -n "${webpush_public}" ] || [ -n "${webpush_private}" ]; then
+    if [ -z "${webpush_public}" ] || [ -z "${webpush_private}" ]; then
+      fail "WEBPUSH_CONFIG_INCOMPLETE" "configuração parcial do Web Push: SECRET_WEBPUSH_PUBLIC e SECRET_WEBPUSH_PRIVATE devem ser definidas juntas (par VAPID público e privado) ou nenhuma das duas; corrija as variáveis do workflow e repita. Nenhum comando de deploy foi executado."
+    fi
+    validate_webpush_subject
+    require_secret_ref SECRET_WEBPUSH_PUBLIC
+    require_secret_ref SECRET_WEBPUSH_PRIVATE
+    entries+=("WebPush__PublicKey=$(secret_ref_to_cli "${SECRET_WEBPUSH_PUBLIC}")")
+    entries+=("WebPush__PrivateKey=$(secret_ref_to_cli "${SECRET_WEBPUSH_PRIVATE}")")
+    WEBPUSH_MODE="Live"
+  else
+    WEBPUSH_MODE="Disabled"
+  fi
+  # Teto de sete referências SOMENTE do serviço (cinco da fase cheia + par
+  # VAPID); a Direct do Job é contada à parte. No total da instalação, ativar
+  # o par leva as versões ativas além do máximo de seis da spec vigente:
+  # exige decisão do Lucas e alinhamento da spec antes de produção (docs 0.3).
+  if [ "${#entries[@]}" -gt 7 ]; then
+    fail "SECRET_MATRIX_EXCEEDED" "a fase ${PHASE} levaria ${#entries[@]} referências ao serviço; o teto da instalação é sete."
   fi
   # Junta sem tocar em IFS (semgrep bash.lang.security.ifs-tampering): o printf
   # acrescenta uma vírgula por item e a remoção final preserva o formato da CLI.
@@ -504,6 +566,12 @@ deploy_candidate() {
     fi
     scheduler_env=",RegistrationSchedule__Scheduler__ProjectId=${scheduler_project},RegistrationSchedule__Scheduler__Location=${scheduler_region},RegistrationSchedule__Scheduler__JobName=${CLOUD_SCHEDULER_JOB}"
   fi
+  # WebPush__Subject só entra com o par (modo Live; a validação de formato já
+  # ocorreu em prepare_release). Sem o par, só o modo Disabled é publicado.
+  local webpush_env=""
+  if [ "${WEBPUSH_MODE:-Disabled}" = "Live" ]; then
+    webpush_env=",WebPush__Subject=${WEBPUSH_SUBJECT}"
+  fi
 
   # gcloud run services update atualiza um serviço existente e é síncrono: sem
   # --async, ele só retorna quando a revisão fica pronta. Não usamos "run
@@ -522,7 +590,7 @@ deploy_candidate() {
     --min=0 \
     --max=2 \
     --set-secrets "${SERVICE_SECRETS}" \
-    --update-env-vars="Database__InitializeOnStartup=false,RegistrationSchedule__WorkerEnabled=false,Seed__AdminPhone=${SEED_ADMIN_PHONE}${scheduler_env}" \
+    --update-env-vars="Database__InitializeOnStartup=false,RegistrationSchedule__WorkerEnabled=false,WebPush__Mode=${WEBPUSH_MODE:-Disabled}${webpush_env},Seed__AdminPhone=${SEED_ADMIN_PHONE}${scheduler_env}" \
     --format='value(status.latestCreatedRevisionName)' 2>"${error_log}")"; then
     rm -f "${error_log}"
     CANDIDATE_REVISION="${output}"
