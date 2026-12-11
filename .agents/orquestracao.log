@@ -182,3 +182,52 @@
 2026-12-08 | PR 15 scanners | aceita | ok (55 contratos, Semgrep focado e Gitleaks no histórico) | - | 1 | ctx_bd07eca9b2ea | Codex
 2026-12-08 | PR 15 fontes locais | aceita | ok (25 testes de tipografia; worker: lint, typecheck, 736 testes e build) | - | 1 | ctx_e081586c1d67 | Codex
 2026-12-08 | PR 15 revisão das correções | revisão | ok (GitHub Actions 48015242479) | Gemini revisou 19e9308..900e2ed sem achados | 1 | ctx_3bfc7db7d7ae | Codex
+2026-12-10 | 4.3 subtítulo do login | aceita | ok (npm web lint, typecheck, test, build) | - | 1 | ctx_16d7bd52707b | Codex
+2026-12-10 | 3.1 Skeleton e AdminLoading | aceita | ok (npm web lint, typecheck, test, build) | - | 1 | ctx_332861b3ae08 | Codex
+2026-12-10 | 1.1 ícones PWA | aceita | ok (npm web lint, typecheck, test, build e node scripts/gerar-icones.mjs) | - | 1 | ctx_d13789462b6d | Codex
+2026-12-10 | 2.1 testes de desempenho | rejeitada | não rodou (incompatibilidade no diff antes do gate) | teste de health monta o provedor em vez do AppShell | 1 | ctx_241e94844ab2 | Codex
+2026-12-10 | 2.1 testes de desempenho | aceita | ok (npm web lint e typecheck; baseline Vitest com 13 falhas esperadas) | - | 2 | ctx_63efeabdf059 | Codex
+2026-12-10 | 1.3 banner de instalação | rejeitada | não rodou (requisito funcional falhou na entrega) | prompt tardio desloca o hero em 74 px | 1 | ctx_3823f36928df | Codex
+2026-12-10 | 1.3 banner de instalação | aceita | ok (lint, typecheck, build, Vitest sem falhas novas e Playwright 375 px) | - | 2 | ctx_ade1eb0ccc5e | Codex
+2026-12-10 | 1.2 manifesto PWA | aceita | ok (lint, typecheck, build, Vitest sem falhas novas e ícones HTTP 200) | - | 1 | ctx_0c9444fa3041 | Codex
+2026-12-10 | 4.2 nome em Aberturas | pendente | não rodou (entrega sem captura Playwright de 375 px) | evidência visual do gate solicitada | 1 | ctx_7c8f1e89fe0c | Codex
+2026-12-10 | 4.1 nome da pelada | rejeitada | não rodou (requisito funcional incompleto) | Central omite Hoje: no título quando a partida é no dia | 1 | ctx_9507f2edc6d0 | Codex
+2026-12-10 | 4.2 nome em Aberturas | aceita | ok (lint, typecheck, build, Vitest sem falhas novas, 451 .NET e captura 375 px) | - | 2 | ctx_c0f2ae9b3d2e | Codex
+2026-12-10 | 2.2 cache e rede | rejeitada | não rodou (regressões verificadas no diff) | TTL ausente, GETs de frescor obrigatório devolvem cache e salvar abertura não invalida partida | 1 | ctx_1ffd06e42b1a | Codex
+2026-12-10 | 4.1 nome da pelada | aceita | ok (lint, typecheck, build, Vitest sem falhas novas e três capturas 375 px) | correção pequena do Codex para exibir data e preservar fallback inválido | 2 | ctx_5560d14626a4 | Codex
+2026-12-10 | 2.2 cache e rede | aceita | ok (lint, typecheck, build, 15 testes de cache e Vitest só com as quatro falhas de sessão) | - | 2 | ctx_d812e47101db | Codex
+2026-12-10 | 2.3 sessão e health | aceita | ok (lint, typecheck, build, 789 testes web, duas regressões focadas e HTTP 200 no rewrite) | correção pequena do Codex para invalidar respostas atrasadas e limpar a sessão com falha de grupo | 1 | ctx_61bdfaead0a6 | Codex
+2026-12-10 | 4.4 navegação do admin | rejeitada | não rodou (cenários incompletos no diff) | selo conta mensalidades em aberto e Financeiro omite a descrição antes das abas | 1 | ctx_30935634ddb0 | Codex
+2026-12-10 | 4.4 navegação do admin | aceita | ok (lint, typecheck, 795 testes web, build e três capturas 375 px) | - | 2 | ctx_c369071f84da | Codex
+2026-12-10 | 3.2 moldura persistente | rejeitada | não rodou (persistência incompleta no diff) | subpágina desmonta sino e cápsula e pode reapresentar slots da visita anterior | 1 | ctx_b7a86fd8a7b5 | Codex
+2026-12-10 | 3.2 moldura persistente | aceita | ok (lint, typecheck, 801 testes web, build e URLs preservadas) | - | 2 | ctx_3d8a5af8df6c | Codex
+2026-12-10 | 3.3 skeletons por tela | rejeitada | gate local não rodou (12 capturas de 375 px e diff revisados) | Financeiro genérico e posição da próxima ação da Home insuficientemente protegida e validada | 1 | ctx_f9523f454ef4 | Codex
+2026-12-10 | 3.3 skeletons por tela | aceita | ok (lint, typecheck, 821 testes web, build, 14 testes Playwright e 13 capturas 375 px) | - | 2 | ctx_eff8ab55ab40 | Codex
+2026-12-10 | 3.4 PushCard | rejeitada | gate local não rodou (diff e capturas revisados) | carregamento de Avisos sem evidência, altura varia e teste de ativação removido | 1 | ctx_f2fbeb273353 | Codex
+2026-12-10 | 3.4 PushCard | aceita | ok (lint, typecheck, 828 testes web, build, 12 Playwright e capturas 375 px) | ajustes pequenos do Codex para quebra de texto e captura da URL com query string | 2 | ctx_c7f50b85e635 | Codex
+2026-12-10 | 5.1 capturas de revisão UX | aceita | ok (lint, typecheck, 828 testes web, build, 22 Playwright, 21 capturas e 15 pares) | - | 1 | ctx_78e295787b7d | Codex
+2026-12-10 | 5.2 verificação final | aceita | ok (lint, typecheck, 828 web, build, 451 API, 53 Playwright e matriz dos specs) | timeout da Home sem ação registrado para a revisão; PR aguarda OK | 1 | - | Codex
+2026-12-10 | 5.3A telas e identidade | revisão | ok (intervalo, referências, capturas e relatório conferidos) | - | 1 | ctx_c549225a75a4 | Codex
+2026-12-10 | 5.3B fluidez e dados | revisão | ok (intervalo, specs, evidência do timeout e relatório conferidos) | - | 1 | ctx_a2c0522ed760 | Codex
+2026-12-10 | 5.4 A1 banner | rejeitada | falhou | Home desloca 82 px sob hidratação lenta | 1 | ctx_b290e745306e | Codex
+2026-12-10 | 5.4 A2 acabamento | pendente | falhou | PushCard expande 60 px em denied e 20 px em iOS; Central, ícones e teste da API integrados | 1 | ctx_f97fc601899e | Codex
+2026-12-10 | 5.4 B2 recuperação de leituras | aceita | ok (lint, typecheck, build, 835 web e 5 cenários Playwright de timeout) | - | 1 | ctx_0fab4142b34b | Codex
+2026-12-10 | 5.4 B1 testes de sessão, cache, multa e Home | aceita | ok (lint, typecheck e gate TDD com 837 verdes e 8 falhas esperadas) | resultado recuperado da filha; leituras do cache e seletor acessível ajustados no teste da Home | 1 | ctx_283c22ef86af | Codex
+2026-12-10 | 5.4 A1 banner, hidratação lenta | aceita | ok (lint, typecheck, build, 12 Playwright, 838 Vitest verdes e mesmas 8 falhas TDD) | correção pequena do Codex para limitar a classe pré-hidratação e validar retomada após dispensa expirada | 2 | ctx_8c4067d3f470 | Codex
+2026-12-10 | 5.4 A2 PushCard | aceita | ok (lint, typecheck, build, 16 Playwright, 839 Vitest verdes e mesmas 8 falhas TDD) | - | 2 | ctx_2f711f800ba6 | Codex
+2026-12-10 | 5.4 B3 sessão, cache, multa e health | rejeitada | falhou | refresh mantém a conta anterior quando /me confirma troca e a leitura do grupo falha | 1 | ctx_21b98e1c73b3 | Codex
+2026-12-10 | 5.4 B3 sessão, cache, multa e health | aceita | ok (lint, typecheck, build, 844 Vitest verdes com 3 falhas Home esperadas, 13 testes de sessão no gate focado) | - | 2 | ctx_ed0beac3f5d5 | Codex
+2026-12-10 | 5.4 B4 Home | rejeitada | falhou | timeout da revalidação na revisita mantém snapshot sem aviso ou retry | 1 | ctx_2cac082920d0 | Codex
+2026-12-10 | 5.4 B4 Home e gate agregado | aceita | ok (lint, typecheck, 847 web, build, 452 API, 44 Playwright, cenários de rede, 21 capturas e 15 pares) | - | 2 | ctx_49bcc02c5f69 | Codex
+2026-12-10 | 5.5A telas e identidade | revisão Gemini | a8ff236..50ffe63 | 7 achados da primeira rodada corrigidos e 2 baixos novos para decisão | 2 | ctx_e264ca0e1e43 | Codex
+2026-12-10 | 5.5B fluidez e dados | revisão Gemini | a8ff236..50ffe63 | 4 achados para decisão, 1 alto, 2 médios e 1 baixo. Reprodução do acesso direto e do grupo anterior no retry | 2 | ctx_6ff371d253f1 | Codex
+2026-12-10 | ux-fluidez-pos-deploy checkpoint | lote 5 concluído | 19/19 | seis achados da rodada final e autorização para push e PR em rascunho aguardam Lucas | - | run_05df3dd9b455 | Codex
+2026-12-11 | 6.4 Partida e fila | rejeitada | falhou | gate de diff encontrou retry sem guarda de grupo e limpeza da recarga por parsing do texto; 26 Vitest focados passaram | 1 | pi ctx_0fb17d48882b | Codex
+2026-12-11 | 6.1 TDD de sessão | aceita | ok (lint, typecheck, Vitest com 851 verdes e 5 falhas esperadas) | - | 1 | pi ctx_479ca12a25aa | Codex
+2026-12-11 | 6.3 Safari iOS | rejeitada | falhou | Playwright mediu 24 px no hero durante animação; medidas antes e depois da hidratação passaram | 1 | pi ctx_7b9b62393e0e | Codex
+2026-12-11 | 6.3 Safari iOS | aceita | ok (lint, typecheck, build, 857 Vitest verdes com 5 falhas TDD esperadas e 7 Playwright) | - | 2 | pi ctx_24a3370a4361 | Codex
+2026-12-11 | 6.4 Partida e fila | aceita | ok (lint, typecheck, build, 857 Vitest verdes com 5 falhas TDD esperadas e dois fluxos de rede a 375 px) | - | 2 | pi ctx_0d340666faf2 | Codex
+2026-12-11 | 6.2 Sessão e recuperação | aceita | ok (lint, typecheck, 862 Vitest, build, acesso direto em 5 telas, Login e trocas de conta) | - | 1 | pi ctx_bbc9694d787c | Codex
+2026-12-11 | 6.5 Gate integrado | pendente | falhou | .NET 451/452; falha temporal no teste de multa também isolado e API idêntica à base; web, 45 Playwright, rede e capturas validados | 1 | - | Codex
+2026-12-11 | 6.5 Data do teste de multa | assumida | ok (dotnet test apps/api/FutebolAtemporal.slnx, 452/452) | correção pequena restrita ao cenário de teste | 1 | - | Codex
+2026-12-11 | 6.5 Gate integrado | aceita | ok (web, 452 .NET, 45 Playwright, rede e capturas) | - | 2 | - | Codex

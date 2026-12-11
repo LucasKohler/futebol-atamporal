@@ -21,8 +21,8 @@ function maskPhone(value: string) {
 }
 
 /**
- * Tela de login (referência 01_login_refinada). O subtítulo é o texto fixo da referência
- * ("Pelada de quinta · Arena Pombal"); o grupo só é carregado depois do login.
+ * Tela de login (referência 01_login_refinada). Sem sessão não há partida, então o subtítulo
+ * é genérico ("Lista, sorteio e súmula da sua pelada"); o grupo só é carregado depois do login.
  */
 export default function LoginPage() {
   const router = useRouter();
@@ -87,7 +87,7 @@ export default function LoginPage() {
           </div>
           <div className="flex flex-col gap-1">
             <ScreenTitle title="FUTEBOL" highlight="ATEMPORAL" highlightBrand />
-            <p className="text-caption text-fg-muted">Pelada de quinta · Arena Pombal</p>
+            <p className="text-caption text-fg-muted">Lista, sorteio e súmula da sua pelada</p>
           </div>
         </header>
 

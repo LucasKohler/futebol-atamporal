@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MatchDetail } from "@/lib/api";
-import PartidaPage from "@/app/partida/page";
+import PartidaPage from "@/app/(app)/partida/page";
 import { RegistrationControls } from "./RegistrationControls";
 
 const h = vi.hoisted(() => ({

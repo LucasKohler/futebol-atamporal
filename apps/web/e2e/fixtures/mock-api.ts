@@ -1359,10 +1359,18 @@ export async function mockApi(page: Page, s: MockState): Promise<void> {
       return noContent(route);
     }
     if (path === "/api/groups/current") return json(route, s.group);
+    // Aquecimento do app (`fetch('/api/health')` sem await): responde 200 em vez de cair no 404 genérico.
+    if (path === "/api/health") return json(route, { status: "ok" });
 
     // ---------- Notificações do jogador ----------
-    if (path === "/api/notifications/vapid-public-key")
+    if (path === "/api/notifications/vapid-public-key") {
+      // Mesmo contrato da API: com o push desligado no servidor, a chave responde 503 e as telas
+      // mostram o card "Indisponível" (protótipo D). Estado por `state.notifications.push.mode`.
+      if (s.notifications.push.mode === "Disabled") {
+        return json(route, { code: "push_not_configured", message: "Push desligado no servidor." }, 503);
+      }
       return json(route, { publicKey: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8", keyId: "readme-key" });
+    }
     if (path === "/api/notifications/me") return json(route, s.notifications);
     if (path === "/api/notifications/read-all" && method === "POST") {
       const updated = s.notifications.unreadCount;

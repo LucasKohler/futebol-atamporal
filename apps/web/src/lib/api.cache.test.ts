@@ -1,0 +1,473 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AdminFine, Group, MatchDetail, MyPayments } from "./api";
+
+/**
+ * Contrato de rede/cache da decisão 2 e 3 do design do change ux-fluidez-pos-deploy.
+ * O worker de 2.2 deve implementar em `lib/api.ts` sem alterar estes testes:
+ *
+ * - GETs passam por um cache em memória por aba, chaveado pelo caminho + query string.
+ *   Um GET com dado em cache resolve na hora com o dado anterior e revalida em segundo
+ *   plano (stale-while-revalidate); a próxima chamada já vê o dado revalidado.
+ * - GETs iguais em voo são deduplicados: uma única requisição de rede para todos.
+ * - Escrita bem-sucedida invalida as chaves do prefixo do recurso. Uma escrita em
+ *   `/api/matches/{id}/...` invalida `/api/matches` (inclusive `/api/matches/upcoming`).
+ *   `leaveMatch` também invalida `myPayments` e `matchFines` do grupo da partida, porque
+ *   `LeaveAsync` lança a multa; `AdminRemoveAsync` não lança multa e não é coberto aqui.
+ * - `logout` limpa o cache inteiro.
+ * - Requisição em voo que termina DEPOIS de um `logout` ou de uma escrita que invalidou
+ *   sua chave não pode repovoar o cache com o dado antigo.
+ * - Toda chamada tem timeout de 15 s via AbortController.
+ * - GET repete 1 vez (após 600 ms) em erro de rede ou 502/503/504; escrita nunca repete.
+ *
+ * O cache vive no módulo, então cada teste recarrega `./api` com `vi.resetModules()`
+ * para começar vazio — por isso o import dinâmico no `beforeEach`.
+ */
+
+type ApiModule = typeof import("./api");
+
+let api: ApiModule["api"];
+let fetchMock: ReturnType<typeof vi.fn>;
+
+const group: Group = {
+  id: "g1",
+  name: "Pelada de quinta",
+  slug: "pelada-de-quinta",
+  timeZoneId: "America/Sao_Paulo",
+  role: "Player",
+};
+
+const match: MatchDetail = {
+  match: {
+    id: "m1",
+    groupId: "g1",
+    title: "Pelada de quinta",
+    startsAt: "2026-12-10T23:00:00Z",
+    location: "Arena Pombal",
+    playerLimit: 18,
+    status: "RegistrationOpen",
+    confirmedCount: 12,
+    waitlistCount: 0,
+    spotsRemaining: 6,
+  },
+  myStatus: "Confirmed",
+  myWaitlistPosition: null,
+  confirmed: [],
+  waitlist: [],
+  version: 1,
+  groupTimeZoneId: "America/Sao_Paulo",
+  leaveFineAmount: null,
+};
+
+const payments: MyPayments = {
+  gateway: {
+    mode: "Simulator",
+    isConfigured: true,
+    isSimulated: true,
+    webhookSecretConfigured: false,
+    defaultMonthlyFee: 100,
+    defaultMatchDayFee: 25,
+    pixExpirationMinutes: 30,
+    webhookPath: "/api/payments/webhook",
+  },
+  isMonthlyMember: false,
+  currentPeriod: { year: 2026, month: 12, label: "Dezembro de 2026" },
+  memberships: [],
+  matchDays: [],
+  fines: [],
+};
+
+const paymentsAfterLeave: MyPayments = {
+  ...payments,
+  fines: [
+    {
+      fineId: "fine-1",
+      matchId: "m1",
+      matchTitle: "Pelada de quinta",
+      matchStartsAt: "2026-12-10T23:00:00Z",
+      amount: 15,
+      status: "Pending",
+      dueAt: "2026-12-11T03:00:00Z",
+      paidAt: null,
+      latestPix: null,
+    },
+  ],
+};
+
+const adminFineAfterLeave: AdminFine = {
+  fineId: "fine-1",
+  matchId: "m1",
+  playerProfileId: "p1",
+  playerName: "Lucas 7",
+  amount: 15,
+  status: "Pending",
+  dueAt: "2026-12-11T03:00:00Z",
+  paidAt: null,
+  waiverReason: null,
+  latestPix: null,
+};
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/** Caminho e método de cada chamada de rede, na ordem em que saíram. */
+function networkCalls() {
+  return fetchMock.mock.calls.map(([url, init]) => ({
+    path: new URL(String(url), "http://localhost").pathname,
+    method: String((init as RequestInit | undefined)?.method ?? "GET"),
+  }));
+}
+
+beforeEach(async () => {
+  vi.resetModules();
+  ({ api } = await import("./api"));
+  fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("cache de sessão com revalidação", () => {
+  it("GET revisitado resolve com o dado anterior e revalida em segundo plano", async () => {
+    const revalidated: Group = { ...group, name: "Pelada revalidada" };
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(group))
+      .mockResolvedValueOnce(jsonResponse(revalidated));
+
+    // Primeira leitura: sem cache, vai à rede.
+    expect(await api.currentGroup()).toEqual(group);
+
+    // Segunda leitura: devolve o dado antigo na hora e dispara a revalidação em segundo plano.
+    expect(await api.currentGroup()).toEqual(group);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // A revalidação atualiza o cache; a próxima leitura já vê o dado novo.
+    await flush();
+    fetchMock.mockResolvedValueOnce(jsonResponse(revalidated));
+    expect(await api.currentGroup()).toEqual(revalidated);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("GETs idênticos em voo são deduplicados", async () => {
+    const pending = deferred<Response>();
+    fetchMock.mockReturnValue(pending.promise);
+
+    const first = api.currentGroup();
+    const second = api.currentGroup();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    pending.resolve(jsonResponse(group));
+    expect(await first).toEqual(group);
+    expect(await second).toEqual(group);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("escrita bem-sucedida invalida o prefixo do recurso (partida e home)", async () => {
+    const revalidatedMatch: MatchDetail = { ...match, version: 2 };
+    const writtenMatch: MatchDetail = { ...match, version: 3, myStatus: "Confirmed" };
+    const otherGroup: Group = { ...group, id: "g2", name: "Outro grupo" };
+
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(match)) // 1ª leitura de upcomingMatch (home)
+      .mockResolvedValueOnce(jsonResponse(group)) // 1ª leitura de currentGroup
+      .mockResolvedValueOnce(jsonResponse(match)) // 1ª leitura de getMatch (partida atual)
+      .mockResolvedValueOnce(jsonResponse(revalidatedMatch)) // revalidação em voo do upcoming
+      .mockResolvedValueOnce(jsonResponse(revalidatedMatch)) // revalidação em voo do getMatch
+      .mockResolvedValueOnce(jsonResponse(writtenMatch)) // resposta do POST /join
+      .mockResolvedValueOnce(jsonResponse(writtenMatch)) // upcoming após a escrita
+      .mockResolvedValueOnce(jsonResponse(writtenMatch)) // getMatch após a escrita
+      .mockResolvedValueOnce(jsonResponse(otherGroup)); // revalidação do grupo (não afetado)
+
+    await api.upcomingMatch("g1");
+    await api.currentGroup();
+    await api.getMatch("m1");
+
+    // Confirma que home e partida tinham cache: a segunda leitura devolve o dado anterior na hora.
+    expect(await api.upcomingMatch("g1")).toEqual(match);
+    expect(await api.getMatch("m1")).toEqual(match);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    await flush();
+
+    await api.joinMatch("m1");
+    expect(networkCalls().at(-1)).toEqual({ path: "/api/matches/m1/join", method: "POST" });
+
+    // A escrita em /api/matches/m1/join invalida as chaves de /api/matches: a próxima
+    // leitura da home e da partida vai à rede e recebe o estado atualizado.
+    expect(await api.upcomingMatch("g1")).toEqual(writtenMatch);
+    expect(await api.getMatch("m1")).toEqual(writtenMatch);
+
+    // Escrita de partida não limpa o cache de grupo: o dado anterior continua valendo.
+    expect(await api.currentGroup()).toEqual(group);
+
+    expect(networkCalls()).toEqual([
+      { path: "/api/matches/upcoming", method: "GET" },
+      { path: "/api/groups/current", method: "GET" },
+      { path: "/api/matches/m1", method: "GET" },
+      { path: "/api/matches/upcoming", method: "GET" },
+      { path: "/api/matches/m1", method: "GET" },
+      { path: "/api/matches/m1/join", method: "POST" },
+      { path: "/api/matches/upcoming", method: "GET" },
+      { path: "/api/matches/m1", method: "GET" },
+      { path: "/api/groups/current", method: "GET" },
+    ]);
+  });
+
+  it("chave do cache separa a mesma rota por parâmetros", async () => {
+    const otherMatch: MatchDetail = {
+      ...match,
+      match: { ...match.match, id: "m2", groupId: "g2", title: "Pelada do sábado" },
+    };
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(match))
+      .mockResolvedValueOnce(jsonResponse(otherMatch));
+
+    expect(await api.upcomingMatch("g1")).toEqual(match);
+    expect(await api.upcomingMatch("g2")).toEqual(otherMatch);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("logout limpa o cache inteiro", async () => {
+    const matchAfterLogout: MatchDetail = { ...match, version: 9, myStatus: null };
+    const groupAfterLogout: Group = { ...group, name: "Grupo da próxima conta" };
+
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(match))
+      .mockResolvedValueOnce(jsonResponse(group))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(jsonResponse(matchAfterLogout))
+      .mockResolvedValueOnce(jsonResponse(groupAfterLogout));
+
+    await api.upcomingMatch("g1");
+    await api.currentGroup();
+    await api.logout("u1");
+
+    // Nenhuma leitura seguinte pode usar dado da conta anterior.
+    expect(await api.upcomingMatch("g1")).toEqual(matchAfterLogout);
+    expect(await api.currentGroup()).toEqual(groupAfterLogout);
+    expect(networkCalls()[2]).toEqual({ path: "/api/auth/logout", method: "POST" });
+  });
+
+  it("GET em voo antes do logout não repovoa o cache limpo ao resolver", async () => {
+    const late = deferred<Response>();
+    const groupFromNextSession: Group = { ...group, name: "Grupo da próxima conta" };
+    let groupReads = 0;
+
+    fetchMock.mockImplementation((url: string) => {
+      const path = new URL(String(url), "http://localhost").pathname;
+      if (path === "/api/groups/current") {
+        groupReads += 1;
+        return groupReads === 1 ? late.promise : Promise.resolve(jsonResponse(groupFromNextSession));
+      }
+      if (path === "/api/auth/logout") return Promise.resolve(new Response(null, { status: 204 }));
+      throw new Error(`fetch inesperado: ${path}`);
+    });
+
+    // A leitura começa antes do logout e só responde depois da limpeza do cache.
+    const inFlight = api.currentGroup();
+    await api.logout("u1");
+    late.resolve(jsonResponse(group));
+    expect(await inFlight).toEqual(group);
+    await flush();
+
+    // O dado antigo não pode voltar ao cache: a próxima leitura vai à rede.
+    expect(await api.currentGroup()).toEqual(groupFromNextSession);
+    expect(groupReads).toBe(2);
+  });
+
+  it("GET em voo invalidado por escrita não repovoa o cache ao resolver", async () => {
+    const late = deferred<Response>();
+    const writtenMatch: MatchDetail = { ...match, version: 2, myStatus: "Confirmed" };
+    let upcomingReads = 0;
+
+    fetchMock.mockImplementation((url: string) => {
+      const path = new URL(String(url), "http://localhost").pathname;
+      if (path === "/api/matches/upcoming") {
+        upcomingReads += 1;
+        return upcomingReads === 1 ? late.promise : Promise.resolve(jsonResponse(writtenMatch));
+      }
+      if (path === "/api/matches/m1/join") return Promise.resolve(jsonResponse(writtenMatch));
+      throw new Error(`fetch inesperado: ${path}`);
+    });
+
+    // A leitura da Home começa antes da escrita e só responde depois da invalidação.
+    const inFlight = api.upcomingMatch("g1");
+    await api.joinMatch("m1");
+    late.resolve(jsonResponse(match));
+    expect(await inFlight).toEqual(match);
+    await flush();
+
+    // O estado anterior à escrita não pode voltar ao cache: a próxima leitura vai à rede.
+    expect(await api.upcomingMatch("g1")).toEqual(writtenMatch);
+    expect(upcomingReads).toBe(2);
+  });
+});
+
+describe("saída da lista invalida as multas do grupo", () => {
+  /**
+   * `RegistrationService.LeaveAsync` lança a multa na mesma transação, então a próxima
+   * leitura de myPayments/matchFines precisa vir da API. `AdminRemoveAsync` NÃO lança
+   * multa (ver apps/api/.../RegistrationService.cs): remoção pelo admin não entra aqui.
+   */
+  it("leaveMatch bem-sucedido invalida myPayments e matchFines do grupo da partida", async () => {
+    const left: MatchDetail = { ...match, myStatus: "Withdrawn", leaveFineAmount: 15 };
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(payments)) // myPayments em cache
+      .mockResolvedValueOnce(jsonResponse([])) // matchFines em cache
+      .mockResolvedValueOnce(jsonResponse(left)) // POST /leave
+      .mockResolvedValueOnce(jsonResponse(paymentsAfterLeave)) // myPayments após a escrita
+      .mockResolvedValueOnce(jsonResponse([adminFineAfterLeave])); // matchFines após a escrita
+
+    await api.myPayments("g1");
+    await api.matchFines("g1", "m1");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await api.leaveMatch("m1");
+
+    // Os dois dados cacheados do grupo da partida precisam buscar a resposta nova.
+    expect(await api.myPayments("g1")).toEqual(paymentsAfterLeave);
+    expect(await api.matchFines("g1", "m1")).toEqual([adminFineAfterLeave]);
+    expect(networkCalls().slice(-3)).toEqual([
+      { path: "/api/matches/m1/leave", method: "POST" },
+      { path: "/api/groups/g1/my-payments", method: "GET" },
+      { path: "/api/groups/g1/matches/m1/fines", method: "GET" },
+    ]);
+  });
+
+  it("falha no leaveMatch não invalida myPayments nem matchFines", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(payments))
+      .mockResolvedValueOnce(jsonResponse([]))
+      .mockResolvedValueOnce(jsonResponse({ title: "Não foi possível sair da lista." }, 400))
+      .mockResolvedValueOnce(jsonResponse(paymentsAfterLeave)) // só seria usado se invalidasse
+      .mockResolvedValueOnce(jsonResponse([adminFineAfterLeave]));
+
+    await api.myPayments("g1");
+    await api.matchFines("g1", "m1");
+
+    await expect(api.leaveMatch("m1")).rejects.toMatchObject({ status: 400 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    // As leituras continuam vindo do cache anterior: a escrita que falhou não invalida.
+    expect(await api.myPayments("g1")).toEqual(payments);
+    expect(await api.matchFines("g1", "m1")).toEqual([]);
+    expect(networkCalls().filter((call) => call.method === "POST")).toEqual([
+      { path: "/api/matches/m1/leave", method: "POST" },
+    ]);
+  });
+});
+
+describe("timeout, nova tentativa e aquecimento da API", () => {
+  it("aborta a chamada após 15 s", async () => {
+    vi.useFakeTimers();
+    const request: { signal: AbortSignal | null } = { signal: null };
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+      request.signal = init?.signal ?? null;
+      return new Promise<Response>((_resolve, reject) => {
+        request.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+      });
+    });
+
+    const call = api.joinMatch("m1").then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(request.signal).not.toBeNull();
+    expect(request.signal?.aborted).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(request.signal?.aborted).toBe(true);
+    expect(await call).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("GET repete 1 vez após erro de rede", async () => {
+    vi.useFakeTimers();
+    fetchMock
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(jsonResponse(group));
+
+    const call = api.currentGroup().then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, error }),
+    );
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(await call).toEqual({ ok: true, value: group });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([502, 503, 504])("GET repete 1 vez após %i", async (status) => {
+    vi.useFakeTimers();
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ title: "API acordando", status }, status))
+      .mockResolvedValueOnce(jsonResponse(group));
+
+    const call = api.currentGroup().then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, error }),
+    );
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(await call).toEqual({ ok: true, value: group });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("GET não repete mais de uma vez", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValue(jsonResponse({ title: "API indisponível", status: 503 }, 503));
+
+    const call = api.currentGroup().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(await call).toMatchObject({ status: 503 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("GET com 500 não repete", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ title: "Erro interno", status: 500 }, 500));
+
+    const call = api.currentGroup().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(await call).toMatchObject({ status: 500 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("escrita (POST) com 503 não repete", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ title: "API indisponível", status: 503 }, 503));
+
+    const call = api.joinMatch("m1").then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(await call).toMatchObject({ status: 503 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(networkCalls()).toEqual([{ path: "/api/matches/m1/join", method: "POST" }]);
+  });
+});

@@ -39,7 +39,7 @@ function submitLogin() {
 }
 
 describe("login no visual novo", () => {
-  it("mostra marca, subtítulo, campos, link de cadastro e o texto de sessão de 28 dias", () => {
+  it("mostra marca, subtítulo neutro, campos, link de cadastro e o texto de sessão de 28 dias", () => {
     render(<LoginPage />);
 
     const title = screen.getByRole("heading", { level: 1, name: /FUTEBOL ATEMPORAL/ });
@@ -48,7 +48,9 @@ describe("login no visual novo", () => {
     expect(title.className).toContain("uppercase");
     expect(screen.getByText("ATEMPORAL").className).toContain("text-fg-brand");
 
-    expect(screen.getByText("Pelada de quinta · Arena Pombal")).toBeTruthy();
+    expect(screen.getByText("Lista, sorteio e súmula da sua pelada")).toBeTruthy();
+    expect(screen.queryByText(/Pelada de quinta/)).toBeNull();
+    expect(screen.queryByText(/Arena Pombal/)).toBeNull();
     expect(screen.getByLabelText("Celular")).toBeTruthy();
     expect(screen.getByLabelText("Senha")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Entrar" })).toBeTruthy();

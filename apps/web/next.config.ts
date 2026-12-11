@@ -18,6 +18,12 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     return [
+      // Aquecimento (decisão 3): a API expõe o health em `/health`, não em `/api/health`.
+      // Precisa vir antes do rewrite genérico de `/api/*`, que venceria por ser o primeiro match.
+      {
+        source: "/api/health",
+        destination: `${apiOrigin}/health`,
+      },
       {
         source: "/api/:path*",
         destination: `${apiOrigin}/api/:path*`,

@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { AppShell } from "@/components/AppShell";
-import { ADMIN_MODULES, findAdminModule, getAdminModule, sortAdminModules } from "@/lib/adminModules";
+import { findAdminModule, getAdminModule } from "@/lib/adminModules";
 import { useSession } from "@/lib/useSession";
 import { AdminLoading } from "./AdminCard";
 import { Icon } from "@/components/icons/Icon";
@@ -24,9 +23,11 @@ export type AdminStage = {
 };
 
 /**
- * Moldura de toda tela administrativa: verifica se a pessoa é admin do grupo ativo e mostra, nesta ordem,
- * a trilha (Admin › módulo ou etapa do dia), o título, a descrição e os chips de módulos gerados pelo registro.
- * A Central do admin passa `hideNav` (sem trilha e sem chips); as etapas do dia passam `stage`.
+ * Cabeçalho de toda tela administrativa dentro da moldura compartilhada (`app/(app)/layout.tsx`):
+ * verifica se a pessoa é admin do grupo ativo e mostra, nesta ordem, a trilha (Admin › módulo ou
+ * etapa do dia), o título e a descrição (própria ou a do catálogo). A navegação entre módulos fica na
+ * lista "MÓDULOS DO GRUPO" da Central; abas internas da tela continuam no conteúdo.
+ * A Central do admin passa `hideNav` (sem trilha); as etapas do dia passam `stage`.
  * É só experiência de uso: cada chamada continua autorizada pela API.
  */
 export function AdminShell({
@@ -43,7 +44,7 @@ export function AdminShell({
   title: string;
   description?: ReactNode;
   actions?: ReactNode;
-  /** Central do admin: esconde a trilha e os chips de módulos. */
+  /** Central do admin: esconde a trilha. */
   hideNav?: boolean;
   /** Etapa do dia: substitui a trilha comum pela linha "← Admin / ETAPA n DE 4 · <etapa>" com selo. */
   stage?: AdminStage;
@@ -53,48 +54,40 @@ export function AdminShell({
   const pathname = usePathname();
   // O moduleId é a fonte principal; a rota cobre páginas com id legado (ex.: /admin/mensalistas → mensalidades).
   const current = (moduleId ? getAdminModule(moduleId) : undefined) ?? findAdminModule(pathname);
-  const currentId = current?.id ?? moduleId;
+  // Telas de módulo sem descrição própria usam a frase curta do catálogo (trilha, título, descrição e abas).
+  // A Central (hideNav) e as etapas do dia (stage) mantêm os cabeçalhos próprios.
+  const headerDescription = description ?? (!hideNav && !stage && title ? current?.description : undefined);
 
   if (loading || !user) {
-    return (
-      <AppShell>
-        <AdminLoading />
-      </AppShell>
-    );
+    return <AdminLoading />;
   }
 
   if (!isAdmin) {
     return (
-      <AppShell>
-        <div role="alert" className="rounded-card border border-line-subtle bg-card p-4">
-          <h1 className="text-title text-fg">Área restrita</h1>
-          <p className="mt-1 text-body text-fg-secondary">Só administradores do grupo acessam o painel de admin.</p>
-          <Link href="/" className={`mt-md inline-flex min-h-touch items-center text-button text-fg-brand underline ${focusRing}`}>
-            Voltar ao início
-          </Link>
-        </div>
-      </AppShell>
+      <div role="alert" className="rounded-card border border-line-subtle bg-card p-4">
+        <h1 className="text-title text-fg">Área restrita</h1>
+        <p className="mt-1 text-body text-fg-secondary">Só administradores do grupo acessam o painel de admin.</p>
+        <Link href="/" className={`mt-md inline-flex min-h-touch items-center text-button text-fg-brand underline ${focusRing}`}>
+          Voltar ao início
+        </Link>
+      </div>
     );
   }
 
   return (
-    <AppShell>
-      <div className="flex flex-col gap-lg">
-        <header className="flex flex-col gap-sm">
-          {!hideNav ? stage ? <AdminStageTrail stage={stage} /> : <AdminTrail currentTitle={current?.title} /> : null}
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              {title ? <ScreenTitle title={title.toUpperCase()} /> : null}
-              {description ? <p className="mt-1 max-w-2xl text-body text-fg-muted">{description}</p> : null}
-            </div>
-            {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+    <div className="flex flex-col gap-lg">
+      <header className="flex flex-col gap-sm">
+        {!hideNav ? stage ? <AdminStageTrail stage={stage} /> : <AdminTrail currentTitle={current?.title} /> : null}
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            {title ? <ScreenTitle title={title.toUpperCase()} /> : null}
+            {headerDescription ? <p className="mt-1 max-w-2xl text-body text-fg-muted">{headerDescription}</p> : null}
           </div>
-          {/* Etapas do dia não têm chips no Stitch; a Central também não (hideNav). */}
-          {!hideNav && !stage ? <AdminModuleNav currentId={currentId} /> : null}
-        </header>
-        {children}
-      </div>
-    </AppShell>
+          {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+        </div>
+      </header>
+      {children}
+    </div>
   );
 }
 
@@ -106,12 +99,12 @@ function AdminTrail({ currentTitle }: { currentTitle?: string }) {
         <li>
           {currentTitle ? (
             <Link href="/admin" className={`inline-flex min-h-touch items-center gap-1 text-fg-brand ${focusRing}`}>
-              <Icon name="verified_user" className="h-4 w-4" />
+              <Icon name="arrow_back" className="h-4 w-4" />
               Admin
             </Link>
           ) : (
             <span aria-current="page" className="inline-flex min-h-touch items-center gap-1 text-fg-brand">
-              <Icon name="verified_user" className="h-4 w-4" />
+              <Icon name="arrow_back" className="h-4 w-4" />
               Admin
             </span>
           )}
@@ -146,38 +139,6 @@ function AdminStageTrail({ stage }: { stage: AdminStage }) {
         </span>
       </div>
       {stage.badge ? <div className="shrink-0">{stage.badge}</div> : null}
-    </nav>
-  );
-}
-
-/** Chips de módulos (sem ícone, quebram linha) gerados do registro; o ativo usa o dourado do Stitch. */
-export function AdminModuleNav({ currentId }: { currentId?: string }) {
-  const modules = sortAdminModules(ADMIN_MODULES);
-  const chipClass = (active: boolean) =>
-    `press inline-flex min-h-touch items-center rounded-full border px-3 text-label transition-colors duration-fast ease-standard ${
-      active
-        ? "border-action/40 bg-selected text-fg-brand"
-        : "border-line-subtle bg-card text-fg-secondary hover:bg-raised hover:text-fg"
-    } ${focusRing}`;
-  return (
-    <nav aria-label="Módulos do admin">
-      <ul className="flex flex-wrap gap-2">
-        <li>
-          <Link href="/admin" aria-current={!currentId ? "page" : undefined} className={chipClass(!currentId)}>
-            Central
-          </Link>
-        </li>
-        {modules.map((m) => {
-          const active = m.id === currentId;
-          return (
-            <li key={m.id}>
-              <Link href={m.href} aria-current={active ? "page" : undefined} className={chipClass(active)}>
-                {m.title}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
     </nav>
   );
 }

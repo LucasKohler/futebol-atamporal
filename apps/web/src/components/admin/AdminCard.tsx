@@ -92,14 +92,8 @@ export function AdminKpiStrip({ items, label }: { items: Kpi[]; label: string })
   );
 }
 
-export function AdminLoading({ label = "Carregando…" }: { label?: string }) {
-  return (
-    <p role="status" className="flex items-center gap-2 rounded-card bg-subtle p-4 text-body text-fg-muted">
-      <span aria-hidden="true" className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-line-control border-t-transparent" />
-      {label}
-    </p>
-  );
-}
+// O contrato antigo de importação por "./AdminCard" continua válido; a implementação vive em AdminLoading.tsx.
+export { AdminLoading } from "./AdminLoading";
 
 export function AdminEmpty({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (

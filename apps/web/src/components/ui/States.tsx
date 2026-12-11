@@ -12,19 +12,5 @@ export function EmptyState({ icon = "info", title, children }: { icon?: IconName
   );
 }
 
-/** Bloco de carregamento: `#27272C` com varredura shimmer (estático com menos movimento). */
-export function Skeleton({ className = "h-4 w-full", rounded = "rounded-control" }: { className?: string; rounded?: string }) {
-  return <div aria-hidden="true" className={["fa-skeleton bg-raised", rounded, className].join(" ")} />;
-}
-
-/** Card de carregamento com título e N linhas; anuncia "Carregando" para leitores de tela. */
-export function SkeletonCard({ lines = 3, label = "Carregando" }: { lines?: number; label?: string }) {
-  return (
-    <div role="status" aria-label={label} className="flex flex-col gap-3 rounded-card border border-line-subtle bg-card p-4">
-      <Skeleton className="h-6 w-1/2" />
-      {Array.from({ length: lines }, (_, i) => (
-        <Skeleton key={i} className={i === lines - 1 ? "h-4 w-2/3" : "h-4 w-full"} />
-      ))}
-    </div>
-  );
-}
+// O contrato antigo de importação por "./States" continua válido; a implementação vive em Skeleton.tsx.
+export { Skeleton, SkeletonCard, SkeletonScreen } from "./Skeleton";
