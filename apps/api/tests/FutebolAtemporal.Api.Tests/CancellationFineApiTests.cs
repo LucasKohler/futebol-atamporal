@@ -8,12 +8,20 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace FutebolAtemporal.Api.Tests;
 
-/// <summary>cancellation-fine: limite 17:00 e multa R$ 15,00; partida quinta 10/12/2026 às 20:00 (São Paulo).</summary>
+/// <summary>cancellation-fine: limite 17:00 e multa R$ 15,00; partida numa quinta futura às 20:00 (São Paulo).</summary>
 public class CancellationFineApiTests : IClassFixture<WebApplicationFactory<Program>>, IAsyncLifetime
 {
     private const string AdminPhone = "11999999999";
-    private static readonly DateTimeOffset Kickoff = new(2026, 12, 10, 20, 0, 0, TimeSpan.FromHours(-3));
-    private static DateTimeOffset At(int h, int m) => new(2026, 12, 10, h, m, 0, TimeSpan.FromHours(-3));
+    private static readonly DateTimeOffset Kickoff = FutureThursdayKickoff();
+    private static DateTimeOffset At(int h, int m) => new(Kickoff.Date.AddHours(h).AddMinutes(m), Kickoff.Offset);
+
+    private static DateTimeOffset FutureThursdayKickoff()
+    {
+        // A consulta de pagamentos usa o relógio real, então o vencimento precisa estar no futuro.
+        var nextWeek = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-3)).AddDays(7);
+        var daysUntilThursday = (7 + (int)DayOfWeek.Thursday - (int)nextWeek.DayOfWeek) % 7;
+        return new DateTimeOffset(nextWeek.Date.AddDays(daysUntilThursday).AddHours(20), nextWeek.Offset);
+    }
 
     private readonly TestClock _clock = new(At(10, 0));
     private readonly WebApplicationFactory<Program> _host;
@@ -91,7 +99,7 @@ public class CancellationFineApiTests : IClassFixture<WebApplicationFactory<Prog
         var fine = fines[0];
         Assert.Equal(15m, fine.GetProperty("amount").GetDecimal());
         Assert.Equal("Pending", fine.GetProperty("status").GetString());
-        Assert.Equal(new DateTimeOffset(2026, 12, 11, 2, 59, 59, TimeSpan.Zero), fine.GetProperty("dueAt").GetDateTimeOffset());
+        Assert.Equal(At(23, 59).AddSeconds(59).ToUniversalTime(), fine.GetProperty("dueAt").GetDateTimeOffset());
         var fineId = fine.GetProperty("fineId").GetGuid();
 
         // Só o dono (ou admin) gera o Pix da multa.
