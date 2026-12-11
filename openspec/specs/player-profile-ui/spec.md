@@ -7,7 +7,7 @@ Define a tela Perfil (`06`): identidade do jogador, atalhos de pagamento, instal
 ## Requirements
 
 ### Requirement: Identidade e atalhos
-O Perfil SHALL mostrar o nome em Barlow, celular formatado, selo de função, o atalho "Pagamentos & Pix", o card "App no celular" com instruções de instalação por plataforma e o card "Avisos no celular" com estado (Ativado/Desativado) e ação.
+O Perfil SHALL mostrar o nome em Barlow, celular formatado, selo de função, o atalho "Pagamentos & Pix", o card "App no celular" com instruções de instalação por plataforma e o card "Avisos no celular" com estado (Carregando, Desativado, Ativado ou Indisponível) e ação.
 
 #### Scenario: App já instalado
 - **WHEN** o app roda em modo standalone
@@ -34,3 +34,18 @@ O Perfil SHALL listar as últimas peladas com data e participação, e oferecer 
 #### Scenario: Sair da conta
 - **WHEN** o jogador toca "Sair da conta"
 - **THEN** o app chama o logout, limpa o estado local e abre o login
+
+### Requirement: Estados do card Avisos no celular
+O card "Avisos no celular" SHALL ocupar sua altura final desde o primeiro frame, com 4 estados (protótipo D): Carregando (skeleton com `shimmer`), Desativado (selo neutro e "Ativar notificações"), Ativado (selo verde e "Desativar") e Indisponível (selo e texto "Desligado no servidor", sem ação). O selo SHALL ficar numa linha abaixo do título, sem cortá-lo. O mesmo componente SHALL ser usado no Perfil e na Central de avisos.
+
+#### Scenario: Sem flash ao abrir
+- **WHEN** o Perfil abre e o estado do push leva 500 ms para resolver
+- **THEN** o card aparece como skeleton na mesma altura e troca para o estado final sem mover o conteúdo abaixo
+
+#### Scenario: Servidor sem push
+- **WHEN** a API responde que o push está desligado no servidor
+- **THEN** o card mostra o selo "Indisponível", o texto "Desligado no servidor" e nenhum botão
+
+#### Scenario: Título inteiro em 375 px
+- **WHEN** o card é exibido em 375 px em qualquer estado
+- **THEN** o título "Avisos no celular" aparece inteiro, com o selo na linha de baixo
