@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ADMIN_MODULES,
+  adminHubSections,
   findAdminModule,
   groupAdminModules,
   isNavActive,
@@ -47,6 +48,17 @@ describe("AdminModuleRegistry", () => {
   it("ordena por grupo (rodada, pessoas, financeiro) e ordem interna; grupos vazios somem", () => {
     expect(sortAdminModules(ADMIN_MODULES).map((m) => m.id)).toEqual(["lista", "sorteio", "registro", "elenco", "mensalidades", "notificacoes"]);
     expect(groupAdminModules(ADMIN_MODULES).map((s) => s.group)).toEqual(["rodada", "pessoas", "financeiro", "grupo"]);
+  });
+
+  it("Central agrupa catálogo e atalhos nas quatro seções, na ordem do catálogo", () => {
+    const sections = adminHubSections();
+    expect(sections.map((s) => s.title)).toEqual(["Rodada semanal", "Pessoas", "Financeiro", "Grupo"]);
+    expect(sections.map((s) => s.modules.map((m) => m.id))).toEqual([
+      ["lista", "sorteio", "registro", "aberturas", "fila"],
+      ["elenco"],
+      ["mensalidades"],
+      ["notificacoes"],
+    ]);
   });
 
   it("item Admin da navegação fica ativo em qualquer rota /admin*", () => {

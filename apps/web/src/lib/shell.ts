@@ -18,6 +18,24 @@ export function bottomNavIndex(pathname: string): number {
   return 0;
 }
 
+/**
+ * app-navigation: subpáginas usam o cabeçalho de voltar/título/ação no lugar da moldura do app.
+ * O título e o voltar padrão ficam aqui para o layout compartilhado (`app/(app)/layout.tsx`)
+ * renderizar a moldura certa já na primeira carga; a página pode refinar o título/slot pelo `ShellSlots`.
+ */
+export type SubpageShell = { title: string; backHref: string };
+
+export const SUBPAGE_SHELL: Record<string, SubpageShell> = {
+  "/avisos": { title: "AVISOS", backHref: "/" },
+  "/admin/aberturas": { title: "Aberturas da lista", backHref: "/partida" },
+  "/admin/fila": { title: "Reordenar fila", backHref: "/partida" },
+};
+
+export function subpageShell(pathname: string): SubpageShell | undefined {
+  const p = pathname.replace(/\/+$/, "") || "/";
+  return SUBPAGE_SHELL[p];
+}
+
 /** Iniciais do avatar: "Lucas 7" → "L7", "Edu" → "ED", "Ana Paula Souza" → "AS". */
 export function initials(name: string | null | undefined): string {
   const words = (name ?? "").trim().split(/\s+/).filter(Boolean);

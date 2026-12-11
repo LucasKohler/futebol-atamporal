@@ -24,11 +24,9 @@ describe("groupPeriod (fuso do grupo, mesma regra da API)", () => {
 });
 
 describe("rankings and perfil start in the group's period", () => {
-  const read = (rel: string) => readFileSync(join(__dirname, "..", "app", rel), "utf8");
-
   it.each(["rankings/page.tsx", "perfil/page.tsx"])("%s never derives the period from the device clock", (file) => {
-    const source = read(file);
-    expect(source).toContain("groupPeriod(new Date(), group.timeZoneId)");
+    const source = readFileSync(join(__dirname, "..", "app", "(app)", file), "utf8");
+    expect(source).toMatch(/groupPeriod\(new Date\(\), (group\.timeZoneId|groupTimeZone)\)/);
     expect(source).not.toMatch(/\.getMonth\(\)|\.getFullYear\(\)/);
   });
 });

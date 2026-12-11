@@ -38,9 +38,15 @@ public class RegistrationScheduleApiTests : IClassFixture<WebApplicationFactory<
         });
     }
 
-    private static object Schedule(bool enabled = true, int casualDay = 3, string casualTime = "12:00", bool autoPromote = true, int limit = 14) => new
+    private static object Schedule(
+        bool enabled = true,
+        int casualDay = 3,
+        string casualTime = "12:00",
+        bool autoPromote = true,
+        int limit = 14,
+        string? title = "Pelada de quinta") => new
     {
-        enabled, matchDay = 4, matchTime = "20:00", location = "Arena Pombal", title = "Pelada de quinta", playerLimit = limit,
+        enabled, matchDay = 4, matchTime = "20:00", location = "Arena Pombal", title, playerLimit = limit,
         monthlyOpenDay = 2, monthlyOpenTime = "12:00", casualOpenDay = casualDay, casualOpenTime = casualTime,
         autoPromoteWaitlist = autoPromote,
     };
@@ -62,6 +68,33 @@ public class RegistrationScheduleApiTests : IClassFixture<WebApplicationFactory<
 
         var reread = await ReadAsync(await admin.GetAsync($"/api/groups/{groupId}/registration-schedule"));
         Assert.Equal("Arena Pombal", reread.GetProperty("location").GetString());
+    }
+
+    [Fact]
+    public async Task Next_match_inherits_the_custom_title_from_the_schedule()
+    {
+        var (admin, groupId) = await AdminAsync();
+        var saved = await ReadAsync(await admin.PutAsJsonAsync($"/api/groups/{groupId}/registration-schedule", new
+        {
+            enabled = true, matchDay = 4, matchTime = "20:00", location = "Arena Pombal", title = "  Pelada dos Amigos  ",
+            playerLimit = 14, monthlyOpenDay = 2, monthlyOpenTime = "12:00", casualOpenDay = 3, casualOpenTime = "12:00",
+            autoPromoteWaitlist = true,
+        }));
+        Assert.Equal("Pelada dos Amigos", saved.GetProperty("title").GetString());
+
+        var upcoming = await ReadAsync(await admin.GetAsync($"/api/matches/upcoming?groupId={groupId}"));
+        Assert.Equal("Pelada dos Amigos", upcoming.GetProperty("match").GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task Whitespace_only_schedule_title_becomes_null_in_schedule_and_next_match()
+    {
+        var (admin, groupId) = await AdminAsync();
+        var saved = await ReadAsync(await admin.PutAsJsonAsync($"/api/groups/{groupId}/registration-schedule", Schedule(title: "   ")));
+        Assert.Equal(JsonValueKind.Null, saved.GetProperty("title").ValueKind);
+
+        var upcoming = await ReadAsync(await admin.GetAsync($"/api/matches/upcoming?groupId={groupId}"));
+        Assert.Equal(JsonValueKind.Null, upcoming.GetProperty("match").GetProperty("title").ValueKind);
     }
 
     [Fact]

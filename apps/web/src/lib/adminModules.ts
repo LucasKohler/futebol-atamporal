@@ -3,14 +3,17 @@ import type { IconName } from "@/components/icons/iconPaths";
  * Catálogo declarativo do Painel de Admin.
  *
  * Para acoplar um novo módulo (ex.: regras do grupo, caixa, auditoria), basta adicionar uma entrada em
- * ADMIN_MODULES e criar a rota em `app/admin/<rota>/page.tsx` usando `AdminShell moduleId="<id>"`.
+ * ADMIN_MODULES e criar a rota em `app/(app)/admin/<rota>/page.tsx` usando `AdminShell moduleId="<id>"`.
  * O menu e a grade do hub são gerados daqui. A API continua validando a autorização de cada chamada:
  * esconder um módulo no menu não é controle de acesso.
  */
 
 export type AdminModuleGroup = "rodada" | "pessoas" | "financeiro" | "grupo";
 
-export type AdminModuleIcon = Extract<IconName, "format_list_bulleted" | "shuffle" | "scoreboard" | "group" | "account_balance_wallet" | "settings" | "notifications">;
+export type AdminModuleIcon = Extract<
+  IconName,
+  "format_list_bulleted" | "shuffle" | "scoreboard" | "event" | "swap_vert" | "group" | "account_balance_wallet" | "settings" | "notifications"
+>;
 
 export type AdminModule = {
   id: string;
@@ -127,6 +130,36 @@ export function groupAdminModules(modules: AdminModule[]) {
     .sort((a, b) => ADMIN_GROUPS[a].order - ADMIN_GROUPS[b].order)
     .map((group) => ({ group, title: ADMIN_GROUPS[group].title, modules: sorted.filter((m) => m.group === group) }))
     .filter((section) => section.modules.length > 0);
+}
+
+/**
+ * Atalhos de apoio da lista que aparecem na Central junto dos módulos, mas abrem subpáginas
+ * próprias (não usam `AdminShell`). Entram no mesmo agrupamento da rodada.
+ */
+export const ADMIN_HUB_SHORTCUTS: AdminModule[] = [
+  {
+    id: "aberturas",
+    title: "Aberturas da lista",
+    description: "Abertura automática, vagas e multa",
+    href: "/admin/aberturas",
+    icon: "event",
+    order: 4,
+    group: "rodada",
+  },
+  {
+    id: "fila",
+    title: "Reordenar fila",
+    description: "Ordem da fila de espera e promoções",
+    href: "/admin/fila",
+    icon: "swap_vert",
+    order: 5,
+    group: "rodada",
+  },
+];
+
+/** Seções "MÓDULOS DO GRUPO" da Central: catálogo e atalhos agrupados na ordem de cada grupo. */
+export function adminHubSections(modules: AdminModule[] = ADMIN_MODULES, shortcuts: AdminModule[] = ADMIN_HUB_SHORTCUTS) {
+  return groupAdminModules([...modules, ...shortcuts]);
 }
 
 /** Módulo ativo para a rota atual (rota exata, sub-rota ou alias). */

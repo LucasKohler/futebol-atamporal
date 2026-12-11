@@ -14,6 +14,7 @@ export { RankList, RankRow, ordinal } from "./RankRow";
 export { StickyTable, type Column } from "./StickyTable";
 export { ConfirmDialog } from "./Dialog";
 export { ToastProvider, useToast, type ToastTone } from "./Toast";
-export { EmptyState, Skeleton, SkeletonCard } from "./States";
+export { EmptyState } from "./States";
+export { Skeleton, SkeletonCard, SkeletonRows, SkeletonScreen } from "./Skeleton";
 export { TeamDot } from "./TeamDot";
 export { Sheet } from "@/components/Sheet";

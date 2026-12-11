@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { asList } from "@/components/admin/collections";
+import { Skeleton, SkeletonScreen } from "@/components/ui";
 import { api, ApiError, type GroupPlayer, type MatchDetail, type WaitlistAuditEvent, type WaitlistPlacement } from "@/lib/api";
 import { formatRegistrationTime, windowInputValue, windowInstant } from "@/lib/registrationWindows";
 import { focusRing, inputClass, primaryButton, secondaryButton, textButton } from "./ui";
@@ -305,7 +306,16 @@ export function RegistrationControls({ detail: rawDetail, ownId, locked, onChang
       }}>{auditOpen ? "Ocultar histórico" : "Ver histórico de ajustes"}</button>
       {feedback}
       {auditOpen ? <div className="text-body text-fg-secondary" aria-busy={auditBusy}>
-        {auditBusy ? <p role="status">Carregando histórico…</p> : null}
+        {auditBusy ? (
+          <SkeletonScreen label="Carregando histórico" className="flex flex-col">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex flex-col gap-2 border-b border-line-subtle py-2">
+                <Skeleton className="h-4 w-2/3" />
+                <Skeleton className="h-3 w-1/2" />
+              </div>
+            ))}
+          </SkeletonScreen>
+        ) : null}
         {audit && audit.events.length === 0 ? <p>Nenhum ajuste registrado nesta página.</p> : null}
         {audit?.events.map((event) => <AuditLine key={event.id} event={event} zone={zone} names={[...players, ...roster]} />)}
         {audit && (audit.offset > 0 || audit.events.length === pageSize) ? <div className="mt-sm flex gap-2">

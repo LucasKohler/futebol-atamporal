@@ -7,8 +7,8 @@ export type AdminTab<T extends string> = { id: T; label: string; badge?: ReactNo
 
 /**
  * Abas segmentadas (padrão WAI-ARIA): setas esquerda/direita, Home e End movem o foco e ativam a aba.
- * Renderiza só o painel ativo. Fica só onde o Stitch mostra o segmentado (Súmula: Ao vivo / Checagem / Fim);
- * a navegação entre módulos do admin usa os chips de `AdminModuleNav`, dentro de `AdminShell`.
+ * Renderiza só o painel ativo. Fica só nas abas internas que o Stitch mostra (Súmula: Ao vivo / Checagem / Fim);
+ * a navegação entre módulos do admin é a lista "MÓDULOS DO GRUPO" da Central.
  */
 export function AdminTabs<T extends string>({
   label,

@@ -66,6 +66,12 @@ describe("service worker: só push e clique (D7)", () => {
     expect(w.shown[0].options).toMatchObject({ body: "Confirme", tag: "MatchOpen-x", icon: "/icons/icon-192.png", data: { id: ID, url: "/partida" } });
   });
 
+  it("notificação push usa /icons/badge-96.png como badge", async () => {
+    const w = loadWorker();
+    await w.fire("push", { data: { json: () => ({ id: ID, title: "Aviso", body: "Corpo" }) } });
+    expect(w.shown[0].options.badge).toBe("/icons/badge-96.png");
+  });
+
   it("payload inválido ou gigante vira texto limitado com título padrão", async () => {
     const w = loadWorker();
     await w.fire("push", { data: { json: () => ({ title: 5, body: "x".repeat(900) }) } });

@@ -144,6 +144,32 @@ body {
   @apply bg-page text-fg font-sans antialiased;
 }
 
+/*
+ * Banner de instalação: o script antes do primeiro paint marca o <html> quando o convite não
+ * deve ocupar espaço (dispensado, standalone ou navegador sem instalação). A regra vale para o
+ * HTML estático antes da hidratação; sem ela o hero começaria mais abaixo e subiria depois.
+ */
+.fa-install-banner-off [data-install-banner] {
+  display: none;
+}
+
+/*
+ * Banner de instalação no Safari iOS: o HTML estático traz as duas instruções (o React é o dono do
+ * DOM) e o script antes do paint marca o <html> com `fa-install-banner-ios` quando reconhece o
+ * Safari iOS. Sem a classe, vale a instrução de Chromium; com ela, o `display: none` tira a de
+ * Chromium do fluxo visual e da árvore de acessibilidade e mostra só a do iOS — já no primeiro
+ * frame, antes da hidratação trocar o estado para `ios-guide`.
+ */
+[data-install-support="ios"] {
+  display: none;
+}
+.fa-install-banner-ios [data-install-support="ios"] {
+  display: inline;
+}
+.fa-install-banner-ios [data-install-support="chromium"] {
+  display: none;
+}
+
 *:focus-visible {
   @apply outline-2 outline-offset-2 outline-focus;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "@/components/icons/Icon";
 
 export type ToastTone = "success" | "error" | "info";
@@ -38,8 +38,12 @@ export function ToastProvider({ children, durationMs = 4000 }: { children: React
     };
   }, [msg, durationMs]);
 
+  // Valor estável: a página dentro da moldura não re-renderiza quando só o toast da moldura muda.
+  // Sem isso, publicar slots (que dependem do render da página) e re-renderizar a moldura entrariam em laço.
+  const ctx = useMemo<Ctx>(() => ({ show }), [show]);
+
   return (
-    <ToastContext.Provider value={{ show }}>
+    <ToastContext.Provider value={ctx}>
       {children}
       <div aria-live="polite" role="status" className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+72px)] z-[60] flex justify-center px-4">
         {msg ? (

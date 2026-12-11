@@ -659,8 +659,226 @@ function url(path: string) {
 
 const jsonHeaders = { "Content-Type": "application/json" };
 
+// ---------- Rede tolerante e cache por aba (decisões 2 e 3 do design) ----------
+
+const REQUEST_TIMEOUT_MS = 15_000;
+const GET_RETRY_DELAY_MS = 600;
+const RETRYABLE_STATUS = new Set([502, 503, 504]);
+/** TTL máximo do cache por aba: depois disso a leitura espera a rede em vez de servir o snapshot. */
+const CACHE_TTL_MS = 60_000;
+
+type CacheEntry = { value: unknown; storedAt: number };
+
+/** Cache em memória por aba: chave = caminho + query string. */
+const getCache = new Map<string, CacheEntry>();
+/** GETs em voo por chave (deduplicação e revalidação em segundo plano). */
+const inFlightGets = new Map<string, Promise<unknown>>();
+/**
+ * Cada invalidação/limpeza incrementa a geração. Uma resposta que chega depois perde o direito de
+ * gravar no cache — mesmo que a chave continue existindo (ex.: escrita invalidou outro recurso).
+ */
+let cacheGeneration = 0;
+/**
+ * Assinantes de uma leitura cacheada. A Home lê o snapshot na hora e se inscreve para receber a
+ * revalidação em segundo plano; só chega evento de resposta gravada na geração atual.
+ */
+const cacheListeners = new Map<string, Set<() => void>>();
+
+function notifyCacheListeners(key: string) {
+  const listeners = cacheListeners.get(key);
+  if (!listeners) return;
+  for (const listener of [...listeners]) {
+    try {
+      listener();
+    } catch {
+      // Um assinante com erro não pode derrubar a gravação do cache nem os outros assinantes.
+    }
+  }
+}
+
+/** Grava a resposta da geração atual e avisa quem está lendo o snapshot daquela chave. */
+function storeCache(key: string, value: unknown) {
+  getCache.set(key, { value, storedAt: Date.now() });
+  notifyCacheListeners(key);
+}
+
+/**
+ * Snapshot síncrono de uma leitura cacheada, para a Home pintar o dado anterior no primeiro frame.
+ * Respeita o mesmo TTL do `cachedGet`: expirado = `undefined`. `undefined` significa "ainda não há
+ * resposta"; `null` é uma resposta válida (ex.: partida futura ausente ou usuário sem grupo).
+ */
+export function peekCachedRead<T>(key: string): T | undefined {
+  const entry = getCache.get(key);
+  if (!entry || Date.now() - entry.storedAt >= CACHE_TTL_MS) return undefined;
+  return entry.value as T;
+}
+
+/**
+ * Avisa quando chega uma resposta atual para `key` (revalidação em segundo plano ou leitura nova).
+ * Devolve a função de cancelamento. Invalidação/limpeza NÃO dispara: quem já pintou mantém o dado
+ * conhecido até a próxima resposta; use `peekCachedRead` para saber se ainda há snapshot.
+ */
+export function subscribeCachedRead(key: string, listener: () => void): () => void {
+  let listeners = cacheListeners.get(key);
+  if (!listeners) {
+    listeners = new Set();
+    cacheListeners.set(key, listeners);
+  }
+  listeners.add(listener);
+  return () => {
+    const current = cacheListeners.get(key);
+    if (!current) return;
+    current.delete(listener);
+    if (current.size === 0) cacheListeners.delete(key);
+  };
+}
+
+function cacheRoot(path: string): string {
+  const clean = path.split("?")[0];
+  const segments = clean.split("/").filter(Boolean);
+  return segments.length >= 2 ? `/${segments[0]}/${segments[1]}` : clean;
+}
+
+function invalidatePrefix(prefix: string) {
+  cacheGeneration += 1;
+  for (const key of [...getCache.keys()]) {
+    if (key.startsWith(prefix)) getCache.delete(key);
+  }
+  for (const key of [...inFlightGets.keys()]) {
+    if (key.startsWith(prefix)) inFlightGets.delete(key);
+  }
+}
+
+/** Limpa o cache inteiro (logout/troca de conta) e impede que respostas em voo o repovoem. */
+export function clearApiCache() {
+  cacheGeneration += 1;
+  getCache.clear();
+  inFlightGets.clear();
+}
+
+function invalidateForWrite(path: string) {
+  const root = cacheRoot(path);
+  if (root === "/api/auth") {
+    clearApiCache();
+    return;
+  }
+  invalidatePrefix(root);
+  // Escritas de grupo mudam nome/notas que o histórico do jogador também mostra.
+  if (root === "/api/groups") {
+    invalidatePrefix("/api/players");
+    // Agenda, elenco e vínculos alteram a partida projetada (título, nomes, elegibilidade da janela).
+    if (/\/(registration-schedule|players|memberships)\b/.test(path)) invalidatePrefix("/api/matches");
+  }
+  // Resultado, sorteio e ao vivo mudam rankings, súmulas e histórico.
+  if (root === "/api/matches" && /\/(result|live|draw)\b/.test(path)) {
+    invalidatePrefix("/api/groups");
+    invalidatePrefix("/api/players");
+  }
+  // Pagamentos e notificações mexem em leituras agrupadas sob /api/groups (diárias, mensalidades, sino).
+  if (root === "/api/payments" || root === "/api/notifications") invalidatePrefix("/api/groups");
+}
+
+/** Caminho da API sem o prefixo de origem/configuração (a chave do cache é sempre o caminho). */
+function requestPath(input: string) {
+  const path = API_BASE && input.startsWith(API_BASE) ? input.slice(API_BASE.length) : input;
+  return path.split("?")[0];
+}
+
+function delay(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
+
+function isAbortError(error: unknown) {
+  return error instanceof DOMException ? error.name === "AbortError" : (error as { name?: unknown } | null)?.name === "AbortError";
+}
+
+async function fetchWithTimeout(input: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * `fetch` da API: toda chamada tem timeout de 15 s; GET repete 1 vez (após 600 ms) em erro de rede
+ * ou 502/503/504; escrita nunca repete e, quando bem-sucedida, invalida o prefixo do recurso.
+ */
+async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const method = (init.method ?? "GET").toUpperCase();
+  const canRetry = method === "GET";
+  for (let attempt = 0; ; attempt += 1) {
+    let response: Response;
+    try {
+      response = await fetchWithTimeout(input, init);
+    } catch (error) {
+      if (!canRetry || attempt > 0 || isAbortError(error)) {
+        if (isAbortError(error)) throw new ApiError("A API demorou para responder. Tente de novo.", 0, "timeout", null);
+        throw error;
+      }
+      await delay(GET_RETRY_DELAY_MS);
+      continue;
+    }
+    if (canRetry && attempt === 0 && RETRYABLE_STATUS.has(response.status)) {
+      await delay(GET_RETRY_DELAY_MS);
+      continue;
+    }
+    if (response.ok && method !== "GET") invalidateForWrite(requestPath(input));
+    return response;
+  }
+}
+
+/**
+ * GET sem cache: toda leitura imediata do servidor (polling, recuperação após conflito, identidade
+ * de push) passa por aqui, com timeout/retry e deduplicação das requisições iguais em voo.
+ */
+function requestGet<T>(key: string, parse: (response: Response) => T | Promise<T>): Promise<T> {
+  const pending = inFlightGets.get(key);
+  if (pending) return pending as Promise<T>;
+  const promise = apiFetch(url(key), { credentials: "include" }).then(parse);
+  const tracked = promise.finally(() => {
+    if (inFlightGets.get(key) === tracked) inFlightGets.delete(key);
+  });
+  inFlightGets.set(key, tracked);
+  return tracked;
+}
+
+function loadGet<T>(key: string, parse: (response: Response) => T | Promise<T>): Promise<T> {
+  const generation = cacheGeneration;
+  return requestGet(key, parse).then((value) => {
+    if (generation === cacheGeneration) storeCache(key, value);
+    return value;
+  });
+}
+
+/** Opções de leitura cacheada. A Home aguarda a revalidação para enxergar a falha real da rede. */
+type CacheReadOptions = { awaitRevalidation?: boolean };
+
+/**
+ * GET com cache stale-while-revalidate: dentro do TTL responde na hora com o dado anterior e
+ * revalida em segundo plano; expirado (ou sem cache), espera a rede e deduplica a requisição em voo.
+ * Com `awaitRevalidation`, uma leitura com snapshot também espera a revalidação (inclusive uma que
+ * outra tela já disparou) e propaga o erro, sem mudar o comportamento padrão dos demais chamadores.
+ */
+function cachedGet<T>(key: string, parse: (response: Response) => T | Promise<T>, options: CacheReadOptions = {}): Promise<T> {
+  const cached = getCache.get(key);
+  if (cached && Date.now() - cached.storedAt < CACHE_TTL_MS) {
+    const pending = inFlightGets.get(key);
+    if (pending) return options.awaitRevalidation ? (pending as Promise<T>) : Promise.resolve(cached.value as T);
+    const revalidation = loadGet(key, parse);
+    if (options.awaitRevalidation) return revalidation;
+    void revalidation.catch(() => undefined);
+    return Promise.resolve(cached.value as T);
+  }
+  const pending = inFlightGets.get(key);
+  if (pending) return pending as Promise<T>;
+  return loadGet(key, parse);
+}
+
 function send<T>(method: string, path: string, body?: unknown) {
-  return fetch(url(path), {
+  return apiFetch(url(path), {
     method,
     credentials: "include",
     headers: body === undefined ? undefined : jsonHeaders,
@@ -668,11 +886,100 @@ function send<T>(method: string, path: string, body?: unknown) {
   }).then((r) => parseJson<T>(r));
 }
 
+// ---------- Grupo atual: ausência legítima x sessão anônima ----------
+
+const CURRENT_GROUP_KEY = "/api/groups/current";
+
+type CurrentGroupRead = { group: Group | null; cacheable: boolean };
+
+/**
+ * `/api/groups/current` responde 404 quando o usuário autenticado ainda não tem grupo (ausência
+ * legítima, cacheável como `null`) e 401 quando a aba está anônima. O `null` do 401 NÃO pode entrar
+ * no cache: ele envenenaria a próxima sessão (login na mesma aba ou em outra aba + refresh).
+ */
+function loadCurrentGroup(): Promise<Group | null> {
+  // A promessa em voo precisa resolver no grupo (não no envelope com `cacheable`), porque os
+  // chamadores concorrentes a recebem direto do `inFlightGets`.
+  const pending = inFlightGets.get(CURRENT_GROUP_KEY);
+  if (pending) return pending as Promise<Group | null>;
+  const generation = cacheGeneration;
+  const promise = apiFetch(url(CURRENT_GROUP_KEY), { credentials: "include" })
+    .then(async (response): Promise<CurrentGroupRead> => {
+      if (response.status === 401) return { group: null, cacheable: false };
+      if (response.status === 404) return { group: null, cacheable: true };
+      return { group: await parseJson<Group>(response), cacheable: true };
+    })
+    .then(({ group, cacheable }) => {
+      if (generation === cacheGeneration) {
+        if (cacheable) storeCache(CURRENT_GROUP_KEY, group);
+        // 401 não vira snapshot; se havia um valor antigo desta chave, ele deixa de valer.
+        else getCache.delete(CURRENT_GROUP_KEY);
+      }
+      return group;
+    });
+  const tracked = promise.finally(() => {
+    if (inFlightGets.get(CURRENT_GROUP_KEY) === tracked) inFlightGets.delete(CURRENT_GROUP_KEY);
+  });
+  inFlightGets.set(CURRENT_GROUP_KEY, tracked);
+  return tracked;
+}
+
+/**
+ * Descarta o grupo tentativo lido sem identidade confirmada (`/me` falhou ou voltou 401 depois
+ * que o grupo paralelo respondeu): apaga o snapshot e a leitura em voo da chave e, pela guarda
+ * de geração existente, impede que a resposta antiga volte ao cache ao chegar. Só esta chave
+ * é tocada — warmup e o cache das outras leituras ficam intactos.
+ */
+export function invalidateCurrentGroupCache() {
+  invalidatePrefix(CURRENT_GROUP_KEY);
+}
+
+/** Mesma política stale-while-revalidate do `cachedGet`, com o tratamento de 401/404 do grupo. */
+function cachedCurrentGroup(): Promise<Group | null> {
+  const cached = getCache.get(CURRENT_GROUP_KEY);
+  if (cached && Date.now() - cached.storedAt < CACHE_TTL_MS) {
+    if (!inFlightGets.has(CURRENT_GROUP_KEY)) void loadCurrentGroup().catch(() => undefined);
+    return Promise.resolve(cached.value as Group | null);
+  }
+  return loadCurrentGroup();
+}
+
+/**
+ * Chaves das leituras que a Home pinta a partir do snapshot. `api.*` e a tela usam a mesma função,
+ * então rota e parâmetros nunca divergem entre o GET e `peekCachedRead`/`subscribeCachedRead`.
+ */
+export const apiReadKeys = {
+  upcomingMatch(groupId: string) {
+    return `/api/matches/upcoming?groupId=${groupId}`;
+  },
+  myPayments(groupId: string) {
+    return `/api/groups/${groupId}/my-payments`;
+  },
+  season(groupId: string, year?: number, month?: number | null, all = false) {
+    const qs = new URLSearchParams();
+    if (year) qs.set("year", String(year));
+    if (month) qs.set("month", String(month));
+    if (all) qs.set("all", "true");
+    return `/api/groups/${groupId}/season?${qs}`;
+  },
+  playerHistory(playerProfileId: string) {
+    return `/api/players/${playerProfileId}/history`;
+  },
+};
+
+/**
+ * Acorda a API (Cloud Run a frio) ao abrir o app. Passa pela política comum de GET — timeout de
+ * 15 s e uma nova tentativa em erro de rede/502/503/504 — sem bloquear a interface.
+ */
+export function warmUpApi(): Promise<void> {
+  return apiFetch(url("/api/health"), { credentials: "include" }).then(() => undefined);
+}
+
 export const api = {
   /** Telefone + senha (contrato backend 2026-11-27). Erro genérico: não revela se o celular existe. */
   login(phone: string, password: string) {
     // Grava o cookie de sessão: serializado entre abas com o logout (ver authLock).
-    return withAuthCookieLock(() => fetch(url("/api/auth/login"), {
+    return withAuthCookieLock(() => apiFetch(url("/api/auth/login"), {
       method: "POST",
       headers: jsonHeaders,
       credentials: "include",
@@ -681,7 +988,7 @@ export const api = {
   },
   register(phone: string, displayName: string, password: string) {
     // Grava o cookie de sessão: serializado entre abas com o logout (ver authLock).
-    return withAuthCookieLock(() => fetch(url("/api/auth/register"), {
+    return withAuthCookieLock(() => apiFetch(url("/api/auth/register"), {
       method: "POST",
       headers: jsonHeaders,
       credentials: "include",
@@ -694,7 +1001,7 @@ export const api = {
    */
   adminSetup(setupCode: string, phone: string, password: string) {
     // Grava o cookie de sessão: serializado entre abas com o logout (ver authLock).
-    return withAuthCookieLock(() => fetch(url("/api/auth/admin-setup"), {
+    return withAuthCookieLock(() => apiFetch(url("/api/auth/admin-setup"), {
       method: "POST",
       headers: jsonHeaders,
       credentials: "include",
@@ -707,7 +1014,7 @@ export const api = {
    */
   adminRecovery(recoveryCode: string, phone: string, newPassword: string) {
     // Grava o cookie de sessão: serializado entre abas com o logout (ver authLock).
-    return withAuthCookieLock(() => fetch(url("/api/auth/admin-recovery"), {
+    return withAuthCookieLock(() => apiFetch(url("/api/auth/admin-recovery"), {
       method: "POST",
       headers: jsonHeaders,
       credentials: "include",
@@ -716,7 +1023,7 @@ export const api = {
   },
   /** Recuperação de senha: o admin do grupo define a nova senha do jogador (204, sem corpo). */
   resetPlayerPassword(groupId: string, playerProfileId: string, newPassword: string) {
-    return fetch(url(`/api/groups/${groupId}/players/${playerProfileId}/password`), {
+    return apiFetch(url(`/api/groups/${groupId}/players/${playerProfileId}/password`), {
       method: "PUT",
       headers: jsonHeaders,
       credentials: "include",
@@ -728,9 +1035,11 @@ export const api = {
    * 409 `session_changed` e mantém a sessão (outra conta entrou em outra aba).
    */
   logout(expectedUserId?: string) {
+    // Nenhuma leitura seguinte (nem resposta em voo) pode usar dado da conta anterior.
+    clearApiCache();
     // Serializado entre abas com login/cadastro: a expiração do cookie não pode chegar depois do login de outra conta.
     return withAuthCookieLock(() =>
-      fetch(url("/api/auth/logout"), {
+      apiFetch(url("/api/auth/logout"), {
         method: "POST",
         credentials: "include",
         ...(expectedUserId ? { headers: jsonHeaders, body: JSON.stringify({ expectedUserId }) } : {}),
@@ -739,30 +1048,26 @@ export const api = {
   },
   /** Sessão atual. Sem cache: a resposta precisa refletir logout/login recentes (usada para vincular o push à conta). */
   me() {
-    return fetch(url("/api/auth/me"), { credentials: "include", cache: "no-store" }).then((r) => {
+    return apiFetch(url("/api/auth/me"), { credentials: "include", cache: "no-store" }).then((r) => {
       if (r.status === 401) return null;
       return parseJson<User>(r);
     });
   },
   currentGroup() {
-    return fetch(url("/api/groups/current"), { credentials: "include" }).then((r) => {
-      if (r.status === 401 || r.status === 404) return null;
-      return parseJson<Group>(r);
-    });
+    // 401 (anônimo) nunca vira snapshot; 404 (sem grupo) é ausência legítima e fica em cache.
+    return cachedCurrentGroup();
   },
-  upcomingMatch(groupId: string) {
-    return fetch(url(`/api/matches/upcoming?groupId=${groupId}`), { credentials: "include" }).then((r) => {
+  upcomingMatch(groupId: string, options?: CacheReadOptions) {
+    return cachedGet(apiReadKeys.upcomingMatch(groupId), (r) => {
       if (r.status === 404) return null;
       return parseJson<MatchDetail>(r);
-    });
+    }, options);
   },
   getMatch(matchId: string) {
-    return fetch(url(`/api/matches/${matchId}`), { credentials: "include" }).then((r) => parseJson<MatchDetail>(r));
+    return cachedGet(`/api/matches/${matchId}`, (r) => parseJson<MatchDetail>(r));
   },
   listMatches(groupId: string) {
-    return fetch(url(`/api/matches?groupId=${groupId}`), { credentials: "include" }).then((r) =>
-      parseJson<MatchSummary[]>(r),
-    );
+    return cachedGet(`/api/matches?groupId=${groupId}`, (r) => parseJson<MatchSummary[]>(r));
   },
   createMatch(body: {
     groupId: string;
@@ -772,7 +1077,7 @@ export const api = {
     playerLimit: number;
     openRegistrations: boolean;
   }) {
-    return fetch(url("/api/matches"), {
+    return apiFetch(url("/api/matches"), {
       method: "POST",
       headers: jsonHeaders,
       credentials: "include",
@@ -784,7 +1089,7 @@ export const api = {
     matchId: string,
     body: { title?: string | null; startsAt: string; location: string; playerLimit: number; notes?: string | null },
   ) {
-    return fetch(url(`/api/matches/${matchId}`), {
+    return apiFetch(url(`/api/matches/${matchId}`), {
       method: "PUT",
       headers: jsonHeaders,
       credentials: "include",
@@ -792,7 +1097,7 @@ export const api = {
     }).then((r) => parseJson<MatchSummary>(r));
   },
   transitionMatch(matchId: string, status: string) {
-    return fetch(url(`/api/matches/${matchId}/transition`), {
+    return apiFetch(url(`/api/matches/${matchId}/transition`), {
       method: "POST",
       headers: jsonHeaders,
       credentials: "include",
@@ -807,7 +1112,7 @@ export const api = {
   },
   /** registration-openings: agenda semanal de aberturas do grupo (inclui multa e promoção automática). */
   registrationSchedule(groupId: string) {
-    return send<RegistrationSchedule>("GET", `/api/groups/${groupId}/registration-schedule`);
+    return cachedGet(`/api/groups/${groupId}/registration-schedule`, (r) => parseJson<RegistrationSchedule>(r));
   },
   saveRegistrationSchedule(groupId: string, body: RegistrationScheduleInput) {
     return send<RegistrationSchedule>("PUT", `/api/groups/${groupId}/registration-schedule`, body);
@@ -830,26 +1135,34 @@ export const api = {
     return send<MatchDetail>("POST", `/api/matches/${matchId}/registrations/${playerProfileId}/status`, body);
   },
   waitlistAudit(matchId: string, limit: number, offset: number) {
-    return send<WaitlistAuditEvent[]>("GET", `/api/matches/${matchId}/waitlist/audit?limit=${limit}&offset=${offset}`);
-  },
-  leaveMatch(matchId: string) {
-    return fetch(url(`/api/matches/${matchId}/leave`), { method: "POST", credentials: "include" }).then((r) =>
-      parseJson<MatchDetail>(r),
+    return cachedGet(`/api/matches/${matchId}/waitlist/audit?limit=${limit}&offset=${offset}`, (r) =>
+      parseJson<WaitlistAuditEvent[]>(r),
     );
   },
+  leaveMatch(matchId: string) {
+    return apiFetch(url(`/api/matches/${matchId}/leave`), { method: "POST", credentials: "include" })
+      .then((r) => parseJson<MatchDetail>(r))
+      .then((detail) => {
+        // `LeaveAsync` lança a multa na mesma transação: as leituras financeiras do grupo da
+        // partida precisam vir da API. Outros grupos e o cache de partidas seguem preservados;
+        // `AdminRemoveAsync` não lança multa e não invalida (ver removeRegistration).
+        const { groupId, id } = detail.match;
+        invalidatePrefix(`/api/groups/${groupId}/my-payments`);
+        invalidatePrefix(`/api/groups/${groupId}/matches/${id}/fines`);
+        return detail;
+      });
+  },
   removeRegistration(matchId: string, playerProfileId: string) {
-    return fetch(url(`/api/matches/${matchId}/registrations/${playerProfileId}/remove`), {
+    return apiFetch(url(`/api/matches/${matchId}/registrations/${playerProfileId}/remove`), {
       method: "POST",
       credentials: "include",
     }).then((r) => parseJson<MatchDetail>(r));
   },
   listPlayers(groupId: string) {
-    return fetch(url(`/api/groups/${groupId}/players`), { credentials: "include" }).then((r) =>
-      parseJson<GroupPlayer[]>(r),
-    );
+    return cachedGet(`/api/groups/${groupId}/players`, (r) => parseJson<GroupPlayer[]>(r));
   },
   setNickname(groupId: string, playerProfileId: string, nickname: string | null) {
-    return fetch(url(`/api/groups/${groupId}/players/${playerProfileId}/nickname`), {
+    return apiFetch(url(`/api/groups/${groupId}/players/${playerProfileId}/nickname`), {
       method: "PUT",
       headers: jsonHeaders,
       credentials: "include",
@@ -861,7 +1174,7 @@ export const api = {
     playerProfileId: string,
     body: { lineRating: number; canPlayGoalkeeper: boolean; goalkeeperRating: number | null },
   ) {
-    return fetch(url(`/api/groups/${groupId}/players/${playerProfileId}/ratings`), {
+    return apiFetch(url(`/api/groups/${groupId}/players/${playerProfileId}/ratings`), {
       method: "PUT",
       headers: jsonHeaders,
       credentials: "include",
@@ -869,12 +1182,10 @@ export const api = {
     }).then((r) => parseJson<GroupPlayer>(r));
   },
   listMembers(groupId: string) {
-    return fetch(url(`/api/groups/${groupId}/memberships`), { credentials: "include" }).then((r) =>
-      parseJson<MonthlyMember[]>(r),
-    );
+    return cachedGet(`/api/groups/${groupId}/memberships`, (r) => parseJson<MonthlyMember[]>(r));
   },
   addMember(groupId: string, playerProfileId: string) {
-    return fetch(url(`/api/groups/${groupId}/memberships`), {
+    return apiFetch(url(`/api/groups/${groupId}/memberships`), {
       method: "POST",
       headers: jsonHeaders,
       credentials: "include",
@@ -882,7 +1193,7 @@ export const api = {
     }).then((r) => parseJson<MonthlyMember>(r));
   },
   setMemberStatus(groupId: string, membershipId: string, status: string) {
-    return fetch(url(`/api/groups/${groupId}/memberships/${membershipId}/status`), {
+    return apiFetch(url(`/api/groups/${groupId}/memberships/${membershipId}/status`), {
       method: "POST",
       headers: jsonHeaders,
       credentials: "include",
@@ -890,7 +1201,7 @@ export const api = {
     }).then((r) => parseJson<MonthlyMember>(r));
   },
   ensurePeriod(groupId: string, year: number, month: number) {
-    return fetch(url(`/api/groups/${groupId}/memberships/periods`), {
+    return apiFetch(url(`/api/groups/${groupId}/memberships/periods`), {
       method: "POST",
       headers: jsonHeaders,
       credentials: "include",
@@ -901,12 +1212,10 @@ export const api = {
     const qs = new URLSearchParams();
     if (year) qs.set("year", String(year));
     if (month) qs.set("month", String(month));
-    return fetch(url(`/api/groups/${groupId}/memberships/payments?${qs}`), { credentials: "include" }).then((r) =>
-      parseJson<Payment[]>(r),
-    );
+    return cachedGet(`/api/groups/${groupId}/memberships/payments?${qs}`, (r) => parseJson<Payment[]>(r));
   },
   upsertPayment(groupId: string, membershipId: string, periodId: string, amount: number, status: string) {
-    return fetch(url(`/api/groups/${groupId}/memberships/${membershipId}/payments/${periodId}`), {
+    return apiFetch(url(`/api/groups/${groupId}/memberships/${membershipId}/payments/${periodId}`), {
       method: "PUT",
       headers: jsonHeaders,
       credentials: "include",
@@ -914,13 +1223,13 @@ export const api = {
     }).then((r) => parseJson<Payment>(r));
   },
   getDraw(matchId: string) {
-    return fetch(url(`/api/matches/${matchId}/draw`), { credentials: "include" }).then((r) => {
+    return cachedGet(`/api/matches/${matchId}/draw`, (r) => {
       if (r.status === 404) return null;
       return parseJson<Draw>(r);
     });
   },
   createDraw(matchId: string, seed?: string) {
-    return fetch(url(`/api/matches/${matchId}/draw`), {
+    return apiFetch(url(`/api/matches/${matchId}/draw`), {
       method: "POST",
       headers: jsonHeaders,
       credentials: "include",
@@ -928,13 +1237,13 @@ export const api = {
     }).then((r) => parseJson<Draw>(r));
   },
   confirmDraw(matchId: string, drawId: string) {
-    return fetch(url(`/api/matches/${matchId}/draw/${drawId}/confirm`), {
+    return apiFetch(url(`/api/matches/${matchId}/draw/${drawId}/confirm`), {
       method: "POST",
       credentials: "include",
     }).then((r) => parseJson<Draw>(r));
   },
   swapPlayers(matchId: string, drawId: string, playerA: string, playerB: string) {
-    return fetch(url(`/api/matches/${matchId}/draw/${drawId}/swap`), {
+    return apiFetch(url(`/api/matches/${matchId}/draw/${drawId}/swap`), {
       method: "POST",
       headers: jsonHeaders,
       credentials: "include",
@@ -953,7 +1262,7 @@ export const api = {
       ratings: { playerProfileId: string; score: number }[];
     },
   ) {
-    return fetch(url(`/api/matches/${matchId}/result/close`), {
+    return apiFetch(url(`/api/matches/${matchId}/result/close`), {
       method: "POST",
       headers: jsonHeaders,
       credentials: "include",
@@ -963,7 +1272,8 @@ export const api = {
   // ---------- Partidas ao vivo ----------
   /** Leitura para membro ativo; dia Completed devolve o retrato final. */
   getLive(matchId: string) {
-    return fetch(url(`/api/matches/${matchId}/live`), { credentials: "include" }).then((r) => parseJson<LiveDay>(r));
+    // Leitura de recuperação após conflito/polling: nunca devolve snapshot antigo do cache.
+    return requestGet(`/api/matches/${matchId}/live`, (r) => parseJson<LiveDay>(r));
   },
   /** Sem insertAt: inicia jogo InProgress no fim. Com insertAt: insere jogo já encerrado. */
   startLiveGame(
@@ -1033,13 +1343,13 @@ export const api = {
   },
   getRound(matchId: string, revision?: number) {
     const qs = revision ? `?revision=${revision}` : "";
-    return fetch(url(`/api/matches/${matchId}/result/round${qs}`), { credentials: "include" }).then((r) => {
+    return cachedGet(`/api/matches/${matchId}/result/round${qs}`, (r) => {
       if (r.status === 404) return null;
       return parseJson<RoundResult>(r);
     });
   },
   closeRound(matchId: string, body: RoundSheetPayload) {
-    return fetch(url(`/api/matches/${matchId}/result/round`), {
+    return apiFetch(url(`/api/matches/${matchId}/result/round`), {
       method: "POST",
       headers: jsonHeaders,
       credentials: "include",
@@ -1047,28 +1357,22 @@ export const api = {
     }).then((r) => parseJson<RoundResult>(r));
   },
   correctRound(matchId: string, body: RoundSheetPayload) {
-    return fetch(url(`/api/matches/${matchId}/result/round`), {
+    return apiFetch(url(`/api/matches/${matchId}/result/round`), {
       method: "PUT",
       headers: jsonHeaders,
       credentials: "include",
       body: JSON.stringify(body),
     }).then((r) => parseJson<RoundResult>(r));
   },
-  season(groupId: string, year?: number, month?: number | null, all = false) {
-    const qs = new URLSearchParams();
-    if (year) qs.set("year", String(year));
-    if (month) qs.set("month", String(month));
+  season(groupId: string, year?: number, month?: number | null, all = false, options?: CacheReadOptions) {
     // all=true devolve todo o histórico (rodadas, jogadores e gols) para os totais e a tabela geral.
-    if (all) qs.set("all", "true");
-    return fetch(url(`/api/groups/${groupId}/season?${qs}`), { credentials: "include" }).then((r) => parseJson<SeasonStats>(r));
+    return cachedGet(apiReadKeys.season(groupId, year, month, all), (r) => parseJson<SeasonStats>(r), options);
   },
   rankings(groupId: string, sortBy = "wins") {
-    return fetch(url(`/api/groups/${groupId}/rankings?sortBy=${sortBy}`), { credentials: "include" }).then((r) =>
-      parseJson<RankingRow[]>(r),
-    );
+    return cachedGet(`/api/groups/${groupId}/rankings?sortBy=${sortBy}`, (r) => parseJson<RankingRow[]>(r));
   },
   playerHistory(playerProfileId: string) {
-    return fetch(url(`/api/players/${playerProfileId}/history`), { credentials: "include" }).then((r) =>
+    return cachedGet(apiReadKeys.playerHistory(playerProfileId), (r) =>
       parseJson<{
         playerProfileId: string;
         displayName: string;
@@ -1090,18 +1394,18 @@ export const api = {
   },
 
   // ---------- Pix Mercado Pago ----------
-  myPayments(groupId: string) {
-    return fetch(url(`/api/groups/${groupId}/my-payments`), { credentials: "include" }).then((r) => parseJson<MyPayments>(r));
+  myPayments(groupId: string, options?: CacheReadOptions) {
+    return cachedGet(apiReadKeys.myPayments(groupId), (r) => parseJson<MyPayments>(r), options);
   },
   /** Gera ou reaproveita o Pix da mensalidade (409 se já paga). */
   createMembershipPix(paymentId: string) {
-    return fetch(url(`/api/payments/mensalidades/${paymentId}/pix`), { method: "POST", credentials: "include" }).then((r) =>
+    return apiFetch(url(`/api/payments/mensalidades/${paymentId}/pix`), { method: "POST", credentials: "include" }).then((r) =>
       parseJson<PixCharge>(r),
     );
   },
   /** Gera ou reaproveita o Pix da diária. playerProfileId/amount só valem para admin. */
   createMatchDayPix(matchId: string, body: { playerProfileId?: string | null; amount?: number | null } = {}) {
-    return fetch(url(`/api/payments/diarias/${matchId}/pix`), {
+    return apiFetch(url(`/api/payments/diarias/${matchId}/pix`), {
       method: "POST",
       headers: jsonHeaders,
       credentials: "include",
@@ -1110,35 +1414,36 @@ export const api = {
   },
   /** Polling: consulta só o banco local. */
   getPixCharge(pixChargeId: string) {
-    return fetch(url(`/api/payments/pix/${pixChargeId}`), { credentials: "include" }).then((r) => parseJson<PixCharge>(r));
+    // Polling do Pix: consulta o servidor a cada chamada, sem snapshot antigo.
+    return requestGet(`/api/payments/pix/${pixChargeId}`, (r) => parseJson<PixCharge>(r));
   },
   /** "Já paguei / Verificar": consulta o Mercado Pago na hora. */
   verifyPix(pixChargeId: string) {
-    return fetch(url(`/api/payments/pix/${pixChargeId}/verify`), { method: "POST", credentials: "include" }).then((r) =>
+    return apiFetch(url(`/api/payments/pix/${pixChargeId}/verify`), { method: "POST", credentials: "include" }).then((r) =>
       parseJson<PixVerifyResult>(r),
     );
   },
   /** Só admin e só em modo Simulator (400 em Live). */
   simulateApprovePix(pixChargeId: string) {
-    return fetch(url(`/api/payments/pix/${pixChargeId}/simulate-approve`), { method: "POST", credentials: "include" }).then((r) =>
+    return apiFetch(url(`/api/payments/pix/${pixChargeId}/simulate-approve`), { method: "POST", credentials: "include" }).then((r) =>
       parseJson<PixVerifyResult>(r),
     );
   },
   /** Só no modo simulador (404 fora dele): expira na hora uma cobrança pendente do próprio jogador. */
   simulateExpirePix(pixChargeId: string) {
-    return fetch(url(`/api/payments/pix/${pixChargeId}/simulate-expire`), { method: "POST", credentials: "include" }).then((r) =>
+    return apiFetch(url(`/api/payments/pix/${pixChargeId}/simulate-expire`), { method: "POST", credentials: "include" }).then((r) =>
       parseJson<PixVerifyResult>(r),
     );
   },
   /** cancellation-fine: gera (ou reaproveita) o Pix da multa. */
   createFinePix(fineId: string) {
-    return fetch(url(`/api/payments/multas/${fineId}/pix`), { method: "POST", credentials: "include" }).then((r) => parseJson<PixCharge>(r));
+    return apiFetch(url(`/api/payments/multas/${fineId}/pix`), { method: "POST", credentials: "include" }).then((r) => parseJson<PixCharge>(r));
   },
   paymentSettings(groupId: string) {
-    return fetch(url(`/api/groups/${groupId}/payments/settings`), { credentials: "include" }).then((r) => parseJson<GatewayStatus>(r));
+    return cachedGet(`/api/groups/${groupId}/payments/settings`, (r) => parseJson<GatewayStatus>(r));
   },
   updatePaymentSettings(groupId: string, body: { defaultMonthlyFee: number; defaultMatchDayFee: number; pixExpirationMinutes: number }) {
-    return fetch(url(`/api/groups/${groupId}/payments/settings`), {
+    return apiFetch(url(`/api/groups/${groupId}/payments/settings`), {
       method: "PUT",
       headers: jsonHeaders,
       credentials: "include",
@@ -1146,12 +1451,10 @@ export const api = {
     }).then((r) => parseJson<GatewayStatus>(r));
   },
   matchFees(groupId: string, matchId: string) {
-    return fetch(url(`/api/groups/${groupId}/matches/${matchId}/fees`), { credentials: "include" }).then((r) =>
-      parseJson<AdminMatchFee[]>(r),
-    );
+    return cachedGet(`/api/groups/${groupId}/matches/${matchId}/fees`, (r) => parseJson<AdminMatchFee[]>(r));
   },
   updateMatchFee(groupId: string, matchId: string, playerProfileId: string, body: { amount: number; status: string; notes?: string | null }) {
-    return fetch(url(`/api/groups/${groupId}/matches/${matchId}/fees/${playerProfileId}`), {
+    return apiFetch(url(`/api/groups/${groupId}/matches/${matchId}/fees/${playerProfileId}`), {
       method: "PUT",
       headers: jsonHeaders,
       credentials: "include",
@@ -1160,9 +1463,7 @@ export const api = {
   },
   /** Multas por cancelamento da rodada (mesma lista das diárias no financeiro do admin). */
   matchFines(groupId: string, matchId: string) {
-    return fetch(url(`/api/groups/${groupId}/matches/${matchId}/fines`), { credentials: "include" }).then((r) =>
-      parseJson<AdminFine[]>(r),
-    );
+    return cachedGet(`/api/groups/${groupId}/matches/${matchId}/fines`, (r) => parseJson<AdminFine[]>(r));
   },
   /** Dispensa a multa com motivo (mínimo 3 caracteres); a API cancela os Pix pendentes dela. */
   waiveFine(groupId: string, fineId: string, body: { reason: string }) {
@@ -1171,10 +1472,10 @@ export const api = {
   pixOverview(groupId: string, filters: { status?: string; kind?: string; year?: number; month?: number; matchId?: string } = {}) {
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(filters)) if (v !== undefined && v !== "") qs.set(k, String(v));
-    return fetch(url(`/api/groups/${groupId}/payments/pix?${qs}`), { credentials: "include" }).then((r) => parseJson<AdminPixOverview>(r));
+    return cachedGet(`/api/groups/${groupId}/payments/pix?${qs}`, (r) => parseJson<AdminPixOverview>(r));
   },
   reconcilePix(groupId: string) {
-    return fetch(url(`/api/groups/${groupId}/payments/pix/reconcile`), { method: "POST", credentials: "include" }).then((r) =>
+    return apiFetch(url(`/api/groups/${groupId}/payments/pix/reconcile`), { method: "POST", credentials: "include" }).then((r) =>
       parseJson<PixReconcileResult>(r),
     );
   },
@@ -1182,7 +1483,8 @@ export const api = {
   // ---------- Notificações e push (contrato 2026-11-26-contrato-api-pwa-notificacoes.md) ----------
   /** Anônima. 503 push_not_configured quando o push está desligado no servidor. */
   vapidPublicKey() {
-    return fetch(url("/api/notifications/vapid-public-key"), { credentials: "include" }).then((r) => parseJson<VapidPublicKey>(r));
+    // Precisa refletir a indisponibilidade atual do push; 503 não pode virar snapshot antigo.
+    return requestGet("/api/notifications/vapid-public-key", (r) => parseJson<VapidPublicKey>(r));
   },
   /** Insere ou atualiza pelo endpoint; chamar a cada início do app com permissão concedida. */
   /**
@@ -1204,7 +1506,7 @@ export const api = {
    * responde 409 `session_changed` sem remover nada. 204 também quando não havia inscrição dessa conta.
    */
   async unsubscribePush(endpoint: string, expectedUserId: string): Promise<void> {
-    const r = await fetch(url("/api/notifications/subscriptions"), {
+    const r = await apiFetch(url("/api/notifications/subscriptions"), {
       method: "DELETE",
       credentials: "include",
       headers: jsonHeaders,
@@ -1219,7 +1521,8 @@ export const api = {
     const qs = new URLSearchParams({ groupId });
     if (opts.before) qs.set("before", opts.before);
     if (opts.limit) qs.set("limit", String(opts.limit));
-    return fetch(url(`/api/notifications/me?${qs}`), { credentials: "include" }).then((r) => parseJson<MyNotifications>(r));
+    // Polling do sino: a contagem precisa vir do servidor a cada ciclo, sem snapshot antigo.
+    return requestGet(`/api/notifications/me?${qs}`, (r) => parseJson<MyNotifications>(r));
   },
   readNotification(id: string) {
     return send<void>("POST", `/api/notifications/${id}/read`);
@@ -1228,9 +1531,7 @@ export const api = {
     return send<{ updated: number }>("POST", "/api/notifications/read-all", { groupId });
   },
   adminNotificationSummary(groupId: string) {
-    return fetch(url(`/api/groups/${groupId}/admin/notifications/summary`), { credentials: "include" }).then((r) =>
-      parseJson<AdminNotificationSummary>(r),
-    );
+    return cachedGet(`/api/groups/${groupId}/admin/notifications/summary`, (r) => parseJson<AdminNotificationSummary>(r));
   },
   /** Não grava nada: só conta destinatários e aparelhos. */
   adminNotificationPreview(groupId: string, body: { audience?: string; quick?: QuickReminderKind }) {
@@ -1248,14 +1549,14 @@ export const api = {
     return sendWithKey<NotificationCampaign>("POST", `/api/groups/${groupId}/admin/notifications/broadcast`, body, idempotencyKey);
   },
   adminCampaigns(groupId: string, page = 1, pageSize = 20) {
-    return fetch(url(`/api/groups/${groupId}/admin/notifications/campaigns?page=${page}&pageSize=${pageSize}`), { credentials: "include" }).then((r) =>
+    return cachedGet(`/api/groups/${groupId}/admin/notifications/campaigns?page=${page}&pageSize=${pageSize}`, (r) =>
       parseJson<{ items: NotificationCampaign[]; total: number }>(r),
     );
   },
 };
 
 function sendWithKey<T>(method: string, path: string, body: unknown, idempotencyKey: string) {
-  return fetch(url(path), {
+  return apiFetch(url(path), {
     method,
     credentials: "include",
     headers: { ...jsonHeaders, "Idempotency-Key": idempotencyKey },
