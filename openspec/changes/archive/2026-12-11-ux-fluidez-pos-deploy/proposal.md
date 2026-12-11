@@ -1,4 +1,4 @@
-Orquestrador: Claude · Revisor: Gemini
+Orquestrador: Codex · Revisor: Gemini
 
 ## Why
 
