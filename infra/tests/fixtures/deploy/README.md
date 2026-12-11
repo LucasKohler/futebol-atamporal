@@ -203,13 +203,18 @@ Sequência obrigatória:
 As etapas `migrate`, `promote` e `cutover` permitem ao workflow reler a `main`
 entre a migração e o corte; sem argumento o `release` roda as três.
 
-Matriz de segredos do **serviço** (máximo seis referências):
+Matriz de segredos do **serviço** (máximo sete referências; o par VAPID do Web Push é opt-in):
 
 | Fase | Segredos |
 | --- | --- |
-| `bootstrap` | Pooled, PFX, senha do PFX, `Seed__AdminSetupCode`, Scheduler |
-| `remove-admin-setup` | Pooled, PFX, senha do PFX, Scheduler; sem setup |
-| `production` | Pooled, PFX, senha do PFX, Scheduler; Mercado Pago se fornecido |
+| `bootstrap` | Pooled, PFX, senha do PFX, `Seed__AdminSetupCode`, Scheduler; par VAPID se configurado |
+| `remove-admin-setup` | Pooled, PFX, senha do PFX, Scheduler; sem setup; par VAPID se configurado |
+| `production` | Pooled, PFX, senha do PFX, Scheduler; Mercado Pago se fornecido; par VAPID se configurado |
+
+O par VAPID (`WebPush__PublicKey`/`WebPush__PrivateKey`) é tudo ou nada: uma
+referência só falha com `WEBPUSH_CONFIG_INCOMPLETE` antes de qualquer comando;
+com o par, o serviço recebe `WebPush__Mode=Live`, e sem ele recebe
+`WebPush__Mode=Disabled` explicitamente. O Job nunca recebe o par.
 
 O **Job** recebe apenas `ConnectionStrings__Default` com a referência Direct.
 As variáveis de entrada usam a forma versionada completa

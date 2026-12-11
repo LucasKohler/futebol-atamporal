@@ -40,6 +40,7 @@ SMOKE_BODY=""
 PREVIOUS_REVISION="${PREVIOUS_REVISION:-}"
 CANDIDATE_REVISION="${CANDIDATE_REVISION:-}"
 SERVICE_SECRETS=""
+WEBPUSH_MODE="Disabled"
 
 cleanup() {
   if [ -n "${WORK_DIR}" ]; then
@@ -318,6 +319,10 @@ build() {
 # O segredo do Scheduler é comum às três fases e mantém o POST dedicado ativo.
 # O bundle do Mercado Pago só entra em production: no setup e na remoção do
 # setup o Pix continua sem credenciais de produção.
+# O par VAPID do Web Push é opcional nas três fases: presente, entra como
+# segredo versionado e liga WebPush__Mode=Live; ausente, o serviço recebe
+# WebPush__Mode=Disabled explicitamente. Par parcial falha aqui, antes de
+# qualquer comando do release (o workflow também confere antes do build).
 build_service_secrets() {
   require_secret_ref SECRET_DB_POOLED
   require_secret_ref SECRET_PFX
@@ -342,8 +347,28 @@ build_service_secrets() {
       log "Fase ${PHASE}: a referência do Mercado Pago é ignorada; o bundle só entra em production."
     fi
   fi
-  if [ "${#entries[@]}" -gt 6 ]; then
-    fail "SECRET_MATRIX_EXCEEDED" "a fase ${PHASE} levaria ${#entries[@]} referências ao serviço; o teto da instalação é seis."
+  # Web Push opt-in: só o par completo (pública + privada VAPID) configura o
+  # serviço; uma referência sozinha é configuração parcial e aborta antes da
+  # migração e da promoção. As referências seguem o mesmo padrão versionado
+  # dos demais segredos e são associadas aos nomes .NET WebPush__*.
+  local webpush_public="${SECRET_WEBPUSH_PUBLIC:-}"
+  local webpush_private="${SECRET_WEBPUSH_PRIVATE:-}"
+  if [ -n "${webpush_public}" ] || [ -n "${webpush_private}" ]; then
+    if [ -z "${webpush_public}" ] || [ -z "${webpush_private}" ]; then
+      fail "WEBPUSH_CONFIG_INCOMPLETE" "configuração parcial do Web Push: SECRET_WEBPUSH_PUBLIC e SECRET_WEBPUSH_PRIVATE devem ser definidas juntas (par VAPID público e privado) ou nenhuma das duas; corrija as variáveis do workflow e repita. Nenhum comando de deploy foi executado."
+    fi
+    require_secret_ref SECRET_WEBPUSH_PUBLIC
+    require_secret_ref SECRET_WEBPUSH_PRIVATE
+    entries+=("WebPush__PublicKey=$(secret_ref_to_cli "${SECRET_WEBPUSH_PUBLIC}")")
+    entries+=("WebPush__PrivateKey=$(secret_ref_to_cli "${SECRET_WEBPUSH_PRIVATE}")")
+    WEBPUSH_MODE="Live"
+  else
+    WEBPUSH_MODE="Disabled"
+  fi
+  # Teto de sete referências do serviço: as seis anteriores (bootstrap com
+  # setup, ou production com Mercado Pago) mais o par VAPID opcional.
+  if [ "${#entries[@]}" -gt 7 ]; then
+    fail "SECRET_MATRIX_EXCEEDED" "a fase ${PHASE} levaria ${#entries[@]} referências ao serviço; o teto da instalação é sete."
   fi
   # Junta sem tocar em IFS (semgrep bash.lang.security.ifs-tampering): o printf
   # acrescenta uma vírgula por item e a remoção final preserva o formato da CLI.
@@ -522,7 +547,7 @@ deploy_candidate() {
     --min=0 \
     --max=2 \
     --set-secrets "${SERVICE_SECRETS}" \
-    --update-env-vars="Database__InitializeOnStartup=false,RegistrationSchedule__WorkerEnabled=false,Seed__AdminPhone=${SEED_ADMIN_PHONE}${scheduler_env}" \
+    --update-env-vars="Database__InitializeOnStartup=false,RegistrationSchedule__WorkerEnabled=false,WebPush__Mode=${WEBPUSH_MODE:-Disabled},Seed__AdminPhone=${SEED_ADMIN_PHONE}${scheduler_env}" \
     --format='value(status.latestCreatedRevisionName)' 2>"${error_log}")"; then
     rm -f "${error_log}"
     CANDIDATE_REVISION="${output}"

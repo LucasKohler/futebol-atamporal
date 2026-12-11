@@ -1036,7 +1036,7 @@ test("release: matriz de segredos nas três fases", () => {
     assertEqual(secrets["ConnectionStrings__Default"], cliSecret(env.SECRET_DB_POOLED), `fase ${item.phase}: Pooled`);
     assert(secrets["DataProtection__CertificateBase64"], `fase ${item.phase}: PFX`);
     assert(secrets["DataProtection__CertificatePassword"], `fase ${item.phase}: senha do PFX`);
-    assert(Object.keys(secrets).length <= 6, `fase ${item.phase}: no máximo seis versões`);
+    assert(Object.keys(secrets).length <= 7, `fase ${item.phase}: no máximo sete referências (seis atuais + par VAPID opcional)`);
     for (const [key, value] of Object.entries(secrets)) {
       assert(
         /^[A-Za-z0-9_-]+:[0-9]+$/.test(String(value)),
@@ -1050,6 +1050,126 @@ test("release: matriz de segredos nas três fases", () => {
       `fase ${item.phase}: Job só pode ter o segredo Direct`
     );
     assertEqual(job.secrets["ConnectionStrings__Default"], cliSecret(env.SECRET_DB_DIRECT), `fase ${item.phase}: Direct`);
+  }
+});
+
+test("workflow: par VAPID opcional do Web Push chega ao release e parcial falha na conferência", () => {
+  const jobEnv = deployJob().env ?? {};
+  assert(
+    /vars\.SECRET_WEBPUSH_PUBLIC\b/.test(String(jobEnv.SECRET_WEBPUSH_PUBLIC ?? "")),
+    "env do job deve repassar vars.SECRET_WEBPUSH_PUBLIC (referência versionada, nunca o valor) ao release"
+  );
+  assert(
+    /vars\.SECRET_WEBPUSH_PRIVATE\b/.test(String(jobEnv.SECRET_WEBPUSH_PRIVATE ?? "")),
+    "env do job deve repassar vars.SECRET_WEBPUSH_PRIVATE (referência versionada, nunca o valor) ao release"
+  );
+  const list = steps();
+  const matrix = list.find(
+    (step) =>
+      runOf(step).includes("SECRET_WEBPUSH_PUBLIC") &&
+      runOf(step).includes("SECRET_WEBPUSH_PRIVATE") &&
+      /missing/.test(runOf(step))
+  );
+  assert(matrix, "o passo de conferência da fase deve validar o par VAPID (ausente ou parcial)");
+  assert(/exit\s+1/.test(runOf(matrix)), "a conferência deve falhar o run com configuração parcial do Web Push");
+  const matrixIndex = list.indexOf(matrix);
+  const releaseIndex = findStepIndex(list, /deploy-api\.sh\s+release/);
+  assert(
+    matrixIndex >= 0 && matrixIndex < releaseIndex,
+    "a conferência do par VAPID deve vir antes do release (antes de build, migração e promoção)"
+  );
+});
+
+test("release Web Push: sem o par fica desativado explicitamente e sem segredos VAPID", () => {
+  const result = runDeploy(["release"], { env: releaseEnv(), scenario: basicScenario() });
+  requireZero(result, "release sem Web Push");
+  const deploy = callsOf(result, "run.update")[0];
+  assert(deploy, "a candidata deve ser publicada");
+  assertEqual(
+    Object.hasOwn(deploy.secrets ?? {}, "WebPush__PublicKey"),
+    false,
+    "sem o par, o serviço não recebe WebPush__PublicKey"
+  );
+  assertEqual(
+    Object.hasOwn(deploy.secrets ?? {}, "WebPush__PrivateKey"),
+    false,
+    "sem o par, o serviço não recebe WebPush__PrivateKey"
+  );
+  const envVars = (deploy.envVars ?? []).join(",");
+  assert(
+    envVars.includes("WebPush__Mode=Disabled"),
+    `sem o par, o serviço deve receber WebPush__Mode=Disabled explicitamente; recebido: ${envVars}`
+  );
+  assert(!envVars.includes("WebPush__Mode=Live"), "sem o par, o modo nunca pode ser Live");
+  const job = callsOf(result, "jobs.deploy")[0];
+  assertEqual(
+    JSON.stringify(Object.keys(job.secrets ?? {}).sort()),
+    JSON.stringify(["ConnectionStrings__Default"]),
+    "o Job de migração nunca recebe segredos VAPID"
+  );
+});
+
+test("release Web Push: par parcial é erro antes de qualquer comando", () => {
+  const partials = [
+    { SECRET_WEBPUSH_PUBLIC: "projects/deploy-test/secrets/vapid-public/versions/2" },
+    { SECRET_WEBPUSH_PRIVATE: "projects/deploy-test/secrets/vapid-private/versions/1" },
+  ];
+  for (const overrides of partials) {
+    const result = runDeploy(["release"], { env: releaseEnv(overrides), scenario: basicScenario() });
+    requireNonZero(result, "Web Push com par parcial", "WEBPUSH_CONFIG_INCOMPLETE");
+    assertEqual(result.calls.length, 0, "par parcial não pode chamar gcloud/docker/curl (falha antes do deploy)");
+  }
+});
+
+test("release Web Push: par completo entra como segredo versionado e modo Live; referência inválida é recusada", () => {
+  const env = releaseEnv({
+    SECRET_WEBPUSH_PUBLIC: "projects/deploy-test/secrets/vapid-public/versions/2",
+    SECRET_WEBPUSH_PRIVATE: "projects/deploy-test/secrets/vapid-private/versions/1",
+  });
+  const result = runDeploy(["release"], { env, scenario: basicScenario() });
+  requireZero(result, "release com Web Push configurado");
+  const deploy = callsOf(result, "run.update")[0];
+  assert(deploy, "a candidata deve ser publicada");
+  assertEqual(
+    deploy.secrets?.["WebPush__PublicKey"],
+    cliSecret(env.SECRET_WEBPUSH_PUBLIC),
+    "WebPush__PublicKey deve usar a referência versionada convertida (<recurso>:<numero>)"
+  );
+  assertEqual(
+    deploy.secrets?.["WebPush__PrivateKey"],
+    cliSecret(env.SECRET_WEBPUSH_PRIVATE),
+    "WebPush__PrivateKey deve usar a referência versionada convertida (<recurso>:<numero>)"
+  );
+  const envVars = (deploy.envVars ?? []).join(",");
+  assert(envVars.includes("WebPush__Mode=Live"), `com o par, o serviço deve receber WebPush__Mode=Live; recebido: ${envVars}`);
+  assert(!envVars.includes("WebPush__Mode=Disabled"), "com o par, o modo nunca pode ser Disabled");
+  const job = callsOf(result, "jobs.deploy")[0];
+  assertEqual(
+    JSON.stringify(Object.keys(job.secrets ?? {}).sort()),
+    JSON.stringify(["ConnectionStrings__Default"]),
+    "o Job de migração nunca recebe segredos VAPID"
+  );
+
+  const invalidCases = [
+    [
+      {
+        SECRET_WEBPUSH_PUBLIC: "projects/deploy-test/secrets/vapid-public/versions/latest",
+        SECRET_WEBPUSH_PRIVATE: "projects/deploy-test/secrets/vapid-private/versions/1",
+      },
+      "INVALID_SECRET_REF",
+    ],
+    [
+      {
+        SECRET_WEBPUSH_PUBLIC: "projects/outro-projeto/secrets/vapid-public/versions/2",
+        SECRET_WEBPUSH_PRIVATE: "projects/deploy-test/secrets/vapid-private/versions/1",
+      },
+      "INVALID_SECRET_PROJECT",
+    ],
+  ];
+  for (const [overrides, marker] of invalidCases) {
+    const invalid = runDeploy(["release"], { env: releaseEnv(overrides), scenario: basicScenario() });
+    requireNonZero(invalid, "referência VAPID inválida", marker);
+    assertEqual(invalid.calls.length, 0, "referência VAPID inválida não pode chamar nenhum comando");
   }
 });
 

@@ -50,7 +50,7 @@ O alerta de R$ 1 avisa sobre gasto, mas não bloqueia cobrança. O bloqueio prá
 | Cloud Run Jobs | franquia própria de instância; confira no Billing | um Job de migração por deploy, uma tarefa, sem retentativa automática |
 | Neon Free | 100 CU-horas, 1 GB de dados, 5 GB de transferência, suspensão após 5 min | um projeto, conexões Pooled e Direct |
 | Artifact Registry | 0,5 GB | política que mantém as 2 versões mais recentes por pacote |
-| Secret Manager | 6 versões ativas e 10 mil leituras por mês | no máximo 6 nas fases de setup e operação |
+| Secret Manager | 6 versões ativas e 10 mil leituras por mês (franquia de referência) | no máximo 6 sem o Web Push; com o par VAPID configurado, +2 versões (8 no total) |
 | Cloud Scheduler | 3 jobs por conta de faturamento | um job HTTP único |
 | Vercel Hobby | uso pessoal não comercial; previews pela integração Git | produção e previews de PR |
 | GitHub Actions | minutos incluídos no plano; confira o saldo | deploy da API, testes e provisionamento não rodam aqui |
@@ -96,7 +96,7 @@ As três service accounts são distintas e criadas por Lucas. O script aplica ex
 | deploy | `roles/iam.serviceAccountUser` | service account do Job | atuar como o Job na migração |
 | deploy | `roles/iam.workloadIdentityUser` | própria service account de deploy, por `principalSet` do `repository_id` | autenticar por WIF |
 | runtime | papel customizado `<scheduler-role>` | projeto | `cloudscheduler.jobs.get/update/pause/enable` |
-| runtime | `roles/secretmanager.secretAccessor` | segredos Pooled, PFX, senha do PFX, gatilho do Scheduler e `AdminSetupCode`; Mercado Pago quando configurado | ler só os segredos do serviço |
+| runtime | `roles/secretmanager.secretAccessor` | segredos Pooled, PFX, senha do PFX, gatilho do Scheduler e `AdminSetupCode`; Mercado Pago e par VAPID do Web Push quando configurados | ler só os segredos do serviço |
 | Job | `roles/secretmanager.secretAccessor` | segredo Direct | ler só a conexão de migração |
 
 Os bindings `secretAccessor` do runtime e do Job são aplicados antes de o serviço existir. O CI não recebe `roles/run.developer` no projeto: o papel é concedido no serviço e no Job individualmente, somente depois que o provisionamento os cria ou reconcilia. A identidade de deploy escreve apenas no repositório de imagens, atua nas duas contas de runtime e não lê segredos.
@@ -247,6 +247,8 @@ O gate `vars.DEPLOY_AUTOMATIC` mantém pushes automáticos desligados até o set
 | `SECRET_SCHEDULER` | Variable | referência do segredo do gatilho do Scheduler |
 | `SECRET_SETUP_CODE` | Variable | referência do `AdminSetupCode`; usada só em `bootstrap` |
 | `SECRET_MERCADOPAGO` | Variable, opcional | referência do bundle JSON; usada só em `production` |
+| `SECRET_WEBPUSH_PUBLIC` | Variable, opcional | referência completa da chave pública VAPID; só vale junto de `SECRET_WEBPUSH_PRIVATE` |
+| `SECRET_WEBPUSH_PRIVATE` | Variable, opcional | referência completa da chave privada VAPID; só vale junto de `SECRET_WEBPUSH_PUBLIC` |
 | `CLOUD_RUN_URL` | Variable | URL HTTPS do serviço, para o smoke |
 | `VERCEL_PRODUCTION_URL` | Variable | URL HTTPS de produção da Vercel, nunca um preview |
 | `DEPLOY_AUTOMATIC` | Variable | `true` só depois de M8; ausente/false mantém push desligado |
@@ -256,6 +258,12 @@ O gate `vars.DEPLOY_AUTOMATIC` mantém pushes automáticos desligados até o set
 | `SEED_ADMIN_PHONE` | **Secret** | telefone do admin; chega como `Seed__AdminPhone` e fica mascarado nos logs |
 
 As referências de segredo do workflow são completas (`projects/<projeto>/secrets/<nome>/versions/<N>`). O script valida que o projeto da referência é exatamente `PROJECT_ID`, recusa projetos externos e converte para a forma curta `<nome>:<N>` aceita pelo Cloud Run. Nenhuma variável acima contém o valor do segredo. `SEED_ADMIN_PHONE` fica em **Settings → Secrets and variables → Actions → Secrets**, não no Secret Manager, para não consumir a cota de seis versões.
+
+**Web Push opt-in (par VAPID).** As variáveis `SECRET_WEBPUSH_PUBLIC` e `SECRET_WEBPUSH_PRIVATE` seguem o mesmo padrão das demais: referências completas `projects/<projeto>/secrets/<nome>/versions/<N>` de variáveis do workflow, validadas pelo script (mesmo projeto, versão numérica) e convertidas para `<nome>:<N>` em `--set-secrets` como `WebPush__PublicKey` e `WebPush__PrivateKey` do serviço; o Job de migração nunca as recebe. O par é tudo ou nada: exatamente uma referência configurada é configuração parcial e falha com `WEBPUSH_CONFIG_INCOMPLETE` — o workflow reprova na conferência da fase, antes do build, e o script reprova antes de migrar ou promover. Com o par completo, o deploy define `WebPush__Mode=Live`; sem nenhuma das duas, define `WebPush__Mode=Disabled` explicitamente, e o endpoint continua respondendo `503` com `push_not_configured` (o aviso in-app segue funcionando). Antes de publicar as variáveis, crie as duas versões no Secret Manager e conceda `roles/secretmanager.secretAccessor` da service account do runtime **nos dois recursos VAPID** (o provisionamento não concede esses bindings; o deploy nunca lê os valores, só as referências). O par precisa ser um par P-256 VAPID válido e correspondente (pública da privada); como nenhum valor é lido no deploy, um par inválido ou descasado só aparece na tentativa de envio, não na publicação.
+
+- **O que o `200` prova:** `GET /api/notifications/vapid-public-key` responder `200` prova apenas que a configuração chegou ao serviço (modo diferente de `Disabled` com as duas chaves presentes). Não prova entrega: ainda é preciso inscrição ativa de cada aparelho, sessão válida, aceite do serviço de push do navegador e uma tentativa real de envio.
+- **Background sem garantia:** com `--min-instances=0` (escala a zero) e `--cpu-throttling` (CPU só durante requisições), não há instância nem CPU entre requisições para rodar o `NotificationDispatcher` continuamente. Um aviso criado enquanto o serviço está dormindo fica pendente no banco e só é processado quando uma requisição acordar a instância; a entrega em background pontual não é garantida neste desenho de custo zero.
+- **Troca do par:** as inscrições ficam vinculadas ao identificador derivado da chave pública; trocar o par invalida as inscrições existentes e exige nova inscrição de cada aparelho.
 
 `CLOUD_SCHEDULER_JOB` é o nome público do job e é **obrigatório para a agenda**: o workflow trata a ausência como configuração faltante e falha antes do build, e o deploy só grava `RegistrationSchedule__Scheduler__ProjectId`, `...__Location` e `...__JobName` quando ele existe. Sem essa variável, o POST ainda executa o ciclo, mas o app não atualiza, pausa ou retoma o job; o Scheduler criado pelo provisionamento permanece pausado. O job também não é retomado por um deploy: quem o retoma é a reconciliação da agenda ao salvar uma janela elegível.
 
@@ -270,13 +278,13 @@ As referências de segredo do workflow são completas (`projects/<projeto>/secre
 
 | Fase | Referências do serviço | Referência do Job | Versões ativas | Observação |
 | --- | --- | --- | --- | --- |
-| `bootstrap` (setup) | Pooled, PFX, senha do PFX, Scheduler e `AdminSetupCode` | Direct | **6** | o serviço não recebe Direct; o Job não recebe Pooled |
-| `remove-admin-setup` | Pooled, PFX, senha do PFX e Scheduler | Direct | **6 → 5** | a versão do setup só sai da conta depois de ser destruída |
-| `production` | Pooled, PFX, senha do PFX e Scheduler; Mercado Pago se houver | Direct | **5 ou 6** | o bundle do Mercado Pago só entra em `production` |
+| `bootstrap` (setup) | Pooled, PFX, senha do PFX, Scheduler e `AdminSetupCode`; par VAPID se configurado | Direct | **6 (8 com o par VAPID)** | o serviço não recebe Direct; o Job não recebe Pooled nem VAPID |
+| `remove-admin-setup` | Pooled, PFX, senha do PFX e Scheduler; par VAPID se configurado | Direct | **6 → 5 (8 → 7 com o par VAPID)** | a versão do setup só sai da conta depois de ser destruída |
+| `production` | Pooled, PFX, senha do PFX e Scheduler; Mercado Pago e par VAPID se houver | Direct | **5 ou 6 (7 ou 8 com o par VAPID)** | o bundle do Mercado Pago só entra em `production`; o par VAPID é opt-in nas três fases |
 
 As três fases usam o mesmo serviço Cloud Run com mínimo 0 e máximo 2; a migração soma uma execução do Job por deploy, com uma tarefa e sem retentativa automática. O Job não fica ligado entre deploys.
 
-- O teto de **seis versões ativas** é por conta de faturamento e inclui o segredo do Scheduler. Versões desativadas também contam; mantenha uma única versão ativa por segredo e destrua a anterior ao rotacionar.
+- O teto de **seis versões ativas** é a franquia de referência por conta de faturamento e inclui o segredo do Scheduler. Habilitar o Web Push soma duas versões (pública e privada VAPID), para até oito no total. Versões desativadas também contam; mantenha uma única versão ativa por segredo e destrua a anterior ao rotacionar.
 - O Job recebe **somente** `ConnectionStrings__Default` com a referência Direct. O serviço recebe **somente** Pooled, nunca Direct.
 - O `AdminSetupCode` é temporário. Depois de configurar a senha do admin e confirmar a revisão sem a referência (M6), destrua a versão e remova `SECRET_SETUP_CODE` das variáveis.
 - O Mercado Pago usa **um** segredo JSON (`MercadoPago__CredentialsJson`) com `accessToken` e `webhookSecret`, não dois segredos separados. O bundle é a fonte autoritativa quando presente; JSON inválido ou incompleto impede a inicialização. Sem bundle, os bindings legados continuam valendo, mas a operação deve usar o bundle.
@@ -300,7 +308,7 @@ bash -n infra/provision-deploy.sh
 actionlint .github/workflows/deploy-api.yml
 ```
 
-O harness cobre 50 contratos do workflow e do script de deploy, incluindo cold start, erro de prontidão, erro do rewrite, migração falha, reuso de digest, quota de imagem, guarda da `main` imediatamente antes do upload, diagnóstico de serviço/Job ausente e de versão/artefato ausente, normalização de segredos e ordem do cutover no bootstrap. O contrato de provisionamento cobre 25 casos: recursos, reexecução, IAM, WIF, segredos, setup opcional, ausência versus permissão/API desativada, identificadores contendo `403` e recuperação de pausa do Scheduler.
+O harness cobre 56 contratos do workflow e do script de deploy, incluindo cold start, erro de prontidão, erro do rewrite, migração falha, reuso de digest, quota de imagem, guarda da `main` imediatamente antes do upload, diagnóstico de serviço/Job ausente e de versão/artefato ausente, normalização de segredos, ordem do cutover no bootstrap e o par VAPID do Web Push ausente, parcial e completo. O contrato de provisionamento cobre 25 casos: recursos, reexecução, IAM, WIF, segredos, setup opcional, ausência versus permissão/API desativada, identificadores contendo `403` e recuperação de pausa do Scheduler.
 
 ## 0.4 Sequência de primeiro deploy (M1–M9)
 
@@ -445,11 +453,13 @@ O serviço Cloud Run usa `ConnectionStrings__Default` com Neon pooled e `Databas
 - `RegistrationSchedule__TriggerSecret=<referência ao secret do cabeçalho do Scheduler>` *(comum às três fases; sem ele o POST interno responde `404`)*
 - `RegistrationSchedule__WorkerEnabled=false` (o ciclo agendado roda no POST do Scheduler, não no worker local)
 - `RegistrationSchedule__Scheduler__ProjectId`, `RegistrationSchedule__Scheduler__Location` e `RegistrationSchedule__Scheduler__JobName` (identificadores públicos do job; o deploy os define quando `CLOUD_SCHEDULER_JOB` está configurado)
+- `WebPush__Mode=Live` com o par VAPID configurado, ou `WebPush__Mode=Disabled` explícito sem o par (o deploy define nos dois casos)
+- `WebPush__PublicKey=<referência à chave pública VAPID>` e `WebPush__PrivateKey=<referência à chave privada VAPID>` (somente com o par completo; uma referência só é erro `WEBPUSH_CONFIG_INCOMPLETE`)
 - `MercadoPago__CredentialsJson=<referência ao bundle JSON>` (apenas em `production`, quando o Pix couber no custo zero; contém `accessToken` e `webhookSecret`)
 
 `Cors__Origins__0` e `Auth__CookieSameSite` não são definidas: o modo com rewrite usa o mesmo domínio e o padrão `Lax`. Não defina `MercadoPago__AccessToken` nem `MercadoPago__WebhookSecret` ao lado do bundle: o bundle é a fonte autoritativa e os bindings legados só existem para ambientes antigos.
 
-### Segredos no Secret Manager (cota grátis: 6 versões ativas)
+### Segredos no Secret Manager (6 versões na franquia de referência; 8 com o par VAPID)
 
 A matriz completa por fase está na seção 0.3. Os valores sensíveis são somente:
 
@@ -460,8 +470,10 @@ A matriz completa por fase está na seção 0.3. Os valores sensíveis são some
 5. `RegistrationSchedule__TriggerSecret`
 6. `Seed__AdminSetupCode`: temporário. Depois de configurar a senha do admin, remova a variável do serviço e **destrua a versão** do segredo, voltando a 5.
 7. `MercadoPago__CredentialsJson`: opcional, só em `production`; o JSON tem `accessToken` e `webhookSecret`.
+8. `WebPush__PublicKey`: opcional, só com o par; chave pública VAPID.
+9. `WebPush__PrivateKey`: opcional, só com o par; chave privada VAPID, nunca no Job de migração.
 
-Na fase `bootstrap`, o total é 6 (itens 1–6). Na operação sem Mercado Pago, 5; com Mercado Pago, 6. Valores não sensíveis (`ASPNETCORE_ENVIRONMENT`, `Database__*`, `Seed__AdminPhone`, identificadores do Scheduler) vão como variáveis comuns. Mantenha uma única versão ativa por segredo: ao trocar um valor, destrua a versão anterior. Na rotação do certificado (seção 2), os segredos do certificado anterior passam da cota por alguns centavos por mês enquanto forem necessários.
+Na fase `bootstrap`, o total é 6 (itens 1–6). Na operação sem Mercado Pago, 5; com Mercado Pago, 6. Com o par VAPID (itens 8–9), some +2 a qualquer total: 8 na fase mais cheia. Valores não sensíveis (`ASPNETCORE_ENVIRONMENT`, `Database__*`, `Seed__AdminPhone`, identificadores do Scheduler) vão como variáveis comuns. Mantenha uma única versão ativa por segredo: ao trocar um valor, destrua a versão anterior. Na rotação do certificado (seção 2), os segredos do certificado anterior passam da cota por alguns centavos por mês enquanto forem necessários.
 
 ### Frontend (Vercel)
 
