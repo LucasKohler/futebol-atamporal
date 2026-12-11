@@ -1,6 +1,5 @@
 "use client";
 
-import { useScrollEdges } from "@/components/useScrollEdges";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmedTeams } from "@/components/live/ConfirmedTeams";
@@ -816,7 +815,11 @@ function AdminMatchView({
       </section>
 
       <Card className="flex flex-col gap-3">
-        <div className="grid grid-cols-3 gap-2">
+        {/* Em 320 px o rótulo CONFIRMADOS (82 px no overline padrão) transbordava a
+            primeira coluna igualitária: ela ganha piso de 98 px e, abaixo de sm, os
+            cartões respiram 6 px nas laterais. LIVRES/NA FILA cabem no restante e, com
+            largura de sobra, as três colunas voltam a ficar iguais. */}
+        <div className="grid grid-cols-[minmax(98px,1fr)_repeat(2,minmax(0,1fr))] gap-2 max-sm:[&>*]:px-1.5">
           {/* 04a: só a fila usa o dourado; confirmados e vagas ficam no texto primário. */}
           <StatCard value={<span className="text-fg">{match.confirmedCount}</span>} label="CONFIRMADOS" />
           <StatCard value={<span className="text-fg">{match.spotsRemaining}</span>} label="LIVRES" />
@@ -1093,18 +1096,18 @@ function CreateMatchForm({ groupId, onCreated }: { groupId: string; onCreated: (
 const SHEET_STATUSES = ["Drawn", "InProgress", "AwaitingClose"];
 
 /**
- * Partida admin enxuta: mesma tela do jogador + barra fixa com a etapa da rodada,
+ * Partida admin enxuta: mesma tela do jogador + barra no fluxo com a etapa da rodada,
  * "Gerenciar rodada" (Central) e atalho direto para a súmula quando o jogo está sorteado/em andamento.
+ * A barra não é fixa: ao rolar, ela sai naturalmente da viewport (header global e barra
+ * inferior seguem sendo a moldura fixa da tela).
  */
 function AdminRoundBar({ match, draw }: { match: MatchSummary; draw: Draw | null }) {
   const step = deriveRoundStep({ status: match.status, confirmedCount: match.confirmedCount, draw });
   const sheet = SHEET_STATUSES.includes(match.status);
-  const { scrolled } = useScrollEdges();
   return (
     <nav
       aria-label="Atalhos do admin"
-      // elevation-bar-top só quando o conteúdo rola por baixo da barra (regra 27/11).
-      className={`sticky top-14 z-20 flex flex-wrap items-center justify-between gap-2 rounded-card border border-line-subtle bg-card p-2 transition-shadow duration-base ease-standard ${scrolled ? "shadow-elevation-bar-top" : ""}`}
+      className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-line-subtle bg-card p-2"
     >
       <p className="min-w-0 px-1 text-body">
         <span className="text-label uppercase text-fg-muted">Etapa {step.current} de 4 · </span>
