@@ -214,7 +214,14 @@ Matriz de segredos do **serviço** (máximo sete referências; o par VAPID do We
 O par VAPID (`WebPush__PublicKey`/`WebPush__PrivateKey`) é tudo ou nada: uma
 referência só falha com `WEBPUSH_CONFIG_INCOMPLETE` antes de qualquer comando;
 com o par, o serviço recebe `WebPush__Mode=Live`, e sem ele recebe
-`WebPush__Mode=Disabled` explicitamente. O Job nunca recebe o par.
+`WebPush__Mode=Disabled` explicitamente. O Job nunca recebe o par (a Direct
+deste é contada à parte das sete referências do serviço). Com o par,
+`WEBPUSH_SUBJECT` (variável comum não sensível) é obrigatória e validada —
+`mailto:` operacional sem `.local` ou `https://` válido, sem vírgula nem
+espaço — e mapeada para `WebPush__Subject`; ausente/inválida falha antes de
+qualquer comando (`WEBPUSH_SUBJECT_MISSING`/`WEBPUSH_SUBJECT_INVALID`).
+Ativar o par excede o máximo de seis versões da spec vigente (excedentes
+cobradas) e exige decisão do Lucas e alinhamento antes de produção.
 
 O **Job** recebe apenas `ConnectionStrings__Default` com a referência Direct.
 As variáveis de entrada usam a forma versionada completa

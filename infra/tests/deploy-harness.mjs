@@ -1063,6 +1063,10 @@ test("workflow: par VAPID opcional do Web Push chega ao release e parcial falha 
     /vars\.SECRET_WEBPUSH_PRIVATE\b/.test(String(jobEnv.SECRET_WEBPUSH_PRIVATE ?? "")),
     "env do job deve repassar vars.SECRET_WEBPUSH_PRIVATE (referência versionada, nunca o valor) ao release"
   );
+  assert(
+    /vars\.WEBPUSH_SUBJECT\b/.test(String(jobEnv.WEBPUSH_SUBJECT ?? "")),
+    "env do job deve repassar vars.WEBPUSH_SUBJECT (variável comum não sensível) ao release"
+  );
   const list = steps();
   const matrix = list.find(
     (step) =>
@@ -1072,6 +1076,14 @@ test("workflow: par VAPID opcional do Web Push chega ao release e parcial falha 
   );
   assert(matrix, "o passo de conferência da fase deve validar o par VAPID (ausente ou parcial)");
   assert(/exit\s+1/.test(runOf(matrix)), "a conferência deve falhar o run com configuração parcial do Web Push");
+  assert(
+    runOf(matrix).includes("WEBPUSH_CONFIG_INCOMPLETE"),
+    "a conferência deve diagnosticar o par parcial com o marcador WEBPUSH_CONFIG_INCOMPLETE (o mesmo do script)"
+  );
+  assert(
+    runOf(matrix).includes("WEBPUSH_SUBJECT") && runOf(matrix).includes("WEBPUSH_SUBJECT_MISSING"),
+    "a conferência deve exigir WEBPUSH_SUBJECT quando o par existe, com o marcador WEBPUSH_SUBJECT_MISSING"
+  );
   const matrixIndex = list.indexOf(matrix);
   const releaseIndex = findStepIndex(list, /deploy-api\.sh\s+release/);
   assert(
@@ -1107,6 +1119,16 @@ test("release Web Push: sem o par fica desativado explicitamente e sem segredos 
     JSON.stringify(["ConnectionStrings__Default"]),
     "o Job de migração nunca recebe segredos VAPID"
   );
+  // Subject sozinho, sem o par, não habilita nada: segue Disabled e sem mapping.
+  const subjectOnly = runDeploy(["release"], {
+    env: releaseEnv({ WEBPUSH_SUBJECT: "mailto:alertas@exemplo.com" }),
+    scenario: basicScenario(),
+  });
+  requireZero(subjectOnly, "release só com Subject e sem par VAPID");
+  const subjectDeploy = callsOf(subjectOnly, "run.update")[0];
+  const subjectEnvVars = (subjectDeploy.envVars ?? []).join(",");
+  assert(subjectEnvVars.includes("WebPush__Mode=Disabled"), "Subject sem o par mantém WebPush__Mode=Disabled");
+  assert(!subjectEnvVars.includes("WebPush__Subject="), "Subject sem o par não é mapeado ao serviço");
 });
 
 test("release Web Push: par parcial é erro antes de qualquer comando", () => {
@@ -1125,6 +1147,7 @@ test("release Web Push: par completo entra como segredo versionado e modo Live; 
   const env = releaseEnv({
     SECRET_WEBPUSH_PUBLIC: "projects/deploy-test/secrets/vapid-public/versions/2",
     SECRET_WEBPUSH_PRIVATE: "projects/deploy-test/secrets/vapid-private/versions/1",
+    WEBPUSH_SUBJECT: "mailto:alertas@exemplo.com",
   });
   const result = runDeploy(["release"], { env, scenario: basicScenario() });
   requireZero(result, "release com Web Push configurado");
@@ -1142,6 +1165,10 @@ test("release Web Push: par completo entra como segredo versionado e modo Live; 
   );
   const envVars = (deploy.envVars ?? []).join(",");
   assert(envVars.includes("WebPush__Mode=Live"), `com o par, o serviço deve receber WebPush__Mode=Live; recebido: ${envVars}`);
+  assert(
+    envVars.includes("WebPush__Subject=mailto:alertas@exemplo.com"),
+    `com o par, o serviço deve receber WebPush__Subject a partir de WEBPUSH_SUBJECT; recebido: ${envVars}`
+  );
   assert(!envVars.includes("WebPush__Mode=Disabled"), "com o par, o modo nunca pode ser Disabled");
   const job = callsOf(result, "jobs.deploy")[0];
   assertEqual(
@@ -1165,12 +1192,185 @@ test("release Web Push: par completo entra como segredo versionado e modo Live; 
       },
       "INVALID_SECRET_PROJECT",
     ],
+    [
+      {
+        SECRET_WEBPUSH_PUBLIC: "projects/deploy-test/secrets/vapid-public/versions/2",
+        SECRET_WEBPUSH_PRIVATE: "vapid-private:1",
+      },
+      "INVALID_SECRET_REF",
+    ],
+    [
+      {
+        SECRET_WEBPUSH_PUBLIC: "projects/deploy-test/secrets/vapid-public/versions/2",
+        SECRET_WEBPUSH_PRIVATE: "projects/deploy-test/secrets/vapid-private",
+      },
+      "INVALID_SECRET_REF",
+    ],
   ];
   for (const [overrides, marker] of invalidCases) {
-    const invalid = runDeploy(["release"], { env: releaseEnv(overrides), scenario: basicScenario() });
+    const invalid = runDeploy(["release"], {
+      env: releaseEnv({ WEBPUSH_SUBJECT: "mailto:alertas@exemplo.com", ...overrides }),
+      scenario: basicScenario(),
+    });
     requireNonZero(invalid, "referência VAPID inválida", marker);
     assertEqual(invalid.calls.length, 0, "referência VAPID inválida não pode chamar nenhum comando");
   }
+});
+
+test("release Web Push: Subject ausente ou inválido com o par falha antes de qualquer comando; HTTPS válido configura", () => {
+  const pair = {
+    SECRET_WEBPUSH_PUBLIC: "projects/deploy-test/secrets/vapid-public/versions/2",
+    SECRET_WEBPUSH_PRIVATE: "projects/deploy-test/secrets/vapid-private/versions/1",
+  };
+  const missing = runDeploy(["release"], { env: releaseEnv({ ...pair }), scenario: basicScenario() });
+  requireNonZero(missing, "Web Push com par e sem Subject", "WEBPUSH_SUBJECT_MISSING");
+  assertEqual(missing.calls.length, 0, "Subject ausente não pode chamar gcloud/docker/curl");
+
+  const invalidSubjects = [
+    "mailto:alertas@exemplo.local",
+    "mailto:alertas@local",
+    "mailto:nao-eh-endereco",
+    "http://exemplo.com/contato",
+    "https://contato.exemplo.local/contato",
+    "mailto:a@exemplo.com,mailto:b@exemplo.com",
+    "mailto:alertas @exemplo.com",
+  ];
+  for (const subject of invalidSubjects) {
+    const result = runDeploy(["release"], {
+      env: releaseEnv({ ...pair, WEBPUSH_SUBJECT: subject }),
+      scenario: basicScenario(),
+    });
+    requireNonZero(result, `Subject inválido ${subject}`, "WEBPUSH_SUBJECT_INVALID");
+    assertEqual(result.calls.length, 0, `Subject inválido (${subject}) não pode chamar nenhum comando`);
+  }
+
+  const https = runDeploy(["release"], {
+    env: releaseEnv({ ...pair, WEBPUSH_SUBJECT: "https://exemplo.com/contato-webpush" }),
+    scenario: basicScenario(),
+  });
+  requireZero(https, "Web Push com Subject HTTPS válido");
+  const httpsDeploy = callsOf(https, "run.update")[0];
+  const httpsEnvVars = (httpsDeploy.envVars ?? []).join(",");
+  assert(
+    httpsEnvVars.includes("WebPush__Subject=https://exemplo.com/contato-webpush"),
+    `Subject HTTPS deve ser mapeado a WebPush__Subject; recebido: ${httpsEnvVars}`
+  );
+  assert(httpsEnvVars.includes("WebPush__Mode=Live"), "Subject HTTPS válido mantém o modo Live");
+});
+
+test("release Web Push: máximos bootstrap+VAPID e production+Mercado Pago+VAPID têm sete referências do serviço", () => {
+  const pair = {
+    SECRET_WEBPUSH_PUBLIC: "projects/deploy-test/secrets/vapid-public/versions/2",
+    SECRET_WEBPUSH_PRIVATE: "projects/deploy-test/secrets/vapid-private/versions/1",
+    WEBPUSH_SUBJECT: "mailto:alertas@exemplo.com",
+  };
+  const cases = [
+    {
+      label: "bootstrap com par VAPID (5+2 no serviço)",
+      env: releaseEnv({
+        PHASE: "bootstrap",
+        SECRET_SETUP_CODE: "projects/deploy-test/secrets/admin-setup/versions/4",
+        ...pair,
+      }),
+      expectKeys: [
+        "ConnectionStrings__Default",
+        "DataProtection__CertificateBase64",
+        "DataProtection__CertificatePassword",
+        "RegistrationSchedule__TriggerSecret",
+        "Seed__AdminSetupCode",
+        "WebPush__PrivateKey",
+        "WebPush__PublicKey",
+      ],
+    },
+    {
+      label: "production com Mercado Pago e par VAPID (5+2 no serviço)",
+      env: releaseEnv({
+        PHASE: "production",
+        SECRET_MERCADOPAGO: "projects/deploy-test/secrets/mercadopago/versions/1",
+        ...pair,
+      }),
+      expectKeys: [
+        "ConnectionStrings__Default",
+        "DataProtection__CertificateBase64",
+        "DataProtection__CertificatePassword",
+        "MercadoPago__CredentialsJson",
+        "RegistrationSchedule__TriggerSecret",
+        "WebPush__PrivateKey",
+        "WebPush__PublicKey",
+      ],
+    },
+  ];
+  for (const item of cases) {
+    const result = runDeploy(["release"], { env: item.env, scenario: basicScenario() });
+    requireZero(result, item.label);
+    const deploy = callsOf(result, "run.update")[0];
+    assertEqual(
+      JSON.stringify(Object.keys(deploy.secrets ?? {}).sort()),
+      JSON.stringify([...item.expectKeys].sort()),
+      `${item.label}: exatamente as sete referências do serviço`
+    );
+    const envVars = (deploy.envVars ?? []).join(",");
+    assert(envVars.includes("WebPush__Mode=Live"), `${item.label}: modo Live`);
+    assert(envVars.includes("WebPush__Subject=mailto:alertas@exemplo.com"), `${item.label}: Subject mapeado`);
+    const job = callsOf(result, "jobs.deploy")[0];
+    assertEqual(
+      JSON.stringify(Object.keys(job.secrets ?? {}).sort()),
+      JSON.stringify(["ConnectionStrings__Default"]),
+      `${item.label}: a Direct do Job é contada à parte e é o único segredo do Job`
+    );
+  }
+});
+
+test("workflow: conferência da fase executada isolada reprova par parcial e Subject ausente e aceita par completo", () => {
+  const list = steps();
+  const matrix = list.find((step) => step.id === "secret-matrix");
+  assert(matrix, "passo de conferência secret-matrix ausente no workflow");
+  const script = runOf(matrix);
+  const baseEnv = {
+    PHASE: "production",
+    GCP_PROJECT_ID: "deploy-test",
+    GCP_REGION: "us-east1",
+    CLOUD_SCHEDULER_JOB: "futebol-job",
+    SECRET_SETUP_CODE: "",
+    SECRET_DB_POOLED: "ref",
+    SECRET_DB_DIRECT: "ref",
+    SECRET_PFX: "ref",
+    SECRET_PFX_PASSWORD: "ref",
+    SECRET_SCHEDULER: "ref",
+    SEED_ADMIN_PHONE: "11999999999",
+    SECRET_WEBPUSH_PUBLIC: "",
+    SECRET_WEBPUSH_PRIVATE: "",
+    WEBPUSH_SUBJECT: "",
+  };
+  const runMatrix = (overrides) => {
+    const run = new TestRun();
+    try {
+      run.write("secret-matrix.sh", script);
+      return spawnBash([`${run.dirRel}/secret-matrix.sh`], fakeEnv(run, {}, { ...baseEnv, ...overrides }));
+    } finally {
+      run.cleanup();
+    }
+  };
+  const pairRefs = {
+    SECRET_WEBPUSH_PUBLIC: "projects/deploy-test/secrets/vapid-public/versions/2",
+    SECRET_WEBPUSH_PRIVATE: "projects/deploy-test/secrets/vapid-private/versions/1",
+  };
+  const noPair = runMatrix({});
+  assertEqual(noPair.status, 0, `sem o par, a conferência deve passar (Disabled): ${noPair.stdout} ${noPair.stderr}`);
+  const complete = runMatrix({ ...pairRefs, WEBPUSH_SUBJECT: "mailto:alertas@exemplo.com" });
+  assertEqual(complete.status, 0, `par completo com Subject deve passar na conferência: ${complete.stdout} ${complete.stderr}`);
+  const partial = runMatrix({ SECRET_WEBPUSH_PUBLIC: pairRefs.SECRET_WEBPUSH_PUBLIC });
+  assert(partial.status !== 0, "par parcial deve reprovar na conferência isolada");
+  assert(
+    (partial.stdout + partial.stderr).includes("WEBPUSH_CONFIG_INCOMPLETE"),
+    "a conferência isolada deve emitir WEBPUSH_CONFIG_INCOMPLETE"
+  );
+  const noSubject = runMatrix({ ...pairRefs });
+  assert(noSubject.status !== 0, "par completo sem Subject deve reprovar na conferência isolada");
+  assert(
+    (noSubject.stdout + noSubject.stderr).includes("WEBPUSH_SUBJECT_MISSING"),
+    "a conferência isolada deve emitir WEBPUSH_SUBJECT_MISSING"
+  );
 });
 
 test("release: fase inválida não executa nenhum comando", () => {

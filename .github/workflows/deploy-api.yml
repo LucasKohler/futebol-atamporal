@@ -62,6 +62,9 @@ jobs:
       # sem o par, o deploy mantém o Web Push desativado explicitamente.
       SECRET_WEBPUSH_PUBLIC: ${{ vars.SECRET_WEBPUSH_PUBLIC }}
       SECRET_WEBPUSH_PRIVATE: ${{ vars.SECRET_WEBPUSH_PRIVATE }}
+      # Contato VAPID do remetente: variável comum não sensível, obrigatória
+      # somente quando o par VAPID existe; vira WebPush__Subject no serviço.
+      WEBPUSH_SUBJECT: ${{ vars.WEBPUSH_SUBJECT }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -127,7 +130,14 @@ jobs:
           # configuração parcial e falha aqui, antes do build e de qualquer
           # migração; o script de deploy repete a conferência antes do release.
           if { [ -n "${SECRET_WEBPUSH_PUBLIC:-}" ] && [ -z "${SECRET_WEBPUSH_PRIVATE:-}" ]; } || { [ -z "${SECRET_WEBPUSH_PUBLIC:-}" ] && [ -n "${SECRET_WEBPUSH_PRIVATE:-}" ]; }; then
-            printf '::error::Configuração parcial do Web Push para a fase %s: SECRET_WEBPUSH_PUBLIC e SECRET_WEBPUSH_PRIVATE devem ser definidas juntas ou nenhuma das duas. Nenhuma migração foi executada.\n' "${PHASE}"
+            printf '::error::WEBPUSH_CONFIG_INCOMPLETE: configuração parcial do Web Push para a fase %s: SECRET_WEBPUSH_PUBLIC e SECRET_WEBPUSH_PRIVATE devem ser definidas juntas ou nenhuma das duas. Nenhuma migração foi executada.\n' "${PHASE}"
+            exit 1
+          fi
+          # Com o par completo, o contato VAPID é obrigatório; o formato
+          # (mailto operacional sem .local, ou HTTPS válido) é validado pelo
+          # script de deploy antes de migrar/promover, sem tocar em valores reais.
+          if [ -n "${SECRET_WEBPUSH_PUBLIC:-}" ] && [ -n "${SECRET_WEBPUSH_PRIVATE:-}" ] && [ -z "${WEBPUSH_SUBJECT:-}" ]; then
+            printf '::error::WEBPUSH_SUBJECT_MISSING: WEBPUSH_SUBJECT é obrigatória quando o par VAPID do Web Push está configurado; defina a variável comum com um mailto operacional ou uma URI HTTPS de contato. Nenhuma migração foi executada.\n'
             exit 1
           fi
           if [ "${#missing[@]}" -gt 0 ]; then
