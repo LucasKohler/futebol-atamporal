@@ -48,7 +48,7 @@ public static class RegistrationSchedulePolicy
         var monthly = weekStart.AddDays(IsoDay(s.MonthlyOpenDay) - 1).Add(Parse(s.MonthlyOpenTime));
         var casual = weekStart.AddDays(IsoDay(s.CasualOpenDay) - 1).Add(Parse(s.CasualOpenTime));
         if (monthly >= casual || monthly >= kickoff || casual >= kickoff)
-            throw new DomainException("Os mensalistas abrem antes dos avulsos, e os dois antes do início da partida.", "invalid_registration_windows");
+            throw new DomainException("Os mensalistas abrem antes dos diaristas, e os dois antes do início da partida.", "invalid_registration_windows");
     }
 
     /// <summary>Primeira partida da agenda com início estritamente depois de <paramref name="after"/>.</summary>

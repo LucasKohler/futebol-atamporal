@@ -158,7 +158,7 @@ export function GatewaySettingsCard({ groupId, gateway, onSaved }: { groupId: st
               <input inputMode="decimal" className={inputClass} value={monthly} onChange={(e) => setMonthly(e.target.value)} />
             </label>
             <label className="flex flex-col gap-1 text-label text-fg-secondary">
-              Diária avulsa (R$)
+              Diária do diarista (R$)
               <input
                 inputMode="decimal"
                 aria-describedby="diaria-ajuda"
@@ -373,7 +373,7 @@ export function MatchFeesPanel({ groupId, timeZone }: { groupId: string; timeZon
         </EmptyState>
       ) : rows.length === 0 ? (
         <EmptyState icon="payments" title="Nenhuma cobrança nesta rodada">
-          Nenhum avulso pagante e nenhuma multa. Mensalistas ativos não pagam diária.
+          Nenhum diarista pagante e nenhuma multa. Mensalistas ativos não pagam diária.
         </EmptyState>
       ) : (
         <>

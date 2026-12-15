@@ -221,7 +221,7 @@ export default function ReordenarFilaPage() {
                         <div className="min-w-0">
                           <p className="break-words text-body-strong text-fg">{p.displayName}</p>
                           <p className="text-caption text-fg-muted">
-                            {p.priorityClass === "Monthly" ? "Mensalista" : "Avulso"}
+                            {p.priorityClass === "Monthly" ? "Mensalista" : "Diarista"}
                             {entered ? ` · entrou às ${entered}` : ""}
                           </p>
                         </div>

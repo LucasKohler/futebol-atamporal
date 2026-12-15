@@ -78,13 +78,13 @@ describe("Reordenar fila", () => {
       detail([p("b", "Bruno", "Casual", "2026-12-04T15:08:00Z")], 5, "America/Sao_Paulo"),
     );
     renderPage();
-    expect(await screen.findByText("Avulso · entrou às 12:08")).toBeTruthy();
+    expect(await screen.findByText("Diarista · entrou às 12:08")).toBeTruthy();
   });
 
   it("sem enteredAt mostra só o vínculo", async () => {
     renderPage();
     await screen.findByText("Bruno");
-    expect(screen.getAllByText("Avulso")).toHaveLength(2);
+    expect(screen.getAllByText("Diarista")).toHaveLength(2);
     expect(screen.queryByText(/entrou às/)).toBeNull();
   });
 

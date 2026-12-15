@@ -441,7 +441,7 @@ test.describe('Dia de jogo e súmula', () => {
 
       // Presença: uma avulsa marcada como ausente não recebe diária; a mensalista continua presente.
       await page.getByRole('tab', { name: 'Fim' }).click();
-      await expect(page.getByText(/5 avulsos presentes receberão diária de R\$\s*25,00/)).toBeVisible();
+      await expect(page.getByText(/5 diaristas presentes receberão diária de R\$\s*25,00/)).toBeVisible();
       await page.getByRole('button', { name: 'Ver todos os 6 jogadores' }).click();
       const presenceButton = page.getByRole('button', { name: `${absentPlayer.displayName} presente` });
       await expect(presenceButton).toHaveAttribute('aria-pressed', 'true');
@@ -456,7 +456,7 @@ test.describe('Dia de jogo e súmula', () => {
         'aria-pressed',
         'false',
       );
-      await expect(page.getByText(/4 avulsos presentes receberão diária de R\$\s*25,00/)).toBeVisible();
+      await expect(page.getByText(/4 diaristas presentes receberão diária de R\$\s*25,00/)).toBeVisible();
 
       live = await liveOf(admin, match.id);
       expect(live.players.find((player) => player.playerProfileId === absentPlayer.playerProfileId)?.present).toBe(false);
@@ -475,7 +475,7 @@ test.describe('Dia de jogo e súmula', () => {
         'aria-pressed',
         'false',
       );
-      await expect(page.getByText(/4 avulsos presentes receberão diária de R\$\s*25,00/)).toBeVisible();
+      await expect(page.getByText(/4 diaristas presentes receberão diária de R\$\s*25,00/)).toBeVisible();
 
       // Melhores do dia e conclusão com lançamento das diárias.
       await page.getByLabel('Melhor Jogador da Pelada').selectOption(bestPlayer.playerProfileId);
@@ -485,7 +485,7 @@ test.describe('Dia de jogo e súmula', () => {
       await concludeDay.click();
       const dialog = page.getByRole('alertdialog', { name: 'Concluir a pelada?' });
       await expect(dialog).toBeVisible();
-      await expect(dialog.getByText(/As diárias de 4 avulsos \(R\$\s*25,00\) serão lançadas agora/)).toBeVisible();
+      await expect(dialog.getByText(/As diárias de 4 diaristas \(R\$\s*25,00\) serão lançadas agora/)).toBeVisible();
       await expect(dialog.getByText(/vencimento hoje às 23:59/)).toBeVisible();
       const closeResponsePromise = page.waitForResponse(
         (response) =>

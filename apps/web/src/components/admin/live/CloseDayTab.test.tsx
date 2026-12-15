@@ -53,7 +53,7 @@ afterEach(cleanup);
 describe("Fim e melhores (18b)", () => {
   it("resumo: só avulsos presentes recebem diária; mensalistas não pagam", async () => {
     render(<CloseDayTab day={day()} round={null} busy={false} mutate={vi.fn()} onClose={vi.fn()} />);
-    expect(await screen.findByText(/2 avulsos presentes receberão diária de R\$\s25,00/)).toBeTruthy();
+    expect(await screen.findByText(/2 diaristas presentes receberão diária de R\$\s25,00/)).toBeTruthy();
     expect(screen.getByText(/Mensalistas ativos não pagam diária/)).toBeTruthy();
     expect(screen.getByText("4 presentes · 1 no gol")).toBeTruthy();
   });
@@ -67,10 +67,10 @@ describe("Fim e melhores (18b)", () => {
   it("concluir pede confirmação com quantidade e valor e celebra ao lançar", async () => {
     const onClose = vi.fn(() => Promise.resolve(true));
     render(<CloseDayTab day={day()} round={null} busy={false} mutate={vi.fn()} onClose={onClose} />);
-    await screen.findByText(/2 avulsos presentes/);
+    await screen.findByText(/2 diaristas presentes/);
     fireEvent.click(screen.getByRole("button", { name: "Concluir dia e lançar diárias" }));
     const dialog = screen.getByRole("alertdialog", { name: "Concluir a pelada?" });
-    expect(dialog.textContent).toMatch(/As diárias de 2 avulsos \(R\$\s25,00\) serão lançadas agora/);
+    expect(dialog.textContent).toMatch(/As diárias de 2 diaristas \(R\$\s25,00\) serão lançadas agora/);
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Confirmar e lançar diárias" }));
     });
