@@ -154,7 +154,7 @@ export default function ElencoPage() {
                             ) : (
                               <StatusBadge tone="info">Sem gol</StatusBadge>
                             )}
-                            <StatusBadge tone={p.isMonthlyMember ? "success" : "info"}>{p.isMonthlyMember ? "Mensalista" : "Avulso"}</StatusBadge>
+                            <StatusBadge tone={p.isMonthlyMember ? "success" : "info"}>{p.isMonthlyMember ? "Mensalista" : "Diarista"}</StatusBadge>
                           </div>
                         </div>
                         <Button

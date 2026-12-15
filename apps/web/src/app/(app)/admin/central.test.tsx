@@ -256,7 +256,7 @@ describe("Central do admin", () => {
     expect(within(mensalidades).getByText("0/5")).toBeTruthy();
     expect(within(mensalidades).getByText("R$ 750,00 pendente")).toBeTruthy();
 
-    const diaria = screen.getByText("Diária avulsa").closest("div")!;
+    const diaria = screen.getByText("Diária do diarista").closest("div")!;
     expect(within(diaria).getByText("R$ 25,00")).toBeTruthy();
     // O estado do simulador fica como apoio da diária, não como selo no topo.
     expect(within(diaria).getByText("Modo simulador")).toBeTruthy();
@@ -273,7 +273,7 @@ describe("Central do admin", () => {
     await waitFor(() => expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(4));
     expect(screen.getByText("Elenco ativo").closest("div")!.textContent).toContain("—");
     expect(screen.getByText("Mensalidades do mês").closest("div")!.textContent).toContain("—");
-    expect(screen.getByText("Diária avulsa").closest("div")!.textContent).toContain("—");
+    expect(screen.getByText("Diária do diarista").closest("div")!.textContent).toContain("—");
     expect(screen.queryByText("Modo simulador")).toBeNull();
   });
 

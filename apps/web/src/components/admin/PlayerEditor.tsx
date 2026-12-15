@@ -165,7 +165,7 @@ export function PlayerEditor({
         <Overline>Vínculo de mensalista</Overline>
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge tone={player.isMonthlyMember ? "success" : "info"}>
-            {player.isMonthlyMember ? "Mensalista" : "Avulso"}
+            {player.isMonthlyMember ? "Mensalista" : "Diarista"}
           </StatusBadge>
           {player.isMonthlyMember && membership ? (
             <Button variant="secondary" disabled={busy} onClick={() => setConfirmDeactivate(true)}>

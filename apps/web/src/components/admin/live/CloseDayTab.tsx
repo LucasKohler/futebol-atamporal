@@ -239,7 +239,7 @@ export function CloseDayTab({
                 <p className="text-body-strong text-fg">Lançamento de diárias ao concluir</p>
                 <p className="mt-1 text-caption text-fg-secondary">
                   {summary.casual !== null
-                    ? `${summary.casual} ${summary.casual === 1 ? "avulso presente receberá" : "avulsos presentes receberão"} diária de ${feeText} (vencimento hoje às 23:59).`
+                    ? `${summary.casual} ${summary.casual === 1 ? "diarista presente receberá" : "diaristas presentes receberão"} diária de ${feeText} (vencimento hoje às 23:59).`
                     : `Cada presente que não é mensalista ativo recebe a diária de ${feeText} (vencimento hoje às 23:59).`}{" "}
                   Mensalistas ativos não pagam diária.
                 </p>
@@ -270,8 +270,8 @@ export function CloseDayTab({
 
       <ConfirmDialog open={confirm} title="Concluir a pelada?" confirmLabel="Confirmar e lançar diárias" busy={busy} onConfirm={conclude} onCancel={() => setConfirm(false)}>
         {summary.casual !== null
-          ? `As diárias de ${summary.casual} ${summary.casual === 1 ? "avulso" : "avulsos"} (${feeText}) serão lançadas agora com vencimento hoje às 23:59.`
-          : `As diárias dos avulsos presentes (${feeText}) serão lançadas agora com vencimento hoje às 23:59.`}{" "}
+          ? `As diárias de ${summary.casual} ${summary.casual === 1 ? "diarista" : "diaristas"} (${feeText}) serão lançadas agora com vencimento hoje às 23:59.`
+          : `As diárias dos diaristas presentes (${feeText}) serão lançadas agora com vencimento hoje às 23:59.`}{" "}
         Depois disso, qualquer correção de presença exige motivo.
       </ConfirmDialog>
     </section>

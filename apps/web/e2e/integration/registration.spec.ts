@@ -236,8 +236,8 @@ async function fillSchedule(
 ) {
   await page.getByLabel('Mensalistas abrem: dia da semana', { exact: true }).selectOption(String(options.monthlyDay));
   await page.getByLabel('Mensalistas abrem: horário', { exact: true }).fill(options.monthlyTime);
-  await page.getByLabel('Avulsos abrem: dia da semana', { exact: true }).selectOption(String(options.casualDay));
-  await page.getByLabel('Avulsos abrem: horário', { exact: true }).fill(options.casualTime);
+  await page.getByLabel('Diaristas abrem: dia da semana', { exact: true }).selectOption(String(options.casualDay));
+  await page.getByLabel('Diaristas abrem: horário', { exact: true }).fill(options.casualTime);
   await page.getByLabel('Partida: dia da semana', { exact: true }).selectOption(String(options.matchDay));
   await page.getByLabel('Partida: horário', { exact: true }).fill(options.matchTime);
 }
@@ -341,7 +341,7 @@ test.describe('Abertura da lista', () => {
       await expect(page.getByRole('button', { name: 'Abertura automática' })).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByLabel('Mensalistas abrem: dia da semana', { exact: true })).toHaveValue('2');
       await expect(page.getByLabel('Mensalistas abrem: horário', { exact: true })).toHaveValue('12:00');
-      await expect(page.getByLabel('Avulsos abrem: dia da semana', { exact: true })).toHaveValue('3');
+      await expect(page.getByLabel('Diaristas abrem: dia da semana', { exact: true })).toHaveValue('3');
       await expect(page.getByLabel('Partida: dia da semana', { exact: true })).toHaveValue('4');
       await upcomingAfterReload;
       await expect(page.getByText(expectedOpening, { exact: true })).toBeVisible();
@@ -389,7 +389,7 @@ test.describe('Abertura da lista', () => {
       expect(response.status()).toBe(400);
       expect((await response.json() as { code?: string }).code).toBe('invalid_registration_windows');
       await expect(page.locator('p[role="alert"]')).toHaveText(
-        'Os mensalistas abrem antes dos avulsos, e os dois antes do início da partida.',
+        'Os mensalistas abrem antes dos diaristas, e os dois antes do início da partida.',
       );
 
       const after = await getJson<Schedule>(admin, `/api/groups/${group.id}/registration-schedule`);
@@ -431,7 +431,7 @@ test.describe('Abertura da lista', () => {
       expect(response.status()).toBe(400);
       expect((await response.json() as { code?: string }).code).toBe('invalid_registration_windows');
       await expect(page.locator('p[role="alert"]')).toHaveText(
-        'Os mensalistas abrem antes dos avulsos, e os dois antes do início da partida.',
+        'Os mensalistas abrem antes dos diaristas, e os dois antes do início da partida.',
       );
 
       const after = await getJson<Schedule>(admin, `/api/groups/${group.id}/registration-schedule`);
@@ -460,7 +460,7 @@ test.describe('Abertura da lista', () => {
 
       const dialog = page.getByRole('alertdialog');
       await expect(dialog.getByRole('heading', { name: 'Abrir a lista agora?' })).toBeVisible();
-      await expect(dialog.getByText(/Mensalistas e avulsos conseguem entrar a partir de agora/)).toBeVisible();
+      await expect(dialog.getByText(/Mensalistas e diaristas conseguem entrar a partir de agora/)).toBeVisible();
 
       const responsePromise = page.waitForResponse(
         (response) => response.url().includes(`/api/matches/${created.id}/open-now`) && response.request().method() === 'POST',

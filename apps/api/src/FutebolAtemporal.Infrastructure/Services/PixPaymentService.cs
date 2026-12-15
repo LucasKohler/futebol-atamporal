@@ -256,7 +256,7 @@ public sealed class PixPaymentService : IPixPaymentService
                 var isActiveMonthly = await _db.MonthlyMemberships.AsNoTracking().AnyAsync(
                     m => m.GroupId == match.GroupId && m.PlayerProfileId == targetProfileId && m.Status == MonthlyMembershipStatus.Active, ct);
                 if (isActiveMonthly)
-                    throw new ConflictException("Mensalistas ativos não pagam diária avulsa.");
+                    throw new ConflictException("Mensalistas ativos não pagam diária.");
 
                 var hasReg = await _db.MatchRegistrations.AsNoTracking().AnyAsync(
                     r => r.MatchId == matchId && r.PlayerProfileId == targetProfileId

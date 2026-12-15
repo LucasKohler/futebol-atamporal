@@ -231,7 +231,7 @@ describe("Partida do admin", () => {
     expect(rows[0].textContent).toContain("Linha 6 · Mensalista");
     expect(rows[1].textContent).toContain("2.");
     expect(rows[1].textContent).toContain("Bruno G");
-    expect(rows[1].textContent).toContain("Avulso");
+    expect(rows[1].textContent).toContain("Diarista");
     expect(rows[2].textContent).toContain("3.");
 
     const waitlist = screen.getByRole("region", { name: "Fila de espera (2)" });
