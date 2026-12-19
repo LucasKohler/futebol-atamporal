@@ -1,0 +1,3 @@
+# Lido pelo eng-fluxo, sempre da branch base.
+checagens:
+  - ci-required
