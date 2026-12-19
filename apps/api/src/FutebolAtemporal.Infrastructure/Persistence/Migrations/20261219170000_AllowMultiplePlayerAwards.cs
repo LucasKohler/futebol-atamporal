@@ -6,7 +6,8 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
 {
     /// <summary>
     /// awards: permite mais de um vencedor por tipo de prêmio na mesma partida, trocando o índice
-    /// único (MatchId, Type) por (MatchId, Type, PlayerProfileId). Nenhum dado existente é alterado.
+    /// único (MatchId, Type) por (MatchId, Type, PlayerProfileId), e adiciona CreatedAt aos prêmios
+    /// para ordenação determinística; prêmios existentes recebem um timestamp neutro.
     /// </summary>
     public partial class AllowMultiplePlayerAwards : Migration
     {
@@ -22,6 +23,13 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                 table: "PlayerAwards",
                 columns: new[] { "MatchId", "Type", "PlayerProfileId" },
                 unique: true);
+
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "CreatedAt",
+                table: "PlayerAwards",
+                type: "TEXT",
+                nullable: false,
+                defaultValue: new DateTimeOffset(2026, 12, 19, 17, 0, 0, TimeSpan.Zero));
         }
 
         /// <inheritdoc />
@@ -31,11 +39,17 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                 name: "IX_PlayerAwards_MatchId_Type_PlayerProfileId",
                 table: "PlayerAwards");
 
+            // Rollback seguro: não recria unicidade em (MatchId, Type), pois já podem existir
+            // múltiplos premiados na mesma categoria; o índice não único evita falha e descarte de dados.
             migrationBuilder.CreateIndex(
                 name: "IX_PlayerAwards_MatchId_Type",
                 table: "PlayerAwards",
                 columns: new[] { "MatchId", "Type" },
-                unique: true);
+                unique: false);
+
+            migrationBuilder.DropColumn(
+                name: "CreatedAt",
+                table: "PlayerAwards");
         }
     }
 }

@@ -86,7 +86,7 @@ public sealed record RoundSheet
         {
             _bestPlayerId = value;
             if (value is null) _bestPlayerIds = [];
-            else if (_bestPlayerIds.Count == 0) _bestPlayerIds = [value.Value];
+            else if (_bestPlayerIds.Count == 0 || _bestPlayerIds[0] != value.Value) _bestPlayerIds = [value.Value];
         }
     }
 
@@ -97,7 +97,7 @@ public sealed record RoundSheet
         {
             _bestGoalkeeperId = value;
             if (value is null) _bestGoalkeeperIds = [];
-            else if (_bestGoalkeeperIds.Count == 0) _bestGoalkeeperIds = [value.Value];
+            else if (_bestGoalkeeperIds.Count == 0 || _bestGoalkeeperIds[0] != value.Value) _bestGoalkeeperIds = [value.Value];
         }
     }
 

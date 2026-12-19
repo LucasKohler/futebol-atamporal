@@ -573,8 +573,12 @@ public sealed class RoundResultService : IRoundResultService
         if (revisions.Count == 0)
         {
             if (result is null) return null;
-            var award = await _db.PlayerAwards.AsNoTracking()
-                .FirstOrDefaultAsync(a => a.MatchId == matchId && a.Type == AwardType.ManOfTheMatch, ct);
+            // SQLite não traduz ORDER BY em DateTimeOffset; os prêmios de uma partida são poucos,
+            // então ordena em memória para manter a ordem determinística nos dois providers.
+            var legacyAwards = await _db.PlayerAwards.AsNoTracking()
+                .Where(a => a.MatchId == matchId && a.Type == AwardType.ManOfTheMatch)
+                .ToListAsync(ct);
+            var award = legacyAwards.OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).FirstOrDefault();
             var legacyNames = award is null ? new Dictionary<Guid, string>()
                 : await AccessHelper.DisplayNamesForProfilesAsync(_db, [award.PlayerProfileId], ct);
             var legacyBestName = award is null ? null : legacyNames.GetValueOrDefault(award.PlayerProfileId, "Jogador");
@@ -1181,33 +1185,41 @@ public sealed class RoundResultService : IRoundResultService
             return;
         }
 
+        // CreatedAt crescente preserva a ordem de selected (BestPlayerProfileIds[0] e etc.)
+        // para o endpoint legado GET /result retornar sempre o primeiro premiado da súmula.
+        var baseTime = DateTimeOffset.UtcNow;
         // Com um só vencedor reaproveita a linha existente, evitando remover e recriar sem necessidade.
         if (selected.Count == 1)
         {
-            var keep = current.FirstOrDefault();
-            foreach (var extra in current.Skip(1))
+            var keep = current.FirstOrDefault(a => a.PlayerProfileId == selected[0]) ?? current.FirstOrDefault();
+            foreach (var extra in current.Where(a => !ReferenceEquals(a, keep)))
                 _db.PlayerAwards.Remove(extra);
             if (keep is null)
                 _db.PlayerAwards.Add(new PlayerAward
                 {
                     Id = Guid.NewGuid(), MatchId = matchId, Type = type,
-                    PlayerProfileId = selected[0], AwardedByUserId = userId
+                    PlayerProfileId = selected[0], AwardedByUserId = userId,
+                    CreatedAt = baseTime
                 });
             else
             {
                 keep.PlayerProfileId = selected[0];
                 keep.AwardedByUserId = userId;
+                keep.CreatedAt = baseTime;
             }
             return;
         }
 
         var remaining = current.ToList();
-        foreach (var playerId in selected)
+        for (var index = 0; index < selected.Count; index++)
         {
+            var playerId = selected[index];
+            var createdAt = baseTime.AddMilliseconds(index);
             var matchRow = remaining.FirstOrDefault(a => a.PlayerProfileId == playerId);
             if (matchRow is not null)
             {
                 matchRow.AwardedByUserId = userId;
+                matchRow.CreatedAt = createdAt;
                 remaining.Remove(matchRow);
             }
             else
@@ -1215,7 +1227,8 @@ public sealed class RoundResultService : IRoundResultService
                 _db.PlayerAwards.Add(new PlayerAward
                 {
                     Id = Guid.NewGuid(), MatchId = matchId, Type = type,
-                    PlayerProfileId = playerId, AwardedByUserId = userId
+                    PlayerProfileId = playerId, AwardedByUserId = userId,
+                    CreatedAt = createdAt
                 });
             }
         }

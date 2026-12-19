@@ -292,6 +292,55 @@ public class RoundSheetTests
     }
 
     [Fact]
+    public void With_scalar_award_replaces_list_unless_it_matches_first_and_json_list_before_scalar_keeps_full_list()
+    {
+        var sheet = new RoundSheet(
+            Lineup(), [new(1, Red, Black, 0, 0)], [], null, null, null,
+            BestPlayerIds: [P(3), P(5)], BestGoalkeeperIds: [P(1), P(4)]);
+
+        var changed = sheet with { BestPlayerId = P(5), BestGoalkeeperId = P(4) };
+        Assert.Equal([P(5)], changed.BestPlayerIds);
+        Assert.Equal(P(5), changed.BestPlayerId);
+        Assert.Equal([P(4)], changed.BestGoalkeeperIds);
+        Assert.Equal(P(4), changed.BestGoalkeeperId);
+
+        var sameFirst = sheet with { BestPlayerId = P(3), BestGoalkeeperId = P(1) };
+        Assert.Equal([P(3), P(5)], sameFirst.BestPlayerIds);
+        Assert.Equal([P(1), P(4)], sameFirst.BestGoalkeeperIds);
+
+        var cleared = sheet with { BestPlayerId = null, BestGoalkeeperId = null };
+        Assert.Empty(cleared.BestPlayerIds);
+        Assert.Empty(cleared.BestGoalkeeperIds);
+        Assert.Null(cleared.BestPlayerId);
+        Assert.Null(cleared.BestGoalkeeperId);
+
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        options.Converters.Add(new JsonStringEnumConverter());
+        var participants = Lineup().Select(p => new
+        {
+            playerProfileId = p.PlayerProfileId,
+            teamId = p.TeamId,
+            present = p.Present,
+            playedGoalkeeper = p.PlayedGoalkeeper
+        }).ToList();
+        var json = JsonSerializer.Serialize(new
+        {
+            participants,
+            games = new[] { new { order = 1, homeTeamId = Red, awayTeamId = Black, homeScore = 0, awayScore = 0 } },
+            goals = Array.Empty<object>(),
+            bestPlayerIds = new[] { P(3), P(5) },
+            bestGoalkeeperIds = new[] { P(1), P(4) },
+            bestPlayerId = P(3),
+            bestGoalkeeperId = P(1)
+        });
+        var parsed = JsonSerializer.Deserialize<RoundSheet>(json, options)!;
+        Assert.Equal([P(3), P(5)], parsed.BestPlayerIds);
+        Assert.Equal(P(3), parsed.BestPlayerId);
+        Assert.Equal([P(1), P(4)], parsed.BestGoalkeeperIds);
+        Assert.Equal(P(1), parsed.BestGoalkeeperId);
+    }
+
+    [Fact]
     public void Suggest_next_matchup_applies_winner_stays_rule_for_three_and_two_teams()
     {
         var empty = new RoundSheet(Lineup(), [], [], null, null, null, RulesVersion: 2);

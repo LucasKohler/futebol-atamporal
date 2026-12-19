@@ -900,6 +900,9 @@ namespace FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations
                     b.Property<Guid>("AwardedByUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("MatchId")
                         .HasColumnType("uuid");
 

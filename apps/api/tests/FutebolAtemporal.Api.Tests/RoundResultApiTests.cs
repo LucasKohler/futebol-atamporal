@@ -350,6 +350,41 @@ public class RoundResultApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task Legacy_result_returns_first_selected_award_winner_in_round_order()
+    {
+        var r = await RoundAsync("63", new DateTimeOffset(2026, 11, 23, 12, 0, 0, TimeSpan.Zero));
+        var (red, black) = (r.Teams[0], r.Teams[1]);
+        var first = black.Line[0];
+        var second = red.Line[0];
+
+        var close = await r.Admin.PostAsJsonAsync($"/api/matches/{r.MatchId}/result/round",
+            Sheet(r, bestPlayers: [first, second], bestKeepers: [black.Keeper, red.Keeper]));
+        Assert.Equal(HttpStatusCode.OK, close.StatusCode);
+        var closeRound = await Json(close);
+        Assert.Equal(first, closeRound.GetProperty("bestPlayerProfileId").GetGuid());
+        Assert.Equal([first, second], closeRound.GetProperty("bestPlayerProfileIds").EnumerateArray().Select(x => x.GetGuid()).ToArray());
+
+        var round = await Json(await r.Player.GetAsync($"/api/matches/{r.MatchId}/result/round"));
+        Assert.Equal(first, round.GetProperty("bestPlayerProfileId").GetGuid());
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var awards = (await db.PlayerAwards.AsNoTracking()
+                    .Where(a => a.MatchId == r.MatchId && a.Type == AwardType.ManOfTheMatch)
+                    .ToListAsync())
+                .OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).ToList();
+            Assert.Equal([first, second], awards.Select(a => a.PlayerProfileId).ToArray());
+            Assert.True(awards[0].CreatedAt < awards[1].CreatedAt);
+        }
+
+        var legacy = await r.Player.GetAsync($"/api/matches/{r.MatchId}/result");
+        Assert.Equal(HttpStatusCode.OK, legacy.StatusCode);
+        var result = await Json(legacy);
+        Assert.Equal(first, result.GetProperty("manOfTheMatchPlayerProfileId").GetGuid());
+    }
+
+    [Fact]
     public async Task Legacy_scalar_awards_map_to_lists_and_explicit_empty_lists_clear_awards()
     {
         var r = await RoundAsync("57", new DateTimeOffset(2026, 11, 21, 12, 0, 0, TimeSpan.Zero));
