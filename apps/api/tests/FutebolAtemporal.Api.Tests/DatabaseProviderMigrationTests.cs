@@ -1,6 +1,8 @@
+using System.Reflection;
 using FutebolAtemporal.Infrastructure;
 using FutebolAtemporal.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -32,8 +34,9 @@ public class DatabaseProviderMigrationTests
         Assert.Equal(!useSqlite, db.Database.IsNpgsql());
         var migrations = db.Database.GetMigrations().ToArray();
         Assert.EndsWith(expectedBaseline, migrations[0], StringComparison.Ordinal);
-        Assert.EndsWith("20261219150000_ParametrizedTeamColors", migrations[^1], StringComparison.Ordinal);
+        Assert.EndsWith("20261219170000_AllowMultiplePlayerAwards", migrations[^1], StringComparison.Ordinal);
         Assert.Contains(migrations, id => id.EndsWith("20261219150000_ParametrizedTeamColors", StringComparison.Ordinal));
+        Assert.Contains(migrations, id => id.EndsWith("20261219170000_AllowMultiplePlayerAwards", StringComparison.Ordinal));
         Assert.Contains(migrations, id => id.EndsWith("20261207100000_RegistrationScheduleSyncState", StringComparison.Ordinal));
         var queue = Array.FindIndex(migrations, id => id.EndsWith("_MatchRegistrationWindows", StringComparison.Ordinal));
         var pwa = Array.FindIndex(migrations, id => id.EndsWith(useSqlite ? "_UserSessions" : "_PwaNotificationsAndUserSessions", StringComparison.Ordinal));
@@ -41,5 +44,18 @@ public class DatabaseProviderMigrationTests
         Assert.True(useSqlite ? pwa < queue : queue < pwa);
         Assert.DoesNotContain(migrations, id => id.EndsWith(otherBaseline, StringComparison.Ordinal));
         Assert.False(db.Database.HasPendingModelChanges());
+    }
+
+    [Theory]
+    [InlineData(typeof(FutebolAtemporal.Infrastructure.Persistence.Migrations.AllowMultiplePlayerAwards))]
+    [InlineData(typeof(FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations.AllowMultiplePlayerAwards))]
+    public void Allow_multiple_player_awards_is_forward_only(Type migrationType)
+    {
+        var migration = (Migration)Activator.CreateInstance(migrationType)!;
+        var down = migrationType.GetMethod("Down", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+        var error = Assert.Throws<TargetInvocationException>(() => down.Invoke(migration, [new MigrationBuilder("Microsoft.EntityFrameworkCore.Sqlite")]));
+        var unsupported = Assert.IsType<NotSupportedException>(error.InnerException);
+        Assert.Contains("forward-only", unsupported.Message, StringComparison.Ordinal);
     }
 }

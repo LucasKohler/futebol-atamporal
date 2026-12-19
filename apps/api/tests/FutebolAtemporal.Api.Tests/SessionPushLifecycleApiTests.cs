@@ -356,8 +356,14 @@ public class SessionPushLifecycleApiTests : IClassFixture<WebApplicationFactory<
             }
 
             // Down e Up de novo funcionam (SQLite reconstrói a tabela ao remover a coluna).
+            // Volta manualmente a base ao estado imediatamente anterior à migração forward-only,
+            // para não chamar o Down proibido de AllowMultiplePlayerAwards.
             await using (var db = new AppDbContext(options))
             {
+                await db.Database.ExecuteSqlRawAsync("""DROP INDEX "IX_PlayerAwards_MatchId_Type_PlayerProfileId";""");
+                await db.Database.ExecuteSqlRawAsync("""CREATE UNIQUE INDEX "IX_PlayerAwards_MatchId_Type" ON "PlayerAwards" ("MatchId", "Type");""");
+                await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "PlayerAwards" DROP COLUMN "CreatedAt";""");
+                await db.Database.ExecuteSqlRawAsync("""DELETE FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261219170000_AllowMultiplePlayerAwards';""");
                 await db.GetService<IMigrator>().MigrateAsync(previous);
                 await db.Database.MigrateAsync();
                 Assert.Empty(await db.UserSessions.ToListAsync());
