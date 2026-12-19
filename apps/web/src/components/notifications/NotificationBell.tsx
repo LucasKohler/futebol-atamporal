@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { focusRing } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
-import { api } from "@/lib/api";
+import { api, apiReadKeys, peekCachedRead, type MyNotifications } from "@/lib/api";
 import { BELL_POLL_MS, NOTIFICATIONS_CHANGED_EVENT } from "@/lib/notifications";
 import { registerServiceWorker, syncPushOnStart } from "@/lib/push";
 import { bellLabel } from "@/lib/shell";
@@ -16,7 +16,7 @@ import { useSession } from "@/lib/useSession";
  * Na primeira carga com sessão, renova a inscrição de push do aparelho (nunca pede permissão).
  */
 export function NotificationBell({ groupId }: { groupId: string }) {
-  const [unread, setUnread] = useState(0);
+  const [unread, setUnread] = useState(() => peekCachedRead<MyNotifications>(apiReadKeys.notifications(groupId, { limit: 1 }))?.unreadCount ?? 0);
   const synced = useRef(false);
   const { user } = useSession(false);
   const sessionUserId = user?.id ?? null;
@@ -24,6 +24,8 @@ export function NotificationBell({ groupId }: { groupId: string }) {
   const load = useCallback(async () => {
     const expectedUserId = sessionUserId; // capturado antes de qualquer espera
     try {
+      // No cold load, a 1ª leitura limit=1 devolve o snapshot hidratado pelo bootstrap (sem GET);
+      // os ciclos seguintes de polling/foco/evento sempre vão à rede.
       const d = await api.myNotifications(groupId, { limit: 1 });
       setUnread(d.unreadCount);
       if (!synced.current && expectedUserId) {

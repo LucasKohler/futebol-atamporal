@@ -1,3 +1,7 @@
 # Lido pelo eng-fluxo, sempre da branch base.
 checagens:
   - ci-required
+provas:
+  apps/web/: npx vitest run {arquivos}
+  apps/web/e2e/: nenhuma
+  apps/api/: node ../../.agents/provar-api.mjs {arquivos}

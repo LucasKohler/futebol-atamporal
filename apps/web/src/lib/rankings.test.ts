@@ -112,22 +112,35 @@ describe("prizeRanking (Craques / Melhor Goleiro do mês)", () => {
 });
 
 describe("colorShares (Cores em <mês>)", () => {
-  it("percentual de aproveitamento e vitórias por cor, na ordem Laranja, Preto, Verde", () => {
+  it("percentual de aproveitamento e vitórias por cor, na ordem Vermelho, Verde, Laranja, Preto", () => {
     const colors = [
       { color: "Verde", roundsWon: 0, wins: 10, draws: 2, losses: 10, goalsFor: 0, goalsAgainst: 0 },
       { color: "Laranja", roundsWon: 2, wins: 14, draws: 1, losses: 8, goalsFor: 0, goalsAgainst: 0 },
       { color: "Preto", roundsWon: 1, wins: 12, draws: 0, losses: 10, goalsFor: 0, goalsAgainst: 0 },
+      { color: "Vermelho", roundsWon: 3, wins: 8, draws: 1, losses: 1, goalsFor: 0, goalsAgainst: 0 },
     ] as SeasonStats["colors"];
     expect(colorShares(colors)).toEqual([
+      { color: "Vermelho", percent: 80, wins: 8, label: "80% · 8 vitórias" },
+      { color: "Verde", percent: 45, wins: 10, label: "45% · 10 vitórias" },
       { color: "Laranja", percent: 61, wins: 14, label: "61% · 14 vitórias" },
       { color: "Preto", percent: 55, wins: 12, label: "55% · 12 vitórias" },
-      { color: "Verde", percent: 45, wins: 10, label: "45% · 10 vitórias" },
     ]);
   });
 
-  it("cor sem jogos fica com 0% e o nome legado Vermelho conta como Laranja", () => {
+  it("Vermelho e Laranja não se fundem mais no frontend", () => {
+    const colors = [
+      { color: "Vermelho", roundsWon: 0, wins: 1, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0 },
+      { color: "Laranja", roundsWon: 0, wins: 3, draws: 0, losses: 1, goalsFor: 0, goalsAgainst: 0 },
+    ] as SeasonStats["colors"];
+    expect(colorShares(colors)).toEqual([
+      { color: "Vermelho", percent: 100, wins: 1, label: "100% · 1 vitória" },
+      { color: "Laranja", percent: 75, wins: 3, label: "75% · 3 vitórias" },
+    ]);
+  });
+
+  it("cor sem jogos fica com 0% e lista vazia devolve vazio", () => {
     const colors = [{ color: "Vermelho", roundsWon: 0, wins: 1, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0 }] as SeasonStats["colors"];
-    expect(colorShares(colors)[0]).toMatchObject({ color: "Laranja", percent: 100, label: "100% · 1 vitória" });
+    expect(colorShares(colors)[0]).toMatchObject({ color: "Vermelho", percent: 100, label: "100% · 1 vitória" });
     expect(colorShares([])).toEqual([]);
   });
 });
