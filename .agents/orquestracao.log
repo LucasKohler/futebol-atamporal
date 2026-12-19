@@ -255,3 +255,5 @@
 2026-12-19 | 1.1+1.2 Correção R1 API cores e migrations | aceita | ok (dotnet 10 test, 480/480) | - | 1 | pi ctx_34d3d1444132 | agy
 
 2026-12-19 | revisão api 1.1+1.2 R2: 1 achado, 0 corrigidos, 1 baixa aberta | revisão | ok (dotnet 10 test, 480/480) | - | 2 | codex ctx_ba239b3ea56f | agy
+2026-12-19 | 2.1 Correção R2 RowMenu viewport baixa | aceita | ok (lint, typecheck, 875 Vitest) | - | 1 | pi ctx_dae9a5aafd78 | agy
+2026-12-19 | 2.3 Correção R2 PlayerSelect Tab e flip | aceita | ok (lint, typecheck, 884 Vitest) | - | 1 | pi ctx_59a56152bc69 | agy
