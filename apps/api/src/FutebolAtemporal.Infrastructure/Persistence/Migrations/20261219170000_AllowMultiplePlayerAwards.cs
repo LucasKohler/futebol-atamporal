@@ -36,7 +36,7 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             throw new NotSupportedException(
-                "Migração forward-only: não reverte o índice de múltiplos premiados nem remove CreatedAt para preservar dados. Use rollback de aplicação via git revert.");
+                "Migração forward-only: não reverte o índice de múltiplos premiados nem remove CreatedAt para preservar dados. Para reverter a versão da API após gravar múltiplos premiados, consolide antes cada categoria para no máximo 1 vencedor.");
         }
     }
 }
