@@ -373,6 +373,43 @@ describe("LivePlayer.photoUrl e contrato HTTP admin", () => {
     expect(JSON.parse(String(init?.body))).toEqual(body);
   });
 
+  it("updateDrawRoster omite color do payload JSON mesmo com propriedade extra", async () => {
+    const body = {
+      teams: [
+        {
+          teamId: "t1",
+          name: "Time A",
+          color: "Verde",
+          members: [{ playerProfileId: "p3", role: "Goalkeeper" }, { playerProfileId: "p4", role: "Line" }],
+        },
+        {
+          teamId: "t2",
+          name: "Time B",
+          color: "Preto",
+          members: [{ playerProfileId: "p5", role: "Goalkeeper" }, { playerProfileId: "p6", role: "Line" }],
+        },
+        {
+          teamId: "t3",
+          name: "Time C",
+          color: "Laranja",
+          members: [{ playerProfileId: "p7", role: "Goalkeeper" }, { playerProfileId: "p8", role: "Line" }],
+        },
+      ],
+    } as unknown as UpdateDrawRosterRequest;
+    fetchSpy.mockResolvedValueOnce(jsonResponse({ id: "d1" }));
+    await api.updateDrawRoster("m1", "d1", body);
+    const [input, init] = fetchSpy.mock.calls[0];
+    expect(new URL(String(input), "http://localhost").pathname).toBe("/api/matches/m1/draws/d1/roster");
+    expect(init?.method).toBe("PUT");
+    const payload = JSON.parse(String(init?.body)) as { teams: Record<string, unknown>[] };
+    expect(payload.teams).toEqual([
+      { teamId: "t1", name: "Time A", members: [{ playerProfileId: "p3", role: "Goalkeeper" }, { playerProfileId: "p4", role: "Line" }] },
+      { teamId: "t2", name: "Time B", members: [{ playerProfileId: "p5", role: "Goalkeeper" }, { playerProfileId: "p6", role: "Line" }] },
+      { teamId: "t3", name: "Time C", members: [{ playerProfileId: "p7", role: "Goalkeeper" }, { playerProfileId: "p8", role: "Line" }] },
+    ]);
+    for (const team of payload.teams) expect(team).not.toHaveProperty("color");
+  });
+
   it("updateDrawColors faz PUT /api/matches/{id}/draws/{drawId}/colors", async () => {
     const assignment = { teamId: "t1", teamName: "Time A", sortOrder: 1, color: "Laranja" } satisfies DrawColorAssignmentInput;
     const body = { teams: [assignment] } satisfies UpdateDrawColorsRequest;

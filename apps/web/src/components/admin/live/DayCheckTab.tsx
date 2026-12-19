@@ -293,6 +293,7 @@ export function DayCheckTab({
             className="flex flex-col gap-3"
             onSubmit={async (e) => {
               e.preventDefault();
+              if (!round) return;
               const ok = await onCorrect(buildCorrectionSheet(day, edits, round, reason));
               if (ok) {
                 setEdits({});
@@ -303,6 +304,11 @@ export function DayCheckTab({
             <p className="text-body text-fg-secondary">
               {pending === 0 ? "Nenhuma alteração pendente." : `${pending} partida(s) com alteração pendente.`} Revisão vigente: {round?.revision ?? "—"}.
             </p>
+            {!round ? (
+              <p role="alert" className="rounded-card border border-warning/40 bg-warning-bg p-4 text-body text-warning">
+                Súmula da rodada indisponível. Recarregue a página antes de salvar a correção.
+              </p>
+            ) : null}
             <label className="flex flex-col gap-1 text-label text-fg-secondary">
               Motivo da correção (obrigatório)
               <input
@@ -315,7 +321,7 @@ export function DayCheckTab({
                 placeholder="Ex.: gol da partida #3 lançado para o autor errado"
               />
             </label>
-            <Button type="submit" variant="secondary" className="self-start" disabled={busy || pending === 0 || reason.trim().length < 5}>
+            <Button type="submit" variant="secondary" className="self-start" disabled={busy || !round || pending === 0 || reason.trim().length < 5}>
               Salvar correção (nova revisão)
             </Button>
           </form>

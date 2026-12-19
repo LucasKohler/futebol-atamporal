@@ -391,7 +391,7 @@ export type ManualDrawTeamInput = {
 
 export type CreateManualDrawRequest = { teams: [ManualDrawTeamInput, ManualDrawTeamInput, ManualDrawTeamInput] };
 
-export type UpdateDrawRosterTeamInput = Omit<ManualDrawTeamInput, "color">;
+export type UpdateDrawRosterTeamInput = Omit<ManualDrawTeamInput, "color"> & { color?: never };
 
 export type UpdateDrawRosterRequest = {
   teams: [UpdateDrawRosterTeamInput, UpdateDrawRosterTeamInput, UpdateDrawRosterTeamInput];
@@ -1482,7 +1482,8 @@ export const api = {
     return send<Draw>("POST", `/api/matches/${matchId}/draw/manual`, body);
   },
   updateDrawRoster(matchId: string, drawId: string, body: UpdateDrawRosterRequest) {
-    return send<Draw>("PUT", `/api/matches/${matchId}/draws/${drawId}/roster`, body);
+    const teams = body.teams.map((t) => ({ teamId: t.teamId, name: t.name, members: t.members }));
+    return send<Draw>("PUT", `/api/matches/${matchId}/draws/${drawId}/roster`, { teams });
   },
   updateDrawColors(matchId: string, drawId: string, body: UpdateDrawColorsRequest) {
     return send<Draw>("PUT", `/api/matches/${matchId}/draws/${drawId}/colors`, body);
