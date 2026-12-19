@@ -239,6 +239,16 @@ public class ThreeColorDrawTests
     }
 
     [Fact]
+    public void Group_settings_invalid_active_colors_fall_back_to_light_trio()
+    {
+        Assert.Equal(["Vermelho", "Verde", "Laranja"], new GroupSettings { ActiveTeamColors = ["Preto", "Preto", "Azul"] }.GetActiveTeamColors());
+        Assert.Equal(["Vermelho", "Verde", "Laranja"], new GroupSettings { ActiveTeamColors = ["Preto", "Preto", "Laranja"] }.GetActiveTeamColors());
+        Assert.Equal(["Vermelho", "Verde", "Laranja"], new GroupSettings { ActiveTeamColors = ["Preto", "Verde"] }.GetActiveTeamColors());
+        Assert.Equal(["Vermelho", "Verde", "Laranja"], new GroupSettings { ActiveTeamColors = ["Preto", "Verde", "Azul"] }.GetActiveTeamColors());
+        Assert.Equal(["Vermelho", "Verde", "Laranja"], new GroupSettings { ActiveTeamColors = ["Preto", "Verde", "Laranja", "Vermelho"] }.GetActiveTeamColors());
+    }
+
+    [Fact]
     public void Group_settings_roundtrip_preserves_active_colors()
     {
         var settings = new GroupSettings { ActiveTeamColors = ["Preto", "Verde", "Laranja"] };
@@ -251,10 +261,12 @@ public class ThreeColorDrawTests
 
     [Theory]
     [InlineData("Vermelho", null, "Laranja")]
-    [InlineData("Vermelho", "", "Laranja")]
+    [InlineData("Vermelho", "", null)]
+    [InlineData("Vermelho", "   ", null)]
     [InlineData("Preto", null, "Preto")]
     [InlineData("Time 1", null, null)]
     [InlineData("Time 1", "Vermelho", "Vermelho")]
+    [InlineData("Time 1", " Preto ", "Preto")]
     [InlineData("Time 2", "Preto", "Preto")]
     [InlineData("Time 3", "Verde", "Verde")]
     [InlineData("Time 3", "Laranja", "Laranja")]

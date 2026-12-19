@@ -95,9 +95,11 @@ public class TeamColorMigrationTests
                 .Where(t => historicalIds.Contains(t.Id))
                 .ToDictionaryAsync(t => t.Id);
             Assert.Equal(historical.Length, stored.Count);
-            foreach (var (id, name, _) in historical)
+            foreach (var (id, name, order) in historical)
             {
                 Assert.Equal(name, stored[id].Name);
+                Assert.Equal(order, stored[id].SortOrder);
+                Assert.Equal(drawId, stored[id].TeamDrawId);
                 Assert.Null(stored[id].Color);
             }
 

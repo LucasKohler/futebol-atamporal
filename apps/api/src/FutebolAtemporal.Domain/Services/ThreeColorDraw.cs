@@ -79,11 +79,14 @@ public static class ThreeColorDraw
         return teamName is not null && Colors.Contains(teamName) ? teamName : null;
     }
 
-    /// <summary>Cor de um time salvo: usa a cor literal do catálogo quando presente; senão, a regra histórica pelo nome.</summary>
+    /// <summary>Cor de um time salvo: usa a cor literal do catálogo quando presente; só sem cor (null) usa a regra histórica pelo nome.</summary>
     public static string? ColorOf(MatchTeam team)
     {
-        if (!string.IsNullOrWhiteSpace(team.Color))
-            return AvailableColors.Contains(team.Color) ? team.Color : null;
+        if (team.Color is not null)
+        {
+            var color = team.Color.Trim();
+            return AvailableColors.Contains(color) ? color : null;
+        }
         return ColorOf(team.Name);
     }
 

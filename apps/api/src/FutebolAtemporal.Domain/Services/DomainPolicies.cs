@@ -23,7 +23,19 @@ public sealed class GroupSettings
     public List<string>? ActiveTeamColors { get; set; }
 
     public IReadOnlyList<string> GetActiveTeamColors()
-        => ActiveTeamColors is { Count: > 0 } ? ActiveTeamColors : ThreeColorDraw.DefaultActiveColors;
+    {
+        if (ActiveTeamColors is null)
+            return ThreeColorDraw.DefaultActiveColors;
+        try
+        {
+            ThreeColorDraw.ValidateActiveColors(ActiveTeamColors);
+            return ActiveTeamColors;
+        }
+        catch (DomainException)
+        {
+            return ThreeColorDraw.DefaultActiveColors;
+        }
+    }
 
     /// <summary>cancellation-fine: multa por saída depois do horário-limite do dia do jogo (inativa por padrão).</summary>
     public CancellationFineSettings CancellationFine { get; set; } = new();
