@@ -37,8 +37,7 @@ const config: Config = {
         team: {
           orange: v("team-orange"),
           "orange-text": v("team-orange-text"),
-          red: v("team-red"),
-          "red-text": v("team-red-text"),
+          black: v("team-black"),
           green: v("team-green"),
           "green-text": v("team-green-text"),
         },

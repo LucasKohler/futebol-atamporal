@@ -398,13 +398,13 @@ test.describe('Rankings e histórico: partida concluída', () => {
 
       const draw = await createConfirmedDraw(admin, match.id, 'integracao-rankings-historico');
       const orange = draw.teams.find((team) => colorLabel(team) === 'Laranja');
-      const black = draw.teams.find((team) => colorLabel(team) === 'Vermelho');
+      const black = draw.teams.find((team) => colorLabel(team) === 'Preto');
       expect(orange, 'time Laranja no sorteio').toBeTruthy();
-      expect(black, 'time Vermelho no sorteio').toBeTruthy();
+      expect(black, 'time Preto no sorteio').toBeTruthy();
       const orangeLine = orange!.members.filter((member) => member.role === 'Line');
       const blackLine = black!.members.filter((member) => member.role === 'Line');
       expect(orangeLine.length, 'dois jogadores de linha no Laranja').toBeGreaterThanOrEqual(2);
-      expect(blackLine.length, 'dois jogadores de linha no Vermelho').toBeGreaterThanOrEqual(2);
+      expect(blackLine.length, 'dois jogadores de linha no Preto').toBeGreaterThanOrEqual(2);
       const scorerA = orangeLine[0];
       const scorerB = orangeLine[1];
       const scorerC = blackLine[0];
@@ -412,7 +412,7 @@ test.describe('Rankings e histórico: partida concluída', () => {
       const bestKeeper = orange!.members.find((member) => member.role === 'Goalkeeper');
       expect(bestKeeper, 'goleiro do Laranja').toBeTruthy();
 
-      // Laranja 5 x 1 Vermelho: A e B marcam 2 cada, C marca 1 e o segundo do Vermelho faz um gol contra.
+      // Laranja 5 x 1 Preto: A e B marcam 2 cada, C marca 1 e o segundo do Preto faz um gol contra.
       let live = await startLiveGame(admin, match.id, orange!.id, black!.id, 0);
       expect(live.games, 'um confronto ao vivo').toHaveLength(1);
       const gameId = live.games[0].id;

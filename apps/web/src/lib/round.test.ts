@@ -11,7 +11,7 @@ import {
   type RosterPlayer,
 } from "./round";
 
-// Dados fictícios: R = Laranja, B = Vermelho, G = Verde.
+// Dados fictícios: R = Vermelho, B = Preto, G = Verde.
 const roster: RosterPlayer[] = [
   { playerProfileId: "r1", displayName: "Ana", teamId: "R", isGoalkeeper: true },
   { playerProfileId: "r2", displayName: "Beto", teamId: "R", isGoalkeeper: false },
@@ -85,7 +85,7 @@ describe("buildPayload and awardCandidates", () => {
 
 describe("gameLabel", () => {
   it("formats by color", () => {
-    const names: Record<string, string> = { R: "Laranja", B: "Vermelho" };
-    expect(gameLabel(game("R", "B", 2, 1), (id) => names[id])).toBe("Laranja 2 x 1 Vermelho");
+    const names: Record<string, string> = { R: "Vermelho", B: "Preto" };
+    expect(gameLabel(game("R", "B", 2, 1), (id) => names[id])).toBe("Vermelho 2 x 1 Preto");
   });
 });

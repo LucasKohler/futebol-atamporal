@@ -99,7 +99,7 @@ type DrawTeamSeed = { id: string; color: string; sortOrder: number; indexes: num
 
 const DRAW_TEAMS: DrawTeamSeed[] = [
   { id: "t-orange", color: "Laranja", sortOrder: 1, indexes: [0, 10, 5, 8, 12] },
-  { id: "t-black", color: "Vermelho", sortOrder: 2, indexes: [6, 3, 7, 11, 13] },
+  { id: "t-black", color: "Preto", sortOrder: 2, indexes: [6, 3, 7, 11, 13] },
   { id: "t-green", color: "Verde", sortOrder: 3, indexes: [2, 1, 4, 9, 14] },
 ];
 
@@ -214,7 +214,7 @@ function notificationItems(now: number): AppNotification[] {
       groupId: GROUP,
       category: "DrawPublished",
       title: "Times do sorteio publicados",
-      body: "Laranja, Vermelho e Verde estão definidos. Veja o seu time.",
+      body: "Laranja, Preto e Verde estão definidos. Veja o seu time.",
       actionUrl: "/partida",
       matchId: MATCH,
       createdAt: new Date(now - 2 * 24 * 60 * 60_000).toISOString(),
@@ -847,7 +847,7 @@ export function buildSeason(rankingPosition = 3): SeasonStats {
     ),
     colors: [
       { color: "Laranja", roundsWon: 2, wins: 4, draws: 1, losses: 1, goalsFor: 9, goalsAgainst: 5 },
-      { color: "Vermelho", roundsWon: 1, wins: 3, draws: 1, losses: 2, goalsFor: 7, goalsAgainst: 6 },
+      { color: "Preto", roundsWon: 1, wins: 3, draws: 1, losses: 2, goalsFor: 7, goalsAgainst: 6 },
       { color: "Verde", roundsWon: 0, wins: 1, draws: 0, losses: 4, goalsFor: 4, goalsAgainst: 9 },
     ],
     players: [
@@ -860,7 +860,7 @@ export function buildSeason(rankingPosition = 3): SeasonStats {
     ],
     rounds: [
       { matchId: "old-1", title: "Pelada de Quinta", localDate: "2026-12-03", isLegacy: false, winnerColors: ["Laranja"], games: [] },
-      { matchId: "old-2", title: "Pelada de Quinta", localDate: "2026-11-26", isLegacy: false, winnerColors: ["Vermelho"], games: [] },
+      { matchId: "old-2", title: "Pelada de Quinta", localDate: "2026-11-26", isLegacy: false, winnerColors: ["Preto"], games: [] },
       { matchId: "old-3", title: "Pelada de Quinta", localDate: "2026-11-19", isLegacy: false, winnerColors: ["Laranja"], games: [] },
     ],
   };

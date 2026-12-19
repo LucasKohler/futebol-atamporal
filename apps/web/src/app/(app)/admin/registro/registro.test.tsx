@@ -51,7 +51,7 @@ const LIVE_DAY = {
   version: 1,
   teams: [
     { id: "V", name: "Verde", color: "Verde" },
-    { id: "P", name: "Vermelho", color: "Vermelho" },
+    { id: "P", name: "Preto", color: "Preto" },
     { id: "L", name: "Laranja", color: "Laranja" },
   ],
   games: [

@@ -71,7 +71,7 @@ public class RoundResultApiTests : IClassFixture<WebApplicationFactory<Program>>
         return new Round(admin, player!, groupId, matchId, teams, names);
     }
 
-    /// <summary>Laranja 2x1 Vermelho · Vermelho 0x0 Verde · Verde 1x0 Laranja (gol contra de um laranja).</summary>
+    /// <summary>Laranja 2x1 Preto · Preto 0x0 Verde · Verde 1x0 Laranja (gol contra de um laranja).</summary>
     private static object Sheet(Round r, Guid? bestPlayer = null, Guid? bestKeeper = null, string? reason = null, Guid? scorerOverride = null)
     {
         var (red, black, green) = (r.Teams[0], r.Teams[1], r.Teams[2]);

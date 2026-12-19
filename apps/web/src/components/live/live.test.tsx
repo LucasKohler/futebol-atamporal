@@ -12,7 +12,7 @@ const day: LiveDay = {
   version: 3,
   teams: [
     { id: "t1", name: "Time Laranja", color: "Laranja" },
-    { id: "t2", name: "Time Vermelho", color: "Vermelho" },
+    { id: "t2", name: "Time Preto", color: "Preto" },
     { id: "t3", name: "Time Verde", color: "Verde" },
   ],
   games: [],
@@ -67,8 +67,8 @@ const draw: Draw = {
     },
     {
       id: "t2",
-      name: "Time Vermelho",
-      color: "Vermelho",
+      name: "Time Preto",
+      color: "Preto",
       sortOrder: 2,
       lineCount: 1,
       lineSum: 7,
@@ -98,7 +98,7 @@ describe("Pelada ao vivo (04s)", () => {
     expect(cells.map((cell) => cell.textContent)).toEqual(["2", "1", "0", "1", "2", "3"]);
     expect(cells[5].querySelector(".text-fg-brand")).toBeTruthy();
 
-    const other = screen.getByRole("rowheader", { name: /Vermelho/ }).closest("tr") as HTMLElement;
+    const other = screen.getByRole("rowheader", { name: /Preto/ }).closest("tr") as HTMLElement;
     expect(within(other).queryByRole("img", { name: "Líder do dia" })).toBeNull();
     expect(within(other).getAllByRole("cell")[5].querySelector(".text-fg-brand")).toBeNull();
   });
@@ -113,7 +113,7 @@ describe("Pelada ao vivo (04s)", () => {
     expect(orangePlayers[0].textContent).toContain("Muralha");
     expect(orangePlayers[0].textContent).toContain("· gol");
 
-    const black = screen.getByRole("heading", { name: "Vermelho" }).closest("[data-tone]") as HTMLElement;
+    const black = screen.getByRole("heading", { name: "Preto" }).closest("[data-tone]") as HTMLElement;
     expect(black.textContent).toContain("Gol em rodízio");
   });
 });

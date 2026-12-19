@@ -140,7 +140,7 @@ public class LiveMatchApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(2, live.GetProperty("version").GetInt32());
         Assert.Single(live.GetProperty("games")[0].GetProperty("goals").EnumerateArray());
 
-        // Gol contra do Laranja empata 1x1 para o Vermelho
+        // Gol contra do Laranja empata 1x1 para o Preto
         var goal2Id = Guid.NewGuid();
         var g2Res = await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/live/games/{game1Id}/goals", new
         {
@@ -180,7 +180,7 @@ public class LiveMatchApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.BadRequest, badSave.StatusCode);
         Assert.Equal("invalid_game", (await Json(badSave)).GetProperty("code").GetString());
 
-        // Encerrar Partida #1 com vitória do Vermelho nos pênaltis e 2 defesas do goleiro do Vermelho
+        // Encerrar Partida #1 com vitória do Preto nos pênaltis e 2 defesas do goleiro do Preto
         var finish1 = await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/live/games/{game1Id}/finish", new
         {
             penaltyWinnerTeamId = black.Id,
@@ -192,11 +192,11 @@ public class LiveMatchApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(4, live.GetProperty("version").GetInt32());
         Assert.True(live.GetProperty("games")[0].GetProperty("decidedByPenalties").GetBoolean());
         Assert.Equal(black.Id, live.GetProperty("games")[0].GetProperty("winnerTeamId").GetGuid());
-        // Sugestão automática: Vermelho (vencedor) x Verde (3ª cor)
+        // Sugestão automática: Preto (vencedor) x Verde (3ª cor)
         Assert.Equal(black.Id, live.GetProperty("suggestedNext").GetProperty("homeTeamId").GetGuid());
         Assert.Equal(green.Id, live.GetProperty("suggestedNext").GetProperty("awayTeamId").GetGuid());
 
-        // Partida #2: Vermelho 1 x 0 Verde (vitória no tempo normal)
+        // Partida #2: Preto 1 x 0 Verde (vitória no tempo normal)
         var start2 = await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/live/games", new
         {
             homeTeamId = black.Id, awayTeamId = green.Id, expectedVersion = 4

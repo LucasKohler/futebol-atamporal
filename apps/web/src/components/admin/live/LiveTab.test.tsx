@@ -11,7 +11,7 @@ import { LiveTab, type Mutate } from "./LiveTab";
 
 const teams = [
   { id: "V", name: "Verde", color: "Verde" },
-  { id: "P", name: "Vermelho", color: "Vermelho" },
+  { id: "P", name: "Preto", color: "Preto" },
   { id: "L", name: "Laranja", color: "Laranja" },
 ];
 const player = (id: string, name: string, teamId: string, gk = false) => ({
@@ -166,7 +166,7 @@ describe("Súmula ao vivo (16b)", () => {
     });
     setup(mutate);
     fireEvent.click(screen.getByRole("button", { name: "+ Gol contra (Verde)" }));
-    expect(screen.getByText(/o gol conta para Vermelho/)).toBeTruthy();
+    expect(screen.getByText(/o gol conta para Preto/)).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Gol contra de João (Verde)" }));
     });

@@ -1,7 +1,7 @@
 import type { DrawTeam } from "@/lib/api";
 import { teamStyle } from "@/lib/teams";
 
-/** Ponto da cor do time + nome escrito (a cor nunca é a única pista). Vermelho ganha contorno claro. */
+/** Ponto da cor do time + nome escrito (a cor nunca é a única pista). Preto ganha contorno claro. */
 export function TeamDot({ team, size = 10, showLabel = true, className }: { team: Pick<DrawTeam, "color" | "name">; size?: number; showLabel?: boolean; className?: string }) {
   const s = teamStyle(team);
   return (

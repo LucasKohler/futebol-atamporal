@@ -104,14 +104,14 @@ export function prizeRanking(players: SeasonStats["players"], metric: PrizeMetri
 
 export type ColorShare = { color: string; percent: number; wins: number; label: string };
 
-const COLOR_ORDER = ["Laranja", "Vermelho", "Verde"] as const;
+const COLOR_ORDER = ["Laranja", "Preto", "Verde"] as const;
 
 function normalizedColor(color: string): string {
-  // Antes de 19/12/2026 o time vermelho se chamava Preto.
-  return color === "Preto" ? "Vermelho" : color;
+  // Antes de 12/2026 o time laranja se chamava Vermelho.
+  return color === "Vermelho" ? "Laranja" : color;
 }
 
-/** Aproveitamento (vitórias / jogos) por cor, na ordem fixa Laranja, Vermelho, Verde. */
+/** Aproveitamento (vitórias / jogos) por cor, na ordem fixa Laranja, Preto, Verde. */
 export function colorShares(colors: SeasonStats["colors"]): ColorShare[] {
   const merged = new Map<string, SeasonStats["colors"][number]>();
   for (const color of colors) {

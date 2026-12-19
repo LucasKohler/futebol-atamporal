@@ -27,7 +27,7 @@ Telas usam **só tokens semânticos** (classes Tailwind em `tailwind.config.ts`)
 | Ação principal | `--action-primary` (+ `-pressed`) | `bg-action` | `#FFC20E` (`#F0A800`) |
 | Perigo | `--action-danger` | `bg-action-danger` | `#DC2626` |
 | Status | `--success/warning/danger/info-text` + `-bg` | `text-success bg-success-bg` etc. | verde, âmbar, vermelho, cinza sobre fundo tingido |
-| Times | `--team-orange`, `--team-red`, `--team-green` (+ `-text`) | `bg-team-orange` etc. | `#FF6A13`, `#DC2626`, `#22C55E` |
+| Times | `--team-orange`, `--team-black`, `--team-green` (+ `-text`) | `bg-team-orange` etc. | `#FF6A13`, `#0A0A0A` (contorno claro), `#22C55E` |
 | Pódio | `--podium-gold/silver/bronze` | `text-podium-gold` etc. | `#FFC20E`, `#C9CDD2`, `#F08C1A` |
 | Véu | `--scrim` | `bg-scrim` | preto a 64% |
 
@@ -68,7 +68,7 @@ Material Symbols Outlined como SVG inline: `<Icon name="..." />` (`src/component
 ## 6. Regras de ouro
 
 - **Diária só após o jogo**: nenhuma tela mostra pagamento de diária antes de "Concluir dia".
-- **3 cores fixas de time**: Laranja, Vermelho, Verde — cor de time é dado, nunca status. Não existe time Preto.
+- **3 cores fixas de time**: Laranja, Preto, Verde — cor de time é dado, nunca status. Não existe time Vermelho.
 - **Um único CTA dourado por tela**; ações destrutivas atrás de menu ou confirmação.
 - **Súmula de beira de campo**: alvos de 56 px, gol lançado tocando no jogador, Desfazer sempre visível, nada passa de 300 ms.
 - **Sem cortes de texto**: rótulos e nomes quebram linha (sem `truncate`).

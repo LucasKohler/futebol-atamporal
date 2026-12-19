@@ -19,7 +19,7 @@ A tela SHALL mostrar "ETAPA 2 DE 4 · SORTEIO", o total de confirmados, o card "
 
 #### Scenario: Revelação em cascata
 - **WHEN** o sorteio retorna
-- **THEN** Laranja, Vermelho e Verde entram com 0, 40 e 80 ms de atraso, terminando em até 280 ms
+- **THEN** Laranja, Preto e Verde entram com 0, 40 e 80 ms de atraso, terminando em até 280 ms
 
 ### Requirement: Súmula ao vivo
 A súmula SHALL mostrar as abas "Ao vivo", "Checagem (n)" e "Fim", o time que está fora, o placar dos dois times em Barlow 47 px com o último autor, um botão por jogador com alvo de 56 px ("TOQUE EM QUEM MARCOU"), "+ Gol contra" por time, "Desfazer · <autor>" sempre visível e o primário "Finalizar Partida #n e preparar #n+1".

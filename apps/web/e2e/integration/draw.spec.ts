@@ -56,7 +56,7 @@ type Draw = {
 type PlayerHandle = Awaited<ReturnType<typeof playerClient>>;
 
 const drawSeed = 'integracao-sorteio-3cores';
-const expectedColors = ['Laranja', 'Vermelho', 'Verde'];
+const expectedColors = ['Laranja', 'Preto', 'Verde'];
 
 async function requireOk(response: { ok(): boolean; status(): number; text(): Promise<string> }, action: string) {
   if (!response.ok()) throw new Error(`${action}: HTTP ${response.status()} ${await response.text()}`);
@@ -176,7 +176,7 @@ async function expectBoard(page: Page, draw: Draw) {
 }
 
 test.describe('Sorteio de três cores', () => {
-  test('INT-DRAW-01 / TEAM-COLORS-01 sorteio pela web mantém Laranja, Vermelho e Verde e persiste após recarga', async ({ page }) => {
+  test('INT-DRAW-01 / TEAM-COLORS-01 sorteio pela web mantém Laranja, Preto e Verde e persiste após recarga', async ({ page }) => {
     test.setTimeout(90_000);
     const admin = await adminClient();
     const players: PlayerHandle[] = [];

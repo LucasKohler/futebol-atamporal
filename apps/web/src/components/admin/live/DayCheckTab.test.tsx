@@ -28,14 +28,14 @@ import { DayCheckTab } from "./DayCheckTab";
 
 const TEAMS: LiveDay["teams"] = [
   { id: "team-orange", name: "Laranja", color: "Laranja" },
-  { id: "team-red", name: "Vermelho", color: "Vermelho" },
+  { id: "team-black", name: "Preto", color: "Preto" },
   { id: "team-green", name: "Verde", color: "Verde" },
 ];
 
 const PLAYERS: LiveDay["players"] = [
   { playerProfileId: "p-orange-1", displayName: "Gui", teamId: "team-orange", present: true, playedGoalkeeper: false, goals: 2, ownGoals: 0, gamesWon: 1, gamesWonOnPenalties: 0, penaltySaves: 0, teamGoalsConceded: null, soleGoalkeeperForTeam: false },
   { playerProfileId: "p-orange-2", displayName: "Leo", teamId: "team-orange", present: true, playedGoalkeeper: false, goals: 1, ownGoals: 0, gamesWon: 1, gamesWonOnPenalties: 0, penaltySaves: 0, teamGoalsConceded: null, soleGoalkeeperForTeam: false },
-  { playerProfileId: "p-black-1", displayName: "Téo", teamId: "team-red", present: true, playedGoalkeeper: false, goals: 1, ownGoals: 0, gamesWon: 0, gamesWonOnPenalties: 0, penaltySaves: 0, teamGoalsConceded: null, soleGoalkeeperForTeam: false },
+  { playerProfileId: "p-black-1", displayName: "Téo", teamId: "team-black", present: true, playedGoalkeeper: false, goals: 1, ownGoals: 0, gamesWon: 0, gamesWonOnPenalties: 0, penaltySaves: 0, teamGoalsConceded: null, soleGoalkeeperForTeam: false },
   { playerProfileId: "p-green-1", displayName: "Fábio", teamId: "team-green", present: true, playedGoalkeeper: true, goals: 1, ownGoals: 0, gamesWon: 1, gamesWonOnPenalties: 1, penaltySaves: 0, teamGoalsConceded: 1, soleGoalkeeperForTeam: true },
   { playerProfileId: "p-green-2", displayName: "Henrique", teamId: "team-green", present: true, playedGoalkeeper: false, goals: 1, ownGoals: 0, gamesWon: 0, gamesWonOnPenalties: 0, penaltySaves: 0, teamGoalsConceded: null, soleGoalkeeperForTeam: false },
 ];
@@ -45,14 +45,14 @@ const GAME_1: LiveGame = {
   order: 1,
   status: "Finished",
   homeTeamId: "team-orange",
-  awayTeamId: "team-red",
+  awayTeamId: "team-black",
   homeScore: 2,
   awayScore: 1,
   decidedByPenalties: false,
   goals: [
     { id: "g1", playerProfileId: "p-orange-1", displayName: "Gui", ownGoal: false, teamCreditedId: "team-orange" },
     { id: "g2", playerProfileId: "p-orange-2", displayName: "Leo", ownGoal: false, teamCreditedId: "team-orange" },
-    { id: "g3", playerProfileId: "p-black-1", displayName: "Téo", ownGoal: false, teamCreditedId: "team-red" },
+    { id: "g3", playerProfileId: "p-black-1", displayName: "Téo", ownGoal: false, teamCreditedId: "team-black" },
   ],
   penaltyWinnerTeamId: null,
   winnerTeamId: "team-orange",
@@ -82,13 +82,13 @@ const GAME_3: LiveGame = {
   order: 3,
   status: "InProgress",
   homeTeamId: "team-green",
-  awayTeamId: "team-red",
+  awayTeamId: "team-black",
   homeScore: 1,
   awayScore: 1,
   decidedByPenalties: false,
   goals: [
     { id: "g6", playerProfileId: "p-green-2", displayName: "Henrique", ownGoal: false, teamCreditedId: "team-green" },
-    { id: "g7", playerProfileId: "p-black-1", displayName: "Téo", ownGoal: false, teamCreditedId: "team-red" },
+    { id: "g7", playerProfileId: "p-black-1", displayName: "Téo", ownGoal: false, teamCreditedId: "team-black" },
   ],
   penaltyWinnerTeamId: null,
   winnerTeamId: null,
@@ -98,7 +98,7 @@ const GAME_3: LiveGame = {
 const STANDINGS: LiveDay["standings"] = [
   { teamId: "team-orange", played: 2, wins: 1, winsRegular: 1, winsPenalties: 0, losses: 1, goalsFor: 3, goalsAgainst: 2, isDayLeader: true },
   { teamId: "team-green", played: 1, wins: 1, winsRegular: 0, winsPenalties: 1, losses: 0, goalsFor: 1, goalsAgainst: 1, isDayLeader: false },
-  { teamId: "team-red", played: 1, wins: 0, winsRegular: 0, winsPenalties: 0, losses: 1, goalsFor: 1, goalsAgainst: 2, isDayLeader: false },
+  { teamId: "team-black", played: 1, wins: 0, winsRegular: 0, winsPenalties: 0, losses: 1, goalsFor: 1, goalsAgainst: 2, isDayLeader: false },
 ];
 
 function makeDay(overrides: Partial<LiveDay> = {}): LiveDay {
@@ -116,21 +116,21 @@ function makeDay(overrides: Partial<LiveDay> = {}): LiveDay {
   };
 }
 
-/** Depois de corrigir o gol 2 da #1 para o Vermelho: Laranja 1 × 2 Vermelho. */
+/** Depois de corrigir o gol 2 da #1 para o Preto: Laranja 1 × 2 Preto. */
 const DAY_AFTER_EDIT = makeDay({
   games: [
     {
       ...GAME_1,
       homeScore: 1,
       awayScore: 2,
-      winnerTeamId: "team-red",
-      goals: [GAME_1.goals[0], { ...GAME_1.goals[1], playerProfileId: "p-black-1", displayName: "Téo", teamCreditedId: "team-red" }, GAME_1.goals[2]],
+      winnerTeamId: "team-black",
+      goals: [GAME_1.goals[0], { ...GAME_1.goals[1], playerProfileId: "p-black-1", displayName: "Téo", teamCreditedId: "team-black" }, GAME_1.goals[2]],
     },
     GAME_2,
     GAME_3,
   ],
   standings: [
-    { teamId: "team-red", played: 1, wins: 1, winsRegular: 1, winsPenalties: 0, losses: 0, goalsFor: 2, goalsAgainst: 1, isDayLeader: true },
+    { teamId: "team-black", played: 1, wins: 1, winsRegular: 1, winsPenalties: 0, losses: 0, goalsFor: 2, goalsAgainst: 1, isDayLeader: true },
     { teamId: "team-green", played: 1, wins: 1, winsRegular: 0, winsPenalties: 1, losses: 0, goalsFor: 1, goalsAgainst: 1, isDayLeader: false },
     { teamId: "team-orange", played: 2, wins: 0, winsRegular: 0, winsPenalties: 0, losses: 2, goalsFor: 2, goalsAgainst: 3, isDayLeader: false },
   ],
@@ -141,7 +141,7 @@ const COMPLETED_DAY = makeDay({
   games: [GAME_1],
   standings: [
     { teamId: "team-orange", played: 1, wins: 1, winsRegular: 1, winsPenalties: 0, losses: 0, goalsFor: 2, goalsAgainst: 1, isDayLeader: true },
-    { teamId: "team-red", played: 1, wins: 0, winsRegular: 0, winsPenalties: 0, losses: 1, goalsFor: 1, goalsAgainst: 2, isDayLeader: false },
+    { teamId: "team-black", played: 1, wins: 0, winsRegular: 0, winsPenalties: 0, losses: 1, goalsFor: 1, goalsAgainst: 2, isDayLeader: false },
     { teamId: "team-green", played: 0, wins: 0, winsRegular: 0, winsPenalties: 0, losses: 0, goalsFor: 0, goalsAgainst: 0, isDayLeader: false },
   ],
 });
@@ -193,7 +193,7 @@ describe("Checagem do dia", () => {
     expect(document.querySelectorAll("[data-team-dot]")).toHaveLength(3);
     expect(rowCells(/^Laranja/)).toEqual(["2", "1", "0", "1", "1", "3"]);
     expect(rowCells(/^Verde/)).toEqual(["1", "1", "1", "0", "0", "1"]);
-    expect(rowCells(/^Vermelho/)).toEqual(["1", "0", "0", "1", "-1", "1"]);
+    expect(rowCells(/^Preto/)).toEqual(["1", "0", "0", "1", "-1", "1"]);
   });
 
   it("lista as partidas com placar, vencedor, gols e pênaltis, com um único primário", () => {
@@ -202,7 +202,7 @@ describe("Checagem do dia", () => {
 
     const game1 = screen.getByRole("article", { name: "Partida #1" });
     expect(within(game1).getByText("PARTIDA #1")).toBeTruthy();
-    expect(within(game1).getByText("Laranja 2 × 1 Vermelho")).toBeTruthy();
+    expect(within(game1).getByText("Laranja 2 × 1 Preto")).toBeTruthy();
     expect(within(game1).getByText("Vencedor: Laranja")).toBeTruthy();
     expect(within(game1).getByText("Gols: Gui, Leo, Téo")).toBeTruthy();
     expect(within(game1).getByRole("button", { name: /Editar partida 1/ })).toBeTruthy();
@@ -213,7 +213,7 @@ describe("Checagem do dia", () => {
     expect(within(game2).getByText("Gols: Gui, Fábio")).toBeTruthy();
 
     const game3 = screen.getByRole("article", { name: "Partida #3" });
-    expect(within(game3).getByText("Verde 1 × 1 Vermelho")).toBeTruthy();
+    expect(within(game3).getByText("Verde 1 × 1 Preto")).toBeTruthy();
     expect(within(game3).getByText("Em andamento")).toBeTruthy();
     expect(within(game3).getByText("Gols: Henrique, Téo")).toBeTruthy();
     expect(within(game3).queryByRole("button", { name: /Editar partida 3/ })).toBeNull();
@@ -240,7 +240,7 @@ describe("Checagem do dia", () => {
     await waitFor(() => expect(apiMock.startLiveGame).toHaveBeenCalledTimes(1));
     expect(apiMock.startLiveGame).toHaveBeenCalledWith("match-1", {
       homeTeamId: "team-orange",
-      awayTeamId: "team-red",
+      awayTeamId: "team-black",
       insertAt: 3,
       goals: [],
       penaltyWinnerTeamId: "team-orange",
@@ -260,13 +260,13 @@ describe("Checagem do dia", () => {
     expect(screen.getByText("Editar Partida #1")).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Autor do gol 2"), { target: { value: "p-black-1" } });
-    expect(screen.getByText("Placar: Laranja 1 × 2 Vermelho")).toBeTruthy();
+    expect(screen.getByText("Placar: Laranja 1 × 2 Preto")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Salvar partida" }));
 
     await waitFor(() => expect(apiMock.updateLiveGame).toHaveBeenCalledTimes(1));
     expect(apiMock.updateLiveGame).toHaveBeenCalledWith("match-1", "game-1", {
       homeTeamId: "team-orange",
-      awayTeamId: "team-red",
+      awayTeamId: "team-black",
       status: "Finished",
       goals: [
         { goalId: "g1", playerProfileId: "p-orange-1", ownGoal: false },
@@ -278,8 +278,8 @@ describe("Checagem do dia", () => {
       expectedVersion: 4,
     });
 
-    expect(await screen.findByText("Laranja 1 × 2 Vermelho")).toBeTruthy();
-    expect(rowCells(/^Vermelho/)).toEqual(["1", "1", "0", "0", "1", "2"]);
+    expect(await screen.findByText("Laranja 1 × 2 Preto")).toBeTruthy();
+    expect(rowCells(/^Preto/)).toEqual(["1", "1", "0", "0", "1", "2"]);
     expect(rowCells(/^Laranja/)).toEqual(["2", "0", "0", "2", "-1", "2"]);
     expect(screen.getByText("Gols: Gui, Téo, Téo")).toBeTruthy();
   });
@@ -313,7 +313,7 @@ describe("Checagem do dia", () => {
     await waitFor(() => expect(onCorrect).toHaveBeenCalledTimes(1));
     const sheet = onCorrect.mock.calls[0][0];
     expect(sheet.reason).toBe("gol da partida #1 lançado para o autor errado");
-    expect(sheet.games[0]).toMatchObject({ id: "game-1", homeTeamId: "team-orange", awayTeamId: "team-red", homeScore: 1, awayScore: 2 });
+    expect(sheet.games[0]).toMatchObject({ id: "game-1", homeTeamId: "team-orange", awayTeamId: "team-black", homeScore: 1, awayScore: 2 });
     expect(sheet.goals).toEqual([
       { game: 1, playerProfileId: "p-orange-1", ownGoal: false, id: "g1" },
       { game: 1, playerProfileId: "p-black-1", ownGoal: false, id: "g2" },
