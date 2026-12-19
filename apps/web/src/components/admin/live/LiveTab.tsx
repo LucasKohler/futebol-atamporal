@@ -345,8 +345,8 @@ export function LiveTab({
         </p>
       ) : null}
 
-      {/* Único CTA dourado da tela, fixo no rodapé com folga acima da barra inferior. */}
-      <div data-sticky-save className="sticky bottom-24 z-20 -mx-page-mobile mt-1 bg-page/95 px-page-mobile py-3 backdrop-blur">
+      {/* Único CTA dourado da tela, no fluxo normal ao fim da página (não cobre os cards). */}
+      <div className="pt-1">
         <button
           type="button"
           disabled={busy || !!issue}
