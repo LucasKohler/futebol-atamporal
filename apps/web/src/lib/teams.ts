@@ -17,19 +17,22 @@ export type TeamStyle = {
   cssColor: string;
 };
 
-/** team-colors: Laranja, Preto e Verde (tokens `team-*` do design system). */
+/** team-colors: Vermelho, Verde, Laranja e Preto (tokens `team-*` do design system). */
+const RED: TeamStyle = { label: "Vermelho", emoji: "🔴", swatch: "bg-team-red", bar: "bg-team-red", border: "border-team-red", text: "text-team-red-text", cssColor: "var(--team-red)" };
 const ORANGE: TeamStyle = { label: "Laranja", emoji: "🟠", swatch: "bg-team-orange", bar: "bg-team-orange", border: "border-team-orange", text: "text-team-orange-text", cssColor: "var(--team-orange)" };
 const STYLES: Record<string, TeamStyle> = {
+  Vermelho: RED,
   Laranja: ORANGE,
-  // Nome legado (antes de 12/2026): lido como Laranja até a migração rodar.
-  Vermelho: ORANGE,
   // Na barra, o Preto vira prata (token silver-300 via --podium-silver) para não sumir no fundo escuro.
   Preto: { label: "Preto", emoji: "⚫", swatch: "bg-team-black ring-1 ring-fg-secondary", bar: "bg-podium-silver", border: "border-fg-secondary", text: "text-fg", cssColor: "var(--team-black)" },
   Verde: { label: "Verde", emoji: "🟢", swatch: "bg-team-green", bar: "bg-team-green", border: "border-team-green", text: "text-team-green-text", cssColor: "var(--team-green)" },
 };
 
 /** Ordem fixa das cores no app. */
-export const TEAM_COLORS = ["Laranja", "Preto", "Verde"] as const;
+export const TEAM_COLORS = ["Vermelho", "Verde", "Laranja", "Preto"] as const;
+
+/** Cores ativas por padrão em novas peladas (o Preto fica como opção). */
+export const DEFAULT_ACTIVE_TEAM_COLORS = ["Vermelho", "Verde", "Laranja"] as const;
 
 /** Estilo do time; sorteios antigos (Time A/B, sem cor) usam estilo neutro com o nome original. */
 export function teamStyle(team: Pick<DrawTeam, "color" | "name">): TeamStyle {
