@@ -147,7 +147,7 @@ const COMPLETED_DAY = makeDay({
 });
 
 function chooseAuthor(index: number, optionName: RegExp) {
-  fireEvent.click(screen.getByRole("button", { name: new RegExp(`^Autor do gol ${index}:`) }));
+  fireEvent.click(screen.getByRole("button", { name: (name) => name.startsWith(`Autor do gol ${index}:`) }));
   fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: optionName }));
 }
 
