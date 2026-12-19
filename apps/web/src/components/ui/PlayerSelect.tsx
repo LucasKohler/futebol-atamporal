@@ -131,7 +131,8 @@ export function PlayerSelect(props: PlayerSelectProps) {
     const placement = spaceBelow < desiredHeight && spaceAbove > spaceBelow ? "top" : "bottom";
     const available = placement === "top" ? spaceAbove : spaceBelow;
     const maxHeight = Math.max(0, Math.min(MAX_PANEL_HEIGHT, available));
-    const top = placement === "top" ? Math.max(VIEWPORT_MARGIN, aboveBottom - maxHeight) : belowTop;
+    const effectiveHeight = Math.min(desiredHeight, maxHeight);
+    const top = placement === "top" ? Math.max(VIEWPORT_MARGIN, aboveBottom - effectiveHeight) : belowTop;
     setPosition({
       top,
       left: rect.left,
@@ -142,7 +143,7 @@ export function PlayerSelect(props: PlayerSelectProps) {
   }, []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !mounted) return;
     updatePosition();
     window.addEventListener("resize", updatePosition);
     window.addEventListener("scroll", updatePosition, true);
@@ -150,7 +151,7 @@ export function PlayerSelect(props: PlayerSelectProps) {
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [open, updatePosition]);
+  }, [open, mounted, updatePosition]);
 
   useEffect(() => {
     if (!open) return;
@@ -161,8 +162,14 @@ export function PlayerSelect(props: PlayerSelectProps) {
         return;
       }
       if (event.key === "Tab") {
-        // Fecha o portal e devolve o foco ao gatilho; o Tab padrão segue daí para o próximo campo.
-        close(true);
+        // Fecha o portal; só devolve o foco ao gatilho se o foco/alvo estava dentro do PlayerSelect.
+        // Se outro elemento externo está focado, o Tab padrão segue dele e não roubamos o foco.
+        const active = document.activeElement;
+        const target = event.target instanceof Node ? event.target : null;
+        const focusInside =
+          (active !== null && (triggerRef.current?.contains(active) || panelRef.current?.contains(active))) ||
+          (target !== null && (triggerRef.current?.contains(target) || panelRef.current?.contains(target)));
+        close(Boolean(focusInside));
       }
     };
     const onOutside = (event: Event) => {

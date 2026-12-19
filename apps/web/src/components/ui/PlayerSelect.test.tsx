@@ -306,6 +306,27 @@ describe("PlayerSelect teclado e fechamento", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
+
+  it("não move o foco para o gatilho quando Tab é pressionado com foco em elemento externo", () => {
+    render(
+      <>
+        <SingleHarness />
+        <button type="button">Depois</button>
+      </>,
+    );
+    const trigger = screen.getByRole("button", { name: /Prêmio/ });
+    fireEvent.click(trigger);
+    expect(screen.getByRole("listbox")).toBeTruthy();
+
+    const outside = screen.getByRole("button", { name: "Depois" });
+    outside.focus();
+    expect(document.activeElement).toBe(outside);
+
+    fireEvent.keyDown(outside, { key: "Tab" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(document.activeElement).toBe(outside);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  });
 });
 
 describe("PlayerSelect fallback de avatar", () => {
@@ -378,6 +399,22 @@ describe("PlayerSelect posicionamento do painel", () => {
     expect(panel.getAttribute("data-placement")).toBe("top");
     expect(parseFloat(panel.style.top)).toBeLessThan(520);
     expect(panel.style.maxHeight).toBe("320px");
+  });
+
+  it("ao abrir para cima com conteúdo curto, encosta o painel acima do gatilho pela altura efetiva", () => {
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 600 });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(domRect(520));
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(120);
+    render(<SingleHarness />);
+    fireEvent.click(screen.getByRole("button", { name: /Prêmio/ }));
+
+    const panel = screen.getByRole("listbox");
+    expect(panel.getAttribute("data-placement")).toBe("top");
+    expect(panel.style.maxHeight).toBe("320px");
+    // Gatilho no topo 520; borda inferior acima dele fica em 516 (520 - PANEL_GAP 4).
+    // Com altura efetiva 120, o topo do painel fica em 396, sem vão extra.
+    expect(parseFloat(panel.style.top)).toBe(520 - 4 - 120);
+    expect(parseFloat(panel.style.top) + 120).toBe(520 - 4);
   });
 
   it("limita maxHeight ao espaço disponível sem mínimo de 140px", () => {
