@@ -243,3 +243,4 @@
 2026-12-19 | cold-load-lento-primeiro-acesso 2 (correção R1) | aceita | ok (npm --prefix apps/web run lint && typecheck && test && build) | - | 1 | pi ctx_6b16b9dd511b | agy
 2026-12-19 | revisão apps/web R2: 2 achados, 0 corrigidos, 1 justificados | revisão | ok (npm --prefix apps/web run lint && typecheck && test && build) | - | 2 | codex ctx_0c5b4ec54b5e | agy
 2026-12-19 | cold-load-lento-primeiro-acesso 2 (correção R2) | aceita | ok (npm --prefix apps/web run lint && typecheck && test && build) | - | 1 | pi ctx_5be0d3a73b27 | agy
+2026-12-19 | revisão apps/web R3: 0 achados, 0 corrigidos, 0 justificados | revisão | ok (npm --prefix apps/web run lint && typecheck && test && build) | - | 3 | codex ctx_32ad1a728e43 | agy
