@@ -13,6 +13,7 @@ public class MatchDayFeePolicyTests
         // 23:30 em São Paulo (UTC-3) = 02:30 UTC do dia seguinte: vence à meia-noite local, não UTC.
         var closedAt = new DateTimeOffset(2026, 11, 28, 2, 30, 0, TimeSpan.Zero);
         var due = MatchDayFeePolicy.DueAt(closedAt, SaoPaulo);
+        Assert.Equal(TimeSpan.Zero, due.Offset); // o Postgres (timestamptz) só grava DateTimeOffset em UTC
         Assert.Equal(new DateTimeOffset(2026, 11, 28, 0, 0, 0, TimeSpan.FromHours(-3)), due);
     }
 
