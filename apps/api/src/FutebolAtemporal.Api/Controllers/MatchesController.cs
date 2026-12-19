@@ -4,7 +4,9 @@ using FutebolAtemporal.Application.Draws;
 using FutebolAtemporal.Application.Matches;
 using FutebolAtemporal.Application.Memberships;
 using FutebolAtemporal.Application.Results;
+using System.Text.Json;
 using FutebolAtemporal.Domain.Enums;
+using FutebolAtemporal.Domain.Exceptions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -160,6 +162,10 @@ public sealed class DrawController : ControllerBase
     public async Task<ActionResult> Create(Guid matchId, [FromBody] CreateDrawRequest? body, CancellationToken ct)
         => Ok(await _draws.CreateDrawAsync(User.GetUserId(), matchId, body?.Seed, ct));
 
+    [HttpPost("manual")]
+    public async Task<ActionResult> CreateManual(Guid matchId, [FromBody] JsonElement body, CancellationToken ct)
+        => Ok(await _draws.CreateManualDrawAsync(User.GetUserId(), matchId, DrawRequestJson.ParseManualDraw(body), ct));
+
     [HttpPost("{drawId:guid}/confirm")]
     public async Task<ActionResult> Confirm(Guid matchId, Guid drawId, CancellationToken ct)
         => Ok(await _draws.ConfirmDrawAsync(User.GetUserId(), matchId, drawId, ct));
@@ -171,6 +177,314 @@ public sealed class DrawController : ControllerBase
 
 public sealed record CreateDrawRequest(string? Seed);
 public sealed record SwapRequest(Guid PlayerA, Guid PlayerB);
+
+[ApiController]
+[Authorize]
+[Route("api/matches/{matchId:guid}/draws/{drawId:guid}")]
+public sealed class DrawEditingController : ControllerBase
+{
+    private readonly IDrawService _draws;
+    public DrawEditingController(IDrawService draws) => _draws = draws;
+
+    [HttpPut("roster")]
+    public async Task<ActionResult> UpdateRoster(Guid matchId, Guid drawId, [FromBody] JsonElement body, CancellationToken ct)
+        => Ok(await _draws.UpdateRosterAsync(User.GetUserId(), matchId, drawId, DrawRequestJson.ParseRoster(body), ct));
+
+    [HttpPut("colors")]
+    public async Task<ActionResult> UpdateColors(Guid matchId, Guid drawId, [FromBody] JsonElement body, CancellationToken ct)
+        => Ok(await _draws.UpdateColorsAsync(User.GetUserId(), matchId, drawId, DrawRequestJson.ParseColors(body), ct));
+}
+
+[ApiController]
+[Authorize]
+[Route("api/groups/{groupId:guid}/team-colors")]
+public sealed class TeamColorsController : ControllerBase
+{
+    private readonly IDrawService _draws;
+    public TeamColorsController(IDrawService draws) => _draws = draws;
+
+    [HttpGet]
+    public async Task<ActionResult> Get(Guid groupId, CancellationToken ct)
+        => Ok(await _draws.GetTeamColorsAsync(User.GetUserId(), groupId, ct));
+
+    [HttpPut]
+    public async Task<ActionResult> Update(Guid groupId, [FromBody] JsonElement body, CancellationToken ct)
+        => Ok(await _draws.UpdateTeamColorsAsync(User.GetUserId(), groupId, DrawRequestJson.ParseTeamColors(body), ct));
+}
+
+internal static class DrawRequestJson
+{
+    public static CreateManualDrawRequest ParseManualDraw(JsonElement root)
+        => new(ReadManualTeams(root));
+
+    public static UpdateDrawRosterRequest ParseRoster(JsonElement root)
+        => new(ReadManualTeams(root));
+
+    private static IReadOnlyList<ManualDrawTeam> ReadManualTeams(JsonElement root)
+    {
+        JsonElement teamsElement;
+        if (root.ValueKind == JsonValueKind.Array)
+        {
+            teamsElement = root;
+        }
+        else if (root.ValueKind == JsonValueKind.Object)
+        {
+            var wrapped = GetProperty(root, "teams", "times");
+            if (wrapped is null || wrapped.Value.ValueKind != JsonValueKind.Array)
+                throw new DomainException("Informe a lista de exatamente 3 times.");
+            teamsElement = wrapped.Value;
+        }
+        else
+        {
+            throw new DomainException("Informe a lista de exatamente 3 times.");
+        }
+
+        var teams = new List<ManualDrawTeam>();
+        foreach (var item in teamsElement.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+                throw new DomainException("Time inválido na montagem.");
+            var teamId = ParseOptionalGuid(item, "teamId", "matchTeamId", "drawTeamId", "id");
+            var name = ReadOptionalString(item, "name", "teamName", "nome");
+            var color = ReadOptionalString(item, "color", "cor");
+            var members = new List<ManualDrawMember>();
+            var membersElement = GetProperty(item, "members", "players", "jogadores", "roster");
+            if (membersElement is { } me && me.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
+            {
+                if (me.ValueKind != JsonValueKind.Array)
+                    throw new DomainException("Lista de jogadores inválida no time.");
+                foreach (var memberElement in me.EnumerateArray())
+                {
+                    if (memberElement.ValueKind == JsonValueKind.String)
+                    {
+                        if (!Guid.TryParse(memberElement.GetString(), out var directId))
+                            throw new DomainException("Jogador inválido no time.");
+                        members.Add(new ManualDrawMember(directId, TeamRole.Line));
+                    }
+                    else if (memberElement.ValueKind == JsonValueKind.Object)
+                    {
+                        var idText = ReadOptionalString(memberElement, "playerProfileId", "playerId", "id");
+                        if (!Guid.TryParse(idText, out var memberId))
+                            throw new DomainException("Jogador inválido no time.");
+                        members.Add(new ManualDrawMember(memberId, ReadRole(memberElement)));
+                    }
+                    else
+                    {
+                        throw new DomainException("Jogador inválido no time.");
+                    }
+                }
+            }
+            teams.Add(new ManualDrawTeam(teamId, name, color, members));
+        }
+        return teams;
+    }
+
+    public static UpdateDrawColorsRequest ParseColors(JsonElement root)
+    {
+        var assignments = new List<DrawColorAssignment>();
+        if (root.ValueKind == JsonValueKind.Array)
+        {
+            ReadColorArray(root, assignments);
+        }
+        else if (root.ValueKind == JsonValueKind.Object)
+        {
+            var wrapper = GetProperty(root, "teams", "colors", "assignments", "teamColors", "itens", "items");
+            if (wrapper is { } wrapped)
+            {
+                if (wrapped.ValueKind == JsonValueKind.Array) ReadColorArray(wrapped, assignments);
+                else if (wrapped.ValueKind == JsonValueKind.Object) ReadColorMap(wrapped, assignments);
+                else throw new DomainException("Lista de cores inválida.");
+            }
+            else if (HasAnyProperty(root, "teamId", "matchTeamId", "drawTeamId", "id", "teamName", "name", "nome", "sortOrder", "order", "index", "ordem", "color", "cor"))
+            {
+                assignments.Add(ReadColorItem(root, null));
+            }
+            else
+            {
+                ReadColorMap(root, assignments);
+            }
+        }
+        else
+        {
+            throw new DomainException("Lista de cores inválida.");
+        }
+        return new UpdateDrawColorsRequest(assignments);
+    }
+
+    private static void ReadColorArray(JsonElement array, List<DrawColorAssignment> assignments)
+    {
+        var index = 0;
+        foreach (var item in array.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Object)
+            {
+                assignments.Add(ReadColorItem(item, index));
+            }
+            else if (item.ValueKind == JsonValueKind.String || item.ValueKind == JsonValueKind.Null)
+            {
+                assignments.Add(new DrawColorAssignment(null, null, index, item.ValueKind == JsonValueKind.Null ? null : item.GetString()));
+            }
+            else
+            {
+                throw new DomainException("Item de cor inválido.");
+            }
+            index++;
+        }
+    }
+
+    private static DrawColorAssignment ReadColorItem(JsonElement item, int? fallbackOrder)
+    {
+        var teamId = ParseOptionalGuid(item, "teamId", "matchTeamId", "drawTeamId", "id");
+        var teamName = ReadOptionalString(item, "teamName", "name", "nome");
+        var sortOrder = ParseOptionalInt(item, "sortOrder", "order", "index", "ordem") ?? fallbackOrder;
+        var color = ReadRequiredNullableString(item, "color", "cor");
+        return new DrawColorAssignment(teamId, teamName, sortOrder, color);
+    }
+
+    private static void ReadColorMap(JsonElement map, List<DrawColorAssignment> assignments)
+    {
+        foreach (var prop in map.EnumerateObject())
+        {
+            string? color;
+            if (prop.Value.ValueKind == JsonValueKind.Null) color = null;
+            else if (prop.Value.ValueKind == JsonValueKind.String) color = prop.Value.GetString();
+            else throw new DomainException("Mapa de cores inválido.");
+
+            if (Guid.TryParse(prop.Name, out var teamId))
+                assignments.Add(new DrawColorAssignment(teamId, null, null, color));
+            else if (int.TryParse(prop.Name, out var order))
+                assignments.Add(new DrawColorAssignment(null, null, order, color));
+            else
+                assignments.Add(new DrawColorAssignment(null, prop.Name, null, color));
+        }
+    }
+
+    public static UpdateTeamColorsRequest ParseTeamColors(JsonElement root)
+    {
+        if (root.ValueKind == JsonValueKind.Array)
+            return new UpdateTeamColorsRequest(ReadStringList(root));
+        if (root.ValueKind == JsonValueKind.Object)
+        {
+            var value = GetProperty(root, "activeColors", "activeTeamColors", "colors", "teamColors", "coresAtivas");
+            if (value is null)
+                throw new DomainException("Informe as cores ativas do grupo.");
+            if (value.Value.ValueKind == JsonValueKind.Null)
+                return new UpdateTeamColorsRequest(null);
+            if (value.Value.ValueKind != JsonValueKind.Array)
+                throw new DomainException("Lista de cores ativas inválida.");
+            return new UpdateTeamColorsRequest(ReadStringList(value.Value));
+        }
+        throw new DomainException("Lista de cores ativas inválida.");
+    }
+
+    private static IReadOnlyList<string> ReadStringList(JsonElement array)
+    {
+        var result = new List<string>();
+        foreach (var item in array.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String)
+                throw new DomainException("As cores ativas devem ser 3 cores distintas do catálogo.");
+            result.Add(item.GetString()!);
+        }
+        return result;
+    }
+
+    private static TeamRole ReadRole(JsonElement member)
+    {
+        var role = GetProperty(member, "role", "funcao", "posicao");
+        if (role is null || role.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            return TeamRole.Line;
+        if (role.Value.ValueKind == JsonValueKind.String)
+        {
+            var text = role.Value.GetString()?.Trim();
+            if (string.IsNullOrEmpty(text)) return TeamRole.Line;
+            if (Enum.TryParse<TeamRole>(text, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed))
+                return parsed;
+            return text.ToLowerInvariant() switch
+            {
+                "goleiro" or "gk" => TeamRole.Goalkeeper,
+                "linha" or "field" => TeamRole.Line,
+                _ => throw new DomainException("Função inválida no time: use Goalkeeper ou Line.")
+            };
+        }
+        if (role.Value.ValueKind == JsonValueKind.Number && role.Value.TryGetInt32(out var number) && Enum.IsDefined((TeamRole)number))
+            return (TeamRole)number;
+        throw new DomainException("Função inválida no time: use Goalkeeper ou Line.");
+    }
+
+    private static bool HasAnyProperty(JsonElement element, params string[] names)
+    {
+        if (element.ValueKind != JsonValueKind.Object) return false;
+        foreach (var prop in element.EnumerateObject())
+            foreach (var name in names)
+                if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+                    return true;
+        return false;
+    }
+
+    private static JsonElement? GetProperty(JsonElement element, params string[] names)
+    {
+        if (element.ValueKind != JsonValueKind.Object) return null;
+        JsonElement? found = null;
+        string? foundName = null;
+        foreach (var prop in element.EnumerateObject())
+        {
+            foreach (var name in names)
+            {
+                if (!string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase)) continue;
+                if (found is not null)
+                    throw new DomainException($"Informe apenas um dos campos equivalentes: {foundName}, {prop.Name}.");
+                found = prop.Value;
+                foundName = prop.Name;
+                break;
+            }
+        }
+        return found;
+    }
+
+    private static string? ReadRequiredNullableString(JsonElement element, params string[] names)
+    {
+        var value = GetProperty(element, names);
+        if (value is null)
+            throw new DomainException($"Informe o campo {string.Join("/", names)} no item de cor.");
+        if (value.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            return null;
+        if (value.Value.ValueKind != JsonValueKind.String)
+            throw new DomainException($"Campo {names[0]} inválido.");
+        return value.Value.GetString();
+    }
+
+    private static string? ReadOptionalString(JsonElement element, params string[] names)
+    {
+        var value = GetProperty(element, names);
+        if (value is null || value.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            return null;
+        if (value.Value.ValueKind != JsonValueKind.String)
+            throw new DomainException($"Campo {names[0]} inválido.");
+        return value.Value.GetString();
+    }
+
+    private static Guid? ParseOptionalGuid(JsonElement element, params string[] names)
+    {
+        var text = ReadOptionalString(element, names);
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        if (!Guid.TryParse(text, out var id))
+            throw new DomainException($"Campo {names[0]} inválido.");
+        return id;
+    }
+
+    private static int? ParseOptionalInt(JsonElement element, params string[] names)
+    {
+        var value = GetProperty(element, names);
+        if (value is null || value.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            return null;
+        if (value.Value.ValueKind == JsonValueKind.Number && value.Value.TryGetInt32(out var number))
+            return number;
+        if (value.Value.ValueKind == JsonValueKind.String && int.TryParse(value.Value.GetString(), out var parsed))
+            return parsed;
+        throw new DomainException($"Campo {names[0]} inválido.");
+    }
+}
 
 [ApiController]
 [Authorize]

@@ -1006,7 +1006,7 @@ public sealed class RoundResultService : IRoundResultService
 
     private static IReadOnlyCollection<Guid> TeamIds(TeamDraw draw) => draw.Teams.Select(t => t.Id).ToList();
 
-    private static string? ColorOf(MatchTeam team) => ThreeColorDraw.ColorOf(team.Name);
+    private static string? ColorOf(MatchTeam team) => ThreeColorDraw.ColorOf(team);
 
     private static List<RoundGoal> NormalizeLiveGoals(int gameOrder, IReadOnlyList<LiveGoalInput>? inputs, List<RoundParticipant> participants)
     {
