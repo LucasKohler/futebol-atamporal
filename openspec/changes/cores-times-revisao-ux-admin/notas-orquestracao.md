@@ -1,25 +1,24 @@
-# Notas de orquestração — cores-times-revisao-ux-admin
+# Notas de orquestração: cores-times-revisao-ux-admin
+Sessão 5 | agy (gemini-4-neon, medium) | 2026-12-19 | ADE: MODO ORCA | branch: LucasKohler/cores-times-revisao-ux-admin
+Próxima tarefa: 4.1 (Onda 4 — contrato HTTP da Web em api.ts e live.ts)
 
-- **Sessão**: 4 (fechada) · **Agente**: agy (`gemini-4-neon`, medium) · **ADE**: MODO ORCA · **Branch**: `LucasKohler/cores-times-revisao-ux-admin`
-- **Run Orca**: `run_699cf7397ef9`
-- **Trilha**: Completa · **Revisor**: Codex (`gpt-6.2-sol`, medium) · **Worker**: Pi (`opencode-go/deepseek-v4.1-flash`, max)
-- **Repositório GitHub**: `LucasKohler/futebol-atamporal` (base `dev`)
+## Decisões (com o porquê)
+- Run Orca: run_699cf7397ef9 | Trilha: Completa | Revisor: Codex (gpt-6.2-sol, medium) | Worker: Pi (opencode-go/deepseek-v4.1-flash, max).
+- MCP eng-fluxo responde diretamente no servidor eng-fluxo (usar direto em vez de 1mcp). .NET 10 SDK em C:\Users\lucas\.dotnet\dotnet.exe.
+- Modo autonomo ativo ate 19/12 20:09 (decisoes de PR #43 R2 e PR #44 R2 registradas via fila(acao='decidir')).
+- Todas as fatias das Ondas 1, 2 e 3 na dev com CI verde e worktrees limpos: 2.2 (PR #35, 507a5db0), 2.1 (PR #34, 15afcf5a), 2.3 (PR #37, 7ff76651), 1.1+1.2 (PR #38, 9e684023), 3.1 (PR #43, 553d3422, R3 ok), 3.2 (PR #44, 4a75b868, R4 ok, migracao forward-only AllowMultiplePlayerAwards).
 
-## Descobertas e ambiente
-- MCP `eng-fluxo` responde via servidor `1mcp` com prefixo `eng-fluxo_1mcp_*` (não aparece na lista de MCPs do agy, mas funciona). Na sessão 4 caiu com `Tool definition is unavailable` (3 tentativas com 20s) após o merge do PR #34; sessão nova reconecta.
-- `.NET 10 SDK (10.0.404)` está em `C:\Users\lucas\.dotnet\dotnet.exe` (o `dotnet` padrão do PATH é 9.0.101). Passar o caminho explícito nos briefings da API e no gate 3.
-- Setup automático de worktrees filhos falha com `MSB1003`; rodar `npm --prefix <worktree>/apps/web ci` quando `node_modules` não existir.
-- `ThreeColorDraw.Draw` aceita `teamNames` opcional (`ThreeColorDraw.TeamNames`) na 1.2 para manter `DrawService`/`ThreeColorDrawApiTests` verdes até a 3.1.
-- Aviso da configuração da fábrica: o `eng-fluxo` com a correção do C# (`*Test.cs` e `*Tests.cs`) já está instalado. Se o PR #38 ainda responder `nenhum arquivo de teste mudou`, avisar com `eng-fluxo_1mcp_fila(acao="avisar")` e o erro exato.
+## Preferências e correções do Lucas
+- Setup automatico de worktrees filhos falha com MSB1003; em tarefas web rodar npm --prefix <worktree>/apps/web ci se node_modules faltar.
+- Sempre publicar comentario 'Revisao: <agente> <dispatch> | commit <sha> | abertos: alta N, media N, baixa N' no PR antes de chamar merge_seguro.
 
-## Estado das fatias (após Lote 4 — 0 workers rodando)
-- **2.2** (`SavesCounter` + `LiveTab`): **PR #35 MERGEADO na `dev` (`507a5db0`)**, CI verde (`50525248190`), `[x]` no `tasks.md`, worktree `cores-times-2-2` removido.
-- **2.1** (`RowMenu` portal): **PR #34 MERGEADO na `dev` (`15afcf5a`)**, `prova ok`, CI da `dev` verde (`50526446574`), `[x]` no `tasks.md`, worker `ctx_80430480612a` liberado e worktree `cores-times-2-1` removido. Falta apenas `conferir_dev` no início da próxima sessão.
-- **2.3** (tokens red, 4 cores, `PlayerSelect`, `cores-times-2-3`): **PR #37** (`b236589`), R3 ok (`alta 0, média 0, baixa 1`), 884 Vitest ok. **Pronto para `merge_seguro`**.
-- **1.1 + 1.2** (área sensível, `cores-times-1`): **PR #38** (`b89ab2a`), `ci-required` verde, R2 ok (`alta 0, média 0, baixa 1`). **Pronto para `merge_seguro`** após #37.
+## Tentativas rejeitadas (tarefa: motivo)
+- 3.1: 1a tentativa falhou em 2 helpers legados; R1 (6 achados) e R2 (5 achados) corrigidos; R3 sem achados.
+- 3.2: 1a tentativa usou DROP INDEX em runtime; substituido por migracao AllowMultiplePlayerAwards; R1/R2/R3 corrigidos; R4 sem achados.
 
-## Próxima sessão (Lote 5)
-1. Rodar `eng-fluxo_1mcp_conferir_dev` (confirmar `15afcf5a` verde).
-2. Rodar `eng-fluxo_1mcp_merge_seguro` um por vez nos PRs **#37** (`cores-times-2-3`) e **#38** (`cores-times-1`), sempre acompanhando `gh pr checks <n> --watch`, CI da `dev` e `conferir_dev`; a cada merge confirmado na `dev`, marcar `[x]` no `tasks.md`, liberar worker retido (`ctx_ce4719092d54` em `2-3`, `ctx_427d09227aba` em `1`) e remover o worktree filho.
-3. Se o PR #38 ainda responder `nenhum arquivo de teste mudou`, avisar via `eng-fluxo_1mcp_fila(acao="avisar")` com o erro exato (não contornar com `Sem prova de falha`).
-4. Assim que **PR #38** entrar na `dev`, dar `git fetch origin` e lançar **Onda 3** (`3.1` e `3.2` em paralelo) a partir de `origin/dev`, depois **Onda 4** (`4.1`), **Onda 5** (`5.1`–`5.4` em paralelo) e **Onda 6** (`6.1`).
+## Pendências e dúvidas abertas
+- Dar git fetch origin e lancar Onda 4 (4.1: api.ts, live.ts, live.test.ts) a partir de origin/dev (4a75b868).
+- Apos merge da 4.1 na dev: lancar Onda 5 em paralelo (5.1, 5.2, 5.3, 5.4 — 4 workers simultaneos).
+- Apos Onda 5 na dev: lancar Onda 6 (6.1 — E2E e build completo), arquivar change e abrir PR final de estado.
+
+## Workers em andamento (dispatch: tarefa)

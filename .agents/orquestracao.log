@@ -262,3 +262,15 @@
 2026-12-19 | 2.1 Correção R3 RowMenu scrollHeight no resize | aceita | ok (lint, typecheck, 876 Vitest) | - | 1 | pi ctx_b7ce3f488cdc | agy
 2026-12-19 | revisão web 2.1 R4: 0 achados | revisão | ok (lint, typecheck, 876 Vitest) | - | 4 | codex ctx_f6aad8b97fc5 | agy
 2026-12-19 | fabrica-provas-web-api (.agents/fabrica.yaml + provar-api.mjs) | aceita | ok (ler_fabrica + provar-api.mjs 27+2 testes .NET 10 + vitest 10/10) | - | 1 | pi ctx_e9f1311084dd | agy
+2026-12-19 | 3.1 | rejeitada | falhou | 2 testes existentes (LiveMatchApiTests e RoundResultApiTests) falham porque helpers nao atribuem cores apos novo POST /draw sem cor; autorizado ajustar os 2 helpers para manter solucao completa verde | 1 | pi ctx_76281ea1c145 | agy
+2026-12-19 | 3.2 | rejeitada | ok (dotnet test apps/api/FutebolAtemporal.slnx) | DROP INDEX IF EXISTS em runtime dentro de RoundResultService; substituir por alteracao de indice no AppDbContext e migracoes EF Core (SQLite + Postgres) sem tocar dados historicos | 1 | pi ctx_a2457904699d | agy
+2026-12-19 | 3.1 | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 2 | pi ctx_efd6421cbeec | agy
+2026-12-19 | 3.2 | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 2 | pi ctx_d06a3de84d2c | agy
+2026-12-19 | 3.1 | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | codex ctx_6945c3d4ad00 | agy
+2026-12-19 | 3.2 | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | codex ctx_06be5e841c16 | agy
+2026-12-19 | 3.1 | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 2 | codex ctx_181763b8c26a | agy
+2026-12-19 | 3.2 | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 2 | codex ctx_c1b0acc8baec | agy
+2026-12-19 | 3.1 | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 3 | codex ctx_8c362cfccef6 | agy
+2026-12-19 | 3.2 | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 3 | codex ctx_81530aa845f9 | agy
+2026-12-19 | 3.2 | assumida | ok (dotnet test apps/api/FutebolAtemporal.slnx) | correção pequena | 1 | - | agy
+2026-12-19 | 3.2 | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 4 | codex ctx_416d5b7c9bfe | agy
