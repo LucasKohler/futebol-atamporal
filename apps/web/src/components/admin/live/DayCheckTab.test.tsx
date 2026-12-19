@@ -146,6 +146,11 @@ const COMPLETED_DAY = makeDay({
   ],
 });
 
+function chooseAuthor(index: number, optionName: RegExp) {
+  fireEvent.click(screen.getByRole("button", { name: new RegExp(`^Autor do gol ${index}:`) }));
+  fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: optionName }));
+}
+
 function rowCells(name: RegExp): string[] {
   const row = screen.getByRole("rowheader", { name }).closest("tr");
   if (!row) throw new Error("linha da tabela não encontrada");
@@ -250,6 +255,34 @@ describe("Checagem do dia", () => {
     expect(screen.queryByRole("group", { name: "Nova partida (já jogada)" })).toBeNull();
   });
 
+  it("escolhe o autor do gol em PlayerSelect com avatar/iniciais e bolinha da cor, sem '(Cor)' no nome", () => {
+    const playersWithPhoto = PLAYERS.map((p) => (p.playerProfileId === "p-orange-1" ? { ...p, photoUrl: "/gui.png" } : p));
+    render(<Harness initial={makeDay({ players: playersWithPhoto })} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Editar partida 1/ }));
+    const trigger = screen.getByRole("button", { name: /^Autor do gol 1:/ });
+    expect(trigger.textContent).toContain("Gui");
+    fireEvent.click(trigger);
+
+    const listbox = screen.getByRole("listbox", { name: /Autor do gol 1/ });
+    expect(within(listbox).getByRole("option", { name: "Autor…" })).toBeTruthy();
+    const gui = within(listbox).getByRole("option", { name: /Gui/ });
+    expect(gui.querySelector("img")?.getAttribute("src")).toBe("/gui.png");
+    expect(gui.querySelector("[data-team-dot]")).toBeTruthy();
+    expect(within(gui).getByText("Laranja", { selector: ".sr-only" })).toBeTruthy();
+
+    const teo = within(listbox).getByRole("option", { name: /Téo/ });
+    expect(teo.querySelector("img")).toBeNull();
+    expect(within(teo).getByText("T")).toBeTruthy();
+    expect(within(teo).getByText("Preto", { selector: ".sr-only" })).toBeTruthy();
+    expect(screen.queryByText(/\((Laranja|Preto|Verde)\)/)).toBeNull();
+
+    fireEvent.click(teo);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Autor do gol 1: Téo/ })).toBeTruthy();
+    expect(screen.getByText("Placar: Laranja 1 × 2 Preto")).toBeTruthy();
+  });
+
   it("editar o placar recalcula a tabela do dia", async () => {
     apiMock.updateLiveGame.mockResolvedValueOnce(DAY_AFTER_EDIT);
     render(<Harness initial={makeDay()} />);
@@ -259,7 +292,7 @@ describe("Checagem do dia", () => {
     fireEvent.click(screen.getByRole("button", { name: /Editar partida 1/ }));
     expect(screen.getByText("Editar Partida #1")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("Autor do gol 2"), { target: { value: "p-black-1" } });
+    chooseAuthor(2, /Téo/);
     expect(screen.getByText("Placar: Laranja 1 × 2 Preto")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Salvar partida" }));
 
@@ -299,7 +332,7 @@ describe("Checagem do dia", () => {
 
     expect(screen.getByText("Dia concluído")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Editar partida 1/ }));
-    fireEvent.change(screen.getByLabelText("Autor do gol 2"), { target: { value: "p-black-1" } });
+    chooseAuthor(2, /Téo/);
     fireEvent.click(screen.getByRole("button", { name: "Guardar na correção" }));
 
     expect(screen.getByText("Alterada")).toBeTruthy();
@@ -335,7 +368,7 @@ describe("Checagem do dia", () => {
 
     expect(screen.getByText("Súmula da rodada indisponível. Recarregue a página antes de salvar a correção.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Editar partida 1/ }));
-    fireEvent.change(screen.getByLabelText("Autor do gol 2"), { target: { value: "p-black-1" } });
+    chooseAuthor(2, /Téo/);
     fireEvent.click(screen.getByRole("button", { name: "Guardar na correção" }));
     fireEvent.change(screen.getByLabelText("Motivo da correção (obrigatório)"), {
       target: { value: "correção sem súmula carregada" },

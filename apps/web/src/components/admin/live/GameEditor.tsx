@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { inputClass } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
-import { Button } from "@/components/ui";
+import { Button, PlayerSelect, type PlayerOption } from "@/components/ui";
 import type { LiveDay } from "@/lib/api";
 import { clampSaves, draftIssues, goalkeepersForGame, newGoalId, scoreFromGoals, teamLookup, type GameDraft } from "@/lib/live";
 import { playerDisplayName } from "@/lib/playerDisplayName";
@@ -41,6 +41,16 @@ export function GameEditor({
   const tied = home === away;
   const issues = draftIssues(draft, day);
   const authors = day.players.filter((p) => p.teamId === draft.homeTeamId || p.teamId === draft.awayTeamId);
+  const authorOptions: PlayerOption[] = authors.map((p) => {
+    const team = day.teams.find((t) => t.id === p.teamId);
+    return {
+      id: p.playerProfileId,
+      name: playerDisplayName(p.displayName),
+      photoUrl: p.photoUrl ?? null,
+      teamColor: team?.color ?? colorOf(p.teamId),
+      teamName: team?.name ?? colorOf(p.teamId),
+    };
+  });
   const keepers = goalkeepersForGame(day, draft);
   const set = (patch: Partial<GameDraft>) => setDraft((d) => ({ ...d, ...patch }));
 
@@ -76,37 +86,36 @@ export function GameEditor({
 
       <div className="flex flex-col gap-2">
         <p className="text-label uppercase text-fg-muted">Gols ({draft.goals.length})</p>
-        {draft.goals.map((g, i) => (
-          <div key={g.goalId} className="flex flex-wrap items-center gap-2 rounded-control border border-line-subtle bg-subtle p-2">
-            <label className="min-w-0 flex-1 text-label text-fg-secondary">
-              <span className="sr-only">Autor do gol {i + 1}</span>
-              <select
-                className={`${inputClass} w-full`}
-                value={g.playerProfileId}
-                onChange={(e) => set({ goals: draft.goals.map((x, j) => (j === i ? { ...x, playerProfileId: e.target.value } : x)) })}
-              >
-                <option value="">Autor…</option>
-                {authors.map((p) => (
-                  <option key={p.playerProfileId} value={p.playerProfileId}>
-                    {playerDisplayName(p.displayName)} ({colorOf(p.teamId)})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex min-h-touch items-center gap-2 text-label text-fg-secondary">
-              <input
-                type="checkbox"
-                className="h-5 w-5 accent-action"
-                checked={g.ownGoal}
-                onChange={(e) => set({ goals: draft.goals.map((x, j) => (j === i ? { ...x, ownGoal: e.target.checked } : x)) })}
-              />
-              gol contra
-            </label>
-            <Button variant="ghost" aria-label={`Remover gol ${i + 1}`} onClick={() => set({ goals: draft.goals.filter((_, j) => j !== i) })}>
-              Remover
-            </Button>
-          </div>
-        ))}
+        {draft.goals.map((g, i) => {
+          const selectedAuthor = authorOptions.find((o) => o.id === g.playerProfileId);
+          return (
+            <div key={g.goalId} className="flex flex-wrap items-center gap-2 rounded-control border border-line-subtle bg-subtle p-2">
+              <div className="min-w-0 flex-1">
+                <PlayerSelect
+                  mode="single"
+                  ariaLabel={`Autor do gol ${i + 1}: ${selectedAuthor?.name ?? "Autor…"}`}
+                  placeholder="Autor…"
+                  emptyLabel="Autor…"
+                  options={authorOptions}
+                  value={g.playerProfileId}
+                  onChange={(value) => set({ goals: draft.goals.map((x, j) => (j === i ? { ...x, playerProfileId: value } : x)) })}
+                />
+              </div>
+              <label className="flex min-h-touch items-center gap-2 text-label text-fg-secondary">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 accent-action"
+                  checked={g.ownGoal}
+                  onChange={(e) => set({ goals: draft.goals.map((x, j) => (j === i ? { ...x, ownGoal: e.target.checked } : x)) })}
+                />
+                gol contra
+              </label>
+              <Button variant="ghost" aria-label={`Remover gol ${i + 1}`} onClick={() => set({ goals: draft.goals.filter((_, j) => j !== i) })}>
+                Remover
+              </Button>
+            </div>
+          );
+        })}
         <Button
           variant="secondary"
           className="self-start"

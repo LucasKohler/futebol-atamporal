@@ -5,7 +5,7 @@ import { asList } from "@/components/admin/collections";
 import { focusRing, inputClass } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
 import { colorResolver, standingColumns } from "@/components/live/DayBoard";
-import { Button, Card, ConfirmDialog, StatusBadge, StickyTable } from "@/components/ui";
+import { Button, Card, ConfirmDialog, PlayerSelect, StatusBadge, StickyTable, type PlayerOption } from "@/components/ui";
 import { formatMoney } from "@/lib/adminFilters";
 import { api, type LiveDay, type LivePlayer, type RoundResult } from "@/lib/api";
 import { feeLaunchSummary, presenceSummary } from "@/lib/closeDay";
@@ -22,6 +22,12 @@ function statLine(p: LivePlayer) {
   if (p.playedGoalkeeper) parts.push(`${p.penaltySaves} defesas pên.`);
   if (p.playedGoalkeeper && p.soleGoalkeeperForTeam && p.teamGoalsConceded !== null) parts.push(`${p.teamGoalsConceded} sofridos`);
   return parts.join(" · ");
+}
+
+function awardNames(plural?: string[] | null, singular?: string | null): string[] {
+  const names = (plural ?? []).filter((name): name is string => typeof name === "string" && name.trim().length > 0);
+  if (names.length > 0) return names;
+  return singular && singular.trim().length > 0 ? [singular] : [];
 }
 
 const PREVIEW_ROWS = 3;
@@ -50,8 +56,8 @@ export function CloseDayTab({
   const groupId = group?.id;
   const colorOf = colorResolver(day);
   const completed = day.matchStatus === "Completed";
-  const [best, setBest] = useState("");
-  const [bestGk, setBestGk] = useState("");
+  const [best, setBest] = useState<string[]>([]);
+  const [bestGk, setBestGk] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -76,8 +82,32 @@ export function CloseDayTab({
   const ranked = [...day.players].sort((a, b) => Number(b.present) - Number(a.present) || b.gamesWon - a.gamesWon || b.goals - a.goals || b.penaltySaves - a.penaltySaves);
   const presentPlayers = day.players.filter((p) => p.present);
   const presentKeepers = presentPlayers.filter((p) => p.playedGoalkeeper);
-  const bestOk = !best || presentPlayers.some((p) => p.playerProfileId === best);
-  const bestGkOk = !bestGk || presentKeepers.some((p) => p.playerProfileId === bestGk);
+  const presentIds = new Set(presentPlayers.map((p) => p.playerProfileId));
+  const keeperIds = new Set(presentKeepers.map((p) => p.playerProfileId));
+  const bestOk = best.every((id) => presentIds.has(id));
+  const bestGkOk = bestGk.every((id) => keeperIds.has(id));
+  const optionOf = (p: LivePlayer): PlayerOption => {
+    const team = day.teams.find((t) => t.id === p.teamId);
+    return {
+      id: p.playerProfileId,
+      name: playerDisplayName(p.displayName),
+      photoUrl: p.photoUrl ?? null,
+      teamColor: team?.color ?? colorOf(p.teamId),
+      teamName: team?.name ?? colorOf(p.teamId),
+      subtitle: statLine(p),
+    };
+  };
+  const playerOptions = presentPlayers.map(optionOf);
+  const keeperOptions = presentKeepers.map(optionOf);
+  const awardText = (plural: string[] | null | undefined, singular: string | null | undefined, selectedIds: string[]) => {
+    const names = awardNames(plural, singular);
+    if (names.length > 0) return names.map((name) => playerDisplayName(name)).join(", ");
+    const selectedNames = selectedIds
+      .map((id) => day.players.find((p) => p.playerProfileId === id)?.displayName)
+      .filter((name): name is string => Boolean(name))
+      .map((name) => playerDisplayName(name));
+    return selectedNames.length > 0 ? selectedNames.join(", ") : "sem prêmio";
+  };
   const summary = feeLaunchSummary(day.players, monthlyIds, fee);
   const feeText = summary.fee !== null ? formatMoney(summary.fee) : "valor configurado";
   const localDay = day.localDate.split("-").reverse().join("/");
@@ -101,8 +131,10 @@ export function CloseDayTab({
     const ok = await onClose({
       expectedLiveVersion: day.version,
       presence: day.players.map((p) => ({ playerProfileId: p.playerProfileId, present: p.present, playedGoalkeeper: p.playedGoalkeeper })),
-      bestPlayerProfileId: best || null,
-      bestGoalkeeperProfileId: bestGk || null,
+      bestPlayerProfileId: best[0] ?? null,
+      bestPlayerProfileIds: best,
+      bestGoalkeeperProfileId: bestGk[0] ?? null,
+      bestGoalkeeperProfileIds: bestGk,
       notes: notes.trim() || null,
     });
     setConfirm(false);
@@ -137,10 +169,8 @@ export function CloseDayTab({
           <StatusBadge tone="success">
             Rodada concluída{launched !== null && launched !== undefined ? ` · ${launched} ${launched === 1 ? "diária lançada" : "diárias lançadas"}` : ""}
           </StatusBadge>
-          <p className="text-body text-fg-secondary">Melhor Jogador: {round?.bestPlayerName ? playerDisplayName(round.bestPlayerName) : best ? playerDisplayName(day.players.find((p) => p.playerProfileId === best)?.displayName) : "sem prêmio"}</p>
-          <p className="text-body text-fg-secondary">
-            Melhor Goleiro: {round?.bestGoalkeeperName ? playerDisplayName(round.bestGoalkeeperName) : bestGk ? playerDisplayName(day.players.find((p) => p.playerProfileId === bestGk)?.displayName) : "sem prêmio"}
-          </p>
+          <p className="text-body text-fg-secondary">Melhor Jogador: {awardText(round?.bestPlayerNames, round?.bestPlayerName, best)}</p>
+          <p className="text-body text-fg-secondary">Melhor Goleiro: {awardText(round?.bestGoalkeeperNames, round?.bestGoalkeeperName, bestGk)}</p>
         </Card>
       ) : null}
 
@@ -209,23 +239,29 @@ export function CloseDayTab({
       {!completed && launched === null ? (
         <>
           <Card className="flex flex-col gap-4">
-            <AwardSelect
+            <PlayerSelect
+              mode="multi"
               id="best-player"
-              label="Melhor Jogador da Pelada"
-              candidates={presentPlayers}
+              label="Melhores da partida"
+              emptyLabel="Sem prêmio"
+              options={playerOptions}
               value={best}
               onChange={setBest}
-              colorOf={colorOf}
+              disabled={playerOptions.length === 0}
             />
-            <AwardSelect
-              id="best-gk"
-              label="Melhor Goleiro da Pelada"
-              candidates={presentKeepers}
-              value={bestGk}
-              onChange={setBestGk}
-              colorOf={colorOf}
-              empty="Ninguém marcado como goleiro: use o botão “Gol” na presença."
-            />
+            <div className="flex flex-col gap-2">
+              <PlayerSelect
+                mode="multi"
+                id="best-gk"
+                label="Melhores goleiros"
+                emptyLabel="Sem prêmio"
+                options={keeperOptions}
+                value={bestGk}
+                onChange={setBestGk}
+                disabled={keeperOptions.length === 0}
+              />
+              {keeperOptions.length === 0 ? <p className="text-caption text-fg-muted">Ninguém marcado como goleiro: use o botão “Gol” na presença.</p> : null}
+            </div>
             <label className="flex flex-col gap-2 text-body-strong text-fg">
               Observações (opcional, só admins veem)
               <textarea className={inputClass} rows={2} maxLength={1000} placeholder="Ex.: jogo encerrado mais cedo por chuva..." value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -278,38 +314,3 @@ export function CloseDayTab({
   );
 }
 
-/** Melhor Jogador/Goleiro no padrão do Stitch 18b: select nativo com "Sem prêmio" e o resumo de cada candidato. */
-function AwardSelect({
-  id,
-  label,
-  candidates,
-  value,
-  onChange,
-  colorOf,
-  empty,
-}: {
-  id: string;
-  label: string;
-  candidates: LivePlayer[];
-  value: string;
-  onChange: (v: string) => void;
-  colorOf: (id: string) => string;
-  empty?: string;
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor={id} className="text-body-strong text-fg">
-        {label}
-      </label>
-      <select id={id} className={`${inputClass} w-full`} value={value} disabled={candidates.length === 0} onChange={(e) => onChange(e.target.value)}>
-        <option value="">Sem prêmio</option>
-        {candidates.map((p) => (
-          <option key={p.playerProfileId} value={p.playerProfileId}>
-            {`${playerDisplayName(p.displayName)} · ${colorOf(p.teamId)} (${statLine(p)})`}
-          </option>
-        ))}
-      </select>
-      {candidates.length === 0 && empty ? <p className="text-caption text-fg-muted">{empty}</p> : null}
-    </div>
-  );
-}

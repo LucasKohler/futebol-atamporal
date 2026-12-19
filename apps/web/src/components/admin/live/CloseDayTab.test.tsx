@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LiveDay } from "@/lib/api";
+import type { LiveDay, RoundResult } from "@/lib/api";
 
 vi.mock("@/lib/useSession", () => ({ useSession: () => ({ group: { id: "g1" } }) }));
 vi.mock("@/components/live/DayBoard", () => ({ colorResolver: () => (id: string) => ({ V: "Verde", L: "Laranja" })[id] ?? id, standingColumns: () => [] }));
@@ -50,6 +50,19 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+function openSelect(name: string | RegExp) {
+  fireEvent.click(screen.getByRole("button", { name }));
+  return screen.getByRole("listbox");
+}
+
+function chooseMulti(optionName: RegExp) {
+  fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: optionName }));
+}
+
+function closeSelect() {
+  fireEvent.keyDown(document, { key: "Escape" });
+}
+
 describe("Fim e melhores (18b)", () => {
   it("resumo: só avulsos presentes recebem diária; mensalistas não pagam", async () => {
     render(<CloseDayTab day={day()} round={null} busy={false} mutate={vi.fn()} onClose={vi.fn()} />);
@@ -58,10 +71,110 @@ describe("Fim e melhores (18b)", () => {
     expect(screen.getByText("4 presentes · 1 no gol")).toBeTruthy();
   });
 
-  it("prêmios com Sem prêmio e resumo de gols e vitórias", async () => {
+  it("prêmios começam em Sem prêmio e mostram resumo de gols e vitórias", async () => {
     render(<CloseDayTab day={day()} round={null} busy={false} mutate={vi.fn()} onClose={vi.fn()} />);
-    expect(screen.getAllByRole("option", { name: "Sem prêmio" }).length).toBe(2);
-    expect(screen.getAllByRole("option", { name: /Gui · Laranja \(2 gols · 1 vitória\)/ }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Melhores da partida: Sem prêmio" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Melhores goleiros: Sem prêmio" })).toBeTruthy();
+
+    const listbox = openSelect("Melhores da partida: Sem prêmio");
+    expect(within(listbox).getByRole("option", { name: "Sem prêmio" })).toBeTruthy();
+    const gui = within(listbox).getByRole("option", { name: /Gui/ });
+    expect(within(gui).getByText("2 gols · 1 vitória")).toBeTruthy();
+    expect(gui.querySelector("[data-team-dot]")).toBeTruthy();
+    expect(within(gui).getByText("Laranja", { selector: ".sr-only" })).toBeTruthy();
+    const fabio = within(listbox).getByRole("option", { name: /Fábio/ });
+    expect(within(fabio).getByText(/2 vitórias \(2 pên\.\)/)).toBeTruthy();
+  });
+
+  it("seleciona vários melhores da partida e goleiros e envia arrays no fechamento", async () => {
+    const onClose = vi.fn(() => Promise.resolve(true));
+    const d = day();
+    d.players = [
+      ...d.players.map((p) => (p.playerProfileId === "muralha" ? { ...p, photoUrl: "/muralha.png" } : p)),
+      pl("gato", "Gato", "V", { playedGoalkeeper: true }),
+    ];
+    render(<CloseDayTab day={d} round={null} busy={false} mutate={vi.fn()} onClose={onClose} />);
+    await screen.findByText(/3 avulsos presentes/);
+
+    openSelect("Melhores da partida: Sem prêmio");
+    chooseMulti(/Gui/);
+    chooseMulti(/Fábio/);
+    expect(screen.getByRole("button", { name: "Melhores da partida: Gui, Fábio" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Melhores da partida: Gui, Fábio" }).querySelectorAll("[data-chip]")).toHaveLength(2);
+    closeSelect();
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    openSelect("Melhores goleiros: Sem prêmio");
+    const muralha = within(screen.getByRole("listbox")).getByRole("option", { name: /Muralha/ });
+    expect(muralha.querySelector("img")?.getAttribute("src")).toBe("/muralha.png");
+    expect(muralha.querySelector("[data-team-dot]")).toBeTruthy();
+    const gato = within(screen.getByRole("listbox")).getByRole("option", { name: /Gato/ });
+    expect(within(gato).getByText("G")).toBeTruthy();
+    chooseMulti(/Muralha/);
+    chooseMulti(/Gato/);
+    expect(screen.getByRole("button", { name: "Melhores goleiros: Muralha, Gato" })).toBeTruthy();
+    closeSelect();
+
+    fireEvent.click(screen.getByRole("button", { name: "Concluir dia e lançar diárias" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Confirmar e lançar diárias" }));
+    });
+    await waitFor(() =>
+      expect(onClose).toHaveBeenCalledWith(
+        expect.objectContaining({
+          expectedLiveVersion: 9,
+          bestPlayerProfileIds: ["gui", "fabio"],
+          bestPlayerProfileId: "gui",
+          bestGoalkeeperProfileIds: ["muralha", "gato"],
+          bestGoalkeeperProfileId: "muralha",
+        }),
+      ),
+    );
+  });
+
+  it("conclui com 0 prêmios enviando arrays vazios e legados nulos", async () => {
+    const onClose = vi.fn(() => Promise.resolve(true));
+    render(<CloseDayTab day={day()} round={null} busy={false} mutate={vi.fn()} onClose={onClose} />);
+    await screen.findByText(/2 avulsos presentes/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Concluir dia e lançar diárias" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Confirmar e lançar diárias" }));
+    });
+    await waitFor(() =>
+      expect(onClose).toHaveBeenCalledWith(
+        expect.objectContaining({
+          bestPlayerProfileIds: [],
+          bestPlayerProfileId: null,
+          bestGoalkeeperProfileIds: [],
+          bestGoalkeeperProfileId: null,
+        }),
+      ),
+    );
+  });
+
+  it("celebração exibe todos os premiados da rodada", () => {
+    const round = {
+      bestPlayerName: "Gui",
+      bestPlayerNames: ["Gui", "Fábio"],
+      bestGoalkeeperName: "Muralha",
+      bestGoalkeeperNames: ["Muralha", "Gato"],
+    } as unknown as RoundResult;
+    render(<CloseDayTab day={day("Completed")} round={round} busy={false} mutate={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByText("Melhor Jogador: Gui, Fábio")).toBeTruthy();
+    expect(screen.getByText("Melhor Goleiro: Muralha, Gato")).toBeTruthy();
+  });
+
+  it("celebração cai para os nomes legados quando a rodada não traz as listas", () => {
+    const round = {
+      bestPlayerName: "Gui",
+      bestPlayerNames: [],
+      bestGoalkeeperName: "Muralha",
+      bestGoalkeeperNames: null,
+    } as unknown as RoundResult;
+    render(<CloseDayTab day={day("Completed")} round={round} busy={false} mutate={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByText("Melhor Jogador: Gui")).toBeTruthy();
+    expect(screen.getByText("Melhor Goleiro: Muralha")).toBeTruthy();
   });
 
   it("concluir pede confirmação com quantidade e valor e celebra ao lançar", async () => {
