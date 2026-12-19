@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Draw, DrawTeam } from "./api";
-import { buildTeamsSummary, isLineupFrozen, nextSwapSelection, orderedMembers, teamStyle } from "./teams";
+import { DEFAULT_ACTIVE_TEAM_COLORS, TEAM_COLORS, buildTeamsSummary, isLineupFrozen, nextSwapSelection, orderedMembers, teamStyle } from "./teams";
 
 describe("isLineupFrozen", () => {
   it("freezes only after the match starts", () => {
@@ -62,8 +62,23 @@ describe("teamStyle", () => {
     expect(teamStyle({ color: null, name: "Time A" })).toMatchObject({ label: "Time A", swatch: "bg-raised ring-1 ring-line-control" });
   });
 
-  it("nome legado Vermelho aparece como Laranja", () => {
-    expect(teamStyle({ color: "Vermelho", name: "Vermelho" }).label).toBe("Laranja");
+  it("Vermelho é uma cor independente, com tokens próprios", () => {
+    expect(teamStyle({ color: "Vermelho", name: "Vermelho" })).toMatchObject({
+      label: "Vermelho",
+      emoji: "🔴",
+      swatch: "bg-team-red",
+      border: "border-team-red",
+      text: "text-team-red-text",
+      cssColor: "var(--team-red)",
+    });
+    expect(teamStyle({ color: "Vermelho", name: "Vermelho" }).label).not.toBe("Laranja");
+  });
+
+  it("as 4 cores são independentes e Laranja não se funde com Vermelho", () => {
+    expect(TEAM_COLORS).toEqual(["Vermelho", "Verde", "Laranja", "Preto"]);
+    expect(DEFAULT_ACTIVE_TEAM_COLORS).toEqual(["Vermelho", "Verde", "Laranja"]);
+    expect(teamStyle({ color: "Verde", name: "Verde" })).toMatchObject({ label: "Verde", swatch: "bg-team-green", text: "text-team-green-text" });
+    expect(teamStyle({ color: "Preto", name: "Preto" })).toMatchObject({ label: "Preto", swatch: "bg-team-black ring-1 ring-fg-secondary" });
   });
 
   it("Preto tem contorno claro para aparecer no fundo escuro", () => {
@@ -73,14 +88,21 @@ describe("teamStyle", () => {
   it("barra do equilíbrio: Preto em prata (silver-300) e demais na cor do time", () => {
     expect(teamStyle({ color: "Preto", name: "Preto" }).bar).toBe("bg-podium-silver");
     expect(teamStyle({ color: "Laranja", name: "Laranja" }).bar).toBe("bg-team-orange");
+    expect(teamStyle({ color: "Vermelho", name: "Vermelho" }).bar).toBe("bg-team-red");
     expect(teamStyle({ color: "Verde", name: "Verde" }).bar).toBe("bg-team-green");
-    expect(teamStyle({ color: "Vermelho", name: "Vermelho" }).bar).toBe("bg-team-orange");
     expect(teamStyle({ color: null, name: "Time A" }).bar).toBe("bg-raised");
   });
 
-  it("nenhum estilo usa o token removido team-red", () => {
-    for (const c of ["Laranja", "Vermelho", "Preto", "Verde", null])
-      expect(JSON.stringify(teamStyle({ color: c, name: "X" }))).not.toContain("team-red");
+  it("times sem cor (Time 1/2/3 e legados Time A/B) usam estilo neutro com o nome original", () => {
+    for (const name of ["Time 1", "Time 2", "Time 3", "Time A", "Time B"]) {
+      expect(teamStyle({ color: null, name })).toMatchObject({
+        label: name,
+        swatch: "bg-raised ring-1 ring-line-control",
+        border: "border-line-control",
+        text: "text-fg-secondary",
+        cssColor: "var(--border-control)",
+      });
+    }
   });
 });
 
@@ -93,7 +115,7 @@ describe("orderedMembers", () => {
 describe("buildTeamsSummary", () => {
   it("lists confirmed teams in color order without ratings or warnings", () => {
     expect(buildTeamsSummary(draw)).toBe(
-      ["", "🎽 Times", "🟠 Laranja: Paulo (gol), Ana", "⚫ Preto: Gui (gol), Beto", "🟢 Verde: Caio, Duda · gol em rodízio"].join("\n"),
+      ["", "🎽 Times", "🔴 Vermelho: Paulo (gol), Ana", "⚫ Preto: Gui (gol), Beto", "🟢 Verde: Caio, Duda · gol em rodízio"].join("\n"),
     );
     const text = buildTeamsSummary(draw)!;
     expect(text).not.toMatch(/7,5|7\.5|9|sem goleiro apto/);
