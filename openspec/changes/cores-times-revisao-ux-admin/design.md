@@ -47,18 +47,22 @@ Veja `proposal.md` para a motivação (junção dos itens 8 e 9 da fila).
   - `ThreeColorDraw.DefaultActiveColors = ["Vermelho", "Verde", "Laranja"]`.
   - `GroupSettings.ActiveTeamColors` (`List<string>?`, padrão `["Vermelho", "Verde", "Laranja"]` quando ausente) armazenado em `FootballGroup.SettingsJson`, validado no domínio para ter exatamente 3 cores distintas pertencentes a `AvailableColors`.
   - Adicionar coluna nullable `Color` (`varchar(30)`) em `MatchTeam`.
-  - Resolução de cor na leitura (`ThreeColorDraw.ColorOf(MatchTeam)`): se `team.Color` estiver preenchida e válida, retorna `team.Color`; senão, se `team.Name` estiver em `AvailableColors` (rodadas antigas), retorna `team.Name`; senão `null` (times `Time 1`/`Time 2`/`Time 3` ainda sem cor ou legados `Time A`/`Time B`).
+  - Resolução de cor na leitura (`ThreeColorDraw.ColorOf(MatchTeam)`):
+    - Se `team.Color` estiver preenchida e válida (nova atribuição explícita): retorna `team.Color` literalmente (todas as 4 cores independentes: `"Vermelho"`, `"Verde"`, `"Laranja"`, `"Preto"`).
+    - Se `team.Color` for `null` (registro histórico anterior ou time novo sem colete): aplica exatamente a regra histórica atual sobre `team.Name` (`"Vermelho" -> "Laranja"`, `"Laranja"/"Preto"/"Verde"` literais, demais nomes `null`).
 - **Alternativas consideradas**:
   - Guardar cor apenas em `MatchTeam.Name`: descartada porque impediria manter o nome estável `"Time 1"`/`"Time 2"`/`"Time 3"` quando o admin troca coletes no gramado ou ainda não escolheu a cor.
   - Tabela separada de cores por grupo: descartada por excesso de complexidade; `GroupSettings` em `SettingsJson` já é o padrão do projeto.
 
-### 2. Preservação do histórico e remoção de aliases em leitura
+### 2. Preservação da leitura histórica e cores independentes nas novas atribuições
 - **Escolha**:
-  - Remover `LegacyOrange = "Vermelho"` da API e o alias `Vermelho -> Laranja` da Web (`teams.ts`, `rankings.ts`). Todas as 4 cores (`Vermelho`, `Verde`, `Laranja`, `Preto`) são lidas literalmente.
+  - Manter `LegacyOrange = "Vermelho"` exclusivamente no caminho legado (`ColorOf(string? teamName)` quando `MatchTeam.Color` é `null`). Assim, qualquer registro antigo salvo com `Name = "Vermelho"` e `Color = null` continua aparecendo e contabilizando no ranking como `"Laranja"`, e registros antigos com `Name = "Preto"`, `"Laranja"` ou `"Verde"` continuam idênticos.
+  - Em toda atribuição nova (sorteio com cor, montagem manual com cor ou troca de cor), gravar a cor em `MatchTeam.Color`; quando `MatchTeam.Color` está preenchida, `ColorOf(MatchTeam)` lê literalmente dentre as 4 cores (`Vermelho`, `Verde`, `Laranja`, `Preto`), sem alias.
+  - Na Web (`teams.ts` e `rankings.ts`): definir estilos próprios para as 4 cores (`Vermelho`, `Verde`, `Laranja`, `Preto`) e remover o remapeamento `Vermelho -> Laranja` no frontend (pois a API já resolve `Color == null && Name == "Vermelho"` para `"Laranja"` e devolve `"Vermelho"` apenas para novas atribuições com `Color = "Vermelho"`).
   - Migração EF Core **estritamente aditiva**: adiciona apenas a coluna nullable `Color` em `MatchTeams`, **sem nenhum `UPDATE` em registros existentes**.
-  - Registros históricos (que têm `Color = null` e `Name` igual a `"Preto"`, `"Laranja"`, `"Verde"` ou `"Vermelho"`) são lidos diretamente a partir de `Name`, preservando 100% do histórico original no banco e nos rankings.
 - **Alternativas consideradas**:
-  - Reescrever registros históricos via `UPDATE` na migração ou mapear `"Preto" -> "Vermelho"` em leitura: descartadas por decisão explícita do Lucas — como as cores estão sendo parametrizadas, o histórico já gravado não deve ser alterado.
+  - Remover globalmente o alias `Vermelho -> Laranja` na leitura: descartada porque alteraria a exibição e o ranking de rodadas antigas salvas com `Name = "Vermelho"`.
+  - Reescrever registros históricos via `UPDATE`: descartada por decisão explícita do Lucas de não tocar no histórico existente.
 
 ### 3. Sorteio opcional, montagem manual e atribuição de cores (`DrawService`)
 - **Escolha**:
@@ -112,7 +116,7 @@ Veja `proposal.md` para a motivação (junção dos itens 8 e 9 da fila).
 
 ## Risks / Trade-offs
 
-- **[Compatibilidade de leitura de registros históricos com `Color = null`]** → `ColorOf(MatchTeam)` faz fallback direto para `Name` quando `Color` é nulo e `Name` pertence ao catálogo de 4 cores, preservando todos os sorteios e rankings anteriores sem modificar o banco.
+- **[Compatibilidade de leitura de registros históricos com `Color = null`]** → `ColorOf(MatchTeam)` diferencia explicitamente `Color != null` (nova atribuição independente nas 4 cores) de `Color == null` (leitura histórica preservada: `"Vermelho" -> "Laranja"`, `"Preto"/"Laranja"/"Verde"` literais), mantendo 100% do histórico e rankings intactos sem modificar o banco.
 - **[Testes existentes quebrando com mudança de `<select>` para `PlayerSelect` e 4 cores]** → Cada fatia atualiza os testes unitários e E2E da área correspondente no mesmo PR, mantendo a `dev` sempre verde.
 - **[Atribuição de cor durante `InProgress` vs `Completed`]** → Permitir atribuir/alterar cor até antes de `Completed` garante flexibilidade no gramado sem alterar o histórico de rodadas já fechadas.
 

@@ -14,7 +14,7 @@ O grupo passou a operar com 4 cores de colete disponíveis (Vermelho, Verde, Lar
 ### Parte A — Parametrização das cores dos times
 - Catalogar 4 cores disponíveis no domínio e no Design System: **Vermelho**, **Verde**, **Laranja** e **Preto** (adicionando tokens `--team-red` e `--team-red-text` com contraste WCAG AA).
 - Parametrizar as **3 cores ativas do grupo** em `GroupSettings` (`SettingsJson`), com padrão atual `["Vermelho", "Verde", "Laranja"]` e endpoint/UI para o admin alterar as 3 cores ativas dentre as 4 disponíveis.
-- Remover a reescrita de cor em tempo de leitura (`"Vermelho" -> "Laranja"` e qualquer `"Preto" -> "Vermelho"`) para que **Vermelho**, **Verde**, **Laranja** e **Preto** coexistam como cores independentes, preservando integralmente todos os registros históricos já salvos no banco sem alterá-los.
+- Preservar integralmente a leitura histórica atual para registros já salvos no banco (`MatchTeam.Color` nulo): `Name = "Vermelho"` legado continua lendo como `"Laranja"`, e `"Preto"`, `"Laranja"` e `"Verde"` seguem como estão, sem nenhum `UPDATE` em dados históricos. Novas atribuições gravam a cor explicitamente em `MatchTeam.Color`, onde **Vermelho**, **Verde**, **Laranja** e **Preto** são lidas como cores independentes.
 
 ### Parte B — Revisão de UX de Times, Súmula e Admin
 1. **Defesas de pênalti (`SavesCounter`)**: trocar a pílula com o nome da cor por apenas a bolinha da cor (com texto acessível `sr-only`), evitando quebra de linha nos controles `- 0 +` com apelidos longos.
@@ -32,7 +32,7 @@ O grupo passou a operar com 4 cores de colete disponíveis (Vermelho, Verde, Lar
 <!-- Nenhuma capability nova: todas as mudanças estendem capabilities existentes. -->
 
 ### Modified Capabilities
-- `team-colors`: catálogo parametrizado de 4 cores (Vermelho, Verde, Laranja, Preto), configuração das 3 cores ativas do grupo, leitura literal das 4 cores preservando todos os registros históricos intactos, e suporte a times sem cor atribuída (`Time 1`/`Time 2`/`Time 3`).
+- `team-colors`: catálogo parametrizado de 4 cores (Vermelho, Verde, Laranja, Preto), configuração das 3 cores ativas do grupo, preservação exata da leitura histórica para registros legados (`Color == null`) com cores independentes nas novas atribuições (`Color != null`), e suporte a times sem cor atribuída (`Time 1`/`Time 2`/`Time 3`).
 - `matchday-admin-ui`: criação/edição manual de times por Time 1/2/3 com atribuição de cor posterior, remoção de sticky na súmula ao vivo, bolinha sem texto em defesas de pênalti, seletores de jogador (single/multi) com foto e bolinha para autor do gol e múltiplos melhores da partida/goleiros.
 - `match-registration-ui`: ocultação da lista geral de confirmados na tela da partida quando os times da rodada já estão definidos/confirmados.
 - `admin-hub-ui`: revisão dos CTAs pós-definição de times ("Súmula ao vivo" + "Editar times" em destaque), revisão da ordem dos blocos da Central e remoção do título "MÓDULOS DO GRUPO".

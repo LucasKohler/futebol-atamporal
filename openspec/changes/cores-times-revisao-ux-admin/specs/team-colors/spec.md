@@ -33,18 +33,22 @@ A evolução do esquema SHALL adicionar apenas a coluna opcional `Color` (nullab
 - **THEN** o resultado é igual ao de uma execução e nenhum registro existente é modificado
 
 ### Requirement: Compatibilidade de leitura
-A API SHALL ler todas as 4 cores ("Vermelho", "Verde", "Laranja" e "Preto") como cores independentes, sem reescrever "Vermelho" para "Laranja" nem "Preto" para "Vermelho". Times com coluna `Color` preenchida SHALL usar `Color`; times sem `Color` SHALL derivar a cor de `Name` quando válida, ou retornar `null` para times sem cor ("Time 1", "Time 2", "Time 3", "Time A", "Time B").
+A API SHALL preservar exatamente a leitura histórica atual para times sem coluna `Color` preenchida (`Color == null`): `"Vermelho"` legado lê como `"Laranja"`, `"Laranja"`, `"Preto"` e `"Verde"` leem literalmente, e outros nomes ("Time 1"/"Time 2"/"Time 3"/"Time A"/"Time B") retornam `null`. Para novas atribuições com `Color` preenchida, a API SHALL ler todas as 4 cores ("Vermelho", "Verde", "Laranja" e "Preto") de forma independente, sem aliases.
 
 #### Scenario: Linha legada não migrada
-- **WHEN** um time antigo está salvo sem coluna `Color` preenchida e com `Name` igual a "Laranja", "Verde", "Vermelho" ou "Preto"
-- **THEN** a leitura deriva a cor diretamente de `Name` sem reescrever para outra cor
+- **WHEN** um time histórico está salvo com `Color` nulo e `Name` igual a "Vermelho"
+- **THEN** a API e o ranking de cores continuam lendo e contabilizando esse registro como "Laranja", preservando o histórico atual
 
-#### Scenario: Vermelho e Preto coexistem na leitura
-- **WHEN** uma rodada tem um time "Vermelho" e outra rodada tem um time "Preto"
-- **THEN** a API e o ranking de cores retornam "Vermelho" e "Preto" como cores distintas
+#### Scenario: Registro histórico Preto preservado
+- **WHEN** um time histórico está salvo com `Color` nulo e `Name` igual a "Preto"
+- **THEN** a API e o ranking de cores continuam lendo esse registro como "Preto"
+
+#### Scenario: Novas atribuições Vermelho e Preto coexistem na leitura
+- **WHEN** uma nova rodada tem um time com `Color = "Vermelho"` e outra tem um time com `Color = "Preto"`
+- **THEN** a API e o ranking de cores retornam "Vermelho" e "Preto" como cores distintas, sem interferir nos registros históricos
 
 #### Scenario: Time sem cor atribuída
-- **WHEN** um time foi criado como "Time 1" e ainda não recebeu cor de colete
+- **WHEN** um time foi criado como "Time 1" com `Color` nulo
 - **THEN** a API retorna `name: "Time 1"` e `color: null`
 
 ### Requirement: Apresentação das cores
