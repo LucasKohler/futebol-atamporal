@@ -1,23 +1,24 @@
 # Notas de orquestração: cores-times-revisao-ux-admin
-Sessão 6 | agy (gemini-4-neon, medium) | 2026-12-19 | ADE: MODO ORCA | branch: LucasKohler/cores-times-revisao-ux-admin
-Próxima tarefa: Onda 5 em paralelo (5.1, 5.2, 5.3, 5.4 — 4 workers simultaneos a partir de origin/dev eed2d816)
+Sessão 7 | agy (gemini-4-neon, medium) | 2026-12-19 | ADE: MODO ORCA | branch: LucasKohler/cores-times-revisao-ux-admin
+Próxima tarefa: Retomar Onda 5: conferir_dev PR #47 (5.4), revisar/mergear PR #46 (5.3), #48 (5.1) e #49 (5.2)
 
 ## Decisões (com o porquê)
 - Run Orca: run_699cf7397ef9 | Trilha: Completa | Revisor: Codex (gpt-6.2-sol, medium) | Worker: Pi (opencode-go/deepseek-v4.1-flash, max).
-- MCP eng-fluxo responde diretamente no servidor eng-fluxo. .NET 10 SDK em C:\Users\lucas\.dotnet\dotnet.exe.
-- Modo autonomo ativo ate 19/12 20:09 (decisao da R2 do PR #45 registrada via fila(acao='decidir')).
-- Ondas 1, 2, 3 e 4 na dev com CI verde e worktrees limpos: 2.2 (PR #35), 2.1 (PR #34), 2.3 (PR #37), 1.1+1.2 (PR #38), 3.1 (PR #43), 3.2 (PR #44), 4.1 (PR #45, eed2d816, R3 0 achados).
+- Pausado por AVISO DA FABRICA (modo-jogo do Lucas em 19/12 18:33). Nao despachar nada ate retomada.
+- PR #47 (5.4) mergeado na dev (dbc35d42) apos triagem R1 (0 abertos); falta conferir_dev, marcar [x] 5.4 e remover worktree cores-times-5-4.
+- PR #48 (5.1, 1784df5), PR #49 (5.2, 91668e0) abertos aguardando CI e revisao Codex; PR #46 (5.3) com correcao R1 no worker pi ctx_ef435fa9ec8a.
 
 ## Preferências e correções do Lucas
 - Setup automatico de worktrees filhos falha com MSB1003; em tarefas web rodar npm --prefix <worktree>/apps/web ci se node_modules faltar.
-- Sempre publicar comentario com acentos exatos 'Revisão: <agente> <dispatch> | commit <sha> | abertos: alta N, média N, baixa N' no PR antes de merge_seguro.
+- No PowerShell 5.1 gravar comentario de revisao em UTF-8 sem BOM (--body-file) para preservar acentos exatos em Revisão/média antes de merge_seguro.
 
 ## Tentativas rejeitadas (tarefa: motivo)
-- 4.1: R1 (3 achados: buildCorrectionSheet round=null, color em UpdateDrawRosterRequest, tupla 3 times) e R2 (2 achados: DayCheckTab !round e color?: never + strip em runtime) corrigidos; R3 0 achados.
+- 5.1: semgrep detect-non-literal-regexp em DayCheckTab.test.tsx:150 corrigido (1784df5).
+- 5.3: R1 Codex apontou 1 media (draw de outra partida) e 1 baixa (contagem busca com confirmados ocultos); devolvido a ctx_ef435fa9ec8a.
 
 ## Pendências e dúvidas abertas
-- Dar git fetch origin e lancar Onda 5 em paralelo (5.1, 5.2, 5.3, 5.4 — 4 workers simultaneos) a partir de origin/dev (eed2d816).
-- Nota 5.1: DayCheckTab.tsx ja recebeu guarda/aviso para !round na 4.1; focar em GameEditor (PlayerSelect single) e CloseDayTab (PlayerSelect multi + arrays).
+- Ao retomar: rodar conferir_dev (PR #47 -> marcar [x] 5.4 e limpar cores-times-5-4), conferir CI/revisao Codex dos PRs #48 (5.1) e #49 (5.2) e receber correcao R1 do PR #46 (5.3).
 - Apos Onda 5 na dev: lancar Onda 6 (6.1 — E2E e build completo), arquivar change e abrir PR final de estado.
 
 ## Workers em andamento (dispatch: tarefa)
+- pi ctx_ef435fa9ec8a: correcao R1 PR #46 (5.3, cores-times-5-3)

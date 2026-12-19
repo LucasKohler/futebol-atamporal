@@ -280,3 +280,10 @@
 2026-12-19 | 4.1 | revisão | ok (lint, typecheck, 933 Vitest) | - | 2 | codex ctx_bb18b9d5e6a5 | agy
 2026-12-19 | 4.1 Correção R2 PR #45 | aceita | ok (lint, typecheck, 935 Vitest) | - | 1 | pi ctx_a473d531fcdd | agy
 2026-12-19 | 4.1 | revisão | ok (lint, typecheck, 935 Vitest) | - | 3 | codex ctx_dba20b72b548 | agy
+2026-12-19 | 5.3 | aceita | ok (lint, typecheck, 938 Vitest) | - | 1 | pi ctx_ef435fa9ec8a | agy
+2026-12-19 | 5.4 | aceita | ok (lint, typecheck, 942 Vitest) | - | 1 | pi ctx_2b97b6e54966 | agy
+2026-12-19 | 5.1 | aceita | ok (lint, typecheck, 940 Vitest) | - | 1 | pi ctx_ffc31a7f04bd | agy
+2026-12-19 | 5.1 Correção CI PR #48 | aceita | ok (lint, typecheck, 940 Vitest) | - | 1 | pi ctx_6bf746dc4dbe | agy
+2026-12-19 | 5.2 | aceita | ok (lint, typecheck, 946 Vitest) | - | 1 | pi ctx_7e0eafeaa836 | agy
+2026-12-19 | 5.3 | revisão | ok (lint, typecheck, 938 Vitest) | - | 1 | codex ctx_3f7abce113d0 | agy
+2026-12-19 | 5.4 | revisão | ok (lint, typecheck, 942 Vitest) | - | 1 | codex ctx_af97190ecf8e | agy
