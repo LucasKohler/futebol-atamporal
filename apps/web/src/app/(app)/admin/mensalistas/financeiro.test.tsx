@@ -477,6 +477,32 @@ describe("Financeiro do admin", () => {
     expect(primaries()).toHaveLength(1);
   });
 
+  it("abre o menu do último mensalista no document.body, fora da lista com overflow-hidden", async () => {
+    render(<MensalidadesPage />);
+    await screen.findByText("Bruno Lima");
+
+    const list = screen.getByText("Diego Alves").closest("ul")!;
+    expect(list.className).toContain("overflow-hidden");
+    const lastRow = within(list).getAllByRole("listitem").at(-1)!;
+    expect(within(lastRow).getByText("Diego Alves")).toBeTruthy();
+
+    const trigger = within(lastRow).getByRole("button", { name: "Mais ações da mensalidade de Diego Alves" });
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+
+    const menu = document.getElementById(trigger.getAttribute("aria-controls")!)!;
+    expect(menu).toBeTruthy();
+    expect(menu.parentElement).toBe(document.body);
+    expect(list.contains(menu)).toBe(false);
+    expect(menu.style.position).toBe("fixed");
+    expect(menu.className).toContain("z-50");
+
+    expect(within(menu).getByRole("button", { name: "Gerar Pix" })).toBeTruthy();
+    const isentar = within(menu).getByRole("button", { name: "Isentar" });
+    fireEvent.click(isentar);
+    expect(screen.getByRole("alertdialog", { name: "Isentar Diego Alves em dezembro de 2026?" })).toBeTruthy();
+  });
+
   it("mostra o estado vazio quando a API devolve pagamentos nulos e vínculos como objeto", async () => {
     apiMock.listPayments.mockResolvedValue(null);
     apiMock.listMembers.mockResolvedValue({});

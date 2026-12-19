@@ -2,7 +2,18 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { api, clearApiCache, Group, invalidateCurrentGroupCache, User, warmUpApi } from "@/lib/api";
+import {
+  api,
+  bootstrappedUserId,
+  clearApiCache,
+  consumeHomeBootstrap,
+  discardHomeBootstrap,
+  Group,
+  hasHomeBootstrap,
+  invalidateCurrentGroupCache,
+  User,
+  warmUpApi,
+} from "@/lib/api";
 
 type Session = {
   user: User | null;
@@ -47,12 +58,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const sessionVersion = useRef(0);
   /** O aquecimento é uma vez por abertura (montagem) do provider, não a cada render. */
   const warmedUp = useRef(false);
+  /** O bootstrap pré-hidratado já aquece a API; não dispara `/api/health` em paralelo. */
+  const bootstrapAtMount = useRef(hasHomeBootstrap());
 
   // Decisão 3: acorda a API (Cloud Run a frio) na fronteira comum a Login e ao app. Sem `await`:
-  // a falha é absorvida e nenhum conteúdo espera pelo health.
+  // a falha é absorvida e nenhum conteúdo espera pelo health. Com bootstrap em voo no cold load
+  // ele já é a chamada de aquecimento e não duplicamos `/api/health`.
   useEffect(() => {
     if (warmedUp.current) return;
     warmedUp.current = true;
+    if (bootstrapAtMount.current) return;
     void warmUpApi().catch(() => undefined);
   }, []);
 
@@ -70,8 +85,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       // 401 confirmado por `/me`: descarta usuário, grupo e o cache da conta anterior. O erro de
       // leitura do grupo não importa aqui — a sessão já não existe. Sem identidade anterior, o
       // grupo paralelo é tentativo: o snapshot/em voo dele não pode contaminar a próxima conta.
-      if (previous !== null) clearApiCache();
-      else invalidateCurrentGroupCache();
+      if (previous !== null) {
+        clearApiCache();
+        discardHomeBootstrap();
+      } else invalidateCurrentGroupCache();
       sessionUserId.current = null;
       setUser(null);
       setGroup(null);
@@ -92,10 +109,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       }
       return;
     }
-    // Primeira sessão autenticada desta aba ou troca de conta: nada da sessão anterior pode
-    // permanecer, inclusive o grupo já exibido. A identidade é aplicada antes de consumir o
-    // grupo, então a troca aparece mesmo que a leitura paralela falhe.
-    clearApiCache();
+    // Primeira sessão autenticada desta aba ou troca de conta. Na 1ª sessão da aba o cache do
+    // bootstrap (ou o grupo já lido) é preservado; só logout/troca de conta limpa o cache inteiro
+    // e descarta promessa de bootstrap em voo para dados da conta anterior não vazarem.
+    const switchingAccount = previous !== null && previous !== me.id;
+    const bootstrapped = bootstrappedUserId();
+    if (switchingAccount || (previous === null && bootstrapped !== null && bootstrapped !== me.id)) {
+      clearApiCache();
+    }
+    if (switchingAccount) discardHomeBootstrap();
     sessionUserId.current = me.id;
     setUser(me);
     setGroup(null);
@@ -157,9 +179,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     const version = ++sessionVersion.current;
     const previous = sessionUserId.current;
     if (previous !== me.id) {
-      // Login (a sessão anterior era anônima) ou troca de conta: nada pode ser reaproveitado,
-      // inclusive uma leitura anônima de `/api/groups/current` ainda em voo.
-      clearApiCache();
+      // Login (a sessão anterior era anônima) ou troca de conta: nada da conta anterior pode ser
+      // reaproveitado. Na 1ª sessão da aba o cache do bootstrap é preservado quando a conta é a
+      // mesma; em qualquer troca/limpeza o bootstrap em voo é descartado.
+      const bootstrapped = bootstrappedUserId();
+      if (previous !== null || (bootstrapped !== null && bootstrapped !== me.id)) clearApiCache();
+      discardHomeBootstrap();
       setGroup(null);
     }
     sessionUserId.current = me.id;
@@ -178,8 +203,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     const version = ++sessionVersion.current;
-    const { me, group: groupRead } = readSession();
-    (async () => {
+
+    const runLegacy = async (me: Promise<User | null>, groupRead: Promise<GroupRead>) => {
       try {
         // decisão 4: as duas leituras saem juntas, antes de qualquer uma responder. O grupo
         // (`/api/groups/current`) passa pelo cache por aba; `me` continua sem cache para refletir
@@ -195,6 +220,44 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         // Uma versão anterior não pode encerrar o loading de uma leitura mais nova em voo.
         if (!cancelled && version === sessionVersion.current) setLoading(false);
       }
+    };
+
+    if (!hasHomeBootstrap()) {
+      const { me, group: groupRead } = readSession();
+      void runLegacy(me, groupRead);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    (async () => {
+      const result = await consumeHomeBootstrap();
+      if (cancelled || version !== sessionVersion.current) return;
+      if (result.kind === "ok") {
+        const previous = sessionUserId.current;
+        if (previous !== null && previous !== result.data.user.id) clearApiCache();
+        sessionUserId.current = result.data.user.id;
+        setUser(result.data.user);
+        setGroup(result.data.group);
+        setError(null);
+        setLoading(false);
+        return;
+      }
+      if (result.kind === "unauthorized") {
+        // 401: anônimo. Nada do bootstrap entra no cache; o requireAuth encaminha ao /login.
+        const previous = sessionUserId.current;
+        if (previous !== null) clearApiCache();
+        else invalidateCurrentGroupCache();
+        sessionUserId.current = null;
+        setUser(null);
+        setGroup(null);
+        setError(null);
+        setLoading(false);
+        return;
+      }
+      // 404 (deploy escalonado) ou erro/rede: fallback transparente para /me + grupo atuais.
+      const { me, group: groupRead } = readSession();
+      await runLegacy(me, groupRead);
     })();
     return () => {
       cancelled = true;
