@@ -74,6 +74,16 @@ describe("teamStyle", () => {
     expect(teamStyle({ color: "Vermelho", name: "Vermelho" }).label).not.toBe("Laranja");
   });
 
+  it("payload legado com name Vermelho e color Laranja respeita a cor Laranja", () => {
+    expect(teamStyle({ color: "Laranja", name: "Vermelho" })).toMatchObject({
+      label: "Laranja",
+      swatch: "bg-team-orange",
+      border: "border-team-orange",
+      text: "text-team-orange-text",
+      cssColor: "var(--team-orange)",
+    });
+  });
+
   it("as 4 cores são independentes e Laranja não se funde com Vermelho", () => {
     expect(TEAM_COLORS).toEqual(["Vermelho", "Verde", "Laranja", "Preto"]);
     expect(DEFAULT_ACTIVE_TEAM_COLORS).toEqual(["Vermelho", "Verde", "Laranja"]);

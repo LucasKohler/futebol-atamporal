@@ -4,7 +4,27 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlayerSelect, type PlayerOption } from "./PlayerSelect";
 
-afterEach(cleanup);
+const originalInnerHeight = window.innerHeight;
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: originalInnerHeight });
+});
+
+function domRect(top: number, left = 20, width = 220, height = 44): DOMRect {
+  return {
+    x: left,
+    y: top,
+    top,
+    left,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
+    toJSON: () => ({}),
+  } as DOMRect;
+}
 
 const OPTIONS: PlayerOption[] = [
   { id: "ana", name: "Ana Paula", photoUrl: "/ana.png", teamColor: "Verde", teamName: "Time Verde", subtitle: "3 gols" },
@@ -234,5 +254,141 @@ describe("PlayerSelect teclado e fechamento", () => {
     expect(trigger).toHaveProperty("disabled", true);
     fireEvent.click(trigger);
     expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("fecha o painel quando disabled muda para true e ignora seleção/onChange enquanto desabilitado", () => {
+    const onChange = vi.fn();
+    const props = {
+      mode: "single" as const,
+      label: "Prêmio",
+      placeholder: "Escolha",
+      emptyLabel: "Sem prêmio",
+      options: OPTIONS,
+      value: "",
+      onChange,
+    };
+    const { rerender } = render(<PlayerSelect {...props} disabled={false} />);
+    fireEvent.click(screen.getByRole("button", { name: /Prêmio/ }));
+    const option = within(screen.getByRole("listbox")).getByRole("option", { name: /Ana Paula/ });
+    expect(screen.getByRole("listbox")).toBeTruthy();
+
+    rerender(<PlayerSelect {...props} disabled />);
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    const trigger = screen.getByRole("button", { name: /Prêmio/ });
+    expect(trigger).toHaveProperty("disabled", true);
+    fireEvent.click(option);
+    fireEvent.click(trigger);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("fecha o painel ao pressionar Tab e devolve o foco ao gatilho", () => {
+    render(
+      <>
+        <SingleHarness />
+        <button type="button">Depois</button>
+      </>,
+    );
+    const trigger = screen.getByRole("button", { name: /Prêmio/ });
+    fireEvent.click(trigger);
+    expect(screen.getByRole("listbox")).toBeTruthy();
+    expect(document.activeElement).not.toBe(trigger);
+
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Tab" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole("listbox")).toBeTruthy();
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Tab", shiftKey: true });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+});
+
+describe("PlayerSelect fallback de avatar", () => {
+  it("na opção usa iniciais quando a foto falha e volta a tentar quando photoUrl muda", () => {
+    const onChange = vi.fn();
+    const props = {
+      mode: "single" as const,
+      label: "Prêmio",
+      placeholder: "Escolha",
+      emptyLabel: "Sem prêmio",
+      value: "",
+      onChange,
+    };
+    const withPhoto = (photoUrl: string) => <PlayerSelect {...props} options={[{ ...OPTIONS[0], photoUrl }]} />;
+    const { rerender } = render(withPhoto("/ana.png"));
+
+    fireEvent.click(screen.getByRole("button", { name: /Prêmio/ }));
+    let option = within(screen.getByRole("listbox")).getByRole("option", { name: /Ana Paula/ });
+    expect(option.querySelector("img")?.getAttribute("src")).toBe("/ana.png");
+
+    fireEvent.error(option.querySelector("img")!);
+    option = within(screen.getByRole("listbox")).getByRole("option", { name: /Ana Paula/ });
+    expect(option.querySelector("img")).toBeNull();
+    expect(within(option).getByText("AP")).toBeTruthy();
+
+    rerender(withPhoto("/ana-2.png"));
+    option = within(screen.getByRole("listbox")).getByRole("option", { name: /Ana Paula/ });
+    expect(option.querySelector("img")?.getAttribute("src")).toBe("/ana-2.png");
+  });
+
+  it("no gatilho usa iniciais quando a foto selecionada falha", () => {
+    render(<SingleHarness />);
+    fireEvent.click(screen.getByRole("button", { name: /Prêmio/ }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: /Ana Paula/ }));
+
+    let trigger = screen.getByRole("button", { name: /Prêmio: Ana Paula/ });
+    const img = trigger.querySelector("img");
+    expect(img).toBeTruthy();
+    fireEvent.error(img!);
+
+    trigger = screen.getByRole("button", { name: /Prêmio: Ana Paula/ });
+    expect(trigger.querySelector("img")).toBeNull();
+    expect(within(trigger).getByText("AP")).toBeTruthy();
+  });
+
+  it("no chip do modo multi usa iniciais quando a foto falha", () => {
+    render(<MultiHarness />);
+    fireEvent.click(screen.getByRole("button", { name: /Prêmio/ }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: /Ana Paula/ }));
+
+    const chip = screen.getByRole("button", { name: /Prêmio: Ana Paula/ }).querySelector("[data-chip]") as HTMLElement;
+    const img = chip.querySelector("img");
+    expect(img).toBeTruthy();
+    fireEvent.error(img!);
+
+    const updatedChip = screen.getByRole("button", { name: /Prêmio: Ana Paula/ }).querySelector("[data-chip]") as HTMLElement;
+    expect(updatedChip.querySelector("img")).toBeNull();
+    expect(within(updatedChip).getByText("AP")).toBeTruthy();
+  });
+});
+
+describe("PlayerSelect posicionamento do painel", () => {
+  it("faz flip para cima quando não cabe abaixo e há mais espaço acima", () => {
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 600 });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(domRect(520));
+    render(<SingleHarness />);
+    fireEvent.click(screen.getByRole("button", { name: /Prêmio/ }));
+
+    const panel = screen.getByRole("listbox");
+    expect(panel.getAttribute("data-placement")).toBe("top");
+    expect(parseFloat(panel.style.top)).toBeLessThan(520);
+    expect(panel.style.maxHeight).toBe("320px");
+  });
+
+  it("limita maxHeight ao espaço disponível sem mínimo de 140px", () => {
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 100 });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(domRect(20));
+    render(<SingleHarness />);
+    fireEvent.click(screen.getByRole("button", { name: /Prêmio/ }));
+
+    const panel = screen.getByRole("listbox");
+    expect(panel.getAttribute("data-placement")).toBe("bottom");
+    expect(panel.style.maxHeight).toBe("24px");
+    expect(parseFloat(panel.style.top) + parseFloat(panel.style.maxHeight)).toBeLessThanOrEqual(100);
   });
 });

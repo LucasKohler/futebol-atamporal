@@ -38,11 +38,18 @@ function initialsOf(name: string): string {
 }
 
 function PlayerAvatar({ name, photoUrl, small = false }: { name: string; photoUrl?: string | null; small?: boolean }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const size = small ? "h-7 w-7 text-label" : "h-9 w-9 text-body-strong";
-  if (photoUrl) {
+  if (photoUrl && failedUrl !== photoUrl) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- avatar do jogador pode vir de URL externa/relativa
-      <img src={photoUrl} alt="" data-player-avatar className={[size, "shrink-0 rounded-full object-cover"].join(" ")} />
+      <img
+        src={photoUrl}
+        alt=""
+        data-player-avatar
+        className={[size, "shrink-0 rounded-full object-cover"].join(" ")}
+        onError={() => setFailedUrl(photoUrl)}
+      />
     );
   }
   return (
@@ -62,6 +69,12 @@ function OptionTeam({ option, size = 10 }: { option: PlayerOption; size?: number
   return <TeamDot team={{ color: option.teamColor ?? null, name: option.teamName ?? "" }} size={size} showLabel={false} className="shrink-0" />;
 }
 
+const PANEL_GAP = 4;
+const VIEWPORT_MARGIN = 8;
+const MAX_PANEL_HEIGHT = 320;
+
+type PanelPosition = { top: number; left: number; width: number; maxHeight: number; placement: "top" | "bottom" };
+
 /**
  * Seletor de jogadores do Design System (single/multi).
  * O painel abre em um portal com `position: fixed` para não ser cortado por cards;
@@ -77,7 +90,7 @@ export function PlayerSelect(props: PlayerSelectProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const [position, setPosition] = useState({ top: 0, left: 0, width: 280, maxHeight: 320 });
+  const [position, setPosition] = useState<PanelPosition>({ top: 0, left: 0, width: 280, maxHeight: MAX_PANEL_HEIGHT, placement: "bottom" });
 
   useEffect(() => setMounted(true), []);
 
@@ -101,17 +114,30 @@ export function PlayerSelect(props: PlayerSelectProps) {
     if (returnFocus) triggerRef.current?.focus();
   }, []);
 
+  useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
+
   const updatePosition = useCallback(() => {
     const rect = triggerRef.current?.getBoundingClientRect();
     if (!rect) return;
     const viewportHeight = window.innerHeight || 768;
-    const top = rect.bottom + 4;
-    const availableBelow = viewportHeight - top - 8;
+    const belowTop = rect.bottom + PANEL_GAP;
+    const spaceBelow = Math.max(0, viewportHeight - belowTop - VIEWPORT_MARGIN);
+    const aboveBottom = rect.top - PANEL_GAP;
+    const spaceAbove = Math.max(0, aboveBottom - VIEWPORT_MARGIN);
+    const contentHeight = panelRef.current?.scrollHeight ?? 0;
+    const desiredHeight = contentHeight > 0 ? Math.min(contentHeight, MAX_PANEL_HEIGHT) : MAX_PANEL_HEIGHT;
+    const placement = spaceBelow < desiredHeight && spaceAbove > spaceBelow ? "top" : "bottom";
+    const available = placement === "top" ? spaceAbove : spaceBelow;
+    const maxHeight = Math.max(0, Math.min(MAX_PANEL_HEIGHT, available));
+    const top = placement === "top" ? Math.max(VIEWPORT_MARGIN, aboveBottom - maxHeight) : belowTop;
     setPosition({
       top,
       left: rect.left,
       width: Math.max(rect.width, 220),
-      maxHeight: Math.max(140, Math.min(320, availableBelow)),
+      maxHeight,
+      placement,
     });
   }, []);
 
@@ -131,6 +157,11 @@ export function PlayerSelect(props: PlayerSelectProps) {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
+        close(true);
+        return;
+      }
+      if (event.key === "Tab") {
+        // Fecha o portal e devolve o foco ao gatilho; o Tab padrão segue daí para o próximo campo.
         close(true);
       }
     };
@@ -162,6 +193,7 @@ export function PlayerSelect(props: PlayerSelectProps) {
   }, [open, mounted]);
 
   const choose = (optionId: string) => {
+    if (disabled) return;
     if (props.mode === "single") {
       props.onChange(optionId);
       close(true);
@@ -172,10 +204,12 @@ export function PlayerSelect(props: PlayerSelectProps) {
   };
 
   const remove = (optionId: string) => {
-    if (props.mode === "multi") props.onChange(props.value.filter((value) => value !== optionId));
+    if (disabled || props.mode !== "multi") return;
+    props.onChange(props.value.filter((value) => value !== optionId));
   };
 
   const clear = () => {
+    if (disabled) return;
     if (props.mode === "single") {
       props.onChange("");
       close(true);
@@ -225,6 +259,7 @@ export function PlayerSelect(props: PlayerSelectProps) {
             role="listbox"
             aria-label={ariaLabel ?? label ?? "Jogadores"}
             aria-multiselectable={props.mode === "multi"}
+            data-placement={position.placement}
             onKeyDown={onPanelKeyDown}
             className="fa-menu-in fixed z-50 overflow-y-auto rounded-card border border-line-subtle bg-card p-1 shadow-elevation-3"
             style={{ top: position.top, left: position.left, width: position.width, maxHeight: position.maxHeight }}
