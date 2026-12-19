@@ -17,7 +17,7 @@
 
 ## 2. Correções de UX e componentes base (Web)
 
-- [ ] 2.1 [worker] Renderizar `RowMenu` ("⋯") via `createPortal` no `document.body` com posicionamento `fixed`, `z-index` elevado e flip vertical automático quando próximo ao rodapé, mantendo fechamento por clique fora e `Escape` com retorno de foco. Adicionar testes unitários garantindo ausência de corte em listas com `overflow-hidden` (incluindo cenário de Admin > Mensalistas). Verificar com lint, typecheck e test.
+- [x] 2.1 [worker] Renderizar `RowMenu` ("⋯") via `createPortal` no `document.body` com posicionamento `fixed`, `z-index` elevado e flip vertical automático quando próximo ao rodapé, mantendo fechamento por clique fora e `Escape` com retorno de foco. Adicionar testes unitários garantindo ausência de corte em listas com `overflow-hidden` (incluindo cenário de Admin > Mensalistas). Verificar com lint, typecheck e test.
   - DEPENDE DE: nenhuma
   - ALVOS: `apps/web/src/components/admin/RowMenu.tsx`, `apps/web/src/components/admin/RowMenu.test.tsx`, `apps/web/src/app/(app)/admin/mensalistas/financeiro.test.tsx`
   - REF: `openspec/changes/cores-times-revisao-ux-admin/specs/ui-design-system/spec.md`, `openspec/changes/cores-times-revisao-ux-admin/design.md`
