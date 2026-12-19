@@ -226,6 +226,43 @@ describe("RowMenu em portal", () => {
     }
   });
 
+  it("vira para acima no resize mesmo com offsetHeight truncado pelo maxHeight anterior", () => {
+    const restoreViewport = setViewport(400, 200);
+    let offsetHeight = 220;
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => offsetHeight);
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(220);
+    try {
+      renderMenu();
+      const trigger = screen.getByRole("button", { name: "Mais ações" });
+      mockRect(trigger, { x: 300, y: 70, left: 300, right: 340, top: 70, bottom: 118, width: 40, height: 48 });
+
+      fireEvent.click(trigger);
+
+      const menu = menuFor(trigger);
+      // Abre abaixo porque há mais espaço abaixo (66px) que acima (54px), limitado pelo maxHeight.
+      expect(menu.style.top).toBe("122px");
+      expect(menu.style.bottom).toBe("");
+      expect(menu.style.maxHeight).toBe("70px");
+      expect(menu.className).toContain("origin-top-right");
+
+      // Depois do primeiro posicionamento o maxHeight trunca o offsetHeight em 70px,
+      // mas o conteúdo natural ainda tem 220px (scrollHeight).
+      offsetHeight = 70;
+      setViewport(400, 420);
+      mockRect(trigger, { x: 300, y: 250, left: 300, right: 340, top: 250, bottom: 298, width: 40, height: 48 });
+      fireEvent(window, new Event("resize"));
+
+      // Com 220px não cabe abaixo (106px livres) e cabe inteiro acima (234px livres).
+      expect(menu.style.top).toBe("");
+      expect(menu.style.bottom).toBe("174px");
+      expect(menu.style.maxHeight).toBe("238px");
+      expect(menu.className).toContain("origin-bottom-right");
+      expect(menu.className).not.toContain("origin-top-right");
+    } finally {
+      restoreViewport();
+    }
+  });
+
   it("não abre acima quando não cabe abaixo e o espaço acima é menor que o de baixo", () => {
     const restoreViewport = setViewport(400, 300);
     try {

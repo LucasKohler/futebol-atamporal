@@ -77,7 +77,10 @@ export function RowMenu({ label, children, disabled, closeOnSelect = false }: {
       const button = buttonRef.current;
       if (!button) return;
       const rect = button.getBoundingClientRect();
-      const measured = menuRef.current?.offsetHeight ?? 0;
+      const measured = Math.max(
+        menuRef.current?.scrollHeight ?? 0,
+        menuRef.current?.offsetHeight ?? 0,
+      );
       const menuHeight = measured > 0 ? measured : FALLBACK_MENU_HEIGHT;
       const right = Math.max(8, window.innerWidth - rect.right);
       const spaceBelow = window.innerHeight - rect.bottom - 16;
