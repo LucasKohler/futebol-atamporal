@@ -163,6 +163,9 @@ export default function AdminHubPage() {
   const badge = data?.match ? matchBadge(data.match.match.status) : null;
   const timeZone = group?.timeZoneId ?? "America/Sao_Paulo";
   const matchToday = Boolean(data?.match && !Number.isNaN(Date.parse(data.match.match.startsAt)) && isMatchDay(data.match, new Date(), timeZone));
+  const sections = adminHubSections();
+  const roundSections = sections.filter((section) => section.group === "rodada");
+  const managementSections = sections.filter((section) => section.group !== "rodada");
 
   return (
     <AdminShell title="" hideNav>
@@ -220,9 +223,11 @@ export default function AdminHubPage() {
               ) : null}
             </Card>
 
+            <Modules pendingPix={data.pix?.kpis.pendingCount ?? 0} sections={roundSections} />
+
             <Indicators data={data} />
 
-            <Modules pendingPix={data.pix?.kpis.pendingCount ?? 0} />
+            <Modules pendingPix={data.pix?.kpis.pendingCount ?? 0} sections={managementSections} />
           </>
         )}
       </div>
@@ -330,20 +335,16 @@ function Indicators({ data }: { data: HubData }) {
   );
 }
 
-/** "MÓDULOS DO GRUPO": única navegação entre módulos do admin, em linhas agrupadas (protótipo E). */
-function Modules({ pendingPix }: { pendingPix: number }) {
-  const sections = adminHubSections();
+/** Navegação entre módulos do admin: linhas de cada grupo, sem cabeçalho extra acima dos grupos. */
+function Modules({ pendingPix, sections }: { pendingPix: number; sections: ReturnType<typeof adminHubSections> }) {
   return (
-    <section aria-labelledby="modulos-titulo" className="flex flex-col gap-4">
-      <h2 id="modulos-titulo" className="text-overline uppercase tracking-wider text-fg-muted">
-        MÓDULOS DO GRUPO
-      </h2>
+    <div className="flex flex-col gap-4">
       {sections.map((section) => (
-        <div key={section.group} className="flex flex-col gap-2">
-          <h3 id={`modulos-${section.group}`} className="text-overline uppercase tracking-wider text-fg-muted">
+        <section key={section.group} aria-labelledby={`modulos-${section.group}`} className="flex flex-col gap-2">
+          <h2 id={`modulos-${section.group}`} className="text-overline uppercase tracking-wider text-fg-muted">
             {section.title.toUpperCase()}
-          </h3>
-          <ul aria-labelledby={`modulos-${section.group}`} className="divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
+          </h2>
+          <ul className="divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
             {section.modules.map((m) => (
               <li key={m.id}>
                 <Link
@@ -369,8 +370,8 @@ function Modules({ pendingPix }: { pendingPix: number }) {
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       ))}
-    </section>
+    </div>
   );
 }
