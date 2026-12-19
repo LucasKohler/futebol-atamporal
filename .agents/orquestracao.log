@@ -234,3 +234,11 @@
 2026-12-11 | Partida mobile: banner e confirmados | aceita | ok (lint, typecheck, build, 862 Vitest e 3 Playwright em 320/360/375 px) | - | 1 | pi ctx_b8ed1e2dca84 | Codex
 2026-12-11 | Partida mobile: revisão 1 (b2d8a5e) | revisão | ok (lint, typecheck, build, Vitest e Playwright) | 4 achados tratados: fonte ampliada, seletor, grade e moldura | 1 | agy ctx_1d1c42e26ee6 | Codex
 2026-12-11 | Partida mobile: ajustes da revisão | aceita | ok (lint, typecheck, build, 862 Vitest e 7 Playwright em build de produção com API simulada) | - | 1 | pi ctx_5e99c8ac632e | Codex
+2026-12-19 | cold-load-lento-primeiro-acesso 1 | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | pi ctx_1f801f892e9a | agy
+2026-12-19 | revisão apps/api R1: 2 achados, 0 corrigidos, 0 justificados | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | codex ctx_79cc25c6772f | agy
+2026-12-19 | cold-load-lento-primeiro-acesso 1 (correção R1) | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | pi ctx_54333e893558 | agy
+2026-12-19 | revisão apps/api R2: 1 achados, 0 corrigidos, 1 justificados | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 2 | codex ctx_f19f5dd308ae | agy
+2026-12-19 | cold-load-lento-primeiro-acesso 2 | aceita | ok (npm --prefix apps/web run lint && typecheck && test && build) | - | 1 | pi ctx_041e9d4fc72c | agy
+2026-12-19 | revisão apps/web R1: 6 achados, 0 corrigidos, 1 justificados | revisão | ok (npm --prefix apps/web run lint && typecheck && test && build) | - | 1 | codex ctx_cab4e13df825 | agy
+2026-12-19 | cold-load-lento-primeiro-acesso 2 (correção R1) | aceita | ok (npm --prefix apps/web run lint && typecheck && test && build) | - | 1 | pi ctx_6b16b9dd511b | agy
+2026-12-19 | revisão apps/web R2: 2 achados, 0 corrigidos, 1 justificados | revisão | ok (npm --prefix apps/web run lint && typecheck && test && build) | - | 2 | codex ctx_0c5b4ec54b5e | agy
