@@ -261,3 +261,4 @@
 2026-12-19 | revisão web 2.1 R3: 1 achado, 1 em correção, 0 abertos | revisão | ok (lint, typecheck, 875 Vitest) | - | 3 | codex ctx_68bc82e3e9d2 | agy
 2026-12-19 | 2.1 Correção R3 RowMenu scrollHeight no resize | aceita | ok (lint, typecheck, 876 Vitest) | - | 1 | pi ctx_b7ce3f488cdc | agy
 2026-12-19 | revisão web 2.1 R4: 0 achados | revisão | ok (lint, typecheck, 876 Vitest) | - | 4 | codex ctx_f6aad8b97fc5 | agy
+2026-12-19 | fabrica-provas-web-api (.agents/fabrica.yaml + provar-api.mjs) | aceita | ok (ler_fabrica + provar-api.mjs 27+2 testes .NET 10 + vitest 10/10) | - | 1 | pi ctx_e9f1311084dd | agy
