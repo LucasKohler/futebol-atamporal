@@ -337,7 +337,7 @@ internal static class DrawRequestJson
         var teamId = ParseOptionalGuid(item, "teamId", "matchTeamId", "drawTeamId", "id");
         var teamName = ReadOptionalString(item, "teamName", "name", "nome");
         var sortOrder = ParseOptionalInt(item, "sortOrder", "order", "index", "ordem") ?? fallbackOrder;
-        var color = ReadOptionalString(item, "color", "cor");
+        var color = ReadRequiredNullableString(item, "color", "cor");
         return new DrawColorAssignment(teamId, teamName, sortOrder, color);
     }
 
@@ -415,11 +415,33 @@ internal static class DrawRequestJson
     private static JsonElement? GetProperty(JsonElement element, params string[] names)
     {
         if (element.ValueKind != JsonValueKind.Object) return null;
+        JsonElement? found = null;
+        string? foundName = null;
         foreach (var prop in element.EnumerateObject())
+        {
             foreach (var name in names)
-                if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
-                    return prop.Value;
-        return null;
+            {
+                if (!string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase)) continue;
+                if (found is not null)
+                    throw new DomainException($"Informe apenas um dos campos equivalentes: {foundName}, {prop.Name}.");
+                found = prop.Value;
+                foundName = prop.Name;
+                break;
+            }
+        }
+        return found;
+    }
+
+    private static string? ReadRequiredNullableString(JsonElement element, params string[] names)
+    {
+        var value = GetProperty(element, names);
+        if (value is null)
+            throw new DomainException($"Informe o campo {string.Join("/", names)} no item de cor.");
+        if (value.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            return null;
+        if (value.Value.ValueKind != JsonValueKind.String)
+            throw new DomainException($"Campo {names[0]} inválido.");
+        return value.Value.GetString();
     }
 
     private static string? ReadOptionalString(JsonElement element, params string[] names)

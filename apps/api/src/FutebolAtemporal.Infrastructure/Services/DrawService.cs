@@ -336,7 +336,7 @@ public sealed class DrawService : IDrawService
 
         var resultingColors = orderedTeams.ToDictionary(
             t => t.Id,
-            t => pending.TryGetValue(t.Id, out var assigned) ? assigned : NormalizeStoredColor(t.Color));
+            t => pending.TryGetValue(t.Id, out var assigned) ? assigned : ThreeColorDraw.ColorOf(t));
         if (resultingColors.Values.Where(c => c is not null).GroupBy(c => c!, StringComparer.Ordinal).Any(g => g.Count() > 1))
             throw new DomainException("Não repita a mesma cor em times do sorteio.");
 
@@ -344,6 +344,7 @@ public sealed class DrawService : IDrawService
             orderedTeams.First(t => t.Id == teamId).Color = color;
 
         match.UpdatedAt = DateTimeOffset.UtcNow;
+        match.Version++;
         Audit(match, userId, "draw.colors", draw.Id, new
         {
             colors = orderedTeams.Select(t => new { teamId = t.Id, color = t.Color }).ToList()
@@ -364,40 +365,47 @@ public sealed class DrawService : IDrawService
     public async Task<TeamColorsDto> UpdateTeamColorsAsync(Guid userId, Guid groupId, UpdateTeamColorsRequest request, CancellationToken ct = default)
     {
         await AccessHelper.RequireMemberAsync(_db, userId, groupId, ct, adminOnly: true);
-        var group = await _db.FootballGroups.FirstOrDefaultAsync(g => g.Id == groupId, ct)
-            ?? throw new DomainException("Grupo não encontrado.");
         ThreeColorDraw.ValidateActiveColors(request?.ActiveColors);
-        var settings = GroupSettings.Parse(group.SettingsJson);
-        settings.ActiveTeamColors = request!.ActiveColors!.ToList();
-        group.SettingsJson = settings.ToJson();
-        _db.AuditEntries.Add(new AuditEntry
+        var activeColors = request!.ActiveColors!.ToList();
+
+        for (var attempt = 0; attempt < 3; attempt++)
         {
-            Id = Guid.NewGuid(),
-            GroupId = groupId,
-            ActorUserId = userId,
-            Action = "group.team_colors",
-            EntityType = nameof(FootballGroup),
-            EntityId = groupId,
-            PayloadJson = JsonSerializer.Serialize(new { activeColors = settings.ActiveTeamColors })
-        });
-        await _db.SaveChangesAsync(ct);
-        return new TeamColorsDto(ThreeColorDraw.AvailableColors, settings.GetActiveTeamColors());
+            var group = await _db.FootballGroups.AsNoTracking().FirstOrDefaultAsync(g => g.Id == groupId, ct)
+                ?? throw new DomainException("Grupo não encontrado.");
+            var originalJson = group.SettingsJson;
+            var settings = GroupSettings.Parse(originalJson);
+            settings.ActiveTeamColors = activeColors;
+            var updatedJson = settings.ToJson();
+
+            var affected = await _db.FootballGroups
+                .Where(g => g.Id == groupId && g.SettingsJson == originalJson)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(g => g.SettingsJson, updatedJson), ct);
+            if (affected != 1) continue;
+
+            _db.AuditEntries.Add(new AuditEntry
+            {
+                Id = Guid.NewGuid(),
+                GroupId = groupId,
+                ActorUserId = userId,
+                Action = "group.team_colors",
+                EntityType = nameof(FootballGroup),
+                EntityId = groupId,
+                PayloadJson = JsonSerializer.Serialize(new { activeColors = settings.ActiveTeamColors })
+            });
+            await _db.SaveChangesAsync(ct);
+            return new TeamColorsDto(ThreeColorDraw.AvailableColors, settings.GetActiveTeamColors());
+        }
+
+        throw new ConflictException("O grupo foi alterado por outra operação. Tente novamente.", "team_colors_conflict");
     }
 
     private static string? NormalizeOptionalColor(string? color)
     {
-        if (color is null) return null;
+        if (string.IsNullOrWhiteSpace(color)) return null;
         var trimmed = color.Trim();
         if (!ThreeColorDraw.AvailableColors.Contains(trimmed))
             throw new DomainException("Cor inválida. Use uma das cores disponíveis no catálogo.");
         return trimmed;
-    }
-
-    private static string? NormalizeStoredColor(string? color)
-    {
-        if (string.IsNullOrWhiteSpace(color)) return null;
-        var trimmed = color.Trim();
-        return ThreeColorDraw.AvailableColors.Contains(trimmed) ? trimmed : null;
     }
 
     private sealed record ParsedManualMember(DrawCandidate Candidate, TeamRole Role);
@@ -433,9 +441,12 @@ public sealed class DrawService : IDrawService
                     throw new DomainException("Jogador não confirmado nesta partida não pode entrar no sorteio manual.");
                 if (!usedPlayers.Add(member.PlayerProfileId))
                     throw new DomainException("Jogador repetido no sorteio manual.");
+                var displayName = names.GetValueOrDefault(profile.Id, "Jogador");
+                if (member.Role == TeamRole.Goalkeeper && !profile.CanPlayGoalkeeper)
+                    throw new DomainException($"{displayName} não está marcado como apto para o gol.");
                 var candidate = new DrawCandidate(
                     profile.Id,
-                    names.GetValueOrDefault(profile.Id, "Jogador"),
+                    displayName,
                     profile.SkillRating,
                     profile.CanPlayGoalkeeper,
                     profile.GoalkeeperRating);
