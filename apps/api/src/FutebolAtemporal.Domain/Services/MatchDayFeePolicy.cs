@@ -28,7 +28,7 @@ public static class MatchDayFeePolicy
     /// <summary>
     /// Instante (exclusivo) em que a diária passa a estar atrasada: a meia-noite local seguinte
     /// ao fechamento, no fuso do grupo. Se a meia-noite não existir (horário de verão), usa o
-    /// primeiro horário válido depois dela.
+    /// primeiro horário válido depois dela. Devolve em UTC, o único offset que o Postgres grava.
     /// </summary>
     public static DateTimeOffset DueAt(DateTimeOffset closedAt, TimeZoneInfo timeZone)
     {
@@ -36,7 +36,7 @@ public static class MatchDayFeePolicy
         var nextMidnight = DateTime.SpecifyKind(local.Date.AddDays(1), DateTimeKind.Unspecified);
         while (timeZone.IsInvalidTime(nextMidnight))
             nextMidnight = nextMidnight.AddMinutes(15);
-        return new DateTimeOffset(nextMidnight, timeZone.GetUtcOffset(nextMidnight));
+        return new DateTimeOffset(nextMidnight, timeZone.GetUtcOffset(nextMidnight)).ToUniversalTime();
     }
 
     /// <summary>Resolve o fuso do grupo; fuso inválido cai em UTC, como no restante da API.</summary>
