@@ -195,8 +195,8 @@ case_identidades_e_iam() {
     fail "as três identidades (runtime, migração e deploy) precisam ser distintas"
   fi
 
-  assert_member_role "$DEPLOY_SA" "roles/artifactregistry.writer" \
-    "CI escreve no repositório de imagens"
+  assert_member_role "$DEPLOY_SA" "roles/artifactregistry.repoAdmin" \
+    "CI escreve e limpa o repositório de imagens"
   assert_member_role "$DEPLOY_SA" "roles/run.developer" \
     "CI atualiza e executa recursos existentes do Cloud Run"
   assert_member_role "$RUNTIME_SA" "$SCHEDULER_ROLE" \

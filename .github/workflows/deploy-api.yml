@@ -192,6 +192,10 @@ jobs:
             echo "Nenhum digest publicado para este commit."
           fi
 
+      - name: Limpar imagens antigas antes do build
+        if: steps.digest.outputs.exists != 'true'
+        run: bash infra/deploy-api.sh prune
+
       - name: Medir armazenamento do Artifact Registry
         id: storage
         if: steps.digest.outputs.exists != 'true'
@@ -346,6 +350,9 @@ jobs:
           CLOUD_RUN_URL: ${{ vars.CLOUD_RUN_URL }}
           SMOKE_RETRIES: ${{ vars.SMOKE_RETRIES || '5' }}
           SMOKE_DELAY_SECONDS: ${{ vars.SMOKE_DELAY_SECONDS || '5' }}
+
+      - name: Manter só a imagem atual e a de rollback
+        run: bash infra/deploy-api.sh prune
 
       - name: Smoke da Vercel
         id: smoke-vercel

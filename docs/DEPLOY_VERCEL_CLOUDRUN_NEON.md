@@ -89,7 +89,7 @@ As três service accounts são distintas e criadas por Lucas. O script aplica ex
 
 | Identidade | Papel | Recurso | Uso |
 | --- | --- | --- | --- |
-| deploy | `roles/artifactregistry.writer` | repositório Docker | enviar imagens |
+| deploy | `roles/artifactregistry.repoAdmin` | repositório Docker | enviar imagens e apagar as antigas |
 | deploy | `roles/run.developer` | serviço Cloud Run específico, depois de criado | atualizar revisões e tráfego |
 | deploy | `roles/run.developer` | Job de migração específico, depois de criado | atualizar e executar o Job |
 | deploy | `roles/iam.serviceAccountUser` | service account do runtime | atuar como o runtime na revisão |
@@ -293,7 +293,7 @@ As três fases usam o mesmo serviço Cloud Run com mínimo 0 e máximo 2; a migr
 
 ### Quota de imagem e validação local
 
-- O Artifact Registry mantém as **duas versões mais recentes por pacote**; a política é aplicada pelo provisionamento. A limpeza é assíncrona, então a margem é medida antes do push e novamente no build.
+- O Artifact Registry mantém as **duas versões mais recentes por pacote**; a política é aplicada pelo provisionamento. Como essa limpeza é assíncrona, o deploy também roda `infra/deploy-api.sh prune` antes de medir a margem e depois do smoke do Cloud Run: ficam a imagem em tráfego e a mais recente além dela, para o rollback. A falha da limpeza vira aviso; quem bloqueia é o preflight.
 - O preflight bloqueia com `IMAGE_QUOTA_EXCEEDED` quando a ocupação do repositório mais a imagem estimada ultrapassam `ARTIFACT_STORAGE_LIMIT_BYTES`. O build mede o tar OCI e só publica o mesmo artefato com `skopeo copy --preserve-digests`; antes da cópia ele relê a `main` com o token restrito ao passo e não envia nada se o commit do run deixou de ser o topo ou se a consulta falhar.
 - Um digest já publicado para o mesmo SHA é reusado sem exportar, medir, reservar bytes, consultar a `main` ou enviar.
 
