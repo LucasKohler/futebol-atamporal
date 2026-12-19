@@ -389,9 +389,13 @@ export type ManualDrawTeamInput = {
   members: ManualDrawMemberInput[];
 };
 
-export type CreateManualDrawRequest = { teams: ManualDrawTeamInput[] };
+export type CreateManualDrawRequest = { teams: [ManualDrawTeamInput, ManualDrawTeamInput, ManualDrawTeamInput] };
 
-export type UpdateDrawRosterRequest = { teams: ManualDrawTeamInput[] };
+export type UpdateDrawRosterTeamInput = Omit<ManualDrawTeamInput, "color">;
+
+export type UpdateDrawRosterRequest = {
+  teams: [UpdateDrawRosterTeamInput, UpdateDrawRosterTeamInput, UpdateDrawRosterTeamInput];
+};
 
 export type DrawColorAssignmentInput = {
   teamId?: string | null;

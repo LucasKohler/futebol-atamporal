@@ -249,6 +249,11 @@ describe("múltiplos vencedores da rodada", () => {
     expect(withNullArrays.bestPlayerProfileId).toBe("r2");
     expect(withNullArrays.bestGoalkeeperProfileId).toBeNull();
   });
+
+  it("correção sem súmula disponível lança erro em vez de gerar listas vazias", () => {
+    const d = day({ matchStatus: "Completed" });
+    expect(() => buildCorrectionSheet(d, {}, null, "ajuste")).toThrow("Súmula da rodada indisponível para correção.");
+  });
 });
 
 describe("LivePlayer.photoUrl e contrato HTTP admin", () => {
@@ -313,6 +318,22 @@ describe("LivePlayer.photoUrl e contrato HTTP admin", () => {
             { playerProfileId: "p2", role: "Line" },
           ],
         },
+        {
+          name: "Time B",
+          color: "Verde",
+          members: [
+            { playerProfileId: "p3", role: "Goalkeeper" },
+            { playerProfileId: "p4", role: "Line" },
+          ],
+        },
+        {
+          name: "Time C",
+          color: "Preto",
+          members: [
+            { playerProfileId: "p5", role: "Goalkeeper" },
+            { playerProfileId: "p6", role: "Line" },
+          ],
+        },
       ],
     } satisfies CreateManualDrawRequest;
     fetchSpy.mockResolvedValueOnce(jsonResponse({ id: "d1" }));
@@ -330,8 +351,17 @@ describe("LivePlayer.photoUrl e contrato HTTP admin", () => {
         {
           teamId: "t1",
           name: "Time A",
-          color: "Verde",
-          members: [{ playerProfileId: "p3", role: "Line" }],
+          members: [{ playerProfileId: "p3", role: "Goalkeeper" }, { playerProfileId: "p4", role: "Line" }],
+        },
+        {
+          teamId: "t2",
+          name: "Time B",
+          members: [{ playerProfileId: "p5", role: "Goalkeeper" }, { playerProfileId: "p6", role: "Line" }],
+        },
+        {
+          teamId: "t3",
+          name: "Time C",
+          members: [{ playerProfileId: "p7", role: "Goalkeeper" }, { playerProfileId: "p8", role: "Line" }],
         },
       ],
     } satisfies UpdateDrawRosterRequest;

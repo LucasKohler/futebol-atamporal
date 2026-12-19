@@ -169,6 +169,7 @@ export function buildCorrectionSheet(
   } | null,
   reason: string,
 ): RoundSheetV2 {
+  if (!round) throw new Error("Súmula da rodada indisponível para correção.");
   const teamOf = teamLookup(day);
   const bestPlayerIds = resolveAwardIds(round?.bestPlayerProfileIds, round?.bestPlayerProfileId);
   const bestGoalkeeperIds = resolveAwardIds(round?.bestGoalkeeperProfileIds, round?.bestGoalkeeperProfileId);
