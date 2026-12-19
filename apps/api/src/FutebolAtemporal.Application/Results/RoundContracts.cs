@@ -33,7 +33,9 @@ public sealed record RoundSheetRequest(
     Guid? BestGoalkeeperProfileId,
     string? Notes,
     string? Reason,
-    int? ExpectedLiveVersion = null);
+    int? ExpectedLiveVersion = null,
+    IReadOnlyList<Guid>? BestPlayerProfileIds = null,
+    IReadOnlyList<Guid>? BestGoalkeeperProfileIds = null);
 
 // ---------- Entrada: modo ao vivo (jogo a jogo) ----------
 
@@ -117,7 +119,8 @@ public sealed record LivePlayerDto(
     int GamesWonOnPenalties,
     int PenaltySaves,
     int? TeamGoalsConceded,
-    bool SoleGoalkeeperForTeam);
+    bool SoleGoalkeeperForTeam,
+    string? PhotoUrl = null);
 
 public sealed record SuggestedNextGameDto(Guid HomeTeamId, Guid AwayTeamId);
 
@@ -178,7 +181,11 @@ public sealed record RoundResultDto(
     int? LegacyAwayScore,
     Guid? LegacyWinnerTeamId,
     IReadOnlyList<RoundRevisionInfoDto> Revisions,
-    int RulesVersion = 1);
+    int RulesVersion = 1,
+    IReadOnlyList<Guid>? BestPlayerProfileIds = null,
+    IReadOnlyList<string>? BestPlayerNames = null,
+    IReadOnlyList<Guid>? BestGoalkeeperProfileIds = null,
+    IReadOnlyList<string>? BestGoalkeeperNames = null);
 
 // ---------- Saída: temporada (artilharia, cores, rodadas) ----------
 

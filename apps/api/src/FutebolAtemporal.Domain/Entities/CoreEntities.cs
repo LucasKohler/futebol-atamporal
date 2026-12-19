@@ -222,6 +222,7 @@ public class PlayerAward
     public PlayerProfile PlayerProfile { get; set; } = null!;
     public AwardType Type { get; set; } = AwardType.ManOfTheMatch;
     public Guid AwardedByUserId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
 public class AuditEntry

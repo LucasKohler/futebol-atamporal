@@ -895,6 +895,9 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("AwardedByUserId")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid>("MatchId")
                         .HasColumnType("TEXT");
 
@@ -910,7 +913,7 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("PlayerProfileId");
 
-                    b.HasIndex("MatchId", "Type")
+                    b.HasIndex("MatchId", "Type", "PlayerProfileId")
                         .IsUnique();
 
                     b.ToTable("PlayerAwards");
