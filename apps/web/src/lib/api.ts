@@ -341,7 +341,7 @@ export type DrawMember = {
 export type DrawTeam = {
   id: string;
   name: string;
-  /** "Laranja" | "Preto" | "Verde" ("Vermelho" em dados antigos, lido como Laranja); null em sorteios antigos (Time A/B). */
+  /** "Vermelho" | "Verde" | "Laranja" | "Preto" (catálogo parametrizado do grupo); null em sorteios antigos (Time A/B). */
   color: string | null;
   sortOrder: number;
   lineCount: number;
@@ -380,6 +380,30 @@ export type Draw = {
   teams: DrawTeam[];
 };
 
+export type ManualDrawMemberInput = { playerProfileId: string; role: "Goalkeeper" | "Line" };
+
+export type ManualDrawTeamInput = {
+  teamId?: string | null;
+  name?: string | null;
+  color?: string | null;
+  members: ManualDrawMemberInput[];
+};
+
+export type CreateManualDrawRequest = { teams: ManualDrawTeamInput[] };
+
+export type UpdateDrawRosterRequest = { teams: ManualDrawTeamInput[] };
+
+export type DrawColorAssignmentInput = {
+  teamId?: string | null;
+  teamName?: string | null;
+  sortOrder?: number | null;
+  color: string | null;
+};
+
+export type UpdateDrawColorsRequest = { teams: DrawColorAssignmentInput[] };
+
+export type TeamColors = { availableColors: string[]; activeColors: string[] };
+
 export type RankingRow = {
   playerProfileId: string;
   displayName: string;
@@ -403,7 +427,9 @@ export type RoundSheetPayload = {
   /** game = número do confronto (1, 2, 3...). */
   goals: { game: number; playerProfileId: string; ownGoal: boolean }[];
   bestPlayerProfileId?: string | null;
+  bestPlayerProfileIds?: string[] | null;
   bestGoalkeeperProfileId?: string | null;
+  bestGoalkeeperProfileIds?: string[] | null;
   notes?: string | null;
   /** Obrigatório na correção. */
   reason?: string | null;
@@ -466,6 +492,10 @@ export type RoundResult = {
   bestPlayerName: string | null;
   bestGoalkeeperProfileId: string | null;
   bestGoalkeeperName: string | null;
+  bestPlayerProfileIds?: string[] | null;
+  bestPlayerNames?: string[] | null;
+  bestGoalkeeperProfileIds?: string[] | null;
+  bestGoalkeeperNames?: string[] | null;
   notes: string | null;
   legacyHomeScore: number | null;
   legacyAwayScore: number | null;
@@ -585,6 +615,7 @@ export type LivePlayer = {
   penaltySaves: number;
   teamGoalsConceded: number | null;
   soleGoalkeeperForTeam: boolean;
+  photoUrl?: string | null;
 };
 
 export type LiveDay = {
@@ -616,7 +647,9 @@ export type RoundSheetV2 = {
   }[];
   goals: { game: number; playerProfileId: string; ownGoal: boolean; id?: string }[];
   bestPlayerProfileId?: string | null;
+  bestPlayerProfileIds?: string[] | null;
   bestGoalkeeperProfileId?: string | null;
+  bestGoalkeeperProfileIds?: string[] | null;
   notes?: string | null;
   reason?: string | null;
 };
@@ -1441,6 +1474,21 @@ export const api = {
       body: JSON.stringify({ seed: seed ?? null }),
     }).then((r) => parseJson<Draw>(r));
   },
+  createManualDraw(matchId: string, body: CreateManualDrawRequest) {
+    return send<Draw>("POST", `/api/matches/${matchId}/draw/manual`, body);
+  },
+  updateDrawRoster(matchId: string, drawId: string, body: UpdateDrawRosterRequest) {
+    return send<Draw>("PUT", `/api/matches/${matchId}/draws/${drawId}/roster`, body);
+  },
+  updateDrawColors(matchId: string, drawId: string, body: UpdateDrawColorsRequest) {
+    return send<Draw>("PUT", `/api/matches/${matchId}/draws/${drawId}/colors`, body);
+  },
+  getTeamColors(groupId: string) {
+    return cachedGet(`/api/groups/${groupId}/team-colors`, (r) => parseJson<TeamColors>(r));
+  },
+  updateTeamColors(groupId: string, activeColors: string[]) {
+    return send<TeamColors>("PUT", `/api/groups/${groupId}/team-colors`, { activeColors });
+  },
   confirmDraw(matchId: string, drawId: string) {
     return apiFetch(url(`/api/matches/${matchId}/draw/${drawId}/confirm`), {
       method: "POST",
@@ -1536,7 +1584,9 @@ export const api = {
       expectedLiveVersion: number;
       presence?: { playerProfileId: string; present: boolean; playedGoalkeeper?: boolean | null }[];
       bestPlayerProfileId?: string | null;
+      bestPlayerProfileIds?: string[] | null;
       bestGoalkeeperProfileId?: string | null;
+      bestGoalkeeperProfileIds?: string[] | null;
       notes?: string | null;
     },
   ) {

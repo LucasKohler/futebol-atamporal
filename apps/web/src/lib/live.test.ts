@@ -1,5 +1,18 @@
-import { describe, expect, it } from "vitest";
-import { ApiError, type LiveDay, type LiveGame } from "./api";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ApiError,
+  api,
+  clearApiCache,
+  type CreateManualDrawRequest,
+  type DrawColorAssignmentInput,
+  type LiveDay,
+  type LiveGame,
+  type LivePlayer,
+  type RoundResult,
+  type TeamColors,
+  type UpdateDrawColorsRequest,
+  type UpdateDrawRosterRequest,
+} from "./api";
 import {
   applySaveDelta,
   inProgressSavesBody,
@@ -16,6 +29,7 @@ import {
   lastGoalForSide,
   newGoalId,
   penaltyWinnerFor,
+  resolveAwardIds,
   savesText,
   savesToInput,
   scoreFromGoals,
@@ -182,6 +196,204 @@ describe("checagem e correção do dia", () => {
     expect(isVersionConflict(new ApiError("x", 409, "live_version_conflict", 4))).toBe(true);
     expect(isVersionConflict(new ApiError("x", 409, "game_in_progress", null))).toBe(false);
     expect(newGoalId()).toMatch(/^[0-9a-f-]{36}$/);
+  });
+});
+
+describe("múltiplos vencedores da rodada", () => {
+  it("resolveAwardIds usa a lista, deduplica e cai no campo legado quando necessário", () => {
+    expect(resolveAwardIds(["p1", "p2"], null)).toEqual(["p1", "p2"]);
+    expect(resolveAwardIds(["p1", "p2", "p1"], "p3")).toEqual(["p1", "p2"]);
+    expect(resolveAwardIds(["p1", "", "p1"], "p3")).toEqual(["p1"]);
+    expect(resolveAwardIds(null, "p1")).toEqual(["p1"]);
+    expect(resolveAwardIds(undefined, "p1")).toEqual(["p1"]);
+    expect(resolveAwardIds([], "p1")).toEqual(["p1"]);
+    expect(resolveAwardIds([""], "p1")).toEqual(["p1"]);
+    expect(resolveAwardIds(null, null)).toEqual([]);
+    expect(resolveAwardIds([], undefined)).toEqual([]);
+  });
+
+  it("correção preserva múltiplos vencedores nos arrays e nos campos escalares", () => {
+    const d = day({ matchStatus: "Completed" });
+    const round = {
+      bestPlayerProfileId: "r2",
+      bestPlayerProfileIds: ["b2", "r2"],
+      bestGoalkeeperProfileId: "r1",
+      bestGoalkeeperProfileIds: ["b1", "r1"],
+      notes: "nota",
+    } satisfies Partial<RoundResult>;
+    const sheet = buildCorrectionSheet(d, {}, round, "ajuste");
+    expect(sheet.bestPlayerProfileIds).toEqual(["b2", "r2"]);
+    expect(sheet.bestGoalkeeperProfileIds).toEqual(["b1", "r1"]);
+    expect(sheet.bestPlayerProfileId).toBe("b2");
+    expect(sheet.bestGoalkeeperProfileId).toBe("b1");
+    expect(sheet.notes).toBe("nota");
+  });
+
+  it("correção faz fallback para o campo legado quando só ele foi informado", () => {
+    const d = day({ matchStatus: "Completed" });
+    const legacy = { bestPlayerProfileId: "r2", bestGoalkeeperProfileId: "r1", notes: null };
+    const sheet = buildCorrectionSheet(d, {}, legacy, "ajuste");
+    expect(sheet.bestPlayerProfileIds).toEqual(["r2"]);
+    expect(sheet.bestGoalkeeperProfileIds).toEqual(["r1"]);
+    expect(sheet.bestPlayerProfileId).toBe("r2");
+    expect(sheet.bestGoalkeeperProfileId).toBe("r1");
+
+    const withNullArrays = buildCorrectionSheet(
+      d,
+      {},
+      { bestPlayerProfileId: "r2", bestPlayerProfileIds: null, bestGoalkeeperProfileId: null, bestGoalkeeperProfileIds: null, notes: null },
+      "ajuste",
+    );
+    expect(withNullArrays.bestPlayerProfileIds).toEqual(["r2"]);
+    expect(withNullArrays.bestGoalkeeperProfileIds).toEqual([]);
+    expect(withNullArrays.bestPlayerProfileId).toBe("r2");
+    expect(withNullArrays.bestGoalkeeperProfileId).toBeNull();
+  });
+});
+
+describe("LivePlayer.photoUrl e contrato HTTP admin", () => {
+  const jsonResponse = (body: unknown) =>
+    new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+
+  it("LivePlayer aceita photoUrl como string e como null", () => {
+    const withPhoto: LivePlayer = {
+      playerProfileId: "r1",
+      displayName: "R1",
+      teamId: "R",
+      present: true,
+      playedGoalkeeper: true,
+      goals: 0,
+      ownGoals: 0,
+      gamesWon: 0,
+      gamesWonOnPenalties: 0,
+      penaltySaves: 0,
+      teamGoalsConceded: null,
+      soleGoalkeeperForTeam: true,
+      photoUrl: "https://cdn.example/r1.png",
+    };
+    const withNullPhoto: LivePlayer = {
+      playerProfileId: "r2",
+      displayName: "R2",
+      teamId: "R",
+      present: true,
+      playedGoalkeeper: false,
+      goals: 0,
+      ownGoals: 0,
+      gamesWon: 0,
+      gamesWonOnPenalties: 0,
+      penaltySaves: 0,
+      teamGoalsConceded: null,
+      soleGoalkeeperForTeam: false,
+      photoUrl: null,
+    };
+    expect(withPhoto.photoUrl).toBe("https://cdn.example/r1.png");
+    expect(withNullPhoto.photoUrl).toBeNull();
+  });
+
+  let fetchSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    clearApiCache();
+    fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.resolve(jsonResponse({})));
+  });
+
+  afterEach(() => {
+    fetchSpy.mockRestore();
+    clearApiCache();
+  });
+
+  it("createManualDraw faz POST /api/matches/{id}/draw/manual com os times manuais", async () => {
+    const body = {
+      teams: [
+        {
+          name: "Time A",
+          color: "Vermelho",
+          members: [
+            { playerProfileId: "p1", role: "Goalkeeper" },
+            { playerProfileId: "p2", role: "Line" },
+          ],
+        },
+      ],
+    } satisfies CreateManualDrawRequest;
+    fetchSpy.mockResolvedValueOnce(jsonResponse({ id: "d1" }));
+    const draw = await api.createManualDraw("m1", body);
+    expect(draw).toMatchObject({ id: "d1" });
+    const [input, init] = fetchSpy.mock.calls[0];
+    expect(new URL(String(input), "http://localhost").pathname).toBe("/api/matches/m1/draw/manual");
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual(body);
+  });
+
+  it("updateDrawRoster faz PUT /api/matches/{id}/draws/{drawId}/roster", async () => {
+    const body = {
+      teams: [
+        {
+          teamId: "t1",
+          name: "Time A",
+          color: "Verde",
+          members: [{ playerProfileId: "p3", role: "Line" }],
+        },
+      ],
+    } satisfies UpdateDrawRosterRequest;
+    fetchSpy.mockResolvedValueOnce(jsonResponse({ id: "d1" }));
+    await api.updateDrawRoster("m1", "d1", body);
+    const [input, init] = fetchSpy.mock.calls[0];
+    expect(new URL(String(input), "http://localhost").pathname).toBe("/api/matches/m1/draws/d1/roster");
+    expect(init?.method).toBe("PUT");
+    expect(JSON.parse(String(init?.body))).toEqual(body);
+  });
+
+  it("updateDrawColors faz PUT /api/matches/{id}/draws/{drawId}/colors", async () => {
+    const assignment = { teamId: "t1", teamName: "Time A", sortOrder: 1, color: "Laranja" } satisfies DrawColorAssignmentInput;
+    const body = { teams: [assignment] } satisfies UpdateDrawColorsRequest;
+    fetchSpy.mockResolvedValueOnce(jsonResponse({ id: "d1" }));
+    await api.updateDrawColors("m1", "d1", body);
+    const [input, init] = fetchSpy.mock.calls[0];
+    expect(new URL(String(input), "http://localhost").pathname).toBe("/api/matches/m1/draws/d1/colors");
+    expect(init?.method).toBe("PUT");
+    expect(JSON.parse(String(init?.body))).toEqual(body);
+  });
+
+  it("getTeamColors faz GET /api/groups/{id}/team-colors e devolve o catálogo", async () => {
+    const colors: TeamColors = {
+      availableColors: ["Vermelho", "Verde", "Laranja", "Preto"],
+      activeColors: ["Vermelho", "Verde", "Preto"],
+    };
+    fetchSpy.mockResolvedValueOnce(jsonResponse(colors));
+    await expect(api.getTeamColors("g1")).resolves.toEqual(colors);
+    const [input, init] = fetchSpy.mock.calls[0];
+    expect(new URL(String(input), "http://localhost").pathname).toBe("/api/groups/g1/team-colors");
+    expect(init?.method ?? "GET").toBe("GET");
+  });
+
+  it("updateTeamColors faz PUT /api/groups/{id}/team-colors com { activeColors }", async () => {
+    const colors: TeamColors = {
+      availableColors: ["Vermelho", "Verde", "Laranja", "Preto"],
+      activeColors: ["Vermelho", "Verde", "Preto"],
+    };
+    fetchSpy.mockResolvedValueOnce(jsonResponse(colors));
+    await expect(api.updateTeamColors("g1", colors.activeColors)).resolves.toEqual(colors);
+    const [input, init] = fetchSpy.mock.calls[0];
+    expect(new URL(String(input), "http://localhost").pathname).toBe("/api/groups/g1/team-colors");
+    expect(init?.method).toBe("PUT");
+    expect(JSON.parse(String(init?.body))).toEqual({ activeColors: colors.activeColors });
+  });
+
+  it("closeLiveDay envia múltiplos vencedores e mantém os campos legados", async () => {
+    const body = {
+      expectedLiveVersion: 3,
+      bestPlayerProfileId: "r2",
+      bestPlayerProfileIds: ["r2", "b2"],
+      bestGoalkeeperProfileId: "r1",
+      bestGoalkeeperProfileIds: ["r1", "b1"],
+      notes: null,
+    };
+    fetchSpy.mockResolvedValueOnce(jsonResponse({ matchId: "m1" }));
+    await api.closeLiveDay("m1", body);
+    const [input, init] = fetchSpy.mock.calls[0];
+    expect(new URL(String(input), "http://localhost").pathname).toBe("/api/matches/m1/result/round");
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual(body);
   });
 });
 
