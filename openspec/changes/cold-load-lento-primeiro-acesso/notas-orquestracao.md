@@ -1,25 +1,23 @@
 # Notas de orquestração — cold-load-lento-primeiro-acesso
 
-- Sessão: 3 (fechada por perda de conexão `1mcp` após 3m de espera de CI) | Orquestrador: agy (`gemini-4-neon`, esforço `medium`) | ADE: Orca (MODO ORCA) | Branch: `LucasKohler/cold-load-lento-primeiro-acesso`
+- Sessão: 4 (fechada por perda de conexão `1mcp` após espera de CI da `dev` do PR #39) | Orquestrador: agy (`gemini-4-neon`, esforço `medium`) | ADE: Orca (MODO ORCA) | Branch: `LucasKohler/cold-load-lento-primeiro-acesso`
 - Trilha: Curta | Revisor: Codex (`gpt-6.2-sol`, esforço `medium`)
 - Run do Orca: `run_23024eb3452e`
-- MCP `eng-fluxo`: usar servidor `1mcp` com prefixo `eng-fluxo_1mcp_*`. Funciona logo ao abrir a sessão, mas perde a conexão (`Tool definition is unavailable` nas 3 tentativas) após ~3 min de espera de CI. Se cair de novo após espera de CI, abrir sessão nova imediatamente após o CI ficar verde.
+- MCP `eng-fluxo`: usar servidor `1mcp` com prefixo `eng-fluxo_1mcp_*`. Na abertura pode exigir até 3 tentativas de 20s; após espera de CI (>2 min) pode desconectar permanentemente.
 
 ## Estado das fatias
-- **Desbloqueios já na `dev` / `main`:**
-  - PR #40 (`ci-zero-token.yml` rodando na `dev`) e PR #41 (`provas:` da API em `.agents/fabrica.yaml`) já estão na `dev` do `FutebolAtemporal`.
-  - PR #17 do `eng-fluxo` já está na `main` e instalado; worktree `C:/Users/lucas/orca/workspaces/eng-fluxo/fix-testes-csharp` pode ser removido após conferência.
-- **Fatia 1 (API — `GET /api/home/bootstrap`)**: **CI VERDE COM `dev` ATUALIZADA — CHAMAR `merge_seguro` IMEDIATAMENTE**
-  - PR: #36 (`LucasKohler/cold-load-lento-primeiro-acesso-1` -> `dev`).
-  - `merge_seguro` atualizou a branch com `dev` e o CI (`runs/50527071671`) passou 100% (`ci-required pass`, `dotnet-backend pass`, `web-frontend pass`, `security-scanners pass`, `Vercel pass`).
-  - Worktree filho: `C:/Users/lucas/orca/workspaces/FutebolAtemporal/cold-load-lento-primeiro-acesso-1`.
-- **Fatia 2 (Web — bootstrap pre-hydration, SWR e fontes)**: **PRONTO PARA `merge_seguro` (após PR #36)**
-  - PR: #39 (`LucasKohler/cold-load-lento-primeiro-acesso-2` -> `dev`), commit `2d92cdac447d8bed8e15f983cdebcf5b92759905`.
-  - Validador web ok (73 arquivos, 885 testes, build 22/22); revisão Codex R3 (`ctx_32ad1a728e43`, 0 achados; `abertos: alta 0, média 0, baixa 0`).
-  - Worktree filho: `C:/Users/lucas/orca/workspaces/FutebolAtemporal/cold-load-lento-primeiro-acesso-2`.
+- **Fatia 1 (API — `GET /api/home/bootstrap`)**: **CONCLUÍDA E NA `dev`**
+  - PR #36 `MERGED` em `7c178a3b` via `merge_seguro` (revisão Codex `ctx_f19f5dd308ae`, 1 baixa em aberto).
+  - CI da `dev` (`50527920928`) verde; `conferir_dev` ok (`dev verde em 7c178a3b`).
+  - `[x]` marcado em `tasks.md`; dispatch `ctx_54333e893558` liberado e worktree filho `cold-load-lento-primeiro-acesso-1` removido.
+- **Fatia 2 (Web — bootstrap pre-hydration, SWR e fontes)**: **MERGEADA NA `dev` — FALTA `conferir_dev` E ENCERRAMENTO**
+  - PR #39 `MERGED` em `0992d255` via `merge_seguro` (revisão Codex `ctx_32ad1a728e43`, 0 achados em aberto).
+  - CI da `dev` (`50528725438`) verde (2m14s: `ci-required`, `dotnet-backend`, `web-frontend`, `security-scanners`, `detect` todos `pass`).
+  - Worktree filho pendente de remoção (após `conferir_dev`): `C:/Users/lucas/orca/workspaces/FutebolAtemporal/cold-load-lento-primeiro-acesso-2` (dispatch retido `ctx_5be0d3a73b27`).
 
-## Próxima ação (Sessão 4)
-1. **Imediatamente** (antes de qualquer comando longo): chamar `eng-fluxo_1mcp_merge_seguro(pr=36, change="cold-load-lento-primeiro-acesso", repo="C:/Users/lucas/orca/workspaces/FutebolAtemporal/cold-load-lento-primeiro-acesso-1")`.
-2. Após `mergeado`: aguardar CI da `dev` (`gh run list --branch dev --limit 1`, depois `gh run watch <id>`) e rodar `eng-fluxo_1mcp_conferir_dev`.
-3. Rodar `eng-fluxo_1mcp_merge_seguro(pr=39, change="cold-load-lento-primeiro-acesso", repo="C:/Users/lucas/orca/workspaces/FutebolAtemporal/cold-load-lento-primeiro-acesso-2")`, aguardar CI da branch/dev e rodar `eng-fluxo_1mcp_conferir_dev`.
-4. Com PR #36 e PR #39 `MERGED` e `dev` verde: marcar `[x]` em `tasks.md`, `worker-release`, remover worktrees filhos, arquivar change em `openspec/changes/archive/2026-12-19-cold-load-lento-primeiro-acesso`, abrir PR final de estado para `dev` e avisar a fábrica via `eng-fluxo_1mcp_fila(acao="avisar")`.
+## Próxima ação (Sessão 5 — encerramento)
+1. **Imediatamente**: chamar `eng-fluxo_1mcp_conferir_dev(repo="C:/Users/lucas/orca/workspaces/FutebolAtemporal/cold-load-lento-primeiro-acesso")` e `eng-fluxo_1mcp_metricas(dias_orca=7)`.
+2. Com `conferir_dev` ok: marcar `[x]` na tarefa 2 em `tasks.md`, confirmar PR #39 `MERGED`, rodar `orca orchestration worker-release --environment local --dispatch ctx_5be0d3a73b27` e `orca worktree rm --worktree path:C:/Users/lucas/orca/workspaces/FutebolAtemporal/cold-load-lento-primeiro-acesso-2 --force --delete-branch`.
+3. Conferir `orca worktree list --json` sem worktrees filhos de `cold-load-lento-primeiro-acesso`.
+4. Arquivar change movendo `openspec/changes/cold-load-lento-primeiro-acesso` para `openspec/changes/archive/2026-12-19-cold-load-lento-primeiro-acesso`, commitar estado, fazer push e abrir PR final de estado para `dev` (não mergear na `main`).
+5. Fazer 1 `retain` no Hindsight (bank `eng-futebolatemporal`, até 2.500 caracteres) e avisar a fábrica via `eng-fluxo_1mcp_fila(acao="avisar", ...)`.

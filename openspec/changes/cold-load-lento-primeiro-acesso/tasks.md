@@ -1,6 +1,6 @@
 # Tasks — cold-load-lento-primeiro-acesso
 
-- [ ] 1. [worker] Criar endpoint aditivo `GET /api/home/bootstrap` na API reutilizando os serviços existentes (`IAuthService`, `IGroupQueryService`, `IMatchService`, `IPixPaymentService`, `IRoundResultService`, `IStatsService`, notificações) com testes de integração cobrindo autenticado com grupo, autenticado sem grupo (404 de grupo -> `group: null`), e anônimo (401).
+- [x] 1. [worker] Criar endpoint aditivo `GET /api/home/bootstrap` na API reutilizando os serviços existentes (`IAuthService`, `IGroupQueryService`, `IMatchService`, `IPixPaymentService`, `IRoundResultService`, `IStatsService`, notificações) com testes de integração cobrindo autenticado com grupo, autenticado sem grupo (404 de grupo -> `group: null`), e anônimo (401).
   - ALVOS: `apps/api/src/FutebolAtemporal.Api/Controllers/BootstrapController.cs`, `apps/api/tests/FutebolAtemporal.Api.Tests/BootstrapApiTests.cs`
   - DEPENDE DE: nenhuma
   - VALIDADOR: `dotnet test apps/api/FutebolAtemporal.slnx`
