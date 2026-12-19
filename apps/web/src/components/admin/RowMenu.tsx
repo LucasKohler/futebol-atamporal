@@ -8,6 +8,9 @@ import { focusRing } from "./ui";
 /** Altura estimada do popover quando ainda não há layout medido (ex.: jsdom/SSR). */
 const FALLBACK_MENU_HEIGHT = 200;
 
+const FOCUSABLE =
+  'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 type MenuPosition = {
   right: number;
   top?: number;
@@ -35,6 +38,7 @@ export function RowMenu({ label, children, disabled, closeOnSelect = false }: {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const focusedOnOpenRef = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -51,7 +55,10 @@ export function RowMenu({ label, children, disabled, closeOnSelect = false }: {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const isInside = (node: Node | null | undefined) =>
+        node != null && (Boolean(rootRef.current?.contains(node)) || Boolean(menuRef.current?.contains(node)));
+      if (!isInside(document.activeElement) && !isInside(e.target as Node | null)) return;
       e.stopPropagation();
       setOpen(false);
       buttonRef.current?.focus();
@@ -72,16 +79,23 @@ export function RowMenu({ label, children, disabled, closeOnSelect = false }: {
       const measured = menuRef.current?.offsetHeight ?? 0;
       const menuHeight = measured > 0 ? measured : FALLBACK_MENU_HEIGHT;
       const right = Math.max(8, window.innerWidth - rect.right);
-      const hasSpaceBelow = rect.bottom + menuHeight + 8 <= window.innerHeight - 16;
+      const spaceBelow = window.innerHeight - rect.bottom - 16;
+      const spaceAbove = rect.top - 16;
+      const fitsBelow = menuHeight + 8 <= spaceBelow;
+      const fitsAbove = menuHeight + 4 <= spaceAbove;
+      const aboveTop = rect.top - menuHeight - 4;
+      // Acima só quando não cabe abaixo e há mais espaço acima (ou cabe acima),
+      // sem nunca jogar o menu para fora do topo da viewport.
+      const placeAbove = !fitsBelow && (fitsAbove || (spaceAbove > spaceBelow && aboveTop >= 8));
       setPosition(
-        hasSpaceBelow
-          ? { right, top: rect.bottom + 4, bottom: undefined, placement: "below" }
-          : {
+        placeAbove
+          ? {
               right,
               top: undefined,
               bottom: window.innerHeight - rect.top + 4,
               placement: "above",
-            },
+            }
+          : { right, top: rect.bottom + 4, bottom: undefined, placement: "below" },
       );
     };
     update();
@@ -92,6 +106,18 @@ export function RowMenu({ label, children, disabled, closeOnSelect = false }: {
       window.removeEventListener("scroll", update, true);
     };
   }, [open]);
+
+  useEffect(() => {
+    if (!open) {
+      focusedOnOpenRef.current = false;
+      return;
+    }
+    if (!position || focusedOnOpenRef.current) return;
+    const first = menuRef.current?.querySelector<HTMLElement>(FOCUSABLE);
+    if (!first) return;
+    first.focus();
+    focusedOnOpenRef.current = true;
+  }, [open, position]);
 
   return (
     <div ref={rootRef} className="relative">

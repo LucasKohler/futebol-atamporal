@@ -98,6 +98,62 @@ describe("RowMenu em portal", () => {
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("move o foco para a primeira opção focável ao abrir", () => {
+    renderMenu();
+    const trigger = screen.getByRole("button", { name: "Mais ações" });
+    fireEvent.click(trigger);
+
+    const menu = menuFor(trigger);
+    const first = within(menu).getByRole("button", { name: "Gerar Pix" });
+    expect(document.activeElement).toBe(first);
+  });
+
+  it("ignora Escape quando o foco está em um diálogo externo", () => {
+    render(
+      <div>
+        <RowMenu label="Mais ações">
+          <button type="button">Gerar Pix</button>
+        </RowMenu>
+        <div role="dialog" aria-label="Diálogo externo">
+          <button type="button">Cancelar diálogo</button>
+        </div>
+      </div>,
+    );
+    const trigger = screen.getByRole("button", { name: "Mais ações" });
+    fireEvent.click(trigger);
+    const menu = menuFor(trigger);
+    expect(menu.isConnected).toBe(true);
+
+    const external = screen.getByRole("button", { name: "Cancelar diálogo" });
+    external.focus();
+    expect(document.activeElement).toBe(external);
+    fireEvent.keyDown(external, { key: "Escape" });
+
+    expect(menu.isConnected).toBe(true);
+    expect(within(menu).getByRole("button", { name: "Gerar Pix" })).toBeTruthy();
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(external);
+  });
+
+  it("ignora Escape com defaultPrevented", () => {
+    renderMenu();
+    const trigger = screen.getByRole("button", { name: "Mais ações" });
+    fireEvent.click(trigger);
+
+    const menu = menuFor(trigger);
+    const option = within(menu).getByRole("button", { name: "Gerar Pix" });
+    const prevent = (e: KeyboardEvent) => e.preventDefault();
+    option.addEventListener("keydown", prevent);
+    try {
+      fireEvent.keyDown(option, { key: "Escape" });
+    } finally {
+      option.removeEventListener("keydown", prevent);
+    }
+
+    expect(menu.isConnected).toBe(true);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("fecha ao clicar fora e ao pressionar Escape, devolvendo o foco ao botão acionador", () => {
     renderMenu();
     const trigger = screen.getByRole("button", { name: "Mais ações" });
@@ -144,6 +200,67 @@ describe("RowMenu em portal", () => {
       expect(menu.style.right).toBe("60px");
       expect(menu.className).toContain("origin-bottom-right");
       expect(menu.className).not.toContain("origin-top-right");
+    } finally {
+      restoreViewport();
+    }
+  });
+
+  it("usa a altura medida do painel para decidir o flip", () => {
+    const restoreViewport = setViewport(400, 600);
+    try {
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(100);
+      renderMenu();
+      const trigger = screen.getByRole("button", { name: "Mais ações" });
+      mockRect(trigger, { x: 300, y: 390, left: 300, right: 340, top: 390, bottom: 430, width: 40, height: 40 });
+
+      fireEvent.click(trigger);
+
+      const menu = menuFor(trigger);
+      // Com 100px medidos cabe abaixo; com o fallback de 200px teria invertido.
+      expect(menu.style.top).toBe("434px");
+      expect(menu.style.bottom).toBe("");
+      expect(menu.className).toContain("origin-top-right");
+      expect(menu.className).not.toContain("origin-bottom-right");
+    } finally {
+      restoreViewport();
+    }
+  });
+
+  it("não abre acima quando não cabe abaixo e o espaço acima é menor que o de baixo", () => {
+    const restoreViewport = setViewport(400, 300);
+    try {
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(250);
+      renderMenu();
+      const trigger = screen.getByRole("button", { name: "Mais ações" });
+      mockRect(trigger, { x: 300, y: 40, left: 300, right: 340, top: 40, bottom: 80, width: 40, height: 40 });
+
+      fireEvent.click(trigger);
+
+      const menu = menuFor(trigger);
+      expect(menu.style.top).toBe("84px");
+      expect(menu.style.bottom).toBe("");
+      expect(menu.className).toContain("origin-top-right");
+      expect(menu.className).not.toContain("origin-bottom-right");
+    } finally {
+      restoreViewport();
+    }
+  });
+
+  it("nunca posiciona o menu acima do topo da viewport", () => {
+    const restoreViewport = setViewport(400, 300);
+    try {
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
+      renderMenu();
+      const trigger = screen.getByRole("button", { name: "Mais ações" });
+      mockRect(trigger, { x: 300, y: 200, left: 300, right: 340, top: 200, bottom: 240, width: 40, height: 40 });
+
+      fireEvent.click(trigger);
+
+      const menu = menuFor(trigger);
+      // Acima do botão o topo ficaria em -4px; permanece abaixo, dentro da viewport pelo topo.
+      expect(menu.style.top).toBe("244px");
+      expect(menu.style.bottom).toBe("");
+      expect(menu.className).toContain("origin-top-right");
     } finally {
       restoreViewport();
     }
