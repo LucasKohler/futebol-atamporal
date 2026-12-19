@@ -2,7 +2,10 @@ name: ci-zero-token
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dev]
+  # O conferir_dev da fábrica lê o ci-required do commit que entrou na dev.
+  push:
+    branches: [dev]
   workflow_dispatch:
     inputs:
       run_integration:
@@ -14,8 +17,9 @@ on:
 permissions:
   contents: read
 
+# Commit novo no PR cancela a execução anterior. Na dev, cada commit tem a sua.
 concurrency:
-  group: ci-zero-token-${{ github.event.pull_request.number || github.ref }}
+  group: ci-zero-token-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 env:

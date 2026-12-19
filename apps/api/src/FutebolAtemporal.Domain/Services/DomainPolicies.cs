@@ -19,6 +19,24 @@ public sealed class GroupSettings
     /// <summary>registration-openings: agenda semanal de aberturas (null = nunca configurada).</summary>
     public RegistrationScheduleSettings? RegistrationSchedule { get; set; }
 
+    /// <summary>Cores ativas do grupo para o sorteio; nulo/vazio cai no trio padrão.</summary>
+    public List<string>? ActiveTeamColors { get; set; }
+
+    public IReadOnlyList<string> GetActiveTeamColors()
+    {
+        if (ActiveTeamColors is null)
+            return ThreeColorDraw.DefaultActiveColors;
+        try
+        {
+            ThreeColorDraw.ValidateActiveColors(ActiveTeamColors);
+            return ActiveTeamColors;
+        }
+        catch (DomainException)
+        {
+            return ThreeColorDraw.DefaultActiveColors;
+        }
+    }
+
     /// <summary>cancellation-fine: multa por saída depois do horário-limite do dia do jogo (inativa por padrão).</summary>
     public CancellationFineSettings CancellationFine { get; set; } = new();
 

@@ -147,6 +147,8 @@ public class MatchTeam
     public Guid TeamDrawId { get; set; }
     public TeamDraw TeamDraw { get; set; } = null!;
     public string Name { get; set; } = string.Empty;
+    /// <summary>Cor literal do time no catálogo; nula em sorteios antigos (lidos pelo nome).</summary>
+    public string? Color { get; set; }
     public int SortOrder { get; set; }
     public ICollection<MatchTeamMember> Members { get; set; } = new List<MatchTeamMember>();
 }
