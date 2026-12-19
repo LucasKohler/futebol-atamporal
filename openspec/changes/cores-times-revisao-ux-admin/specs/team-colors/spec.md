@@ -1,0 +1,67 @@
+# Spec Delta: team-colors
+
+## MODIFIED Requirements
+
+### Requirement: Cores do sorteio
+O domínio SHALL disponibilizar 4 cores de colete: "Vermelho", "Verde", "Laranja" e "Preto". Cada grupo SHALL configurar 3 cores ativas dentre essas 4 (padrão: "Vermelho", "Verde" e "Laranja"). A criação ou sorteio de times SHALL gerar "Time 1", "Time 2" e "Time 3", permitindo atribuir ou trocar a cor de cada time separadamente dentre as 4 cores disponíveis, sem repetir cor na mesma rodada.
+
+#### Scenario: Sorteio novo
+- **WHEN** o admin sorteia 3 times
+- **THEN** os times retornados pela API se chamam Time 1, Time 2 e Time 3 e podem receber cores dentre as 4 disponíveis sem repetição
+
+#### Scenario: Cores padrão do grupo
+- **WHEN** um grupo não tem cores personalizadas salvas nas configurações
+- **THEN** o sistema usa as 3 cores ativas padrão: Vermelho, Verde e Laranja
+
+#### Scenario: Alterar cores ativas do grupo
+- **WHEN** o admin configura as 3 cores ativas do grupo como Preto, Verde e Laranja
+- **THEN** as novas configurações são salvas e passam a ser a sugestão padrão para as próximas rodadas
+
+#### Scenario: Configuração inválida de cores
+- **WHEN** o admin tenta salvar menos ou mais de 3 cores, cor repetida ou cor fora do catálogo das 4 cores
+- **THEN** a API recusa a operação com erro de validação sem alterar a configuração atual
+
+### Requirement: Migração do histórico
+A evolução do esquema SHALL adicionar apenas a coluna opcional `Color` (nullable) em `MatchTeams` e MUST NOT alterar nem reescrever registros históricos já salvos em sorteios, times, jogos, súmulas ou estatísticas existentes.
+
+#### Scenario: Ranking de cores após migração
+- **WHEN** a migração aditiva da coluna `Color` roda sobre um banco com rodadas históricas salvas como "Preto", "Laranja" ou "Verde"
+- **THEN** todos os registros históricos permanecem inalterados e o ranking de cores continua contabilizando cada rodada na sua cor original salva
+
+#### Scenario: Migração idempotente
+- **WHEN** a migração roda duas vezes
+- **THEN** o resultado é igual ao de uma execução e nenhum registro existente é modificado
+
+### Requirement: Compatibilidade de leitura
+A API SHALL ler todas as 4 cores ("Vermelho", "Verde", "Laranja" e "Preto") como cores independentes, sem reescrever "Vermelho" para "Laranja" nem "Preto" para "Vermelho". Times com coluna `Color` preenchida SHALL usar `Color`; times sem `Color` SHALL derivar a cor de `Name` quando válida, ou retornar `null` para times sem cor ("Time 1", "Time 2", "Time 3", "Time A", "Time B").
+
+#### Scenario: Linha legada não migrada
+- **WHEN** um time antigo está salvo sem coluna `Color` preenchida e com `Name` igual a "Laranja", "Verde", "Vermelho" ou "Preto"
+- **THEN** a leitura deriva a cor diretamente de `Name` sem reescrever para outra cor
+
+#### Scenario: Vermelho e Preto coexistem na leitura
+- **WHEN** uma rodada tem um time "Vermelho" e outra rodada tem um time "Preto"
+- **THEN** a API e o ranking de cores retornam "Vermelho" e "Preto" como cores distintas
+
+#### Scenario: Time sem cor atribuída
+- **WHEN** um time foi criado como "Time 1" e ainda não recebeu cor de colete
+- **THEN** a API retorna `name: "Time 1"` e `color: null`
+
+### Requirement: Apresentação das cores
+O app SHALL desenhar Vermelho (`--team-red`, texto `--team-red-text`), Verde (`--team-green`, texto `--team-green-text`), Laranja (`--team-orange`, texto `--team-orange-text`) e Preto (`--team-black` como círculo com contorno claro) com contraste WCAG AA. Times sem cor atribuída ("Time 1", "Time 2", "Time 3" ou "Time A"/"Time B") SHALL usar estilo neutro com o nome original.
+
+#### Scenario: Time Preto visível no fundo escuro
+- **WHEN** o time Preto é exibido sobre `surface`
+- **THEN** o marcador tem contorno claro visível e o rótulo acessível "Preto"
+
+#### Scenario: Sorteio legado
+- **WHEN** a rodada tem times "Time A" e "Time B" sem cor
+- **THEN** os times aparecem com marcador neutro e o nome original
+
+#### Scenario: Quatro cores visíveis no fundo escuro
+- **WHEN** os marcadores de Vermelho, Verde, Laranja e Preto são exibidos sobre `surface`
+- **THEN** cada cor usa seu token semântico próprio e todos atendem contraste WCAG AA
+
+#### Scenario: Time sem cor atribuída na interface
+- **WHEN** a rodada tem "Time 1", "Time 2" e "Time 3" ainda sem colete definido
+- **THEN** os times aparecem com marcador neutro e os rótulos "Time 1", "Time 2" e "Time 3"
