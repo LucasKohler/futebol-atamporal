@@ -23,7 +23,7 @@
   - REF: `openspec/changes/cores-times-revisao-ux-admin/specs/ui-design-system/spec.md`, `openspec/changes/cores-times-revisao-ux-admin/design.md`
   - VALIDADOR: `npm --prefix apps/web run lint && npm --prefix apps/web run typecheck && npm --prefix apps/web run test`
 
-- [ ] 2.2 [worker] Na súmula ao vivo: (1) trocar em `SavesCounter` a pílula com nome da cor por apenas a bolinha da cor (com texto `sr-only`), mantendo nome longo e controles `- 0 +` alinhados sem quebra de linha; (2) remover `sticky` e `data-sticky-save` do botão `"Finalizar Partida #n e preparar #n+1"` em `LiveTab`, deixando-o no fluxo normal ao fim da página. Atualizar testes em `LiveTab.test.tsx` cobrindo apelido longo e ausência de sticky.
+- [x] 2.2 [worker] Na súmula ao vivo: (1) trocar em `SavesCounter` a pílula com nome da cor por apenas a bolinha da cor (com texto `sr-only`), mantendo nome longo e controles `- 0 +` alinhados sem quebra de linha; (2) remover `sticky` e `data-sticky-save` do botão `"Finalizar Partida #n e preparar #n+1"` em `LiveTab`, deixando-o no fluxo normal ao fim da página. Atualizar testes em `LiveTab.test.tsx` cobrindo apelido longo e ausência de sticky.
   - DEPENDE DE: nenhuma
   - ALVOS: `apps/web/src/components/admin/live/SavesCounter.tsx`, `apps/web/src/components/admin/live/LiveTab.tsx`, `apps/web/src/components/admin/live/LiveTab.test.tsx`
   - REF: `openspec/changes/cores-times-revisao-ux-admin/specs/matchday-admin-ui/spec.md`
