@@ -320,4 +320,32 @@ describe("Checagem do dia", () => {
       { game: 1, playerProfileId: "p-black-1", ownGoal: false, id: "g3" },
     ]);
   });
+
+  it("dia concluído sem súmula disponível: avisa, desabilita salvar e não chama onCorrect", async () => {
+    const onCorrect = vi.fn<(sheet: RoundSheetV2) => Promise<boolean>>(async () => true);
+    render(
+      <DayCheckTab
+        day={COMPLETED_DAY}
+        round={null}
+        busy={false}
+        mutate={async () => true}
+        onCorrect={onCorrect}
+      />,
+    );
+
+    expect(screen.getByText("Súmula da rodada indisponível. Recarregue a página antes de salvar a correção.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Editar partida 1/ }));
+    fireEvent.change(screen.getByLabelText("Autor do gol 2"), { target: { value: "p-black-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar na correção" }));
+    fireEvent.change(screen.getByLabelText("Motivo da correção (obrigatório)"), {
+      target: { value: "correção sem súmula carregada" },
+    });
+
+    const save = screen.getByRole("button", { name: "Salvar correção (nova revisão)" });
+    expect(save).toHaveProperty("disabled", true);
+    const form = save.closest("form");
+    expect(form).not.toBeNull();
+    fireEvent.submit(form!);
+    await waitFor(() => expect(onCorrect).not.toHaveBeenCalled());
+  });
 });
