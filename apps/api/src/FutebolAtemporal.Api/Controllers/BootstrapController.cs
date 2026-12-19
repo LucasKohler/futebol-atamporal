@@ -4,6 +4,7 @@ using FutebolAtemporal.Application.Matches;
 using FutebolAtemporal.Application.Notifications;
 using FutebolAtemporal.Application.Payments;
 using FutebolAtemporal.Application.Results;
+using FutebolAtemporal.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -63,7 +64,8 @@ public sealed class BootstrapController : ControllerBase
         // Sequencial de propósito: o AppDbContext é scoped e não aceita operações concorrentes.
         var upcoming = await _matches.GetUpcomingAsync(user.Id, group.Id, ct);
         var myPayments = await _pix.GetMyPaymentsAsync(user.Id, group.Id, ct);
-        var season = await _rounds.GetSeasonAsync(user.Id, group.Id, year: null, month: null, ct: ct, allTime: false);
+        var localToday = GroupClock.LocalDate(DateTimeOffset.UtcNow, group.TimeZoneId);
+        var season = await _rounds.GetSeasonAsync(user.Id, group.Id, year: localToday.Year, month: localToday.Month, ct: ct, allTime: false);
         object? playerHistory = null;
         if (user.PlayerProfileId is { } playerProfileId)
             playerHistory = await _stats.GetPlayerHistoryAsync(user.Id, playerProfileId, ct);

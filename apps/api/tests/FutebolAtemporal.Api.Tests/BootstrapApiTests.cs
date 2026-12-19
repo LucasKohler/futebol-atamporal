@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using FutebolAtemporal.Domain.Entities;
 using FutebolAtemporal.Domain.Enums;
 using FutebolAtemporal.Infrastructure.Persistence;
+using FutebolAtemporal.Infrastructure.Services;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -54,6 +56,7 @@ public class BootstrapApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
 
         var me = await JsonAsync(await client.GetAsync("/api/auth/me"));
+        var userId = me.GetProperty("id").GetGuid();
         var groupId = me.GetProperty("memberships")[0].GetProperty("groupId").GetGuid();
         var profileId = me.GetProperty("playerProfileId").GetGuid();
 
@@ -68,6 +71,39 @@ public class BootstrapApiTests : IClassFixture<WebApplicationFactory<Program>>
         });
         Assert.Equal(HttpStatusCode.OK, create.StatusCode);
         var matchId = (await JsonAsync(create)).GetProperty("id").GetGuid();
+
+        var baseTime = DateTimeOffset.UtcNow.AddSeconds(-10);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var campaign = new NotificationCampaign
+            {
+                Id = Guid.NewGuid(),
+                GroupId = groupId,
+                Source = NotificationSource.AdminBroadcast,
+                Category = NotificationCategory.AdminBroadcast,
+                Audience = NotificationAudience.AllMembers,
+                Title = "Aviso bootstrap",
+                Body = "Notificação de teste",
+                ActionUrl = "/",
+                RecipientCount = 2
+            };
+            db.NotificationCampaigns.Add(campaign);
+            db.UserNotifications.AddRange(
+                new UserNotification
+                {
+                    Id = Guid.NewGuid(), GroupId = groupId, UserId = userId, CampaignId = campaign.Id,
+                    Category = NotificationCategory.AdminBroadcast, Title = campaign.Title, Body = campaign.Body,
+                    ActionUrl = "/", PushState = NotificationPushState.Pending, CreatedAt = baseTime
+                },
+                new UserNotification
+                {
+                    Id = Guid.NewGuid(), GroupId = groupId, UserId = userId, CampaignId = campaign.Id,
+                    Category = NotificationCategory.AdminBroadcast, Title = campaign.Title, Body = campaign.Body,
+                    ActionUrl = "/", PushState = NotificationPushState.Pending, CreatedAt = baseTime.AddSeconds(1)
+                });
+            await db.SaveChangesAsync();
+        }
 
         var bootstrapResponse = await client.GetAsync("/api/home/bootstrap");
         Assert.Equal(HttpStatusCode.OK, bootstrapResponse.StatusCode);
@@ -103,11 +139,17 @@ public class BootstrapApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(payments.GetProperty("currentPeriod").GetProperty("year").GetInt32(),
             bootstrapPayments.GetProperty("currentPeriod").GetProperty("year").GetInt32());
 
-        // season
-        var season = await JsonAsync(await client.GetAsync($"/api/groups/{groupId}/season"));
+        // season: mês/ano locais do fuso do grupo, como a Home consulta
+        var timeZoneId = group.GetProperty("timeZoneId").GetString()!;
+        var localToday = GroupClock.LocalDate(DateTimeOffset.UtcNow, timeZoneId);
+        var season = await JsonAsync(await client.GetAsync($"/api/groups/{groupId}/season?year={localToday.Year}&month={localToday.Month}"));
         var bootstrapSeason = bootstrap.GetProperty("season");
+        Assert.Equal(localToday.Year, bootstrapSeason.GetProperty("year").GetInt32());
+        Assert.Equal(localToday.Month, bootstrapSeason.GetProperty("month").GetInt32());
         Assert.Equal(season.GetProperty("year").GetInt32(), bootstrapSeason.GetProperty("year").GetInt32());
+        Assert.Equal(season.GetProperty("month").GetInt32(), bootstrapSeason.GetProperty("month").GetInt32());
         Assert.Equal(season.GetProperty("timeZoneId").GetString(), bootstrapSeason.GetProperty("timeZoneId").GetString());
+        Assert.Equal(season.GetProperty("rounds").GetArrayLength(), bootstrapSeason.GetProperty("rounds").GetArrayLength());
 
         // playerHistory
         var historyResponse = await client.GetAsync($"/api/players/{profileId}/history");
@@ -117,12 +159,15 @@ public class BootstrapApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(history.GetProperty("playerProfileId").GetGuid(), bootstrapHistory.GetProperty("playerProfileId").GetGuid());
         Assert.Equal(history.GetProperty("displayName").GetString(), bootstrapHistory.GetProperty("displayName").GetString());
 
-        // notifications
+        // notifications: 2 não lidas, mas o bootstrap limita a 1 item
         var notifications = await JsonAsync(await client.GetAsync($"/api/notifications/me?groupId={groupId}&limit=1"));
         var bootstrapNotifications = bootstrap.GetProperty("notifications");
+        Assert.Equal(2, bootstrapNotifications.GetProperty("unreadCount").GetInt32());
+        Assert.Equal(1, bootstrapNotifications.GetProperty("items").GetArrayLength());
         Assert.Equal(notifications.GetProperty("unreadCount").GetInt32(), bootstrapNotifications.GetProperty("unreadCount").GetInt32());
         Assert.Equal(notifications.GetProperty("push").GetProperty("mode").GetString(), bootstrapNotifications.GetProperty("push").GetProperty("mode").GetString());
         Assert.Equal(notifications.GetProperty("items").GetArrayLength(), bootstrapNotifications.GetProperty("items").GetArrayLength());
+        Assert.Equal(notifications.GetProperty("nextCursor").GetGuid(), bootstrapNotifications.GetProperty("nextCursor").GetGuid());
     }
 
     [Fact]
