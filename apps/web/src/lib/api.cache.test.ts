@@ -650,6 +650,50 @@ describe("bootstrap da Home: hidratação e SWR do cache por aba", () => {
     expect(mod.peekCachedRead("/api/groups/current")).toBeUndefined();
   });
 
+  it("handle do bootstrap que resolve após o timeout não hidrata o cache", async () => {
+    vi.useFakeTimers();
+    const lateHandle = deferred<Response>();
+    stubBootstrapWindow(lateHandle.promise);
+    const pending = mod.consumeHomeBootstrap();
+
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await pending).toEqual({ kind: "unavailable" });
+
+    lateHandle.resolve(jsonResponse({ ...bootstrap, group: { ...group, name: "Grupo atrasado" } }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mod.peekCachedRead("/api/groups/current")).toBeUndefined();
+    expect(mod.peekCachedRead(mod.apiReadKeys.upcomingMatch("g1"))).toBeUndefined();
+    expect(mod.peekCachedRead(mod.apiReadKeys.season("g1", bootstrapSeason.year, bootstrapSeason.month, false))).toBeUndefined();
+  });
+
+  it("response.json que resolve após o timeout não sobrescreve o cache existente", async () => {
+    vi.useFakeTimers();
+    const existingGroup: Group = { ...group, name: "Grupo atual" };
+    const existingMatch: MatchDetail = { ...match, version: 1 };
+    fetchMock.mockResolvedValueOnce(jsonResponse(existingGroup));
+    expect(await api.currentGroup()).toEqual(existingGroup);
+    fetchMock.mockResolvedValueOnce(jsonResponse(existingMatch));
+    expect(await api.upcomingMatch("g1")).toEqual(existingMatch);
+
+    const body = deferred<HomeBootstrap>();
+    const lateResponse = {
+      status: 200,
+      ok: true,
+      json: () => body.promise,
+    } as unknown as Response;
+    stubBootstrapWindow(Promise.resolve(lateResponse));
+    const pending = mod.consumeHomeBootstrap();
+
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await pending).toEqual({ kind: "unavailable" });
+
+    body.resolve({ ...bootstrap, group: { ...group, name: "Grupo atrasado" }, upcoming: { ...match, version: 99 } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mod.peekCachedRead<Group>("/api/groups/current")).toEqual(existingGroup);
+    expect(mod.peekCachedRead<MatchDetail>(mod.apiReadKeys.upcomingMatch("g1"))).toEqual(existingMatch);
+    expect(mod.peekCachedRead<SeasonStats>(mod.apiReadKeys.season("g1", bootstrapSeason.year, bootstrapSeason.month, false))).toBeUndefined();
+  });
+
   it("reaproveita a promessa do bootstrap em chamadas seguintes até discard", async () => {
     const response = deferred<Response>();
     stubBootstrapWindow(response.promise);

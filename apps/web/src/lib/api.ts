@@ -1096,9 +1096,12 @@ function takeHomeBootstrapHandle(): Promise<Response> | null {
   return null;
 }
 
-function withBootstrapTimeout<T>(promise: Promise<T>): Promise<T> {
+function withBootstrapTimeout<T>(promise: Promise<T>, onTimeout?: () => void): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("bootstrap timeout")), REQUEST_TIMEOUT_MS);
+    const timer = setTimeout(() => {
+      onTimeout?.();
+      reject(new Error("bootstrap timeout"));
+    }, REQUEST_TIMEOUT_MS);
     promise.then(
       (value) => {
         clearTimeout(timer);
@@ -1160,6 +1163,10 @@ export function consumeHomeBootstrap(): Promise<HomeBootstrapRead> {
         return { kind: "unavailable" };
       }
     })(),
+    () => {
+      // Invalida a geração no timeout: handle/JSON que cheguem depois não podem hidratar o cache.
+      if (generation === bootstrapGeneration) bootstrapGeneration += 1;
+    },
   ).catch((): HomeBootstrapRead => ({ kind: "unavailable" }));
   bootstrapReadPromise = request;
   return request;
