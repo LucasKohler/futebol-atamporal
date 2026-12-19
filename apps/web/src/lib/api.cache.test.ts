@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AdminFine, Group, MatchDetail, MyPayments } from "./api";
+import type { AdminFine, Group, HomeBootstrap, MatchDetail, MyNotifications, MyPayments, PlayerHistory, SeasonStats, User } from "./api";
+import { groupPeriod } from "./season";
 
 /**
  * Contrato de rede/cache da decisão 2 e 3 do design do change ux-fluidez-pos-deploy.
@@ -25,6 +27,7 @@ import type { AdminFine, Group, MatchDetail, MyPayments } from "./api";
 
 type ApiModule = typeof import("./api");
 
+let mod: ApiModule;
 let api: ApiModule["api"];
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -106,6 +109,58 @@ const adminFineAfterLeave: AdminFine = {
   latestPix: null,
 };
 
+const bootstrapUser: User = {
+  id: "u1",
+  phone: "11999990000",
+  registeredName: "Lucas 7",
+  nickname: null,
+  displayName: "Lucas 7",
+  playerProfileId: "p1",
+  memberships: [{ groupId: "g1", groupName: "Pelada de quinta", groupSlug: "pelada-de-quinta", role: "Player", status: "Active" }],
+};
+
+const bootstrapSeason: SeasonStats = {
+  year: 2020,
+  month: 1,
+  timeZoneId: "America/Sao_Paulo",
+  monthScorers: [],
+  yearScorers: [],
+  colors: [],
+  players: [],
+  rounds: [],
+};
+
+const bootstrapHistory: PlayerHistory = {
+  playerProfileId: "p1",
+  displayName: "Lucas 7",
+  skillRating: null,
+  history: [],
+};
+
+const bootstrapNotifications: MyNotifications = {
+  items: [],
+  unreadCount: 3,
+  nextCursor: null,
+  push: { mode: "Simulator", keyId: "k1" },
+  devices: [],
+};
+
+const bootstrap: HomeBootstrap = {
+  user: bootstrapUser,
+  group,
+  upcoming: match,
+  myPayments: payments,
+  season: bootstrapSeason,
+  playerHistory: bootstrapHistory,
+  notifications: bootstrapNotifications,
+};
+
+function stubBootstrapWindow(promise: Promise<Response>): { __faHomeBootstrap?: unknown } {
+  const win: { __faHomeBootstrap?: unknown } = { __faHomeBootstrap: promise };
+  vi.stubGlobal("window", win);
+  return win;
+}
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -131,7 +186,8 @@ function networkCalls() {
 
 beforeEach(async () => {
   vi.resetModules();
-  ({ api } = await import("./api"));
+  mod = await import("./api");
+  api = mod.api;
   fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -469,5 +525,111 @@ describe("timeout, nova tentativa e aquecimento da API", () => {
     expect(await call).toMatchObject({ status: 503 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(networkCalls()).toEqual([{ path: "/api/matches/m1/join", method: "POST" }]);
+  });
+});
+
+describe("bootstrap da Home: hidratação e SWR do cache por aba", () => {
+  it("200 hidrata todos os painéis e a 1ª leitura de cada um não faz 2ª rodada de rede", async () => {
+    const win = stubBootstrapWindow(Promise.resolve(jsonResponse(bootstrap)));
+    expect(await mod.consumeHomeBootstrap()).toEqual({ kind: "ok", data: bootstrap });
+    expect(win.__faHomeBootstrap).toBeUndefined();
+
+    const today = groupPeriod(new Date(), group.timeZoneId);
+    await expect(api.currentGroup()).resolves.toEqual(group);
+    await expect(api.upcomingMatch("g1", { awaitRevalidation: true })).resolves.toEqual(match);
+    await expect(api.myPayments("g1", { awaitRevalidation: true })).resolves.toEqual(payments);
+    await expect(api.season("g1", bootstrapSeason.year, bootstrapSeason.month, false, { awaitRevalidation: true })).resolves.toEqual(bootstrapSeason);
+    await expect(api.season("g1", today.year, today.month, false, { awaitRevalidation: true })).resolves.toEqual(bootstrapSeason);
+    await expect(api.playerHistory("p1")).resolves.toEqual(bootstrapHistory);
+    await expect(api.myNotifications("g1", { limit: 1 })).resolves.toEqual(bootstrapNotifications);
+
+    expect(mod.peekCachedRead<Group | null>("/api/groups/current")).toEqual(group);
+    expect(mod.peekCachedRead<MatchDetail | null>(mod.apiReadKeys.upcomingMatch("g1"))).toEqual(match);
+    expect(mod.peekCachedRead<MyPayments | null>(mod.apiReadKeys.myPayments("g1"))).toEqual(payments);
+    expect(mod.peekCachedRead<SeasonStats | null>(mod.apiReadKeys.season("g1", bootstrapSeason.year, bootstrapSeason.month, false))).toEqual(bootstrapSeason);
+    expect(mod.peekCachedRead<PlayerHistory | null>(mod.apiReadKeys.playerHistory("p1"))).toEqual(bootstrapHistory);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("após 60 s peek e cachedGet continuam servindo o snapshot stale e revalidam em segundo plano", async () => {
+    vi.useFakeTimers();
+    stubBootstrapWindow(Promise.resolve(jsonResponse(bootstrap)));
+    await mod.consumeHomeBootstrap();
+
+    const key = mod.apiReadKeys.upcomingMatch("g1");
+    vi.advanceTimersByTime(60_001);
+    expect(mod.peekCachedRead<MatchDetail>(key)).toEqual(match);
+
+    const revalidation = deferred<Response>();
+    fetchMock.mockReturnValueOnce(revalidation.promise);
+    const stale = await api.upcomingMatch("g1");
+    expect(stale).toEqual(match);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(mod.peekCachedRead<MatchDetail>(key)).toEqual(match);
+
+    const fresh: MatchDetail = { ...match, version: 2 };
+    revalidation.resolve(jsonResponse(fresh));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mod.peekCachedRead<MatchDetail>(key)).toEqual(fresh);
+  });
+
+  it("401 no bootstrap não hidrata nada no cache", async () => {
+    stubBootstrapWindow(Promise.resolve(jsonResponse({ title: "Não autenticado" }, 401)));
+    expect(await mod.consumeHomeBootstrap()).toEqual({ kind: "unauthorized" });
+    expect(mod.peekCachedRead("/api/groups/current")).toBeUndefined();
+    expect(mod.peekCachedRead(mod.apiReadKeys.upcomingMatch("g1"))).toBeUndefined();
+    expect(mod.peekCachedRead(mod.apiReadKeys.notifications("g1", { limit: 1 }))).toBeUndefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("404 ou erro no bootstrap vira unavailable para o fallback", async () => {
+    stubBootstrapWindow(Promise.resolve(jsonResponse({ title: "Não encontrado" }, 404)));
+    expect(await mod.consumeHomeBootstrap()).toEqual({ kind: "unavailable" });
+    expect(mod.peekCachedRead("/api/groups/current")).toBeUndefined();
+
+    vi.resetModules();
+    mod = await import("./api");
+    api = mod.api;
+    vi.stubGlobal("fetch", fetchMock);
+    stubBootstrapWindow(Promise.reject(new TypeError("Failed to fetch")));
+    expect(await mod.consumeHomeBootstrap()).toEqual({ kind: "unavailable" });
+    expect(mod.peekCachedRead("/api/groups/current")).toBeUndefined();
+  });
+
+  it("logout limpa o cache e descarta o bootstrap em voo sem repovoar dados antigos", async () => {
+    const win = { __faHomeBootstrap: undefined as unknown };
+    vi.stubGlobal("window", win);
+    const late = deferred<Response>();
+    win.__faHomeBootstrap = late.promise;
+    const pending = mod.consumeHomeBootstrap();
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await api.logout("u1");
+    expect(win.__faHomeBootstrap).toBeUndefined();
+
+    late.resolve(jsonResponse(bootstrap));
+    expect(await pending).toEqual({ kind: "unavailable" });
+    expect(mod.peekCachedRead("/api/groups/current")).toBeUndefined();
+    expect(mod.peekCachedRead(mod.apiReadKeys.upcomingMatch("g1"))).toBeUndefined();
+    expect(mod.peekCachedRead(mod.apiReadKeys.season("g1", bootstrapSeason.year, bootstrapSeason.month, false))).toBeUndefined();
+    expect(mod.peekCachedRead(mod.apiReadKeys.notifications("g1", { limit: 1 }))).toBeUndefined();
+  });
+});
+
+describe("pre-hidratação e fontes no layout", () => {
+  const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
+
+  it("dispara o bootstrap da Home antes da hidratação guardando o handle global", () => {
+    expect(layout).toContain("/api/home/bootstrap");
+    expect(layout).toContain("NEXT_PUBLIC_API_URL");
+    expect(layout).toContain("window.__faHomeBootstrap");
+    expect(layout).toContain('credentials: "include"');
+    expect(layout).toContain('cache: "no-store"');
+    for (const path of ["/login", "/cadastro", "/configuracao-inicial"]) expect(layout).toContain(path);
+  });
+
+  it("marker e mono usam preload: false", () => {
+    expect(layout).toMatch(/const marker = localFont\(\{[^}]*preload: false[^}]*\}\);/);
+    expect(layout).toMatch(/const mono = localFont\(\{[^}]*preload: false[^}]*\}\);/);
   });
 });

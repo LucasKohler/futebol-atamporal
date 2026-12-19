@@ -2,7 +2,8 @@
 import { createElement } from "react";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Group, User } from "./api";
+import type { Group, HomeBootstrap, MatchDetail, MyNotifications, MyPayments, PlayerHistory, SeasonStats, User } from "./api";
+import { apiReadKeys, consumeHomeBootstrap, peekCachedRead } from "./api";
 
 /**
  * Contrato de `useSession` (decisões 3 e 4 do design do change ux-fluidez-pos-deploy).
@@ -78,6 +79,82 @@ const group: Group = {
   slug: "pelada-de-quinta",
   timeZoneId: "America/Sao_Paulo",
   role: "Player",
+};
+
+const bootstrapUpcoming: MatchDetail = {
+  match: {
+    id: "m1",
+    groupId: "g1",
+    title: "Pelada de quinta",
+    startsAt: "2026-12-10T23:00:00Z",
+    location: "Arena Pombal",
+    playerLimit: 18,
+    status: "RegistrationOpen",
+    confirmedCount: 12,
+    waitlistCount: 0,
+    spotsRemaining: 6,
+  },
+  myStatus: "Confirmed",
+  myWaitlistPosition: null,
+  confirmed: [],
+  waitlist: [],
+  version: 1,
+  groupTimeZoneId: "America/Sao_Paulo",
+  leaveFineAmount: null,
+};
+
+const bootstrapPayments: MyPayments = {
+  gateway: {
+    mode: "Simulator",
+    isConfigured: true,
+    isSimulated: true,
+    webhookSecretConfigured: false,
+    defaultMonthlyFee: 100,
+    defaultMatchDayFee: 25,
+    pixExpirationMinutes: 30,
+    webhookPath: "/api/payments/webhook",
+  },
+  isMonthlyMember: false,
+  currentPeriod: { year: 2026, month: 12, label: "Dezembro de 2026" },
+  memberships: [],
+  matchDays: [],
+  fines: [],
+};
+
+const bootstrapSeason: SeasonStats = {
+  year: 2020,
+  month: 1,
+  timeZoneId: "America/Sao_Paulo",
+  monthScorers: [],
+  yearScorers: [],
+  colors: [],
+  players: [],
+  rounds: [],
+};
+
+const bootstrapHistory: PlayerHistory = {
+  playerProfileId: "p1",
+  displayName: "Lucas 7",
+  skillRating: null,
+  history: [],
+};
+
+const bootstrapNotifications: MyNotifications = {
+  items: [],
+  unreadCount: 3,
+  nextCursor: null,
+  push: { mode: "Simulator", keyId: "k1" },
+  devices: [],
+};
+
+const homeBootstrap: HomeBootstrap = {
+  user,
+  group,
+  upcoming: bootstrapUpcoming,
+  myPayments: bootstrapPayments,
+  season: bootstrapSeason,
+  playerHistory: bootstrapHistory,
+  notifications: bootstrapNotifications,
 };
 
 function deferred<T>() {
@@ -162,6 +239,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  delete (window as Window & { __faHomeBootstrap?: unknown }).__faHomeBootstrap;
+  realApi.clearApiCache();
   vi.unstubAllGlobals();
   Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true });
 });
@@ -617,5 +696,172 @@ describe("encaminhamento da rota protegida (preservado)", () => {
     await flushMicrotasks();
     expect(screen.getByTestId("auth-user").textContent).toBe("sem usuário");
     expect(mocks.replace).not.toHaveBeenCalledWith("/login");
+  });
+});
+
+describe("bootstrap da Home no SessionProvider", () => {
+  it("cold load autenticado consome o bootstrap pré-hidratado sem 2ª rodada, sem health e sem limpar o cache", async () => {
+    const fetchMock = vi.fn((url: string) => {
+      throw new Error(`fetch inesperado: ${new URL(String(url), "http://localhost").pathname}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    mocks.me.mockRejectedValue(new Error("/me não deveria ser chamado"));
+    mocks.currentGroup.mockRejectedValue(new Error("currentGroup não deveria ser chamado"));
+    window.__faHomeBootstrap = Promise.resolve(jsonResponse(homeBootstrap));
+
+    renderSession();
+    await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
+
+    expect(screen.getByTestId("user").textContent).toBe("Lucas 7");
+    expect(screen.getByTestId("group").textContent).toBe("Pelada de quinta");
+    expect(screen.getByTestId("error").textContent).toBe("");
+    expect(mocks.me).not.toHaveBeenCalled();
+    expect(mocks.currentGroup).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(window.__faHomeBootstrap).toBeUndefined();
+
+    expect(peekCachedRead("/api/groups/current")).toEqual(group);
+    expect(peekCachedRead(apiReadKeys.upcomingMatch("g1"))).toEqual(bootstrapUpcoming);
+    expect(peekCachedRead(apiReadKeys.myPayments("g1"))).toEqual(bootstrapPayments);
+    expect(peekCachedRead(apiReadKeys.season("g1", 2020, 1, false))).toEqual(bootstrapSeason);
+    expect(peekCachedRead(apiReadKeys.playerHistory("p1"))).toEqual(bootstrapHistory);
+    expect(peekCachedRead(apiReadKeys.notifications("g1", { limit: 1 }))).toEqual(bootstrapNotifications);
+  });
+
+  it("401 no bootstrap deixa usuário nulo, redireciona ao login e não hidrata cache", async () => {
+    const fetchMock = vi.fn((url: string) => {
+      throw new Error(`fetch inesperado: ${new URL(String(url), "http://localhost").pathname}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    mocks.me.mockResolvedValue(user);
+    mocks.currentGroup.mockResolvedValue(group);
+    window.__faHomeBootstrap = Promise.resolve(jsonResponse({ title: "Não autenticado" }, 401));
+
+    render(createElement(SessionProvider, null, createElement(AuthProbe)));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/login"));
+
+    expect(screen.getByTestId("auth-user").textContent).toBe("sem usuário");
+    expect(screen.getByTestId("auth-error").textContent).toBe("");
+    expect(mocks.me).not.toHaveBeenCalled();
+    expect(mocks.currentGroup).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(peekCachedRead("/api/groups/current")).toBeUndefined();
+    expect(peekCachedRead(apiReadKeys.upcomingMatch("g1"))).toBeUndefined();
+  });
+
+  it("404 no bootstrap cai de forma transparente para /me + /groups/current", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => undefined)));
+    mocks.me.mockResolvedValue(user);
+    mocks.currentGroup.mockResolvedValue(group);
+    window.__faHomeBootstrap = Promise.resolve(jsonResponse({ title: "Não encontrado" }, 404));
+
+    renderSession();
+    await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
+
+    expect(mocks.me).toHaveBeenCalledTimes(1);
+    expect(mocks.currentGroup).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("user").textContent).toBe("Lucas 7");
+    expect(screen.getByTestId("group").textContent).toBe("Pelada de quinta");
+    expect(screen.getByTestId("error").textContent).toBe("");
+  });
+
+  it("erro de rede no bootstrap cai de forma transparente para /me + /groups/current", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => undefined)));
+    mocks.me.mockResolvedValue(user);
+    mocks.currentGroup.mockResolvedValue(group);
+    window.__faHomeBootstrap = Promise.reject(new TypeError("Failed to fetch"));
+
+    renderSession();
+    await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
+
+    expect(mocks.me).toHaveBeenCalledTimes(1);
+    expect(mocks.currentGroup).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("user").textContent).toBe("Lucas 7");
+    expect(screen.getByTestId("group").textContent).toBe("Pelada de quinta");
+    expect(screen.getByTestId("error").textContent).toBe("");
+  });
+
+  it("logout limpa o cache inteiro e descarta bootstrap em voo", async () => {
+    window.__faHomeBootstrap = Promise.resolve(jsonResponse(homeBootstrap));
+    renderSession();
+    await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
+    expect(peekCachedRead(apiReadKeys.upcomingMatch("g1"))).toEqual(bootstrapUpcoming);
+
+    const late = deferred<Response>();
+    window.__faHomeBootstrap = late.promise;
+    mocks.me.mockResolvedValue(null);
+    mocks.currentGroup.mockResolvedValue(null);
+    await act(async () => {
+      await sessionActions!.refresh();
+    });
+
+    expect(screen.getByTestId("user").textContent).toBe("sem usuário");
+    expect(peekCachedRead("/api/groups/current")).toBeUndefined();
+    expect(peekCachedRead(apiReadKeys.upcomingMatch("g1"))).toBeUndefined();
+    expect(peekCachedRead(apiReadKeys.notifications("g1", { limit: 1 }))).toBeUndefined();
+    expect(window.__faHomeBootstrap).toBeUndefined();
+
+    late.resolve(jsonResponse(homeBootstrap));
+    await flushMicrotasks();
+    expect(peekCachedRead(apiReadKeys.upcomingMatch("g1"))).toBeUndefined();
+  });
+
+  it("troca de conta limpa o cache e descarta bootstrap em voo sem vazar dados da conta anterior", async () => {
+    window.__faHomeBootstrap = Promise.resolve(jsonResponse(homeBootstrap));
+    renderSession();
+    await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
+    expect(peekCachedRead(apiReadKeys.upcomingMatch("g1"))).toEqual(bootstrapUpcoming);
+
+    const late = deferred<Response>();
+    window.__faHomeBootstrap = late.promise;
+    const staleBootstrap = consumeHomeBootstrap();
+    const otherUser: User = { ...user, id: "u2", displayName: "Conta B", playerProfileId: "p2" };
+    const otherGroup: Group = { ...group, id: "g2", name: "Grupo B" };
+    mocks.currentGroup.mockResolvedValueOnce(otherGroup);
+
+    await act(async () => {
+      await sessionActions!.applyUser(otherUser);
+    });
+    expect(screen.getByTestId("user").textContent).toBe("Conta B");
+    expect(screen.getByTestId("group").textContent).toBe("Grupo B");
+    expect(window.__faHomeBootstrap).toBeUndefined();
+    expect(peekCachedRead("/api/groups/current")).toBeUndefined();
+    expect(peekCachedRead(apiReadKeys.upcomingMatch("g1"))).toBeUndefined();
+    expect(peekCachedRead(apiReadKeys.season("g1", 2020, 1, false))).toBeUndefined();
+    expect(peekCachedRead(apiReadKeys.notifications("g1", { limit: 1 }))).toBeUndefined();
+
+    late.resolve(jsonResponse({ ...homeBootstrap, user: otherUser }));
+    expect(await staleBootstrap).toEqual({ kind: "unavailable" });
+    await flushMicrotasks();
+    expect(screen.getByTestId("user").textContent).toBe("Conta B");
+    expect(screen.getByTestId("group").textContent).toBe("Grupo B");
+    expect(peekCachedRead(apiReadKeys.upcomingMatch("g1"))).toBeUndefined();
+  });
+
+  it("troca de conta enquanto o bootstrap inicial está em voo não aplica os dados antigos", async () => {
+    const late = deferred<Response>();
+    window.__faHomeBootstrap = late.promise;
+    renderSession();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("loading").textContent).toBe("true");
+
+    const otherUser: User = { ...user, id: "u2", displayName: "Conta B", playerProfileId: "p2" };
+    const otherGroup: Group = { ...group, id: "g2", name: "Grupo B" };
+    mocks.currentGroup.mockResolvedValueOnce(otherGroup);
+    await act(async () => {
+      await sessionActions!.applyUser(otherUser);
+    });
+    expect(screen.getByTestId("user").textContent).toBe("Conta B");
+    expect(screen.getByTestId("group").textContent).toBe("Grupo B");
+    expect(window.__faHomeBootstrap).toBeUndefined();
+
+    late.resolve(jsonResponse(homeBootstrap));
+    await flushMicrotasks();
+    expect(screen.getByTestId("user").textContent).toBe("Conta B");
+    expect(screen.getByTestId("group").textContent).toBe("Grupo B");
+    expect(peekCachedRead("/api/groups/current")).toBeUndefined();
+    expect(peekCachedRead(apiReadKeys.upcomingMatch("g1"))).toBeUndefined();
   });
 });
