@@ -831,4 +831,98 @@ public class ThreeColorDrawApiTests : IClassFixture<WebApplicationFactory<Progra
         Assert.Equal(HttpStatusCode.OK, clear.StatusCode);
         Assert.Equal(JsonValueKind.Null, Teams(await Json(clear))[0].GetProperty("color").ValueKind);
     }
+
+    [Fact]
+    public async Task Colors_update_accepts_single_root_item_object_with_team_id_and_color()
+    {
+        var s = await ScenarioAsync("10");
+        var draw = await DrawAsync(s, "item-raiz");
+        var drawId = draw.GetProperty("id").GetGuid();
+        var ids = Teams(draw).Select(t => t.GetProperty("id").GetGuid()).ToList();
+
+        var res = await s.Admin.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/colors",
+            new { teamId = ids[0], color = "Vermelho" });
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal("Vermelho", Teams(await Json(res))[0].GetProperty("color").GetString());
+
+        var cleared = await s.Admin.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/colors",
+            new { teamId = ids[0], color = (string?)null });
+        Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
+        Assert.Equal(JsonValueKind.Null, Teams(await Json(cleared))[0].GetProperty("color").ValueKind);
+    }
+
+    [Fact]
+    public async Task Colors_update_rejects_clearing_legacy_named_team_when_effective_color_duplicates_another()
+    {
+        var s = await ScenarioAsync("11");
+        var draw = await DrawAsync(s, "legado-limpar");
+        var drawId = draw.GetProperty("id").GetGuid();
+        var ids = Teams(draw).Select(t => t.GetProperty("id").GetGuid()).ToList();
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var legacyTeams = await db.MatchTeams.Where(t => t.TeamDrawId == drawId).OrderBy(t => t.SortOrder).ToListAsync();
+            legacyTeams[0].Name = "Laranja";
+            legacyTeams[0].Color = "Vermelho";
+            legacyTeams[1].Name = "Time 2";
+            legacyTeams[1].Color = null;
+            legacyTeams[2].Name = "Time 3";
+            legacyTeams[2].Color = null;
+            await db.SaveChangesAsync();
+        }
+
+        var duplicate = await s.Admin.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/colors",
+            ColorsBody([(ids[0], null), (ids[1], "Laranja")]));
+        Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
+        Assert.Contains("cor", (await Json(duplicate)).GetProperty("detail").GetString(), StringComparison.OrdinalIgnoreCase);
+
+        var kept = await Json(await s.Admin.GetAsync($"/api/matches/{s.MatchId}/draw"));
+        Assert.Equal("Vermelho", Teams(kept)[0].GetProperty("color").GetString());
+        Assert.Equal(JsonValueKind.Null, Teams(kept)[1].GetProperty("color").ValueKind);
+
+        var accepted = await s.Admin.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/colors",
+            ColorsBody([(ids[0], null), (ids[1], "Verde")]));
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        var updated = await Json(accepted);
+        Assert.Equal(["Laranja", "Verde", null], Teams(updated).Select(t => t.GetProperty("color").GetString()));
+    }
+
+    [Fact]
+    public async Task Roster_update_promoting_new_goalkeeper_reflects_current_profile_ratings()
+    {
+        var s = await ScenarioAsync("12");
+        var draw = await ManualDrawAsync(s);
+        var drawId = draw.GetProperty("id").GetGuid();
+        var ids = Teams(draw).Select(t => t.GetProperty("id").GetGuid()).ToList();
+        var baseTeams = Teams(draw);
+
+        var rating = await s.Admin.PutAsJsonAsync($"/api/groups/{s.GroupId}/players/{s.Players["L1"].ProfileId}/ratings",
+            new { lineRating = 6.25m, canPlayGoalkeeper = true, goalkeeperRating = 9.75m });
+        Assert.Equal(HttpStatusCode.OK, rating.StatusCode);
+
+        var roster = RosterBody([
+            (ids[0], new List<(Guid, string)> {
+                (s.Players["L1"].ProfileId, "Goalkeeper"),
+                (s.Players["G1"].ProfileId, "Line"),
+                (s.Players["L2"].ProfileId, "Line")
+            }),
+            (ids[1], MembersOf(baseTeams[1])),
+            (ids[2], MembersOf(baseTeams[2]))
+        ]);
+        var res = await s.Admin.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/roster", roster);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var updated = await Json(res);
+        var teams = Teams(updated);
+
+        Assert.Equal("L1", teams[0].GetProperty("goalkeeperName").GetString());
+        Assert.Equal(9.75m, teams[0].GetProperty("goalkeeperRating").GetDecimal());
+        Assert.Equal(3, updated.GetProperty("goalkeepersAssigned").GetInt32());
+        Assert.Equal(2.75m, updated.GetProperty("goalkeeperSpread").GetDecimal());
+        var promoted = teams[0].GetProperty("members").EnumerateArray()
+            .Single(m => m.GetProperty("playerProfileId").GetGuid() == s.Players["L1"].ProfileId);
+        Assert.Equal("Goalkeeper", promoted.GetProperty("role").GetString());
+        Assert.Equal(6.25m, promoted.GetProperty("skillRating").GetDecimal());
+        Assert.Equal(9.75m, promoted.GetProperty("goalkeeperRating").GetDecimal());
+    }
 }

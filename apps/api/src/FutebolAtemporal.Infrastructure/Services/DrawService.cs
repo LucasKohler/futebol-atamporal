@@ -255,6 +255,9 @@ public sealed class DrawService : IDrawService
                         target.Members.Add(existing);
                     }
                     existing.Role = parsedMember.Role;
+                    existing.SkillRatingSnapshot = parsedMember.Candidate.LineRating;
+                    existing.CanPlayGoalkeeperSnapshot = parsedMember.Candidate.CanPlayGoalkeeper;
+                    existing.GoalkeeperRatingSnapshot = parsedMember.Candidate.GoalkeeperRating;
                 }
                 else
                 {
@@ -336,7 +339,9 @@ public sealed class DrawService : IDrawService
 
         var resultingColors = orderedTeams.ToDictionary(
             t => t.Id,
-            t => pending.TryGetValue(t.Id, out var assigned) ? assigned : ThreeColorDraw.ColorOf(t));
+            t => pending.TryGetValue(t.Id, out var assigned)
+                ? ThreeColorDraw.ColorOf(new MatchTeam { Name = t.Name, Color = assigned })
+                : ThreeColorDraw.ColorOf(t));
         if (resultingColors.Values.Where(c => c is not null).GroupBy(c => c!, StringComparer.Ordinal).Any(g => g.Count() > 1))
             throw new DomainException("Não repita a mesma cor em times do sorteio.");
 
@@ -370,6 +375,7 @@ public sealed class DrawService : IDrawService
 
         for (var attempt = 0; attempt < 3; attempt++)
         {
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
             var group = await _db.FootballGroups.AsNoTracking().FirstOrDefaultAsync(g => g.Id == groupId, ct)
                 ?? throw new DomainException("Grupo não encontrado.");
             var originalJson = group.SettingsJson;
@@ -380,7 +386,11 @@ public sealed class DrawService : IDrawService
             var affected = await _db.FootballGroups
                 .Where(g => g.Id == groupId && g.SettingsJson == originalJson)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(g => g.SettingsJson, updatedJson), ct);
-            if (affected != 1) continue;
+            if (affected != 1)
+            {
+                await tx.RollbackAsync(ct);
+                continue;
+            }
 
             _db.AuditEntries.Add(new AuditEntry
             {
@@ -393,6 +403,7 @@ public sealed class DrawService : IDrawService
                 PayloadJson = JsonSerializer.Serialize(new { activeColors = settings.ActiveTeamColors })
             });
             await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
             return new TeamColorsDto(ThreeColorDraw.AvailableColors, settings.GetActiveTeamColors());
         }
 
@@ -598,11 +609,13 @@ public sealed class DrawService : IDrawService
 
     private async Task<(Match Match, TeamDraw Draw)> LoadForAdminAsync(Guid userId, Guid matchId, Guid drawId, CancellationToken ct)
     {
+        // Carrega a partida (com tracking) antes do sorteio: a versão lida é a mesma do snapshot validado.
+        var match = await _db.Matches.FirstOrDefaultAsync(m => m.Id == matchId, ct)
+            ?? throw new DomainException("Partida não encontrada.");
+        await AccessHelper.RequireAdminForMatchAsync(_db, userId, match, ct);
         var draw = await _db.TeamDraws.Include(d => d.Teams).ThenInclude(t => t.Members)
             .FirstOrDefaultAsync(d => d.Id == drawId && d.MatchId == matchId, ct)
             ?? throw new DomainException("Sorteio não encontrado nesta partida.");
-        var match = await _db.Matches.FirstAsync(m => m.Id == matchId, ct);
-        await AccessHelper.RequireAdminForMatchAsync(_db, userId, match, ct);
         return (match, draw);
     }
 

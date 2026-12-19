@@ -295,7 +295,7 @@ internal static class DrawRequestJson
                 else if (wrapped.ValueKind == JsonValueKind.Object) ReadColorMap(wrapped, assignments);
                 else throw new DomainException("Lista de cores inválida.");
             }
-            else if (GetProperty(root, "teamId", "matchTeamId", "id", "teamName", "name", "sortOrder", "order", "color", "cor") is not null)
+            else if (HasAnyProperty(root, "teamId", "matchTeamId", "drawTeamId", "id", "teamName", "name", "nome", "sortOrder", "order", "index", "ordem", "color", "cor"))
             {
                 assignments.Add(ReadColorItem(root, null));
             }
@@ -410,6 +410,16 @@ internal static class DrawRequestJson
         if (role.Value.ValueKind == JsonValueKind.Number && role.Value.TryGetInt32(out var number) && Enum.IsDefined((TeamRole)number))
             return (TeamRole)number;
         throw new DomainException("Função inválida no time: use Goalkeeper ou Line.");
+    }
+
+    private static bool HasAnyProperty(JsonElement element, params string[] names)
+    {
+        if (element.ValueKind != JsonValueKind.Object) return false;
+        foreach (var prop in element.EnumerateObject())
+            foreach (var name in names)
+                if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+                    return true;
+        return false;
     }
 
     private static JsonElement? GetProperty(JsonElement element, params string[] names)
