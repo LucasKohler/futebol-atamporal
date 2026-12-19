@@ -54,6 +54,14 @@ public class RoundResultApiTests : IClassFixture<WebApplicationFactory<Program>>
 
         var draw = await Json(await admin.PostAsJsonAsync($"/api/matches/{matchId}/draw", new { seed = prefix }));
         var drawId = draw.GetProperty("id").GetGuid();
+        var teamColors = new[] { "Laranja", "Preto", "Verde" };
+        var orderedTeams = draw.GetProperty("teams").EnumerateArray().OrderBy(t => t.GetProperty("sortOrder").GetInt32()).ToList();
+        var colorRes = await admin.PutAsJsonAsync($"/api/matches/{matchId}/draws/{drawId}/colors", new
+        {
+            teams = orderedTeams.Select((t, i) => new { teamId = t.GetProperty("id").GetGuid(), color = teamColors[i] }).ToArray()
+        });
+        Assert.Equal(HttpStatusCode.OK, colorRes.StatusCode);
+        draw = await Json(colorRes);
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/matches/{matchId}/draw/{drawId}/confirm", null)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"/api/matches/{matchId}/transition", new { status = "InProgress" })).StatusCode);
 

@@ -21,7 +21,7 @@ public class ThreeColorDrawApiTests : IClassFixture<WebApplicationFactory<Progra
         });
     }
 
-    private sealed record Scenario(HttpClient Admin, Guid GroupId, Guid MatchId, Dictionary<string, (HttpClient Client, Guid ProfileId)> Players);
+    private sealed record Scenario(HttpClient Admin, Guid GroupId, Guid MatchId, Guid AdminProfileId, Dictionary<string, (HttpClient Client, Guid ProfileId)> Players);
 
     private HttpClient NewClient() => _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
@@ -30,7 +30,9 @@ public class ThreeColorDrawApiTests : IClassFixture<WebApplicationFactory<Progra
     {
         var admin = NewClient();
         var login = await TestAuth.LoginAsync(admin, AdminPhone);
-        var groupId = (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("memberships")[0].GetProperty("groupId").GetGuid();
+        var me = await Json(login);
+        var groupId = me.GetProperty("memberships")[0].GetProperty("groupId").GetGuid();
+        var adminProfileId = me.GetProperty("playerProfileId").GetGuid();
         var create = await admin.PostAsJsonAsync("/api/matches", new
         {
             groupId, title = "Três cores", startsAt = DateTimeOffset.UtcNow.AddDays(2), location = "Arena", playerLimit = 20, openRegistrations = true
@@ -57,7 +59,7 @@ public class ThreeColorDrawApiTests : IClassFixture<WebApplicationFactory<Progra
                 new { lineRating = 4m, canPlayGoalkeeper = true, goalkeeperRating = gk[i] });
             Assert.Equal(HttpStatusCode.OK, r.StatusCode);
         }
-        return new Scenario(admin, groupId, matchId, players);
+        return new Scenario(admin, groupId, matchId, adminProfileId, players);
     }
 
     private static async Task<JsonElement> Json(HttpResponseMessage res) => await res.Content.ReadFromJsonAsync<JsonElement>();
@@ -68,6 +70,69 @@ public class ThreeColorDrawApiTests : IClassFixture<WebApplicationFactory<Progra
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         return await Json(res);
     }
+
+    private static async Task SetAdminLineRatingAsync(Scenario s, decimal rating)
+    {
+        var res = await s.Admin.PutAsJsonAsync($"/api/groups/{s.GroupId}/players/{s.AdminProfileId}/ratings",
+            new { lineRating = rating, canPlayGoalkeeper = false, goalkeeperRating = (decimal?)null });
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
+
+    private static List<(string? Color, List<(Guid Id, string Role)> Members)> DefaultManualTeams(Scenario s, string?[]? colors = null)
+        => [
+            ((colors?[0]), [
+                (s.Players["G1"].ProfileId, "Goalkeeper"),
+                (s.Players["L1"].ProfileId, "Line"),
+                (s.Players["L2"].ProfileId, "Line")
+            ]),
+            ((colors?[1]), [
+                (s.Players["G2"].ProfileId, "Goalkeeper"),
+                (s.Players["L3"].ProfileId, "Line"),
+                (s.Players["L4"].ProfileId, "Line")
+            ]),
+            ((colors?[2]), [
+                (s.Players["G3"].ProfileId, "Goalkeeper"),
+                (s.Players["L5"].ProfileId, "Line"),
+                (s.AdminProfileId, "Line")
+            ])
+        ];
+
+    private static object ManualBody(IEnumerable<(string? Color, List<(Guid Id, string Role)> Members)> teams)
+        => new
+        {
+            teams = teams.Select(t => new
+            {
+                color = t.Color,
+                members = t.Members.Select(m => new { playerProfileId = m.Id, role = m.Role }).ToArray()
+            }).ToArray()
+        };
+
+    private static async Task<JsonElement> ManualDrawAsync(Scenario s, object? body = null)
+    {
+        var res = await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/draw/manual", body ?? ManualBody(DefaultManualTeams(s)));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        return await Json(res);
+    }
+
+    private static object RosterBody(IEnumerable<(Guid TeamId, List<(Guid Id, string Role)> Members)> teams)
+        => new
+        {
+            teams = teams.Select(t => new
+            {
+                teamId = t.TeamId,
+                members = t.Members.Select(m => new { playerProfileId = m.Id, role = m.Role }).ToArray()
+            }).ToArray()
+        };
+
+    private static object ColorsBody(IEnumerable<(Guid TeamId, string? Color)> teams)
+        => new { teams = teams.Select(t => new { teamId = t.TeamId, color = t.Color }).ToArray() };
+
+    private static List<JsonElement> Teams(JsonElement draw) => draw.GetProperty("teams").EnumerateArray().ToList();
+
+    private static List<(Guid Id, string Role)> MembersOf(JsonElement team)
+        => team.GetProperty("members").EnumerateArray()
+            .Select(m => (m.GetProperty("playerProfileId").GetGuid(), m.GetProperty("role").GetString()!))
+            .ToList();
 
     /// <summary>Fecha a rodada pela súmula de três cores com um confronto 0 x 0 entre as duas primeiras cores.</summary>
     private static Task<HttpResponseMessage> CloseScorelessAsync(Scenario s, JsonElement draw, object[] presence)
@@ -90,7 +155,7 @@ public class ThreeColorDrawApiTests : IClassFixture<WebApplicationFactory<Progra
 
     private static string Composition(JsonElement draw)
         => string.Join(" / ", draw.GetProperty("teams").EnumerateArray().Select(t =>
-            t.GetProperty("color").GetString() + ":" + string.Join(",", t.GetProperty("members").EnumerateArray()
+            t.GetProperty("name").GetString() + ":" + string.Join(",", t.GetProperty("members").EnumerateArray()
                 .Select(m => m.GetProperty("displayName").GetString() + (m.GetProperty("role").GetString() == "Goalkeeper" ? "(G)" : "")))));
 
     [Fact]
@@ -100,7 +165,8 @@ public class ThreeColorDrawApiTests : IClassFixture<WebApplicationFactory<Progra
         var draw = await DrawAsync(s, "rodada-1");
 
         var teams = draw.GetProperty("teams").EnumerateArray().ToList();
-        Assert.Equal(["Laranja", "Preto", "Verde"], teams.Select(t => t.GetProperty("color").GetString()));
+        Assert.Equal(["Time 1", "Time 2", "Time 3"], teams.Select(t => t.GetProperty("name").GetString()));
+        Assert.All(teams, t => Assert.Equal(JsonValueKind.Null, t.GetProperty("color").ValueKind));
         Assert.All(teams, t => Assert.Single(t.GetProperty("members").EnumerateArray(), m => m.GetProperty("role").GetString() == "Goalkeeper"));
         Assert.All(teams, t => Assert.Equal(3, t.GetProperty("members").GetArrayLength()));
         Assert.Equal("3cores-v1", draw.GetProperty("algorithmVersion").GetString());
@@ -289,5 +355,380 @@ public class ThreeColorDrawApiTests : IClassFixture<WebApplicationFactory<Progra
         Assert.Equal("Confirmed", kept.GetProperty("status").GetString());
         Assert.True(kept.GetProperty("isLocked").GetBoolean());
         Assert.Equal(Composition(draw), Composition(kept));
+    }
+
+    [Fact]
+    public async Task Colors_update_assigns_clears_and_preserves_confirmation_through_drawn_and_in_progress()
+    {
+        var s = await ScenarioAsync("81");
+        var draw = await DrawAsync(s, "cores");
+        var drawId = draw.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await s.Admin.PostAsync($"/api/matches/{s.MatchId}/draw/{drawId}/confirm", null)).StatusCode);
+        var ids = Teams(draw).Select(t => t.GetProperty("id").GetGuid()).ToList();
+
+        var assign = await s.Admin.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/colors",
+            ColorsBody([(ids[0], "Vermelho"), (ids[1], "Verde"), (ids[2], "Preto")]));
+        Assert.Equal(HttpStatusCode.OK, assign.StatusCode);
+        var colored = await Json(assign);
+        Assert.Equal("Confirmed", colored.GetProperty("status").GetString());
+        Assert.NotEqual(JsonValueKind.Null, colored.GetProperty("confirmedAt").ValueKind);
+        Assert.Equal(["Vermelho", "Verde", "Preto"], Teams(colored).Select(t => t.GetProperty("color").GetString()));
+        var match = await Json(await s.Admin.GetAsync($"/api/matches/{s.MatchId}"));
+        Assert.Equal("Drawn", match.GetProperty("match").GetProperty("status").GetString());
+
+        // Jogador continua vendo a escalação confirmada, agora com as cores atribuídas.
+        var seen = await Json(await s.Players["L1"].Client.GetAsync($"/api/matches/{s.MatchId}/draw"));
+        Assert.Equal("Confirmed", seen.GetProperty("status").GetString());
+        Assert.Equal(["Vermelho", "Verde", "Preto"], Teams(seen).Select(t => t.GetProperty("color").GetString()));
+
+        // Altera uma cor e limpa outra.
+        var change = await s.Admin.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/colors",
+            ColorsBody([(ids[0], null), (ids[1], "Laranja"), (ids[2], "Preto")]));
+        Assert.Equal(HttpStatusCode.OK, change.StatusCode);
+        var changed = await Json(change);
+        Assert.Equal([null, "Laranja", "Preto"], Teams(changed).Select(t => t.GetProperty("color").GetString()));
+        Assert.Equal("Confirmed", changed.GetProperty("status").GetString());
+
+        // Em andamento ainda permite trocar cores sem desconfirmar.
+        Assert.Equal(HttpStatusCode.OK, (await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/transition", new { status = "InProgress" })).StatusCode);
+        var during = await s.Admin.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/colors",
+            ColorsBody([(ids[0], "Vermelho"), (ids[1], "Verde"), (ids[2], null)]));
+        Assert.Equal(HttpStatusCode.OK, during.StatusCode);
+        var duringDraw = await Json(during);
+        Assert.Equal(["Vermelho", "Verde", null], Teams(duringDraw).Select(t => t.GetProperty("color").GetString()));
+        Assert.Equal("Confirmed", duringDraw.GetProperty("status").GetString());
+        Assert.NotEqual(JsonValueKind.Null, duringDraw.GetProperty("confirmedAt").ValueKind);
+        match = await Json(await s.Admin.GetAsync($"/api/matches/{s.MatchId}"));
+        Assert.Equal("InProgress", match.GetProperty("match").GetProperty("status").GetString());
+
+        // Jogador comum não altera cores.
+        var asPlayer = await s.Players["L1"].Client.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/colors",
+            ColorsBody([(ids[0], "Preto"), (ids[1], null), (ids[2], null)]));
+        Assert.Equal(HttpStatusCode.Forbidden, asPlayer.StatusCode);
+    }
+
+    [Fact]
+    public async Task Colors_update_refuses_invalid_duplicates_unknown_team_and_closed_match()
+    {
+        var s = await ScenarioAsync("82");
+        var draw = await DrawAsync(s, "cores-erro");
+        var drawId = draw.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await s.Admin.PostAsync($"/api/matches/{s.MatchId}/draw/{drawId}/confirm", null)).StatusCode);
+        var ids = Teams(draw).Select(t => t.GetProperty("id").GetGuid()).ToList();
+
+        var duplicate = await s.Admin.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/colors",
+            ColorsBody([(ids[0], "Vermelho"), (ids[1], "Vermelho"), (ids[2], "Verde")]));
+        Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
+
+        var invalid = await s.Admin.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/colors",
+            ColorsBody([(ids[0], "Azul"), (ids[1], "Verde"), (ids[2], "Preto")]));
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+
+        var unknown = await s.Admin.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/colors",
+            ColorsBody([(Guid.NewGuid(), "Vermelho")]));
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+
+        var kept = await Json(await s.Admin.GetAsync($"/api/matches/{s.MatchId}/draw"));
+        Assert.All(Teams(kept), t => Assert.Equal(JsonValueKind.Null, t.GetProperty("color").ValueKind));
+        Assert.Equal("Confirmed", kept.GetProperty("status").GetString());
+
+        Assert.Equal(HttpStatusCode.OK, (await CloseScorelessAsync(s, draw, [])).StatusCode);
+        var closed = await s.Admin.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/colors",
+            ColorsBody([(ids[0], "Vermelho"), (ids[1], "Verde"), (ids[2], "Preto")]));
+        Assert.Equal(HttpStatusCode.BadRequest, closed.StatusCode);
+        var after = await Json(await s.Admin.GetAsync($"/api/matches/{s.MatchId}/draw"));
+        Assert.All(Teams(after), t => Assert.Equal(JsonValueKind.Null, t.GetProperty("color").ValueKind));
+    }
+
+    [Fact]
+    public async Task Colors_update_is_refused_on_cancelled_match()
+    {
+        var s = await ScenarioAsync("83");
+        var draw = await DrawAsync(s, "cancelada");
+        var drawId = draw.GetProperty("id").GetGuid();
+        var ids = Teams(draw).Select(t => t.GetProperty("id").GetGuid()).ToList();
+        Assert.Equal(HttpStatusCode.OK, (await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/transition", new { status = "Cancelled" })).StatusCode);
+
+        var res = await s.Admin.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/colors",
+            ColorsBody([(ids[0], "Vermelho"), (ids[1], "Verde"), (ids[2], "Preto")]));
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Manual_draw_creates_three_named_teams_with_roles_colors_and_balance_metrics()
+    {
+        var s = await ScenarioAsync("84");
+        await SetAdminLineRatingAsync(s, 5m);
+        var draw = await ManualDrawAsync(s, ManualBody(DefaultManualTeams(s, ["Vermelho", "Preto", null])));
+
+        Assert.Equal("manual-v1", draw.GetProperty("algorithmVersion").GetString());
+        Assert.Equal("manual", draw.GetProperty("seed").GetString());
+        Assert.Equal("Draft", draw.GetProperty("status").GetString());
+        Assert.Equal(3, draw.GetProperty("teamCount").GetInt32());
+        var teams = Teams(draw);
+        Assert.Equal(["Time 1", "Time 2", "Time 3"], teams.Select(t => t.GetProperty("name").GetString()));
+        Assert.Equal(["Vermelho", "Preto", null], teams.Select(t => t.GetProperty("color").GetString()));
+        Assert.All(teams, t => Assert.Equal(3, t.GetProperty("members").GetArrayLength()));
+        Assert.All(teams, t => Assert.Single(t.GetProperty("members").EnumerateArray(), m => m.GetProperty("role").GetString() == "Goalkeeper"));
+
+        var allocated = teams.SelectMany(MembersOf).Select(m => m.Id).ToList();
+        Assert.Equal(9, allocated.Count);
+        Assert.Equal(9, allocated.Distinct().Count());
+        Assert.Contains(s.AdminProfileId, allocated);
+        Assert.All(s.Players.Values, p => Assert.Contains(p.ProfileId, allocated));
+
+        Assert.Equal(3, draw.GetProperty("goalkeepersAssigned").GetInt32());
+        Assert.Equal(2m, draw.GetProperty("goalkeeperSpread").GetDecimal());
+        Assert.Equal(0m, draw.GetProperty("lineAverageSpread").GetDecimal());
+        Assert.Equal(0m, draw.GetProperty("lineSumSpread").GetDecimal());
+        Assert.Equal(0, draw.GetProperty("lineCountSpread").GetInt32());
+        Assert.Equal(0, draw.GetProperty("totalCountSpread").GetInt32());
+        Assert.False(draw.GetProperty("rosterChanged").GetBoolean());
+        Assert.True(draw.GetProperty("canConfirm").GetBoolean());
+
+        var match = await Json(await s.Admin.GetAsync($"/api/matches/{s.MatchId}"));
+        Assert.Equal("RegistrationClosed", match.GetProperty("match").GetProperty("status").GetString());
+        var current = await Json(await s.Admin.GetAsync($"/api/matches/{s.MatchId}/draw"));
+        Assert.Equal("manual-v1", current.GetProperty("algorithmVersion").GetString());
+        Assert.Equal(Composition(draw), Composition(current));
+    }
+
+    [Fact]
+    public async Task Manual_draw_refuses_duplicate_player()
+    {
+        var s = await ScenarioAsync("85");
+        var teams = DefaultManualTeams(s);
+        var second = teams[1];
+        second.Members.Add((s.Players["L1"].ProfileId, "Line"));
+        teams[1] = second;
+        var res = await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/draw/manual", ManualBody(teams));
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Contains("repetid", (await Json(res)).GetProperty("detail").GetString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Admin.GetAsync($"/api/matches/{s.MatchId}/draw")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Manual_draw_refuses_missing_confirmed_player()
+    {
+        var s = await ScenarioAsync("86");
+        var teams = DefaultManualTeams(s);
+        var third = teams[2];
+        third.Members.RemoveAll(m => m.Id == s.AdminProfileId);
+        teams[2] = third;
+        var res = await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/draw/manual", ManualBody(teams));
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Contains("confirmad", (await Json(res)).GetProperty("detail").GetString(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Manual_draw_refuses_non_confirmed_player()
+    {
+        var s = await ScenarioAsync("87");
+        var outsider = NewClient();
+        var reg = await outsider.PostAsJsonAsync("/api/auth/register", new { phone = "11987770001", displayName = "Fora", password = TestAuth.Password });
+        var outsiderId = (await Json(reg)).GetProperty("playerProfileId").GetGuid();
+        var teams = DefaultManualTeams(s);
+        var third = teams[2];
+        third.Members.Add((outsiderId, "Line"));
+        teams[2] = third;
+        var res = await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/draw/manual", ManualBody(teams));
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Contains("confirmad", (await Json(res)).GetProperty("detail").GetString(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Manual_draw_validates_team_count_colors_and_roles()
+    {
+        var s = await ScenarioAsync("88");
+        var teams = DefaultManualTeams(s);
+
+        var twoTeams = await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/draw/manual", ManualBody(teams.Take(2)));
+        Assert.Equal(HttpStatusCode.BadRequest, twoTeams.StatusCode);
+        Assert.Contains("3 times", (await Json(twoTeams)).GetProperty("detail").GetString());
+
+        var duplicateColor = await ManualDrawBodyAsync(s, ManualBody(DefaultManualTeams(s, ["Vermelho", "Vermelho", null])));
+        Assert.Equal(HttpStatusCode.BadRequest, duplicateColor.StatusCode);
+        Assert.Contains("cor", (await Json(duplicateColor)).GetProperty("detail").GetString(), StringComparison.OrdinalIgnoreCase);
+
+        var invalidColor = await ManualDrawBodyAsync(s, ManualBody(DefaultManualTeams(s, ["Azul", null, null])));
+        Assert.Equal(HttpStatusCode.BadRequest, invalidColor.StatusCode);
+
+        var invalidRole = DefaultManualTeams(s);
+        var first = invalidRole[0];
+        first.Members[0] = (first.Members[0].Id, "Zagueiro");
+        invalidRole[0] = first;
+        var badRole = await ManualDrawBodyAsync(s, ManualBody(invalidRole));
+        Assert.Equal(HttpStatusCode.BadRequest, badRole.StatusCode);
+
+        var asPlayer = await s.Players["L1"].Client.PostAsJsonAsync($"/api/matches/{s.MatchId}/draw/manual", ManualBody(DefaultManualTeams(s)));
+        Assert.Equal(HttpStatusCode.Forbidden, asPlayer.StatusCode);
+
+        var stillAbsent = await s.Admin.GetAsync($"/api/matches/{s.MatchId}/draw");
+        Assert.Equal(HttpStatusCode.NotFound, stillAbsent.StatusCode);
+    }
+
+    private static Task<HttpResponseMessage> ManualDrawBodyAsync(Scenario s, object body)
+        => s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/draw/manual", body);
+
+    [Fact]
+    public async Task Manual_draw_and_roster_update_are_refused_after_match_starts_or_closes()
+    {
+        // Em andamento
+        var inProgress = await ScenarioAsync("89");
+        var draw = await DrawAsync(inProgress, "inicio");
+        var drawId = draw.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await inProgress.Admin.PostAsync($"/api/matches/{inProgress.MatchId}/draw/{drawId}/confirm", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await inProgress.Admin.PostAsJsonAsync($"/api/matches/{inProgress.MatchId}/transition", new { status = "InProgress" })).StatusCode);
+        var manualStarted = await inProgress.Admin.PostAsJsonAsync($"/api/matches/{inProgress.MatchId}/draw/manual", ManualBody(DefaultManualTeams(inProgress)));
+        Assert.Equal(HttpStatusCode.BadRequest, manualStarted.StatusCode);
+        var ids = Teams(draw).Select(t => t.GetProperty("id").GetGuid()).ToList();
+        var rosterStarted = await inProgress.Admin.PutAsJsonAsync($"/api/matches/{inProgress.MatchId}/draws/{drawId}/roster",
+            RosterBody([(ids[0], MembersOf(Teams(draw)[0])), (ids[1], MembersOf(Teams(draw)[1])), (ids[2], MembersOf(Teams(draw)[2]))]));
+        Assert.Equal(HttpStatusCode.BadRequest, rosterStarted.StatusCode);
+
+        // Concluída
+        var completed = await ScenarioAsync("90");
+        var doneDraw = await DrawAsync(completed, "fim");
+        var doneId = doneDraw.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await completed.Admin.PostAsync($"/api/matches/{completed.MatchId}/draw/{doneId}/confirm", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await CloseScorelessAsync(completed, doneDraw, [])).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ManualDrawBodyAsync(completed, ManualBody(DefaultManualTeams(completed)))).StatusCode);
+
+        // Cancelada
+        var cancelled = await ScenarioAsync("91");
+        Assert.Equal(HttpStatusCode.OK, (await cancelled.Admin.PostAsJsonAsync($"/api/matches/{cancelled.MatchId}/transition", new { status = "Cancelled" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ManualDrawBodyAsync(cancelled, ManualBody(DefaultManualTeams(cancelled)))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Roster_update_moves_players_toggles_role_recomputes_metrics_and_invalidates_confirmation()
+    {
+        var s = await ScenarioAsync("92");
+        await SetAdminLineRatingAsync(s, 5m);
+        var draw = await ManualDrawAsync(s, ManualBody(DefaultManualTeams(s, ["Vermelho", "Preto", "Verde"])));
+        var drawId = draw.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await s.Admin.PostAsync($"/api/matches/{s.MatchId}/draw/{drawId}/confirm", null)).StatusCode);
+        var ids = Teams(draw).Select(t => t.GetProperty("id").GetGuid()).ToList();
+
+        // G1 vira linha; L2 e L4 trocam de time; cores permanecem.
+        var roster = RosterBody([
+            (ids[0], new List<(Guid, string)> {
+                (s.Players["G1"].ProfileId, "Line"), (s.Players["L1"].ProfileId, "Line"), (s.Players["L4"].ProfileId, "Line")
+            }),
+            (ids[1], new List<(Guid, string)> {
+                (s.Players["G2"].ProfileId, "Goalkeeper"), (s.Players["L3"].ProfileId, "Line"), (s.Players["L2"].ProfileId, "Line")
+            }),
+            (ids[2], new List<(Guid, string)> {
+                (s.Players["G3"].ProfileId, "Goalkeeper"), (s.Players["L5"].ProfileId, "Line"), (s.AdminProfileId, "Line")
+            })
+        ]);
+        var res = await s.Admin.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/roster", roster);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var updated = await Json(res);
+
+        Assert.Equal("Draft", updated.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, updated.GetProperty("confirmedAt").ValueKind);
+        Assert.Equal(["Vermelho", "Preto", "Verde"], Teams(updated).Select(t => t.GetProperty("color").GetString()));
+        var teams = Teams(updated);
+        Assert.Contains(MembersOf(teams[0]), m => m == (s.Players["G1"].ProfileId, "Line"));
+        Assert.Contains(MembersOf(teams[0]), m => m == (s.Players["L4"].ProfileId, "Line"));
+        Assert.Contains(MembersOf(teams[1]), m => m == (s.Players["L2"].ProfileId, "Line"));
+        Assert.All(teams, t => Assert.Equal(3, t.GetProperty("members").GetArrayLength()));
+
+        Assert.Equal(2, updated.GetProperty("goalkeepersAssigned").GetInt32());
+        Assert.Equal(1m, updated.GetProperty("goalkeeperSpread").GetDecimal());
+        Assert.Equal(0.33m, updated.GetProperty("lineAverageSpread").GetDecimal());
+        Assert.Equal(1, updated.GetProperty("lineCountSpread").GetInt32());
+        Assert.Contains(updated.GetProperty("warnings").EnumerateArray(), w => w.GetString()!.Contains("sem goleiro"));
+
+        var match = await Json(await s.Admin.GetAsync($"/api/matches/{s.MatchId}"));
+        Assert.Equal("RegistrationClosed", match.GetProperty("match").GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Players["L1"].Client.GetAsync($"/api/matches/{s.MatchId}/draw")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Roster_update_validates_composition_and_admin_scope()
+    {
+        var s = await ScenarioAsync("93");
+        var draw = await ManualDrawAsync(s);
+        var drawId = draw.GetProperty("id").GetGuid();
+        var ids = Teams(draw).Select(t => t.GetProperty("id").GetGuid()).ToList();
+        var baseTeams = Teams(draw);
+
+        var duplicateTeams = new List<(Guid, List<(Guid, string)>)> {
+            (ids[0], MembersOf(baseTeams[0])),
+            (ids[1], [.. MembersOf(baseTeams[1]), (s.Players["L1"].ProfileId, "Line")]),
+            (ids[2], MembersOf(baseTeams[2]))
+        };
+        var duplicate = await s.Admin.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/roster", RosterBody(duplicateTeams));
+        Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
+
+        var missingTeams = new List<(Guid, List<(Guid, string)>)> {
+            (ids[0], MembersOf(baseTeams[0])),
+            (ids[1], MembersOf(baseTeams[1])),
+            (ids[2], MembersOf(baseTeams[2]).Where(m => m.Id != s.AdminProfileId).ToList())
+        };
+        var missing = await s.Admin.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/roster", RosterBody(missingTeams));
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+
+        var unknownTeam = await s.Admin.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/roster",
+            RosterBody([(Guid.NewGuid(), MembersOf(baseTeams[0])), (ids[1], MembersOf(baseTeams[1])), (ids[2], MembersOf(baseTeams[2]))]));
+        Assert.Equal(HttpStatusCode.BadRequest, unknownTeam.StatusCode);
+
+        var asPlayer = await s.Players["L1"].Client.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/roster",
+            RosterBody([(ids[0], MembersOf(baseTeams[0])), (ids[1], MembersOf(baseTeams[1])), (ids[2], MembersOf(baseTeams[2]))]));
+        Assert.Equal(HttpStatusCode.Forbidden, asPlayer.StatusCode);
+
+        var kept = await Json(await s.Admin.GetAsync($"/api/matches/{s.MatchId}/draw"));
+        Assert.Equal(Composition(draw), Composition(kept));
+    }
+
+    [Fact]
+    public async Task Group_team_colors_get_returns_catalog_and_default_active_colors_for_members()
+    {
+        var s = await ScenarioAsync("94");
+
+        var admin = await Json(await s.Admin.GetAsync($"/api/groups/{s.GroupId}/team-colors"));
+        Assert.Equal(["Vermelho", "Verde", "Laranja", "Preto"], admin.GetProperty("availableColors").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(["Vermelho", "Verde", "Laranja"], admin.GetProperty("activeColors").EnumerateArray().Select(x => x.GetString()));
+
+        var member = await Json(await s.Players["L1"].Client.GetAsync($"/api/groups/{s.GroupId}/team-colors"));
+        Assert.Equal(["Vermelho", "Verde", "Laranja"], member.GetProperty("activeColors").EnumerateArray().Select(x => x.GetString()));
+    }
+
+    [Fact]
+    public async Task Group_team_colors_put_updates_active_colors_for_admin_only()
+    {
+        var s = await ScenarioAsync("95");
+
+        var denied = await s.Players["L1"].Client.PutAsJsonAsync($"/api/groups/{s.GroupId}/team-colors",
+            new { activeColors = new[] { "Preto", "Verde", "Laranja" } });
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+
+        var put = await s.Admin.PutAsJsonAsync($"/api/groups/{s.GroupId}/team-colors",
+            new { activeColors = new[] { "Preto", "Verde", "Laranja" } });
+        Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+        var body = await Json(put);
+        Assert.Equal(["Preto", "Verde", "Laranja"], body.GetProperty("activeColors").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(["Vermelho", "Verde", "Laranja", "Preto"], body.GetProperty("availableColors").EnumerateArray().Select(x => x.GetString()));
+
+        var reload = await Json(await s.Players["L1"].Client.GetAsync($"/api/groups/{s.GroupId}/team-colors"));
+        Assert.Equal(["Preto", "Verde", "Laranja"], reload.GetProperty("activeColors").EnumerateArray().Select(x => x.GetString()));
+    }
+
+    [Theory]
+    [InlineData("{\"activeColors\":[\"Preto\",\"Verde\"]}")]
+    [InlineData("{\"activeColors\":[\"Preto\",\"Preto\",\"Verde\"]}")]
+    [InlineData("{\"activeColors\":[\"Preto\",\"Verde\",\"Vermelho\",\"Laranja\"]}")]
+    [InlineData("{\"activeColors\":[\"Preto\",\"Verde\",\"Azul\"]}")]
+    [InlineData("{\"activeColors\":null}")]
+    public async Task Group_team_colors_put_refuses_invalid_active_lists(string json)
+    {
+        var s = await ScenarioAsync("96");
+        using var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+        var res = await s.Admin.PutAsync($"/api/groups/{s.GroupId}/team-colors", content);
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        var kept = await Json(await s.Admin.GetAsync($"/api/groups/{s.GroupId}/team-colors"));
+        Assert.Equal(["Vermelho", "Verde", "Laranja"], kept.GetProperty("activeColors").EnumerateArray().Select(x => x.GetString()));
     }
 }
