@@ -161,6 +161,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
         {
             e.HasKey(x => x.Id);
             e.Property(x => x.Name).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Color).HasMaxLength(30);
             e.HasOne(x => x.TeamDraw).WithMany(d => d.Teams).HasForeignKey(x => x.TeamDrawId);
         });
 

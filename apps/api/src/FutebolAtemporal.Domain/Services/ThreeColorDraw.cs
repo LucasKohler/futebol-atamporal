@@ -1,3 +1,4 @@
+using FutebolAtemporal.Domain.Entities;
 using FutebolAtemporal.Domain.Enums;
 using FutebolAtemporal.Domain.Exceptions;
 
@@ -64,6 +65,9 @@ public static class ThreeColorDraw
 {
     public const string AlgorithmVersion = "3cores-v1";
     public static readonly IReadOnlyList<string> Colors = ["Laranja", "Preto", "Verde"];
+    public static readonly IReadOnlyList<string> AvailableColors = ["Vermelho", "Verde", "Laranja", "Preto"];
+    public static readonly IReadOnlyList<string> DefaultActiveColors = ["Vermelho", "Verde", "Laranja"];
+    public static readonly IReadOnlyList<string> TeamNames = ["Time 1", "Time 2", "Time 3"];
 
     /// <summary>Nome legado do time Laranja (antes de 12/2026). Só lido, nunca gerado.</summary>
     public const string LegacyOrange = "Vermelho";
@@ -74,15 +78,41 @@ public static class ThreeColorDraw
         if (teamName == LegacyOrange) return "Laranja";
         return teamName is not null && Colors.Contains(teamName) ? teamName : null;
     }
+
+    /// <summary>Cor de um time salvo: usa a cor literal do catálogo quando presente; só sem cor (null) usa a regra histórica pelo nome.</summary>
+    public static string? ColorOf(MatchTeam team)
+    {
+        if (team.Color is not null)
+        {
+            var color = team.Color.Trim();
+            return AvailableColors.Contains(color) ? color : null;
+        }
+        return ColorOf(team.Name);
+    }
+
+    /// <summary>Valida uma seleção de 3 cores distintas do catálogo.</summary>
+    public static void ValidateActiveColors(IReadOnlyList<string>? colors)
+    {
+        if (colors is null || colors.Count != 3)
+            throw new DomainException("Escolha exatamente 3 cores ativas.");
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var color in colors)
+        {
+            if (string.IsNullOrWhiteSpace(color) || !AvailableColors.Contains(color) || !seen.Add(color))
+                throw new DomainException("As cores ativas devem ser 3 cores distintas do catálogo.");
+        }
+    }
     public const decimal LineAverageTolerance = 0.25m;
     public const decimal GoalkeeperTolerance = 0.5m;
     private const int SearchBudget = 600;
     private const int MaxKeeperSets = 40;
 
-    public static ThreeColorDrawResult Draw(IReadOnlyList<DrawCandidate> players, string? seed = null)
+    public static ThreeColorDrawResult Draw(IReadOnlyList<DrawCandidate> players, string? seed = null, IReadOnlyList<string>? teamNames = null)
     {
         if (players.Count < Colors.Count)
             throw new DomainException("É preciso ao menos 3 confirmados para sortear Laranja, Preto e Verde.");
+        if (teamNames is not null && teamNames.Count != 3)
+            throw new DomainException("Informe exatamente 3 nomes de time.");
         if (players.Select(p => p.PlayerProfileId).Distinct().Count() != players.Count)
             throw new DomainException("Jogador repetido na lista do sorteio.");
 
@@ -151,6 +181,7 @@ public static class ThreeColorDraw
 
         var chosen = finalists[rng.Next(finalists.Count)];
         var colorOrder = Shuffle(Enumerable.Range(0, 3).ToList(), rng); // índice do time sorteado para cada cor
+        var labels = teamNames ?? Colors;
 
         var result = new List<ColorTeam>();
         for (var c = 0; c < 3; c++)
@@ -163,7 +194,7 @@ public static class ThreeColorDraw
                 .Select(i => roster[i])
                 .OrderByDescending(p => p.LineRating).ThenBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .Select(p => ToMember(p, TeamRole.Line)));
-            result.Add(new ColorTeam(Colors[c], c, members));
+            result.Add(new ColorTeam(labels[c], c, members));
         }
 
         var balance = Evaluate(result);
