@@ -118,7 +118,7 @@ recurso existente devolve `ALREADY_EXISTS`, como o gcloud real.
   no Direct).
 - `gcloud projects add-iam-policy-binding`/`gcloud artifacts repositories
   add-iam-policy-binding` para `roles/run.developer` e
-  `roles/artifactregistry.writer` na identidade de deploy.
+  `roles/artifactregistry.repoAdmin` na identidade de deploy.
 - `gcloud iam roles create|update` com exatamente as permissões
   `cloudscheduler.jobs.get`, `update`, `pause` e `enable` (sem
   `resume`/`create`/`delete`; a retomada da API é `jobs.enable`).

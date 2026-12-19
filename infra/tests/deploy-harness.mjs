@@ -1407,6 +1407,53 @@ test("preflight: margem disponível libera o build", () => {
   requireZero(result, "preflight com margem");
 });
 
+const pruneDigest = (c) => `sha256:${c.repeat(64)}`;
+const PRUNE_ENV = { PROJECT_ID: "proj", REGION: "us-east1", SERVICE_NAME: "api", IMAGE_URI: "reg/proj/repo/api" };
+const deletedImages = (result) => callsOf(result, "images.delete").map((call) => call.reference);
+
+test("prune: mantém a imagem em tráfego e a mais recente além dela", () => {
+  // Da mais nova para a mais antiga; a "c" está em tráfego (houve rollback).
+  const result = runDeploy(["prune"], {
+    env: PRUNE_ENV,
+    scenario: { images: ["a", "b", "c", "d"].map(pruneDigest), servingDigest: pruneDigest("c") },
+  });
+  requireZero(result, "prune");
+  assertEqual(
+    deletedImages(result).join(","),
+    ["b", "d"].map((c) => `reg/proj/repo/api@${pruneDigest(c)}`).join(","),
+    "só as antigas fora de uso podem ser apagadas"
+  );
+});
+
+test("prune: com duas imagens ou sem achar a que está em tráfego, não apaga nada", () => {
+  for (const scenario of [
+    { images: ["a", "b"].map(pruneDigest), servingDigest: pruneDigest("a") },
+    { images: ["a", "b", "c"].map(pruneDigest), servingDigest: pruneDigest("e") },
+    { images: ["a", "b", "c"].map(pruneDigest), servingDigest: "" },
+  ]) {
+    const result = runDeploy(["prune"], { env: PRUNE_ENV, scenario });
+    requireZero(result, "prune sem exclusão");
+    assertEqual(deletedImages(result).length, 0, "nada pode ser apagado");
+  }
+});
+
+test("prune: sem permissão de apagar, avisa e não derruba o deploy", () => {
+  const result = runDeploy(["prune"], {
+    env: PRUNE_ENV,
+    scenario: { images: ["a", "b", "c"].map(pruneDigest), servingDigest: pruneDigest("a"), imageDeleteExit: 1 },
+  });
+  requireZero(result, "prune sem permissão");
+  assert(result.stderr.includes("repoAdmin"), "o aviso deve dizer qual papel falta");
+});
+
+test("workflow: limpeza de imagens antes da medição e depois do corte", () => {
+  const list = steps();
+  const prunes = list.flatMap((s, i) => (/deploy-api\.sh\s+prune/.test(String(s.run ?? "")) ? [i] : []));
+  assertEqual(prunes.length, 2, "a limpeza roda duas vezes");
+  assert(prunes[0] < findStepIndex(list, /repository_bytes=/), "a primeira vem antes da medição");
+  assert(prunes[1] > findStepIndex(list, /release\s+cutover/), "a segunda vem depois do corte");
+});
+
 test("build: reusa o digest do mesmo SHA sem reconstruir", () => {
   const result = runDeploy(["build"], {
     env: buildEnv(),

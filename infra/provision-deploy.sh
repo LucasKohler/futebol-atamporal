@@ -657,12 +657,12 @@ ensure_secret_bindings() {
 }
 
 ensure_deploy_resource_grants() {
-  mutate_or_die "conceder escrita no repositório à identidade de deploy" \
+  mutate_or_die "conceder escrita e limpeza de imagens no repositório à identidade de deploy" \
     gcloud artifacts repositories add-iam-policy-binding "$REPOSITORY" \
       --project="$PROJECT" \
       --location="$REGION" \
       --member="serviceAccount:${DEPLOY_SA}" \
-      --role="roles/artifactregistry.writer" \
+      --role="roles/artifactregistry.repoAdmin" \
       --condition=None \
       --quiet
 

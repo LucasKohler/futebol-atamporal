@@ -35,6 +35,10 @@ def classify(argv: list[str]) -> str:
     if "artifacts" in argv and "docker" in argv:
         if "tags" in argv and "list" in argv:
             return "artifacts.tags.list"
+        if "images" in argv and "delete" in argv:
+            return "images.delete"
+        if "images" in argv and "list" in argv:
+            return "images.list"
         return "artifacts.images.describe"
     if "builds" in argv and "submit" in argv:
         return "builds.submit"
@@ -46,6 +50,8 @@ def classify(argv: list[str]) -> str:
         return "jobs.deploy"
     if "run" in argv and "services" in argv and "update-traffic" in argv:
         return "traffic.update"
+    if "run" in argv and "revisions" in argv and "describe" in argv:
+        return "revisions.describe"
     if "run" in argv and "services" in argv and "describe" in argv:
         return "run.describe"
     if "run" in argv and "services" in argv and "update" in argv and flag_value(argv, "--image"):
@@ -135,6 +141,21 @@ def main() -> int:
             return 1
         print(found)
         return int(data.get("artifactsExit", 0))
+
+    if kind == "images.list":
+        append_call(entry)
+        print("\n".join(data.get("images", [])))
+        return 0
+
+    if kind == "images.delete":
+        entry["reference"] = positional_after(argv, "delete")
+        append_call(entry)
+        return int(data.get("imageDeleteExit", 0))
+
+    if kind == "revisions.describe":
+        append_call(entry)
+        print(f"repo/image@{data.get('servingDigest', '')}")
+        return 0
 
     if kind == "builds.submit":
         append_call(entry)

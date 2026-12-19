@@ -5,6 +5,8 @@
 #
 # Uso: bash infra/deploy-api.sh <comando> [argumento]
 #   preflight          valida a margem do Artifact Registry antes do build
+#   prune              apaga as imagens antigas: ficam a que está em tráfego e a
+#                      mais recente além dela, para o rollback; nunca bloqueia
 #   build              reusa o digest do SHA; senão exporta o OCI, mede o
 #                      arquivo, bloqueia acima do limite, revalida a main e
 #                      publica o MESMO OCI (nada é enviado em divergência)
@@ -156,6 +158,52 @@ preflight() {
   log "Preflight de armazenamento ok: ${total} de ${STORAGE_LIMIT_BYTES} bytes, margem de ${margin}."
   set_output "total_bytes" "${total}"
   set_output "margin_bytes" "${margin}"
+}
+
+# A política de retenção do Artifact Registry já guarda duas versões, mas roda
+# sem hora marcada: várias publicações no mesmo dia estouravam o limite. Aqui a
+# limpeza é imediata. Qualquer falha vira aviso: quem decide é o preflight.
+prune_images() {
+  require_vars PROJECT_ID REGION SERVICE_NAME IMAGE_URI
+  local revision current digests digest rollback=""
+  if ! revision="$(gcloud run services describe "${SERVICE_NAME}" \
+      --project "${PROJECT_ID}" --region "${REGION}" \
+      --format='value(status.traffic[0].revisionName)')" || [ -z "${revision}" ] ||
+    ! current="$(gcloud run revisions describe "${revision//[$'\r\n']/}" \
+      --project "${PROJECT_ID}" --region "${REGION}" \
+      --format='value(status.imageDigest)')"; then
+    log "::warning::Limpeza de imagens pulada: não foi possível ler a imagem em tráfego."
+    return 0
+  fi
+  current="${current//[$'\r\n']/}"
+  current="${current##*@}"
+  if ! digests="$(gcloud artifacts docker images list "${IMAGE_URI}" \
+      --project "${PROJECT_ID}" --sort-by='~createTime' --format='value(version)')"; then
+    log "::warning::Limpeza de imagens pulada: não foi possível listar as imagens."
+    return 0
+  fi
+  digests="${digests//$'\r'/}"
+  # Sem a imagem em tráfego na lista, não há como saber o que é seguro apagar.
+  if ! is_digest "${current}" || [[ $'\n'"${digests}"$'\n' != *$'\n'"${current}"$'\n'* ]]; then
+    log "::warning::Limpeza de imagens pulada: a imagem em tráfego não está na listagem."
+    return 0
+  fi
+  while IFS= read -r digest; do
+    if ! is_digest "${digest}" || [ "${digest}" = "${current}" ]; then
+      continue
+    fi
+    if [ -z "${rollback}" ]; then
+      rollback="${digest}"
+      continue
+    fi
+    if gcloud artifacts docker images delete "${IMAGE_URI}@${digest}" \
+      --project "${PROJECT_ID}" --delete-tags --quiet </dev/null; then
+      log "Imagem antiga apagada: ${digest}."
+    else
+      log "::warning::Não foi possível apagar ${digest}; a identidade de deploy precisa de roles/artifactregistry.repoAdmin no repositório."
+    fi
+  done <<< "${digests}"
+  log "Imagens mantidas: ${current} (em tráfego) e ${rollback:-nenhuma} (rollback)."
 }
 
 emit_digest() {
@@ -905,6 +953,7 @@ uso: bash infra/deploy-api.sh <comando> [argumento]
 
 comandos:
   preflight   valida a margem do Artifact Registry antes do build
+  prune       apaga imagens antigas; mantém a em tráfego e uma de rollback
   build       reusa o digest do SHA; senão exporta o OCI, mede o arquivo,
               bloqueia acima do limite, revalida a main com o token do passo e
               publica o mesmo OCI somente se ela ainda for o commit do run
@@ -924,6 +973,9 @@ COMMAND="${1:-}"
 case "${COMMAND}" in
   preflight)
     preflight
+    ;;
+  prune)
+    prune_images
     ;;
   build)
     build
