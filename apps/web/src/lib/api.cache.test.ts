@@ -534,12 +534,10 @@ describe("bootstrap da Home: hidratação e SWR do cache por aba", () => {
     expect(await mod.consumeHomeBootstrap()).toEqual({ kind: "ok", data: bootstrap });
     expect(win.__faHomeBootstrap).toBeUndefined();
 
-    const today = groupPeriod(new Date(), group.timeZoneId);
     await expect(api.currentGroup()).resolves.toEqual(group);
     await expect(api.upcomingMatch("g1", { awaitRevalidation: true })).resolves.toEqual(match);
     await expect(api.myPayments("g1", { awaitRevalidation: true })).resolves.toEqual(payments);
     await expect(api.season("g1", bootstrapSeason.year, bootstrapSeason.month, false, { awaitRevalidation: true })).resolves.toEqual(bootstrapSeason);
-    await expect(api.season("g1", today.year, today.month, false, { awaitRevalidation: true })).resolves.toEqual(bootstrapSeason);
     await expect(api.playerHistory("p1")).resolves.toEqual(bootstrapHistory);
     await expect(api.myNotifications("g1", { limit: 1 })).resolves.toEqual(bootstrapNotifications);
 
@@ -551,7 +549,24 @@ describe("bootstrap da Home: hidratação e SWR do cache por aba", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("após 60 s peek e cachedGet continuam servindo o snapshot stale e revalidam em segundo plano", async () => {
+  it("season do bootstrap fica só na chave year/month devolvida pelo servidor", async () => {
+    const today = groupPeriod(new Date(), group.timeZoneId);
+    const serverSeason: SeasonStats = { ...bootstrapSeason, year: today.year - 1, month: today.month };
+    stubBootstrapWindow(Promise.resolve(jsonResponse({ ...bootstrap, season: serverSeason })));
+    await mod.consumeHomeBootstrap();
+
+    const serverKey = mod.apiReadKeys.season("g1", serverSeason.year, serverSeason.month, false);
+    const homeKey = mod.apiReadKeys.season("g1", today.year, today.month, false);
+    expect(mod.peekCachedRead<SeasonStats>(serverKey)).toEqual(serverSeason);
+    expect(mod.peekCachedRead<SeasonStats>(homeKey)).toBeUndefined();
+
+    const currentSeason: SeasonStats = { ...bootstrapSeason, year: today.year, month: today.month };
+    fetchMock.mockResolvedValueOnce(jsonResponse(currentSeason));
+    await expect(api.season("g1", today.year, today.month, false)).resolves.toEqual(currentSeason);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("após 60 s peek mantém o snapshot e cachedGet aguarda a revalidação entregando o dado fresco", async () => {
     vi.useFakeTimers();
     stubBootstrapWindow(Promise.resolve(jsonResponse(bootstrap)));
     await mod.consumeHomeBootstrap();
@@ -562,15 +577,94 @@ describe("bootstrap da Home: hidratação e SWR do cache por aba", () => {
 
     const revalidation = deferred<Response>();
     fetchMock.mockReturnValueOnce(revalidation.promise);
-    const stale = await api.upcomingMatch("g1");
-    expect(stale).toEqual(match);
+    let settled = false;
+    const pending = api.upcomingMatch("g1").then((value) => {
+      settled = true;
+      return value;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(mod.peekCachedRead<MatchDetail>(key)).toEqual(match);
 
     const fresh: MatchDetail = { ...match, version: 2 };
     revalidation.resolve(jsonResponse(fresh));
-    await vi.advanceTimersByTimeAsync(0);
+    expect(await pending).toEqual(fresh);
     expect(mod.peekCachedRead<MatchDetail>(key)).toEqual(fresh);
+  });
+
+  it("após 60 s currentGroup aguarda a revalidação e entrega o grupo renomeado", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValueOnce(jsonResponse(group));
+    expect(await api.currentGroup()).toEqual(group);
+
+    vi.advanceTimersByTime(60_001);
+    expect(mod.peekCachedRead<Group>("/api/groups/current")).toEqual(group);
+    const renamed: Group = { ...group, name: "Pelada renomeada" };
+    const revalidation = deferred<Response>();
+    fetchMock.mockReturnValueOnce(revalidation.promise);
+    let settled = false;
+    const pending = api.currentGroup().then((value) => {
+      settled = true;
+      return value;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(mod.peekCachedRead<Group>("/api/groups/current")).toEqual(group);
+
+    revalidation.resolve(jsonResponse(renamed));
+    expect(await pending).toEqual(renamed);
+    expect(mod.peekCachedRead<Group>("/api/groups/current")).toEqual(renamed);
+  });
+
+  it("após 60 s currentGroup aguarda a revalidação e reflete 404", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValueOnce(jsonResponse(group));
+    expect(await api.currentGroup()).toEqual(group);
+
+    vi.advanceTimersByTime(60_001);
+    fetchMock.mockResolvedValueOnce(jsonResponse({ title: "Sem grupo" }, 404));
+    await expect(api.currentGroup()).resolves.toBeNull();
+    expect(mod.peekCachedRead<Group | null>("/api/groups/current")).toBeNull();
+  });
+
+  it("bootstrap cai em unavailable quando o corpo de response.json trava além do prazo", async () => {
+    vi.useFakeTimers();
+    const stalledBody = {
+      status: 200,
+      ok: true,
+      json: () => new Promise<HomeBootstrap>(() => undefined),
+    } as unknown as Response;
+    stubBootstrapWindow(Promise.resolve(stalledBody));
+    let settled = false;
+    const pending = mod.consumeHomeBootstrap().then((result) => {
+      settled = true;
+      return result;
+    });
+
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await pending).toEqual({ kind: "unavailable" });
+    expect(mod.peekCachedRead("/api/groups/current")).toBeUndefined();
+  });
+
+  it("reaproveita a promessa do bootstrap em chamadas seguintes até discard", async () => {
+    const response = deferred<Response>();
+    stubBootstrapWindow(response.promise);
+    const first = mod.consumeHomeBootstrap();
+    expect(mod.hasHomeBootstrap()).toBe(true);
+    const second = mod.consumeHomeBootstrap();
+    expect(second).toBe(first);
+
+    response.resolve(jsonResponse(bootstrap));
+    expect(await second).toEqual({ kind: "ok", data: bootstrap });
+    expect(mod.hasHomeBootstrap()).toBe(true);
+    expect(mod.consumeHomeBootstrap()).toBe(first);
+
+    mod.discardHomeBootstrap();
+    expect(mod.hasHomeBootstrap()).toBe(false);
   });
 
   it("401 no bootstrap não hidrata nada no cache", async () => {

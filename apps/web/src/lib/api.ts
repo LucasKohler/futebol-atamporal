@@ -1,5 +1,4 @@
 import { withAuthCookieLock } from "./authLock";
-import { groupPeriod } from "./season";
 
 // Empty = same-origin `/api/*` via Next.js rewrites (reliable cookies in local dev).
 // Set NEXT_PUBLIC_API_URL only when the browser must call the API directly.
@@ -906,15 +905,16 @@ function loadGet<T>(key: string, parse: (response: Response) => T | Promise<T>):
 type CacheReadOptions = { awaitRevalidation?: boolean };
 
 /**
- * GET com cache stale-while-revalidate: com snapshot (fresco ou com mais de 60 s) responde na hora
- * com o dado anterior e revalida em segundo plano; sem cache espera a rede e deduplica a requisição
- * em voo. A janela fresh do bootstrap evita a 2ª rodada logo após o cold load. Com
- * `awaitRevalidation`, uma leitura com snapshot espera a revalidação (inclusive uma que outra tela
- * já disparou) e propaga o erro, sem mudar o comportamento padrão dos demais chamadores.
+ * GET com cache stale-while-revalidate: dentro de 60 s responde na hora com o snapshot e revalida
+ * em segundo plano; depois de 60 s aguarda a revalidação (pending ou nova leitura) para que
+ * chamadores sem subscribeCachedRead recebam o dado atualizado. Sem cache espera a rede e
+ * deduplica a requisição em voo. Com `awaitRevalidation`, uma leitura dentro da janela também
+ * espera a revalidação (inclusive uma que outra tela já disparou) e propaga o erro. A janela fresh
+ * do bootstrap evita a 2ª rodada logo após o cold load.
  */
 function cachedGet<T>(key: string, parse: (response: Response) => T | Promise<T>, options: CacheReadOptions = {}): Promise<T> {
   const cached = getCache.get(key);
-  if (cached) {
+  if (cached && Date.now() - cached.storedAt < CACHE_TTL_MS) {
     if (isBootstrapFresh(cached)) return Promise.resolve(cached.value as T);
     const pending = inFlightGets.get(key);
     if (pending) return options.awaitRevalidation ? (pending as Promise<T>) : Promise.resolve(cached.value as T);
@@ -922,6 +922,11 @@ function cachedGet<T>(key: string, parse: (response: Response) => T | Promise<T>
     if (options.awaitRevalidation) return revalidation;
     void revalidation.catch(() => undefined);
     return Promise.resolve(cached.value as T);
+  }
+  if (cached) {
+    const pending = inFlightGets.get(key);
+    if (pending) return pending as Promise<T>;
+    return loadGet(key, parse);
   }
   const pending = inFlightGets.get(key);
   if (pending) return pending as Promise<T>;
@@ -985,10 +990,10 @@ export function invalidateCurrentGroupCache() {
   invalidatePrefix(CURRENT_GROUP_KEY);
 }
 
-/** Mesma política stale-while-revalidate do `cachedGet`, com o tratamento de 401/404 do grupo. */
+/** Mesma política de `cachedGet`, com o tratamento de 401/404 do grupo. */
 function cachedCurrentGroup(): Promise<Group | null> {
   const cached = getCache.get(CURRENT_GROUP_KEY);
-  if (cached) {
+  if (cached && Date.now() - cached.storedAt < CACHE_TTL_MS) {
     if (isBootstrapFresh(cached)) return Promise.resolve(cached.value as Group | null);
     if (!inFlightGets.has(CURRENT_GROUP_KEY)) void loadCurrentGroup().catch(() => undefined);
     return Promise.resolve(cached.value as Group | null);
@@ -1048,9 +1053,9 @@ function bootstrapWindow(): (Window & { __faHomeBootstrap?: unknown }) | null {
   return typeof window === "undefined" ? null : (window as Window & { __faHomeBootstrap?: unknown });
 }
 
-/** Indica se a página deixou um bootstrap pré-hidratação para esta aba consumir. */
+/** Indica se a página deixou um bootstrap para esta aba consumir (inclusive já em voo). */
 export function hasHomeBootstrap(): boolean {
-  return bootstrapWindow()?.__faHomeBootstrap != null;
+  return bootstrapReadPromise !== null || bootstrapWindow()?.__faHomeBootstrap != null;
 }
 
 /** Usuário cujo snapshot foi hidratado pelo bootstrap (para detectar troca de conta antes do apply). */
@@ -1091,8 +1096,8 @@ function takeHomeBootstrapHandle(): Promise<Response> | null {
   return null;
 }
 
-function withBootstrapTimeout(promise: Promise<Response>): Promise<Response> {
-  return new Promise<Response>((resolve, reject) => {
+function withBootstrapTimeout<T>(promise: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("bootstrap timeout")), REQUEST_TIMEOUT_MS);
     promise.then(
       (value) => {
@@ -1108,7 +1113,6 @@ function withBootstrapTimeout(promise: Promise<Response>): Promise<Response> {
 }
 
 function hydrateHomeBootstrapCache(data: HomeBootstrap) {
-  const now = Date.now();
   bootstrapHydratedUserId = data.user.id;
   const store = (key: string, value: unknown) => storeCache(key, value, { bootstrapFresh: true });
   store(CURRENT_GROUP_KEY, data.group);
@@ -1120,12 +1124,7 @@ function hydrateHomeBootstrapCache(data: HomeBootstrap) {
   }
   store(apiReadKeys.upcomingMatch(group.id), data.upcoming ?? null);
   store(apiReadKeys.myPayments(group.id), data.myPayments ?? null);
-  const homePeriod = groupPeriod(new Date(now), group.timeZoneId);
-  const fetchedSeason = data.season ?? null;
-  const fetchedSeasonKey = fetchedSeason ? apiReadKeys.season(group.id, fetchedSeason.year, fetchedSeason.month, false) : null;
-  if (fetchedSeasonKey) store(fetchedSeasonKey, fetchedSeason);
-  const homeSeasonKey = apiReadKeys.season(group.id, homePeriod.year, homePeriod.month, false);
-  if (homeSeasonKey !== fetchedSeasonKey) store(homeSeasonKey, fetchedSeason);
+  if (data.season) store(apiReadKeys.season(group.id, data.season.year, data.season.month, false), data.season);
   if (profileId) store(apiReadKeys.playerHistory(profileId), data.playerHistory ?? null);
   if (data.notifications) store(apiReadKeys.notifications(group.id, { limit: 1 }), data.notifications);
 }
@@ -1139,32 +1138,30 @@ export function consumeHomeBootstrap(): Promise<HomeBootstrapRead> {
   const handle = takeHomeBootstrapHandle();
   if (!handle) return Promise.resolve({ kind: "unavailable" as const });
   const generation = bootstrapGeneration;
-  const request = (async (): Promise<HomeBootstrapRead> => {
-    try {
-      const response = await withBootstrapTimeout(handle);
-      if (generation !== bootstrapGeneration) return { kind: "unavailable" };
-      if (!response || typeof response !== "object") return { kind: "unavailable" };
-      if (response.status === 401) return { kind: "unauthorized" };
-      if (response.status === 404 || !response.ok) return { kind: "unavailable" };
-      let data: HomeBootstrap;
+  const request = withBootstrapTimeout(
+    (async (): Promise<HomeBootstrapRead> => {
       try {
-        data = (await response.json()) as HomeBootstrap;
+        const response = await handle;
+        if (generation !== bootstrapGeneration) return { kind: "unavailable" };
+        if (!response || typeof response !== "object") return { kind: "unavailable" };
+        if (response.status === 401) return { kind: "unauthorized" };
+        if (response.status === 404 || !response.ok) return { kind: "unavailable" };
+        let data: HomeBootstrap;
+        try {
+          data = (await response.json()) as HomeBootstrap;
+        } catch {
+          return { kind: "unavailable" };
+        }
+        if (generation !== bootstrapGeneration) return { kind: "unavailable" };
+        if (!data || typeof data !== "object" || !data.user) return { kind: "unavailable" };
+        hydrateHomeBootstrapCache(data);
+        return { kind: "ok", data };
       } catch {
         return { kind: "unavailable" };
       }
-      if (generation !== bootstrapGeneration) return { kind: "unavailable" };
-      if (!data || typeof data !== "object" || !data.user) return { kind: "unavailable" };
-      hydrateHomeBootstrapCache(data);
-      return { kind: "ok", data };
-    } catch {
-      return { kind: "unavailable" };
-    }
-  })();
+    })(),
+  ).catch((): HomeBootstrapRead => ({ kind: "unavailable" }));
   bootstrapReadPromise = request;
-  // Libera o resultado depois de entregue: uma nova chamada só consome um handle novo (ou none).
-  void request.then(() => {
-    if (bootstrapReadPromise === request) bootstrapReadPromise = null;
-  });
   return request;
 }
 

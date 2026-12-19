@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { createElement } from "react";
+import { StrictMode, createElement } from "react";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Group, HomeBootstrap, MatchDetail, MyNotifications, MyPayments, PlayerHistory, SeasonStats, User } from "./api";
-import { apiReadKeys, consumeHomeBootstrap, peekCachedRead } from "./api";
+import { apiReadKeys, peekCachedRead } from "./api";
 
 /**
  * Contrato de `useSession` (decisões 3 e 4 do design do change ux-fluidez-pos-deploy).
@@ -806,7 +806,7 @@ describe("bootstrap da Home no SessionProvider", () => {
     expect(peekCachedRead(apiReadKeys.upcomingMatch("g1"))).toBeUndefined();
   });
 
-  it("troca de conta limpa o cache e descarta bootstrap em voo sem vazar dados da conta anterior", async () => {
+  it("troca de conta limpa o cache e descarta bootstrap pendente sem vazar dados da conta anterior", async () => {
     window.__faHomeBootstrap = Promise.resolve(jsonResponse(homeBootstrap));
     renderSession();
     await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
@@ -814,7 +814,6 @@ describe("bootstrap da Home no SessionProvider", () => {
 
     const late = deferred<Response>();
     window.__faHomeBootstrap = late.promise;
-    const staleBootstrap = consumeHomeBootstrap();
     const otherUser: User = { ...user, id: "u2", displayName: "Conta B", playerProfileId: "p2" };
     const otherGroup: Group = { ...group, id: "g2", name: "Grupo B" };
     mocks.currentGroup.mockResolvedValueOnce(otherGroup);
@@ -831,7 +830,6 @@ describe("bootstrap da Home no SessionProvider", () => {
     expect(peekCachedRead(apiReadKeys.notifications("g1", { limit: 1 }))).toBeUndefined();
 
     late.resolve(jsonResponse({ ...homeBootstrap, user: otherUser }));
-    expect(await staleBootstrap).toEqual({ kind: "unavailable" });
     await flushMicrotasks();
     expect(screen.getByTestId("user").textContent).toBe("Conta B");
     expect(screen.getByTestId("group").textContent).toBe("Grupo B");
@@ -863,5 +861,71 @@ describe("bootstrap da Home no SessionProvider", () => {
     expect(screen.getByTestId("group").textContent).toBe("Grupo B");
     expect(peekCachedRead("/api/groups/current")).toBeUndefined();
     expect(peekCachedRead(apiReadKeys.upcomingMatch("g1"))).toBeUndefined();
+  });
+
+  it("remontagem do efeito em React StrictMode reaproveita o bootstrap em voo sem chamar /api/auth/me", async () => {
+    const fetchMock = vi.fn((url: string) => {
+      throw new Error(`fetch inesperado: ${new URL(String(url), "http://localhost").pathname}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    mocks.me.mockRejectedValue(new Error("/me não deveria ser chamado"));
+    mocks.currentGroup.mockRejectedValue(new Error("currentGroup não deveria ser chamado"));
+    const response = deferred<Response>();
+    window.__faHomeBootstrap = response.promise;
+
+    render(createElement(StrictMode, null, createElement(SessionProvider, null, createElement(Probe))));
+    await flushMicrotasks();
+    expect(mocks.me).not.toHaveBeenCalled();
+    expect(mocks.currentGroup).not.toHaveBeenCalled();
+
+    await act(async () => {
+      response.resolve(jsonResponse(homeBootstrap));
+    });
+    await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
+    expect(screen.getByTestId("user").textContent).toBe("Lucas 7");
+    expect(screen.getByTestId("group").textContent).toBe("Pelada de quinta");
+    expect(mocks.me).not.toHaveBeenCalled();
+    expect(mocks.currentGroup).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("cache de sessão após 60 s", () => {
+  it("refresh após 60 s aguarda a revalidação e aplica o grupo renomeado", async () => {
+    const realNow = Date.now.bind(Date);
+    let offset = 0;
+    const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => realNow() + offset);
+    try {
+      const renamed: Group = { ...group, name: "Pelada renomeada" };
+      let groupReads = 0;
+      const fetchMock = vi.fn((url: string) => {
+        const path = new URL(String(url), "http://localhost").pathname;
+        if (path === "/api/groups/current") {
+          groupReads += 1;
+          return Promise.resolve(jsonResponse(groupReads === 1 ? group : renamed));
+        }
+        if (path === "/api/health") return new Promise<Response>(() => undefined);
+        throw new Error(`fetch inesperado: ${path}`);
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      useRealCurrentGroup();
+      mocks.me.mockResolvedValue(user);
+
+      renderSession();
+      await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
+      expect(screen.getByTestId("group").textContent).toBe("Pelada de quinta");
+      expect(groupReads).toBe(1);
+
+      offset += 60_001;
+      expect(peekCachedRead<Group>("/api/groups/current")).toEqual(group);
+      await act(async () => {
+        await sessionActions!.refresh();
+      });
+      expect(groupReads).toBe(2);
+      expect(screen.getByTestId("group").textContent).toBe("Pelada renomeada");
+      expect(peekCachedRead<Group>("/api/groups/current")).toEqual(renamed);
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 });
