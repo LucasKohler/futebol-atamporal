@@ -1,6 +1,8 @@
+using System.Reflection;
 using FutebolAtemporal.Infrastructure;
 using FutebolAtemporal.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -42,5 +44,18 @@ public class DatabaseProviderMigrationTests
         Assert.True(useSqlite ? pwa < queue : queue < pwa);
         Assert.DoesNotContain(migrations, id => id.EndsWith(otherBaseline, StringComparison.Ordinal));
         Assert.False(db.Database.HasPendingModelChanges());
+    }
+
+    [Theory]
+    [InlineData(typeof(FutebolAtemporal.Infrastructure.Persistence.Migrations.AllowMultiplePlayerAwards))]
+    [InlineData(typeof(FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations.AllowMultiplePlayerAwards))]
+    public void Allow_multiple_player_awards_is_forward_only(Type migrationType)
+    {
+        var migration = (Migration)Activator.CreateInstance(migrationType)!;
+        var down = migrationType.GetMethod("Down", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+        var error = Assert.Throws<TargetInvocationException>(() => down.Invoke(migration, [new MigrationBuilder("Microsoft.EntityFrameworkCore.Sqlite")]));
+        var unsupported = Assert.IsType<NotSupportedException>(error.InnerException);
+        Assert.Contains("forward-only", unsupported.Message, StringComparison.Ordinal);
     }
 }

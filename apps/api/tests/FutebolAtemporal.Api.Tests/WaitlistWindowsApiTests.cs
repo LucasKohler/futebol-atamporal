@@ -255,6 +255,13 @@ public class WaitlistWindowsApiTests : IClassFixture<WebApplicationFactory<Progr
         var registration = await db.MatchRegistrations.SingleAsync(r => r.PlayerProfileId == b);
         registration.PriorityClass = PriorityClass.Monthly;
         await db.SaveChangesAsync();
+        // Simula uma base ainda na versão anterior à migração forward-only, para exercitar
+        // o Down/Up das migrações reversíveis sem chamar o Down proibido de AllowMultiplePlayerAwards.
+        await db.Database.ExecuteSqlRawAsync("""DROP INDEX "IX_PlayerAwards_MatchId_Type_PlayerProfileId";""");
+        await db.Database.ExecuteSqlRawAsync("""CREATE UNIQUE INDEX "IX_PlayerAwards_MatchId_Type" ON "PlayerAwards" ("MatchId", "Type");""");
+        await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "PlayerAwards" DROP COLUMN "CreatedAt";""");
+        await db.Database.ExecuteSqlRawAsync("""DELETE FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261219170000_AllowMultiplePlayerAwards';""");
+
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync("20261127034343_MatchFeeDueAt");
         await migrator.MigrateAsync();

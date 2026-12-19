@@ -35,21 +35,8 @@ namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropIndex(
-                name: "IX_PlayerAwards_MatchId_Type_PlayerProfileId",
-                table: "PlayerAwards");
-
-            // Rollback seguro: não recria unicidade em (MatchId, Type), pois já podem existir
-            // múltiplos premiados na mesma categoria; o índice não único evita falha e descarte de dados.
-            migrationBuilder.CreateIndex(
-                name: "IX_PlayerAwards_MatchId_Type",
-                table: "PlayerAwards",
-                columns: new[] { "MatchId", "Type" },
-                unique: false);
-
-            migrationBuilder.DropColumn(
-                name: "CreatedAt",
-                table: "PlayerAwards");
+            throw new NotSupportedException(
+                "Migração forward-only: não reverte o índice de múltiplos premiados nem remove CreatedAt para preservar dados. Use rollback de aplicação via git revert.");
         }
     }
 }
