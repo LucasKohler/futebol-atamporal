@@ -61,6 +61,15 @@ describe("AdminModuleRegistry", () => {
     ]);
   });
 
+  it("catálogo mantém os quatro grupos e descreve o sorteio como times e cores", () => {
+    const sections = adminHubSections();
+    expect(sections.map((s) => s.group)).toEqual(["rodada", "pessoas", "financeiro", "grupo"]);
+    expect(sections.map((s) => s.title)).toEqual(["Rodada semanal", "Pessoas", "Financeiro", "Grupo"]);
+    const sorteio = sections.find((s) => s.group === "rodada")?.modules.find((m) => m.id === "sorteio");
+    expect(sorteio?.title).toBe("Sorteio 3 Cores");
+    expect(sorteio?.description).toMatch(/times e cores/i);
+  });
+
   it("item Admin da navegação fica ativo em qualquer rota /admin*", () => {
     expect(isNavActive("/admin", "/admin")).toBe(true);
     expect(isNavActive("/admin/sorteio", "/admin")).toBe(true);
