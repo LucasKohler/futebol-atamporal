@@ -52,15 +52,18 @@ export function SavesCounter({
             const name = playerDisplayName(k.displayName);
             const swatch = swatchOf?.(k.teamId);
             return (
-              <div key={k.playerProfileId} className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
+              <div key={k.playerProfileId} className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
                   <span className="min-w-0 break-words text-body text-fg">{name}</span>
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-badge border border-line-subtle bg-subtle px-2 py-0.5 text-caption text-fg-secondary">
-                    {swatch ? <span aria-hidden="true" className={`inline-block h-2 w-2 shrink-0 rounded-full ${swatch}`} /> : null}
-                    {colorOf(k.teamId)}
+                  <span className="inline-flex shrink-0 items-center">
+                    <span
+                      aria-hidden="true"
+                      className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${swatch ?? "bg-raised ring-1 ring-line-control"}`}
+                    />
+                    <span className="sr-only">{colorOf(k.teamId)}</span>
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2">
                   <button
                     type="button"
                     className={btn}
