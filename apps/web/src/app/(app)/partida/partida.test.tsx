@@ -137,8 +137,8 @@ const draw: Draw = {
     },
     {
       id: "t2",
-      name: "Time Preto",
-      color: "Preto",
+      name: "Time Vermelho",
+      color: "Vermelho",
       sortOrder: 2,
       lineCount: 2,
       lineSum: 14,
@@ -177,7 +177,7 @@ const liveDay: LiveDay = {
   version: 2,
   teams: [
     { id: "t1", name: "Time Laranja", color: "Laranja" },
-    { id: "t2", name: "Time Preto", color: "Preto" },
+    { id: "t2", name: "Time Vermelho", color: "Vermelho" },
     { id: "t3", name: "Time Verde", color: "Verde" },
   ],
   games: [

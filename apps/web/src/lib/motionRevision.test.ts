@@ -76,7 +76,7 @@ describe("regras invioláveis", () => {
     expect(canUseEmphasis(480)).toBe(true);
   });
 
-  it("revelação das 3 camisas: Laranja 0, Preto 40, Verde 80 ms, tudo dentro de 280 ms", () => {
+  it("revelação das 3 camisas: Laranja 0, Vermelho 40, Verde 80 ms, tudo dentro de 280 ms", () => {
     const delays = cascadeDelays(3);
     expect(delays).toEqual([0, 40, 80]);
     expect(Math.max(...delays) + MOTION_MS.base).toBeLessThanOrEqual(280);

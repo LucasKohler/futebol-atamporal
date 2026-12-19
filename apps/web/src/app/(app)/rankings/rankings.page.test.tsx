@@ -67,7 +67,7 @@ const allSeason: SeasonStats = {
   ],
   rounds: [
     { matchId: "r1", title: "Quinta", localDate: "2026-11-29", isLegacy: false, winnerColors: ["Laranja"], games: [] },
-    { matchId: "r2", title: "Quinta", localDate: "2026-11-22", isLegacy: false, winnerColors: ["Preto"], games: [] },
+    { matchId: "r2", title: "Quinta", localDate: "2026-11-22", isLegacy: false, winnerColors: ["Vermelho"], games: [] },
     { matchId: "r3", title: "Sexta", localDate: "2026-10-30", isLegacy: false, winnerColors: ["Verde"], games: [] },
     { matchId: "r4", title: "Quinta", localDate: "2025-11-20", isLegacy: false, winnerColors: ["Laranja"], games: [] },
   ],
@@ -87,7 +87,7 @@ const periodSeason: SeasonStats = {
   colors: [
     { color: "Verde", roundsWon: 0, wins: 10, draws: 2, losses: 10, goalsFor: 0, goalsAgainst: 0 },
     { color: "Laranja", roundsWon: 2, wins: 14, draws: 1, losses: 8, goalsFor: 0, goalsAgainst: 0 },
-    { color: "Preto", roundsWon: 1, wins: 12, draws: 0, losses: 10, goalsFor: 0, goalsAgainst: 0 },
+    { color: "Vermelho", roundsWon: 1, wins: 12, draws: 0, losses: 10, goalsFor: 0, goalsAgainst: 0 },
   ],
   players: [
     player("fabio", "Fábio", { bestPlayer: 2 }),
@@ -97,7 +97,7 @@ const periodSeason: SeasonStats = {
   ],
   rounds: [
     { matchId: "r1", title: "Quinta", localDate: "2026-11-29", isLegacy: false, winnerColors: ["Laranja"], games: [] },
-    { matchId: "r2", title: "Quinta", localDate: "2026-11-22", isLegacy: false, winnerColors: ["Preto"], games: [] },
+    { matchId: "r2", title: "Quinta", localDate: "2026-11-22", isLegacy: false, winnerColors: ["Vermelho"], games: [] },
   ],
 };
 

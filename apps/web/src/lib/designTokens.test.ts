@@ -72,7 +72,8 @@ const SEMANTIC: Record<string, string> = {
   "info-bg": "#27272c",
   "team-orange": "#ff6a13",
   "team-orange-text": "#ffa94d",
-  "team-black": "#0a0a0a",
+  "team-red": "#dc2626",
+  "team-red-text": "#f87171",
   "team-green": "#22c55e",
   "team-green-text": "#4ade80",
   "podium-gold": "#ffc20e",
@@ -130,6 +131,7 @@ describe("contraste WCAG AA dos pares de tokens", () => {
     ["danger-text", "danger-bg"],
     ["info-text", "info-bg"],
     ["team-orange-text", "surface"],
+    ["team-red-text", "surface"],
     ["team-green-text", "surface"],
   ];
   it.each(pairs)("%s sobre %s ≥ 4,5:1", (fg, bg) => {
@@ -155,8 +157,8 @@ const ARBITRARY_COLOR = /\b[a-z-]+-\[#[0-9a-fA-F]{3,8}\]/;
 /** Aliases Material 3 antigos que o tema escuro remove. */
 const M3_ALIAS =
   /\b(?:bg|text|border|ring|outline|fill|stroke|from|to|via|divide|placeholder|decoration|shadow)-(?:on-surface(?:-variant)?|on-background|surface-container(?:-lowest|-low|-high|-highest)?|surface-variant|pitch-green-container|on-primary|secondary-container|on-secondary-container|error-container|on-error-container|outline-variant|outline|primary|secondary|error|surface|background)\b/;
-/** Time vermelho não existe mais (team-colors). */
-const TEAM_RED = /team-red/;
+/** Time preto não existe mais (team-colors). */
+const TEAM_BLACK = /team-black/;
 
 /**
  * Exceções temporárias: arquivos ainda não migrados ao tema novo.
@@ -174,7 +176,7 @@ function offenders(): Map<string, string[]> {
     for (const [label, re] of [
       ["cor arbitrária", ARBITRARY_COLOR],
       ["alias Material 3", M3_ALIAS],
-      ["team-red", TEAM_RED],
+      ["team-black", TEAM_BLACK],
     ] as const) {
       const m = re.exec(text);
       if (m) hits.push(`${label}: ${m[0]}`);
@@ -187,7 +189,7 @@ function offenders(): Map<string, string[]> {
 describe("telas usam só tokens do design system", () => {
   const found = offenders();
 
-  it("nenhum arquivo fora da lista de exceções usa literal de cor, alias Material 3 ou team-red", () => {
+  it("nenhum arquivo fora da lista de exceções usa literal de cor, alias Material 3 ou team-black", () => {
     const unexpected = [...found].filter(([f]) => !PENDING_MIGRATION.has(f)).map(([f, h]) => `${f} → ${h.join("; ")}`);
     expect(unexpected).toEqual([]);
   });
@@ -203,11 +205,11 @@ describe("tema sem aliases Material 3 (15.1)", () => {
     expect([...PENDING_MIGRATION]).toEqual([]);
   });
 
-  it("tailwind.config não expõe mais os nomes antigos nem o time vermelho", async () => {
+  it("tailwind.config não expõe mais os nomes antigos nem o time preto", async () => {
     const config = (await import("../../tailwind.config")).default;
     const colors = Object.keys((config.theme!.extend as { colors: Record<string, unknown> }).colors);
     for (const old of ["background", "on-background", "surface", "on-surface", "on-surface-variant", "surface-container", "pitch-green-container", "primary", "secondary", "error", "outline", "outline-variant"])
       expect(colors).not.toContain(old);
-    expect(JSON.stringify(config.theme)).not.toContain("team-red");
+    expect(JSON.stringify(config.theme)).not.toContain("team-black");
   });
 });

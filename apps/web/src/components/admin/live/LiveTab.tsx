@@ -91,7 +91,7 @@ export function LiveTab({
   if (!LIVE_STATUSES.includes(day.matchStatus)) {
     return (
       <AdminEmpty action={<Link href="/admin/sorteio" className={primaryButton}>Ir para o sorteio</Link>}>
-        Confirme o sorteio de Laranja, Preto e Verde para começar as partidas do dia.
+        Confirme o sorteio de Laranja, Vermelho e Verde para começar as partidas do dia.
       </AdminEmpty>
     );
   }
@@ -228,9 +228,9 @@ export function LiveTab({
           const team = day.teams.find((x) => x.id === teamId);
           const style = team ? teamStyle(team) : null;
           const armed = ownGoalTeam === teamId;
-          const headerText = team?.color === "Preto" ? "text-fg-secondary" : style?.text ?? "text-fg-secondary";
+          const headerText = style?.text ?? "text-fg-secondary";
           const chipTone =
-            team?.color === "Verde" ? "border-team-green bg-success-bg" : team?.color === "Preto" ? "border-line-control bg-card" : "border-team-orange bg-warning-bg";
+            team?.color === "Verde" ? "border-team-green bg-success-bg" : style?.label === "Vermelho" ? "border-team-red bg-danger-bg" : "border-team-orange bg-warning-bg";
           return (
             <section key={teamId} aria-label={`Marcar gol para o time ${colorOf(teamId)}`} className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
@@ -270,7 +270,7 @@ export function LiveTab({
                         <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${style?.swatch ?? "bg-raised"}`} />
                         <span className="min-w-0 break-words text-left text-body-strong">{name}</span>
                       </span>
-                      <Icon name="add" size={20} className={armed ? "text-danger" : team?.color === "Preto" ? "text-fg-secondary" : style?.text ?? "text-fg-secondary"} />
+                      <Icon name="add" size={20} className={armed ? "text-danger" : style?.text ?? "text-fg-secondary"} />
                     </button>
                   );
                 })}

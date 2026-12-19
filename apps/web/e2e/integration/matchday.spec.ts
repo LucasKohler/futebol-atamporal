@@ -266,7 +266,7 @@ test.describe('Dia de jogo e súmula', () => {
 
       const draw = await createConfirmedDraw(admin, match.id, 'integracao-dia-de-jogo');
       const orange = draw.teams.find((team) => colorLabel(team) === 'Laranja')!;
-      const black = draw.teams.find((team) => colorLabel(team) === 'Preto')!;
+      const black = draw.teams.find((team) => colorLabel(team) === 'Vermelho')!;
       const green = draw.teams.find((team) => colorLabel(team) === 'Verde')!;
       const orangeLine = orange.members.find((member) => member.role === 'Line')!;
       const blackLine = black.members.find((member) => member.role === 'Line')!;
@@ -295,7 +295,7 @@ test.describe('Dia de jogo e súmula', () => {
       await expect(page.getByRole('button', { name: 'Iniciar Partida #1' })).toBeVisible();
 
       await page.getByLabel('Cor 1').selectOption({ label: 'Laranja' });
-      await page.getByLabel('Cor 2').selectOption({ label: 'Preto' });
+      await page.getByLabel('Cor 2').selectOption({ label: 'Vermelho' });
       const startResponsePromise = page.waitForResponse(
         (response) =>
           response.request().method() === 'POST' && response.url().endsWith(`/api/matches/${match!.id}/live/games`),
@@ -332,10 +332,10 @@ test.describe('Dia de jogo e súmula', () => {
       expect(await roundOrNull(admin, match.id)).toBeNull();
       await page.getByRole('tab', { name: /Ao vivo/ }).click();
 
-      const expectScore = async (color: 'Laranja' | 'Preto', score: number) => {
+      const expectScore = async (color: 'Laranja' | 'Vermelho', score: number) => {
         await expect(page.locator(`[aria-label="${color} ${score} gols"]`)).toBeVisible();
       };
-      const addGoal = async (name: string, color: 'Laranja' | 'Preto', score: number) => {
+      const addGoal = async (name: string, color: 'Laranja' | 'Vermelho', score: number) => {
         const responsePromise = page.waitForResponse(
           (response) =>
             response.request().method() === 'POST' &&
@@ -345,7 +345,7 @@ test.describe('Dia de jogo e súmula', () => {
         expect((await responsePromise).status()).toBe(200);
         await expectScore(color, score);
       };
-      const undoGoal = async (color: 'Laranja' | 'Preto', score: number) => {
+      const undoGoal = async (color: 'Laranja' | 'Vermelho', score: number) => {
         const responsePromise = page.waitForResponse(
           (response) =>
             response.request().method() === 'DELETE' && response.url().includes(`/api/matches/${match!.id}/live/games/`),
@@ -358,11 +358,11 @@ test.describe('Dia de jogo e súmula', () => {
 
       await addGoal(orangeLine.displayName, 'Laranja', 1);
       await addGoal(orangeLine.displayName, 'Laranja', 2);
-      await addGoal(blackLine.displayName, 'Preto', 1);
+      await addGoal(blackLine.displayName, 'Vermelho', 1);
       // Desfazer global do Stitch 16b: remove o evento mais recente, de qualquer cor.
-      await undoGoal('Preto', 0);
+      await undoGoal('Vermelho', 0);
       await undoGoal('Laranja', 1);
-      await addGoal(blackLine.displayName, 'Preto', 1);
+      await addGoal(blackLine.displayName, 'Vermelho', 1);
 
       // Empate: a tela só libera a finalização depois de escolher quem venceu nos pênaltis.
       await expect(page.getByText('Empate · disputa de pênaltis')).toBeVisible();
@@ -397,7 +397,7 @@ test.describe('Dia de jogo e súmula', () => {
       await expect(page.getByRole('heading', { name: /Partida #2/ })).toBeVisible();
       await expect(page.getByText(/Quem ganha fica: Laranja venceu a anterior/)).toBeVisible();
       await page.getByRole('tab', { name: /Checagem/ }).click();
-      await expect(page.getByText('Laranja 1 × 1 Preto · pênaltis: Laranja', { exact: true })).toBeVisible();
+      await expect(page.getByText('Laranja 1 × 1 Vermelho · pênaltis: Laranja', { exact: true })).toBeVisible();
       await expect(page.getByText('Vencedor: Laranja', { exact: true })).toBeVisible();
       await expect(page.getByText('Dia em andamento', { exact: true })).toBeVisible();
 
@@ -412,7 +412,7 @@ test.describe('Dia de jogo e súmula', () => {
       await editor.getByRole('button', { name: 'Adicionar gol' }).click();
       await editor
         .getByLabel(`Autor do gol ${live.games[0].goals.length + 1}`)
-        .selectOption({ label: `${scoredByBlack.displayName} (Preto)` });
+        .selectOption({ label: `${scoredByBlack.displayName} (Vermelho)` });
       const editResponsePromise = page.waitForResponse(
         (response) =>
           response.request().method() === 'PUT' &&
@@ -420,11 +420,11 @@ test.describe('Dia de jogo e súmula', () => {
       );
       await editor.getByRole('button', { name: 'Salvar partida' }).click();
       expect((await editResponsePromise).status()).toBe(200);
-      await expect(page.getByText('Laranja 1 × 2 Preto', { exact: true })).toBeVisible();
+      await expect(page.getByText('Laranja 1 × 2 Vermelho', { exact: true })).toBeVisible();
       await expect(page.getByText('Partida corrigida.', { exact: true })).toBeVisible();
 
       const orangeRowAfter = standingsTable.getByRole('row').filter({ hasText: 'Laranja' });
-      const blackRowAfter = standingsTable.getByRole('row').filter({ hasText: 'Preto' });
+      const blackRowAfter = standingsTable.getByRole('row').filter({ hasText: 'Vermelho' });
       await expect(orangeRowAfter.getByRole('cell').nth(1)).toHaveText('0');
       await expect(orangeRowAfter.getByRole('cell').nth(2)).toHaveText('0');
       await expect(orangeRowAfter.getByRole('cell').nth(3)).toHaveText('1');

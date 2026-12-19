@@ -341,7 +341,7 @@ export type DrawMember = {
 export type DrawTeam = {
   id: string;
   name: string;
-  /** "Laranja" | "Preto" | "Verde" ("Vermelho" em dados antigos, lido como Laranja); null em sorteios antigos (Time A/B). */
+  /** "Laranja" | "Vermelho" | "Verde" ("Preto" em dados antigos, lido como Vermelho); null em sorteios antigos (Time A/B). */
   color: string | null;
   sortOrder: number;
   lineCount: number;

@@ -50,8 +50,8 @@ const draw: Draw = {
   canConfirm: false,
   isLocked: false,
   teams: [
-    team("Preto", "Preto", 1, [["Beto", "Line"], ["Gui", "Goalkeeper"]]),
-    team("Vermelho", "Vermelho", 0, [["Ana", "Line"], ["Paulo", "Goalkeeper"]]),
+    team("Vermelho", "Vermelho", 1, [["Beto", "Line"], ["Gui", "Goalkeeper"]]),
+    team("Laranja", "Laranja", 0, [["Ana", "Line"], ["Paulo", "Goalkeeper"]]),
     team("Verde", "Verde", 2, [["Caio", "Line"], ["Duda", "Line"]]),
   ],
 };
@@ -62,25 +62,15 @@ describe("teamStyle", () => {
     expect(teamStyle({ color: null, name: "Time A" })).toMatchObject({ label: "Time A", swatch: "bg-raised ring-1 ring-line-control" });
   });
 
-  it("nome legado Vermelho aparece como Laranja", () => {
-    expect(teamStyle({ color: "Vermelho", name: "Vermelho" }).label).toBe("Laranja");
+  it("nome legado Preto aparece como Vermelho", () => {
+    expect(teamStyle({ color: "Preto", name: "Preto" }).label).toBe("Vermelho");
   });
 
-  it("Preto tem contorno claro para aparecer no fundo escuro", () => {
-    expect(teamStyle({ color: "Preto", name: "Preto" }).swatch).toContain("ring-fg-secondary");
-  });
-
-  it("barra do equilíbrio: Preto em prata (silver-300) e demais na cor do time", () => {
-    expect(teamStyle({ color: "Preto", name: "Preto" }).bar).toBe("bg-podium-silver");
+  it("barra do equilíbrio: cada time na sua cor", () => {
+    expect(teamStyle({ color: "Vermelho", name: "Vermelho" }).bar).toBe("bg-team-red");
     expect(teamStyle({ color: "Laranja", name: "Laranja" }).bar).toBe("bg-team-orange");
     expect(teamStyle({ color: "Verde", name: "Verde" }).bar).toBe("bg-team-green");
-    expect(teamStyle({ color: "Vermelho", name: "Vermelho" }).bar).toBe("bg-team-orange");
     expect(teamStyle({ color: null, name: "Time A" }).bar).toBe("bg-raised");
-  });
-
-  it("nenhum estilo usa o token removido team-red", () => {
-    for (const c of ["Laranja", "Vermelho", "Preto", "Verde", null])
-      expect(JSON.stringify(teamStyle({ color: c, name: "X" }))).not.toContain("team-red");
   });
 });
 
@@ -93,7 +83,7 @@ describe("orderedMembers", () => {
 describe("buildTeamsSummary", () => {
   it("lists confirmed teams in color order without ratings or warnings", () => {
     expect(buildTeamsSummary(draw)).toBe(
-      ["", "🎽 Times", "🟠 Laranja: Paulo (gol), Ana", "⚫ Preto: Gui (gol), Beto", "🟢 Verde: Caio, Duda · gol em rodízio"].join("\n"),
+      ["", "🎽 Times", "🟠 Laranja: Paulo (gol), Ana", "🔴 Vermelho: Gui (gol), Beto", "🟢 Verde: Caio, Duda · gol em rodízio"].join("\n"),
     );
     const text = buildTeamsSummary(draw)!;
     expect(text).not.toMatch(/7,5|7\.5|9|sem goleiro apto/);

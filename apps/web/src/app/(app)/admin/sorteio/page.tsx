@@ -385,10 +385,8 @@ function TeamCard({
   onPick: (team: DrawTeam, playerProfileId: string, role: string, name: string) => void;
 }) {
   const style = teamStyle(team);
-  // O Preto usa a borda sutil do card; Laranja e Verde ganham a borda na cor do time.
-  const border = team.color === "Preto" ? "" : style.border;
   return (
-    <Card as="article" aria-label={`Time ${style.label}`} className={`fa-cascade-item flex flex-col gap-3 ${border}`} style={{ animationDelay: `${delay}ms` }}>
+    <Card as="article" aria-label={`Time ${style.label}`} className={`fa-cascade-item flex flex-col gap-3 ${style.border}`} style={{ animationDelay: `${delay}ms` }}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-subtitle text-fg">
           <TeamDot team={team} size={12} showLabel={false} />

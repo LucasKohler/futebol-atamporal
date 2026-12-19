@@ -8,11 +8,11 @@ const draw = (status: string): Draw =>
   ({
     status,
     teams: [
-      { id: "R", name: "Time 1", color: "Vermelho", sortOrder: 1, members: [
+      { id: "R", name: "Time 1", color: "Laranja", sortOrder: 1, members: [
         { playerProfileId: "r1", displayName: "Ana", role: "Goalkeeper", skillRating: 6, goalkeeperRating: 7 },
         { playerProfileId: "r2", displayName: "Beto", role: "Line", skillRating: 5, goalkeeperRating: null },
       ] },
-      { id: "B", name: "Time 2", color: "Preto", sortOrder: 2, members: [
+      { id: "B", name: "Time 2", color: "Vermelho", sortOrder: 2, members: [
         { playerProfileId: "b2", displayName: "Duda", role: "Line", skillRating: 6, goalkeeperRating: null },
       ] },
     ],
@@ -25,8 +25,8 @@ describe("troca no sorteio exige prévia e confirmação", () => {
     expect(second.swap).toEqual(["r2", "b2"]);
     const preview = swapPreview(draw("Draft"), "r2", "b2");
     expect(preview?.moves).toEqual([
-      "Beto sai do Laranja (linha) e vai para o Preto (linha)",
-      "Duda sai do Preto (linha) e vai para o Laranja (linha)",
+      "Beto sai do Laranja (linha) e vai para o Vermelho (linha)",
+      "Duda sai do Vermelho (linha) e vai para o Laranja (linha)",
     ]);
     expect(preview?.invalidatesConfirmation).toBe(false);
   });
