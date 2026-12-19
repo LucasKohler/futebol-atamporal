@@ -244,3 +244,14 @@
 2026-12-19 | revisão web 2.1 R2: 1 achado, 0 corrigidos, 0 justificados (portão DECISÃO) | revisão | ok (lint, typecheck, 874 Vitest) | - | 2 | codex ctx_4dfc3e3fae07 | agy
 2026-12-19 | 1.2 Cores parametrizadas e migração aditiva | aceita | ok (dotnet 10 test, 477/477) | - | 1 | pi ctx_8b1235c430db | agy
 2026-12-19 | 1.2 Ajuste herança Migration e DatabaseProviderMigrationTests | assumida | ok (dotnet 10 test, 477/477) | correção pequena | 1 | - | agy
+
+2026-12-19 | revisão web 2.3 R1: 7 achados, 5 em correção, 2 baixas abertas | revisão | ok (lint, typecheck, 874 Vitest) | - | 1 | codex ctx_aceaf5f7ff2f | agy
+2026-12-19 | revisão api 1.1+1.2 R1: 5 achados, 5 em correção, 0 justificados | revisão | ok (dotnet 10 test, 477/477) | - | 1 | codex ctx_f6eb8a1cc762 | agy
+
+2026-12-19 | 2.3 Correção R1 PlayerSelect e teams | aceita | ok (lint, typecheck, 882 Vitest) | - | 1 | pi ctx_ce4719092d54 | agy
+
+2026-12-19 | revisão web 2.3 R2: 2 achados, 0 corrigidos, 0 justificados (portão DECISÃO) | revisão | ok (lint, typecheck, 882 Vitest) | - | 2 | codex ctx_75e97abcf315 | agy
+
+2026-12-19 | 1.1+1.2 Correção R1 API cores e migrations | aceita | ok (dotnet 10 test, 480/480) | - | 1 | pi ctx_34d3d1444132 | agy
+
+2026-12-19 | revisão api 1.1+1.2 R2: 1 achado, 0 corrigidos, 1 baixa aberta | revisão | ok (dotnet 10 test, 480/480) | - | 2 | codex ctx_ba239b3ea56f | agy
