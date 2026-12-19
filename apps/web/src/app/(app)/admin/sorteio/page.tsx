@@ -20,11 +20,16 @@ import {
   ratingBarPercent,
   swapPreview,
   teamStyle,
+  TEAM_COLORS,
   type SwapPreview,
 } from "@/lib/teams";
 import { matchStatusLabel, useSession } from "@/lib/useSession";
 
 type Selected = { playerProfileId: string; teamId: string; role: string; name: string; color: string } | null;
+type ManualRole = "Goalkeeper" | "Line";
+type ManualDraftTeam = { teamId?: string; name: string };
+type ManualDraftPlayer = { playerProfileId: string; displayName: string; teamIndex: number | null; role: ManualRole };
+type ManualDraft = { mode: "create" | "edit"; drawId: string | null; teams: ManualDraftTeam[]; players: ManualDraftPlayer[] };
 
 /** Sorteio 3 cores: equilíbrio da linha, troca em dois toques e revelação em cascata dos três times. */
 export default function SorteioPage() {
@@ -38,9 +43,14 @@ export default function SorteioPage() {
   /** Troca proposta pelo segundo toque: só grava após "Confirmar troca". */
   const [pending, setPending] = useState<SwapPreview | null>(null);
   const [redoOpen, setRedoOpen] = useState(false);
+  const [manual, setManual] = useState<ManualDraft | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [availableColors, setAvailableColors] = useState<string[]>([...TEAM_COLORS]);
+  const [activeColors, setActiveColors] = useState<string[]>([]);
+  const [colorsLoading, setColorsLoading] = useState(true);
+  const [colorsSaving, setColorsSaving] = useState(false);
 
   const reload = useCallback(async (groupId: string) => {
     const m = await api.upcomingMatch(groupId);
@@ -57,20 +67,46 @@ export default function SorteioPage() {
     });
   }, [group, isAdmin, reload]);
 
-  // Esc cancela a seleção ou a troca proposta.
   useEffect(() => {
-    if (!selected && !pending) return;
+    if (!group || !isAdmin) return;
+    if (typeof api.getTeamColors !== "function") {
+      setColorsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setColorsLoading(true);
+    api
+      .getTeamColors(group.id)
+      .then((result) => {
+        if (cancelled) return;
+        setAvailableColors(result.availableColors.length > 0 ? result.availableColors : [...TEAM_COLORS]);
+        setActiveColors(result.activeColors);
+      })
+      .catch((e) => {
+        if (!cancelled) setMsg(e instanceof Error ? e.message : "Erro ao carregar as cores do grupo.");
+      })
+      .finally(() => {
+        if (!cancelled) setColorsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [group, isAdmin]);
+
+  // Esc cancela a seleção, a troca proposta ou o diálogo de refazer.
+  useEffect(() => {
+    if (!selected && !pending && !redoOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setSelected(null);
-        setPending(null);
-      }
+      if (e.key !== "Escape") return;
+      if (redoOpen && !busy) setRedoOpen(false);
+      setSelected(null);
+      setPending(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selected, pending]);
+  }, [selected, pending, redoOpen, busy]);
 
-  async function run(action: () => Promise<Draw | null>, success: string) {
+  async function run(action: () => Promise<Draw | null>, success: string): Promise<boolean> {
     setBusy(true);
     setMsg(null);
     setNotice(null);
@@ -79,9 +115,11 @@ export default function SorteioPage() {
       if (result) setDraw(result);
       if (match) setMatch(await api.getMatch(match.match.id));
       setNotice(success);
+      return true;
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Erro");
       if (group) await reload(group.id).catch(() => undefined);
+      return false;
     } finally {
       setSelected(null);
       setPending(null);
@@ -90,6 +128,7 @@ export default function SorteioPage() {
   }
 
   const locked = draw?.isLocked ?? false;
+  const canEditColors = !!match && match.match.status !== "Completed" && match.match.status !== "Cancelled";
   const confirmedCount = match?.confirmed.length ?? 0;
   const drawConfirmed = draw?.status === "Confirmed";
   const step = match
@@ -100,7 +139,8 @@ export default function SorteioPage() {
   function pick(team: DrawTeam, playerProfileId: string, role: string, name: string) {
     if (!draw || !match || locked || busy || pending) return;
     const next = nextSwapSelection(selected, { playerProfileId, teamId: team.id, role });
-    setSelected(next.selected ? { ...next.selected, name, color: teamStyle(team).label } : null);
+    const selectedColor = team.color ? `${teamName(team)} · ${team.color}` : teamName(team);
+    setSelected(next.selected ? { ...next.selected, name, color: selectedColor } : null);
     // O segundo toque só propõe a troca; nada é gravado nem invalidado sem confirmação explícita.
     if (next.swap) setPending(swapPreview(draw, next.swap[0], next.swap[1]));
   }
@@ -108,7 +148,7 @@ export default function SorteioPage() {
   function confirmSwap() {
     if (!draw || !match || !pending) return;
     const { playerA, playerB, invalidatesConfirmation } = pending;
-    run(
+    void run(
       () => api.swapPlayers(match.match.id, draw.id, playerA, playerB),
       invalidatesConfirmation
         ? "Troca feita. A escalação voltou a prévia: revise o equilíbrio e confirme de novo."
@@ -119,7 +159,162 @@ export default function SorteioPage() {
   function redoDraw() {
     if (!match) return;
     setRedoOpen(false);
-    run(() => api.createDraw(match.match.id, seed.trim() || undefined), "Sorteio gerado. Revise antes de confirmar.");
+    void run(() => api.createDraw(match.match.id, seed.trim() || undefined), "Sorteio gerado. Revise antes de confirmar.");
+  }
+
+  function openManualCreate() {
+    if (!match || busy) return;
+    setMsg(null);
+    setNotice(null);
+    setRedoOpen(false);
+    setManual({
+      mode: "create",
+      drawId: null,
+      teams: [{ name: "Time 1" }, { name: "Time 2" }, { name: "Time 3" }],
+      players: match.confirmed.map((player) => ({
+        playerProfileId: player.playerProfileId,
+        displayName: player.displayName,
+        teamIndex: null,
+        role: "Line" as ManualRole,
+      })),
+    });
+  }
+
+  function openManualEdit() {
+    if (!draw || !match || locked || busy) return;
+    const ordered = [...draw.teams].sort((a, b) => a.sortOrder - b.sortOrder);
+    setMsg(null);
+    setNotice(null);
+    setManual({
+      mode: "edit",
+      drawId: draw.id,
+      teams: ordered.map((team) => ({ teamId: team.id, name: teamName(team) })),
+      players: ordered.flatMap((team, teamIndex): ManualDraftPlayer[] =>
+        orderedMembers(team).map((member) => ({
+          playerProfileId: member.playerProfileId,
+          displayName: member.displayName,
+          teamIndex,
+          role: member.role === "Goalkeeper" ? "Goalkeeper" : "Line",
+        })),
+      ),
+    });
+  }
+
+  function updateManualPlayer(index: number, patch: Partial<Pick<ManualDraftPlayer, "teamIndex" | "role">>) {
+    setManual((prev) =>
+      prev ? { ...prev, players: prev.players.map((player, i) => (i === index ? { ...player, ...patch } : player)) } : prev,
+    );
+    setMsg(null);
+  }
+
+  async function saveManual() {
+    if (!manual || !match || busy) return;
+    if (manual.mode === "create" && manual.players.some((player) => player.teamIndex === null)) {
+      setNotice(null);
+      setMsg("Aloque todos os jogadores confirmados nos times antes de salvar.");
+      return;
+    }
+    const teamPayload = (teamIndex: number) => {
+      const team = manual.teams[teamIndex];
+      const members = manual.players
+        .filter((player) => player.teamIndex === teamIndex)
+        .map((player) => ({ playerProfileId: player.playerProfileId, role: player.role }));
+      return team.teamId ? { teamId: team.teamId, name: team.name, members } : { name: team.name, members };
+    };
+
+    if (manual.mode === "create") {
+      const ok = await run(
+        () =>
+          api.createManualDraw(match.match.id, {
+            teams: [teamPayload(0), teamPayload(1), teamPayload(2)],
+          }),
+        "Times montados manualmente. Revise o equilíbrio antes de confirmar.",
+      );
+      if (ok) setManual(null);
+      return;
+    }
+
+    if (!manual.drawId) return;
+    const drawId = manual.drawId;
+    const ok = await run(
+      () =>
+        api.updateDrawRoster(match.match.id, drawId, {
+          teams: [teamPayload(0), teamPayload(1), teamPayload(2)],
+        }),
+      "Escalação atualizada. Revise o equilíbrio antes de confirmar.",
+    );
+    if (ok) setManual(null);
+  }
+
+  function changeTeamColor(team: DrawTeam, color: string | null) {
+    if (!draw || !match || busy || !canEditColors) return;
+    if (color) {
+      const usedBy = draw.teams.find((other) => other.id !== team.id && other.color === color);
+      if (usedBy) {
+        setNotice(null);
+        setMsg(`A cor ${color} já está no ${teamName(usedBy)}. Cada cor só pode ficar em um time.`);
+        return;
+      }
+    }
+    void run(
+      () => api.updateDrawColors(match.match.id, draw.id, { teams: [{ teamId: team.id, color }] }),
+      color ? `Cor ${color} aplicada ao ${teamName(team)}.` : `Cor removida do ${teamName(team)}.`,
+    );
+  }
+
+  function applyDefaultColors() {
+    if (!draw || !match || busy || !canEditColors) return;
+    if (activeColors.length !== 3 || new Set(activeColors).size !== 3) {
+      setNotice(null);
+      setMsg("Escolha exatamente 3 cores ativas do grupo antes de aplicar.");
+      return;
+    }
+    const ordered = [...draw.teams].sort((a, b) => a.sortOrder - b.sortOrder);
+    const assignments = ordered.slice(0, 3).map((team, index) => ({ teamId: team.id, color: activeColors[index] }));
+    void run(
+      () => api.updateDrawColors(match.match.id, draw.id, { teams: assignments }),
+      "Cores padrão do grupo aplicadas aos times.",
+    );
+  }
+
+  function toggleActiveColor(color: string) {
+    setNotice(null);
+    if (activeColors.includes(color)) {
+      setMsg(null);
+      setActiveColors(activeColors.filter((c) => c !== color));
+      return;
+    }
+    if (activeColors.length >= 3) {
+      setMsg("Escolha exatamente 3 cores ativas. Desmarque uma cor antes de marcar outra.");
+      return;
+    }
+    setMsg(null);
+    const next = availableColors.includes(color)
+      ? availableColors.filter((c) => activeColors.includes(c) || c === color)
+      : [...activeColors, color];
+    setActiveColors(next);
+  }
+
+  async function saveTeamColors() {
+    if (!group) return;
+    if (activeColors.length !== 3 || new Set(activeColors).size !== 3) {
+      setNotice(null);
+      setMsg("Selecione exatamente 3 cores ativas para salvar.");
+      return;
+    }
+    setColorsSaving(true);
+    setMsg(null);
+    setNotice(null);
+    try {
+      const result = await api.updateTeamColors(group.id, activeColors);
+      setAvailableColors(result.availableColors.length > 0 ? result.availableColors : availableColors);
+      setActiveColors(result.activeColors ?? activeColors);
+      setNotice("Cores ativas do grupo atualizadas.");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Erro");
+    } finally {
+      setColorsSaving(false);
+    }
   }
 
   async function copyList() {
@@ -146,14 +341,14 @@ export default function SorteioPage() {
         label: "Sortear times",
         icon: "shuffle",
         disabled: busy || confirmedCount < MIN_PLAYERS_TO_DRAW,
-        onClick: () => run(() => api.createDraw(match.match.id, seed.trim() || undefined), "Sorteio gerado. Revise antes de confirmar."),
+        onClick: () => void run(() => api.createDraw(match.match.id, seed.trim() || undefined), "Sorteio gerado. Revise antes de confirmar."),
       };
     } else if (!drawConfirmed) {
       primary = {
         label: "Confirmar escalação",
         icon: "check",
         disabled: busy || !draw.canConfirm || draw.rosterChanged,
-        onClick: () => run(() => api.confirmDraw(match.match.id, draw.id), "Escalação confirmada."),
+        onClick: () => void run(() => api.confirmDraw(match.match.id, draw.id), "Escalação confirmada."),
       };
     } else {
       primary = {
@@ -161,7 +356,7 @@ export default function SorteioPage() {
         trailingIcon: "arrow_forward",
         disabled: busy || !startCta,
         onClick: () =>
-          run(async () => {
+          void run(async () => {
             await api.transitionMatch(match.match.id, "InProgress");
             return null;
           }, "Partida iniciada. O elenco está congelado."),
@@ -176,6 +371,8 @@ export default function SorteioPage() {
   ) : match ? (
     <StatusBadge tone="info">{matchStatusLabel(match.match.status)}</StatusBadge>
   ) : null;
+
+  const orderedTeams = draw ? [...draw.teams].sort((a, b) => a.sortOrder - b.sortOrder) : [];
 
   return (
     <AdminShell moduleId="sorteio" title="" stage={{ step: 2, label: "Sorteio", badge }}>
@@ -200,6 +397,20 @@ export default function SorteioPage() {
                   Criar partida
                 </Link>
               </EmptyState>
+            ) : manual ? (
+              <div className="flex flex-col gap-4">
+                {draw ? <BalanceCard draw={draw} teams={orderedTeams} /> : null}
+                <ManualEditor
+                  draft={manual}
+                  busy={busy}
+                  onChangePlayer={updateManualPlayer}
+                  onCancel={() => {
+                    setManual(null);
+                    setMsg(null);
+                  }}
+                  onSave={() => void saveManual()}
+                />
+              </div>
             ) : (
               <>
                 <Card className="flex flex-col gap-3">
@@ -220,40 +431,78 @@ export default function SorteioPage() {
                     </p>
                   ) : null}
                   {draw ? (
-                    <ButtonPair>
-                      <Button variant="secondary-compact" icon="content_copy" disabled={busy} onClick={copyList}>
-                        Copiar lista
+                    <div className="flex flex-col gap-2">
+                      <ButtonPair>
+                        <Button variant="secondary-compact" icon="content_copy" disabled={busy} onClick={copyList}>
+                          Copiar lista
+                        </Button>
+                        <Button variant="secondary-compact" icon="shuffle" disabled={busy || locked} onClick={() => setRedoOpen(true)}>
+                          Refazer
+                        </Button>
+                      </ButtonPair>
+                      {!locked ? (
+                        <Button variant="secondary" fullWidth icon="edit" disabled={busy} onClick={openManualEdit}>
+                          Editar escalação
+                        </Button>
+                      ) : null}
+                      <Button
+                        variant="secondary"
+                        fullWidth
+                        icon="sync"
+                        disabled={busy || !canEditColors || activeColors.length !== 3}
+                        onClick={applyDefaultColors}
+                      >
+                        Aplicar cores padrão
                       </Button>
-                      <Button variant="secondary-compact" icon="shuffle" disabled={busy || locked} onClick={() => setRedoOpen(true)}>
-                        Refazer
-                      </Button>
-                    </ButtonPair>
-                  ) : null}
+                    </div>
+                  ) : (
+                    <Button variant="secondary" fullWidth icon="groups" disabled={busy || confirmedCount < MIN_PLAYERS_TO_DRAW} onClick={openManualCreate}>
+                      Montar times manualmente
+                    </Button>
+                  )}
                 </Card>
 
                 {!draw ? (
                   <EmptyState icon="shuffle" title="Nenhum sorteio ainda">
-                    Toque em “Sortear times” para gerar a prévia dos três times.
+                    Toque em “Sortear times” para gerar a prévia dos três times ou em “Montar times manualmente” para escolher os times.
                   </EmptyState>
                 ) : (
-                  <DrawReview draw={draw} selected={selected} locked={locked || busy} onPick={pick} onCancelSelection={() => setSelected(null)} />
+                  <DrawReview
+                    draw={draw}
+                    selected={selected}
+                    locked={locked || busy}
+                    canEditColors={canEditColors}
+                    busy={busy}
+                    onPick={pick}
+                    onCancelSelection={() => setSelected(null)}
+                    onColorChange={changeTeamColor}
+                  />
                 )}
 
                 <SeedAudit draw={draw} seed={seed} onSeedChange={setSeed} />
               </>
             )}
+
+            <TeamColorsCard
+              loading={colorsLoading}
+              colors={availableColors}
+              activeColors={activeColors}
+              saving={colorsSaving}
+              onToggle={toggleActiveColor}
+              onSave={() => void saveTeamColors()}
+            />
           </>
         )}
       </div>
 
-      <ConfirmDialog open={redoOpen} title="Refazer o sorteio?" confirmLabel="Refazer" busy={busy} onConfirm={redoDraw} onCancel={() => setRedoOpen(false)}>
-        <p>
-          {draw?.status === "Confirmed"
-            ? "A escalação confirmada volta a prévia e precisa ser confirmada de novo antes de iniciar a partida."
-            : "O sorteio atual será substituído por um novo."}
-        </p>
-        <p className="mt-2 text-caption text-fg-muted">Semente em uso: {draw?.seed ?? "gerada automaticamente"}.</p>
-      </ConfirmDialog>
+      <RedoDialog
+        open={redoOpen}
+        draw={draw}
+        busy={busy}
+        onAuto={redoDraw}
+        onManual={openManualCreate}
+        onCancel={() => setRedoOpen(false)}
+      />
 
       <ConfirmDialog open={pending !== null} title="Prévia da troca" confirmLabel="Confirmar troca" busy={busy} onConfirm={confirmSwap} onCancel={() => setPending(null)}>
         {pending ? (
@@ -273,18 +522,28 @@ export default function SorteioPage() {
   );
 }
 
+function teamName(team: Pick<DrawTeam, "name">): string {
+  return team.name.trim() || "Time";
+}
+
 function DrawReview({
   draw,
   selected,
   locked,
+  canEditColors,
+  busy,
   onPick,
   onCancelSelection,
+  onColorChange,
 }: {
   draw: Draw;
   selected: Selected;
   locked: boolean;
+  canEditColors: boolean;
+  busy: boolean;
   onPick: (team: DrawTeam, playerProfileId: string, role: string, name: string) => void;
   onCancelSelection: () => void;
+  onColorChange: (team: DrawTeam, color: string | null) => void;
 }) {
   const teams = [...draw.teams].sort((a, b) => a.sortOrder - b.sortOrder);
   const delays = cascadeDelays(teams.length);
@@ -331,7 +590,17 @@ function DrawReview({
 
       <section aria-label="Times do sorteio" className="flex flex-col gap-3">
         {teams.map((team, index) => (
-          <TeamCard key={team.id} team={team} delay={delays[index] ?? 0} selectedId={selected?.playerProfileId ?? null} locked={locked} onPick={onPick} />
+          <TeamCard
+            key={team.id}
+            team={team}
+            delay={delays[index] ?? 0}
+            selectedId={selected?.playerProfileId ?? null}
+            locked={locked}
+            colorDisabled={!canEditColors || busy}
+            usedColors={teams.filter((other) => other.id !== team.id && other.color).map((other) => other.color as string)}
+            onPick={onPick}
+            onColorChange={onColorChange}
+          />
         ))}
       </section>
     </div>
@@ -349,12 +618,14 @@ function BalanceCard({ draw, teams }: { draw: Draw; teams: DrawTeam[] }) {
       <ul className="flex flex-col gap-2">
         {teams.map((team) => {
           const style = teamStyle(team);
+          const name = teamName(team);
           return (
             <li key={team.id} className="flex items-center gap-3">
-              <TeamDot team={team} size={10} className="w-16 shrink-0 text-label" />
+              <span aria-hidden="true" data-team-dot className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${style.swatch}`} />
+              <span className="w-16 shrink-0 text-label text-fg">{name}</span>
               <div
                 role="meter"
-                aria-label={`Média de linha do ${style.label}`}
+                aria-label={`Média de linha do ${name}`}
                 aria-valuemin={0}
                 aria-valuemax={10}
                 aria-valuenow={team.lineAverage ?? 0}
@@ -376,45 +647,71 @@ function TeamCard({
   delay,
   selectedId,
   locked,
+  colorDisabled,
+  usedColors,
   onPick,
+  onColorChange,
 }: {
   team: DrawTeam;
   delay: number;
   selectedId: string | null;
   locked: boolean;
+  colorDisabled: boolean;
+  usedColors: string[];
   onPick: (team: DrawTeam, playerProfileId: string, role: string, name: string) => void;
+  onColorChange: (team: DrawTeam, color: string | null) => void;
 }) {
   const style = teamStyle(team);
-  // O Preto usa a borda sutil do card; Laranja e Verde ganham a borda na cor do time.
-  const border = team.color === "Preto" ? "" : style.border;
+  const name = teamName(team);
+  // O Preto usa a borda sutil do card; as demais cores ganham a borda na cor do time.
+  const border = team.color && team.color !== "Preto" ? style.border : "";
   return (
-    <Card as="article" aria-label={`Time ${style.label}`} className={`fa-cascade-item flex flex-col gap-3 ${border}`} style={{ animationDelay: `${delay}ms` }}>
+    <Card as="article" aria-label={name} className={`fa-cascade-item flex flex-col gap-3 ${border}`} style={{ animationDelay: `${delay}ms` }}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-subtitle text-fg">
-          <TeamDot team={team} size={12} showLabel={false} />
-          {style.label}
+          <span aria-hidden="true">
+            <TeamDot team={team} size={12} showLabel={false} />
+          </span>
+          {name}
         </h3>
         <span className="text-caption text-fg-muted tabular-nums">
           {team.lineCount} na linha · média {formatScore(team.lineAverage, 2)}
         </span>
+        <label className="flex items-center gap-2 text-caption text-fg-secondary">
+          <span>Cor do colete</span>
+          <select
+            aria-label={`Cor do ${name}`}
+            className={`${inputClass} min-h-touch py-1 text-label`}
+            value={team.color ?? ""}
+            disabled={colorDisabled}
+            onChange={(e) => onColorChange(team, e.target.value || null)}
+          >
+            <option value="">Sem cor</option>
+            {TEAM_COLORS.map((color) => (
+              <option key={color} value={color} disabled={usedColors.includes(color)}>
+                {color}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       <div className="grid grid-cols-2 gap-2">
         {orderedMembers(team).map((m) => {
           const isSelected = selectedId === m.playerProfileId;
-          const name = playerDisplayName(m.displayName);
+          const playerName = playerDisplayName(m.displayName);
           return (
             <button
               key={m.playerProfileId}
               type="button"
               disabled={locked}
               aria-pressed={isSelected}
-              aria-label={`${name}, ${isGoalkeeper(m) ? "goleiro" : "linha"} do ${style.label}${isSelected ? ", selecionado para troca" : ""}`}
+              aria-label={`${playerName}, ${isGoalkeeper(m) ? "goleiro" : "linha"} do ${name}${isSelected ? ", selecionado para troca" : ""}`}
               onClick={() => onPick(team, m.playerProfileId, m.role, m.displayName)}
               className={`flex min-h-touch w-full items-center justify-between gap-2 rounded-control border px-3 py-2 text-left transition-colors duration-fast ease-standard disabled:cursor-default disabled:opacity-60 ${
                 isSelected ? "border-action bg-selected" : "border-line-subtle bg-subtle hover:bg-raised"
               } ${focusRing}`}
             >
-              <span className="min-w-0 text-body-strong text-fg">{name}</span>
+              <span className="min-w-0 text-body-strong text-fg">{playerName}</span>
               <span className={`shrink-0 tabular-nums ${isGoalkeeper(m) ? "text-overline uppercase text-fg-brand" : "text-caption text-fg-muted"}`}>
                 {isGoalkeeper(m) ? `GOL ${formatScore(m.goalkeeperRating)}` : formatScore(m.skillRating)}
               </span>
@@ -423,6 +720,191 @@ function TeamCard({
         })}
       </div>
     </Card>
+  );
+}
+
+function ManualEditor({
+  draft,
+  busy,
+  onChangePlayer,
+  onCancel,
+  onSave,
+}: {
+  draft: ManualDraft;
+  busy: boolean;
+  onChangePlayer: (index: number, patch: Partial<Pick<ManualDraftPlayer, "teamIndex" | "role">>) => void;
+  onCancel: () => void;
+  onSave: () => void;
+}) {
+  const title = draft.mode === "create" ? "Montar times manualmente" : "Editar escalação";
+  return (
+    <Card as="section" aria-label={title} className="flex flex-col gap-3">
+      <h2 className="text-subtitle text-fg">{title}</h2>
+      <p className="text-caption text-fg-muted">
+        {draft.mode === "create"
+          ? "Aloque cada jogador confirmado em Time 1, Time 2 ou Time 3 e marque os goleiros."
+          : "Mova jogadores entre os times ou altere a função de cada um. As cores atuais são preservadas."}
+      </p>
+      <ul className="flex flex-col gap-2">
+        {draft.players.map((player, index) => {
+          const name = playerDisplayName(player.displayName);
+          return (
+            <li key={player.playerProfileId} className="flex flex-wrap items-center gap-2 rounded-control border border-line-subtle bg-subtle p-2">
+              <span className="min-w-0 flex-1 text-body-strong text-fg">{name}</span>
+              <label className="flex items-center gap-2 text-caption text-fg-secondary">
+                Time
+                <select
+                  aria-label={`Time de ${name}`}
+                  className={`${inputClass} min-h-touch py-1 text-label`}
+                  value={player.teamIndex === null ? "" : String(player.teamIndex)}
+                  onChange={(e) => onChangePlayer(index, { teamIndex: e.target.value === "" ? null : Number(e.target.value) })}
+                >
+                  {draft.mode === "create" ? <option value="">Sem time</option> : null}
+                  {draft.teams.map((team, teamIndex) => (
+                    <option key={teamIndex} value={String(teamIndex)}>
+                      {team.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="inline-flex min-h-touch items-center gap-1.5 text-caption text-fg-secondary">
+                <input
+                  type="checkbox"
+                  aria-label={`${name} como goleiro`}
+                  checked={player.role === "Goalkeeper"}
+                  onChange={(e) => onChangePlayer(index, { role: e.target.checked ? "Goalkeeper" : "Line" })}
+                />
+                Goleiro
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+      <ButtonPair>
+        <Button variant="secondary" disabled={busy} onClick={onCancel}>
+          Cancelar
+        </Button>
+        <Button variant="primary" loading={busy} onClick={onSave}>
+          {draft.mode === "create" ? "Salvar times" : "Salvar alterações"}
+        </Button>
+      </ButtonPair>
+    </Card>
+  );
+}
+
+function TeamColorsCard({
+  loading,
+  colors,
+  activeColors,
+  saving,
+  onToggle,
+  onSave,
+}: {
+  loading: boolean;
+  colors: string[];
+  activeColors: string[];
+  saving: boolean;
+  onToggle: (color: string) => void;
+  onSave: () => void;
+}) {
+  const options = colors.length > 0 ? colors : [...TEAM_COLORS];
+  return (
+    <Card as="section" aria-label="Cores ativas do grupo" className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <Icon name="tune" className="text-fg-muted" />
+        <h2 className="text-subtitle text-fg">Cores ativas do grupo</h2>
+      </div>
+      <p className="text-caption text-fg-muted">Escolha exatamente 3 das 4 cores para serem as padrão do grupo.</p>
+      {loading ? (
+        <p role="status" className="text-body text-fg-secondary">
+          Carregando cores do grupo…
+        </p>
+      ) : (
+        <>
+          <div role="group" aria-label="Cores ativas do grupo" className="grid grid-cols-2 gap-2">
+            {options.map((color) => {
+              const style = teamStyle({ color, name: color });
+              return (
+                <label
+                  key={color}
+                  className={`flex min-h-touch cursor-pointer items-center gap-2 rounded-control border border-line-subtle bg-subtle px-3 py-2 text-body text-fg ${focusRing}`}
+                >
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4"
+                    checked={activeColors.includes(color)}
+                    onChange={() => onToggle(color)}
+                  />
+                  <span aria-hidden="true" className={`inline-block h-3 w-3 shrink-0 rounded-full ${style.swatch}`} />
+                  {color}
+                </label>
+              );
+            })}
+          </div>
+          <Button variant="secondary" fullWidth icon="check" disabled={saving} loading={saving} onClick={onSave}>
+            Salvar cores ativas
+          </Button>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function RedoDialog({
+  open,
+  draw,
+  busy,
+  onAuto,
+  onManual,
+  onCancel,
+}: {
+  open: boolean;
+  draw: Draw | null;
+  busy: boolean;
+  onAuto: () => void;
+  onManual: () => void;
+  onCancel: () => void;
+}) {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-scrim"
+        onClick={() => {
+          if (!busy) onCancel();
+        }}
+      />
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="redo-draw-title"
+        className="relative w-full max-w-sm rounded-card border border-line-subtle bg-card p-5 shadow-elevation-3"
+      >
+        <h2 id="redo-draw-title" className="text-title text-fg">
+          Refazer o sorteio?
+        </h2>
+        <div className="mt-2 text-body text-fg-secondary">
+          <p>
+            {draw?.status === "Confirmed"
+              ? "A escalação confirmada volta a prévia e precisa ser confirmada de novo antes de iniciar a partida."
+              : "O sorteio atual será substituído por um novo."}
+          </p>
+          <p className="mt-2 text-caption text-fg-muted">Semente em uso: {draw?.seed ?? "gerada automaticamente"}.</p>
+        </div>
+        <div className="mt-5 flex flex-col gap-2">
+          <Button fullWidth loading={busy} onClick={onAuto}>
+            Refazer
+          </Button>
+          <Button variant="secondary" fullWidth icon="groups" disabled={busy} onClick={onManual}>
+            Montar times manualmente
+          </Button>
+          <Button variant="secondary" fullWidth disabled={busy} onClick={onCancel}>
+            Cancelar
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }
 
