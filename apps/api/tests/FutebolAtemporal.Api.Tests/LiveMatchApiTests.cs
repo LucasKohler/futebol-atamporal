@@ -65,6 +65,14 @@ public class LiveMatchApiTests : IClassFixture<WebApplicationFactory<Program>>
 
         var draw = await Json(await admin.PostAsJsonAsync($"/api/matches/{matchId}/draw", new { seed = prefix }));
         var drawId = draw.GetProperty("id").GetGuid();
+        var teamColors = new[] { "Laranja", "Preto", "Verde" };
+        var orderedTeams = draw.GetProperty("teams").EnumerateArray().OrderBy(t => t.GetProperty("sortOrder").GetInt32()).ToList();
+        var colorRes = await admin.PutAsJsonAsync($"/api/matches/{matchId}/draws/{drawId}/colors", new
+        {
+            teams = orderedTeams.Select((t, i) => new { teamId = t.GetProperty("id").GetGuid(), color = teamColors[i] }).ToArray()
+        });
+        Assert.Equal(HttpStatusCode.OK, colorRes.StatusCode);
+        draw = await Json(colorRes);
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/matches/{matchId}/draw/{drawId}/confirm", null)).StatusCode);
 
         var teams = draw.GetProperty("teams").EnumerateArray().Select(t =>
@@ -73,7 +81,7 @@ public class LiveMatchApiTests : IClassFixture<WebApplicationFactory<Program>>
             var keeper = members.First(m => m.GetProperty("role").GetString() == "Goalkeeper").GetProperty("playerProfileId").GetGuid();
             var line = members.Where(m => m.GetProperty("role").GetString() != "Goalkeeper")
                 .Select(m => m.GetProperty("playerProfileId").GetGuid()).ToList();
-            return new Team(t.GetProperty("id").GetGuid(), t.GetProperty("name").GetString()!, keeper, line);
+            return new Team(t.GetProperty("id").GetGuid(), t.GetProperty("color").GetString()!, keeper, line);
         }).ToList();
 
         return new LiveScenario(admin, player!, groupId, matchId, teams);

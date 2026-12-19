@@ -50,7 +50,7 @@ public sealed class DrawService : IDrawService
         var candidates = profiles.Select(p => new DrawCandidate(
             p.Id, names.GetValueOrDefault(p.Id, "Jogador"), p.SkillRating, p.CanPlayGoalkeeper, p.GoalkeeperRating)).ToList();
 
-        var result = ThreeColorDraw.Draw(candidates, seed);
+        var result = ThreeColorDraw.Draw(candidates, seed, ThreeColorDraw.TeamNames);
 
         var previous = await _db.TeamDraws.Where(d => d.MatchId == matchId && d.Status != TeamDrawStatus.Superseded).ToListAsync(ct);
         foreach (var p in previous)
@@ -69,7 +69,7 @@ public sealed class DrawService : IDrawService
 
         foreach (var team in result.Teams)
         {
-            var mt = new MatchTeam { Id = Guid.NewGuid(), TeamDrawId = draw.Id, Name = team.Color, SortOrder = team.SortOrder };
+            var mt = new MatchTeam { Id = Guid.NewGuid(), TeamDrawId = draw.Id, Name = team.Color, Color = null, SortOrder = team.SortOrder };
             foreach (var member in team.Members)
             {
                 mt.Members.Add(new MatchTeamMember
@@ -107,6 +107,367 @@ public sealed class DrawService : IDrawService
         // próprio. Sem mudança de elegibilidade (já fechada), nenhuma chamada externa é feita.
         if (closedRegistrations) await ReconcileAfterCommitAsync();
         return (await MapAsync(userId, match, draw.Id, ct))!;
+    }
+
+    public async Task<DrawDto> CreateManualDrawAsync(Guid userId, Guid matchId, CreateManualDrawRequest request, CancellationToken ct = default)
+    {
+        var match = await _db.Matches.FirstOrDefaultAsync(m => m.Id == matchId, ct)
+            ?? throw new DomainException("Partida não encontrada.");
+        await AccessHelper.RequireAdminForMatchAsync(_db, userId, match, ct);
+        DrawRosterGuard.EnsureEditable(match);
+        if (request?.Teams is null)
+            throw new DomainException("Informe exatamente 3 times para a montagem manual.");
+
+        var confirmed = await _db.MatchRegistrations.AsNoTracking()
+            .Where(r => r.MatchId == matchId && r.Status == RegistrationStatus.Confirmed)
+            .Select(r => r.PlayerProfileId)
+            .ToListAsync(ct);
+        if (confirmed.Count < ThreeColorDraw.TeamNames.Count)
+            throw new DomainException("É preciso ao menos 3 jogadores confirmados para montar os times.");
+        var confirmedIds = confirmed.ToHashSet();
+        var profiles = await _db.PlayerProfiles.AsNoTracking()
+            .Where(p => confirmedIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, ct);
+        var names = await AccessHelper.DisplayNamesForProfilesAsync(_db, confirmed, ct);
+        var parsed = ValidateManualTeams(request.Teams, confirmedIds, profiles, names, validateColors: true);
+
+        var previous = await _db.TeamDraws.Where(d => d.MatchId == matchId && d.Status != TeamDrawStatus.Superseded).ToListAsync(ct);
+        foreach (var p in previous)
+            p.Status = TeamDrawStatus.Superseded;
+
+        var draw = new TeamDraw
+        {
+            Id = Guid.NewGuid(),
+            MatchId = matchId,
+            Seed = "manual",
+            Status = TeamDrawStatus.Draft,
+            TeamCount = ThreeColorDraw.TeamNames.Count,
+            AlgorithmVersion = "manual-v1",
+            CreatedByUserId = userId
+        };
+
+        for (var i = 0; i < ThreeColorDraw.TeamNames.Count; i++)
+        {
+            var input = parsed[i];
+            var mt = new MatchTeam
+            {
+                Id = Guid.NewGuid(),
+                TeamDrawId = draw.Id,
+                Name = ThreeColorDraw.TeamNames[i],
+                Color = input.Color,
+                SortOrder = i
+            };
+            foreach (var member in input.Members)
+            {
+                mt.Members.Add(new MatchTeamMember
+                {
+                    Id = Guid.NewGuid(),
+                    MatchTeamId = mt.Id,
+                    PlayerProfileId = member.Candidate.PlayerProfileId,
+                    Role = member.Role,
+                    SkillRatingSnapshot = member.Candidate.LineRating,
+                    CanPlayGoalkeeperSnapshot = member.Candidate.CanPlayGoalkeeper,
+                    GoalkeeperRatingSnapshot = member.Candidate.GoalkeeperRating
+                });
+            }
+            draw.Teams.Add(mt);
+        }
+
+        _db.TeamDraws.Add(draw);
+        var closedRegistrations = match.Status == MatchStatus.RegistrationOpen;
+        if (match.Status is MatchStatus.RegistrationOpen or MatchStatus.Drawn)
+            match.Status = MatchStatus.RegistrationClosed;
+        match.UpdatedAt = DateTimeOffset.UtcNow;
+        match.Version++;
+        Audit(match, userId, "draw.manual", draw.Id, new
+        {
+            seed = draw.Seed,
+            version = draw.AlgorithmVersion,
+            candidates = confirmed.Count,
+            teams = parsed.Select(t => new { color = t.Color, members = t.Members.Count }).ToList()
+        });
+
+        await _db.SaveChangesAsync(ct);
+        if (closedRegistrations) await ReconcileAfterCommitAsync();
+        return (await MapAsync(userId, match, draw.Id, ct))!;
+    }
+
+    public async Task<DrawDto> UpdateRosterAsync(Guid userId, Guid matchId, Guid drawId, UpdateDrawRosterRequest request, CancellationToken ct = default)
+    {
+        var (match, draw) = await LoadForAdminAsync(userId, matchId, drawId, ct);
+        DrawRosterGuard.EnsureEditable(match);
+        if (draw.Status == TeamDrawStatus.Superseded)
+            throw new DomainException("Este sorteio foi substituído por outro.");
+        var orderedTeams = draw.Teams.OrderBy(t => t.SortOrder).ToList();
+        if (orderedTeams.Count != ThreeColorDraw.TeamNames.Count)
+            throw new DomainException("Este sorteio não tem 3 times para editar o elenco.");
+        if (request?.Teams is null || request.Teams.Count != ThreeColorDraw.TeamNames.Count)
+            throw new DomainException("Informe exatamente 3 times para editar o elenco.");
+
+        var resolved = new List<(MatchTeam Target, ManualDrawTeam Input)>();
+        var usedTeamIds = new HashSet<Guid>();
+        for (var i = 0; i < request.Teams.Count; i++)
+        {
+            var input = request.Teams[i];
+            MatchTeam? target = null;
+            if (input.TeamId is { } teamId && teamId != Guid.Empty)
+                target = orderedTeams.FirstOrDefault(t => t.Id == teamId);
+            else if (!string.IsNullOrWhiteSpace(input.Name))
+                target = orderedTeams.FirstOrDefault(t => string.Equals(t.Name, input.Name.Trim(), StringComparison.OrdinalIgnoreCase));
+            else
+                target = orderedTeams.ElementAtOrDefault(i);
+            if (target is null)
+                throw new DomainException("Time não pertence a este sorteio.");
+            if (!usedTeamIds.Add(target.Id))
+                throw new DomainException("Time repetido na edição do elenco.");
+            resolved.Add((target, input));
+        }
+
+        var confirmed = await _db.MatchRegistrations.AsNoTracking()
+            .Where(r => r.MatchId == matchId && r.Status == RegistrationStatus.Confirmed)
+            .Select(r => r.PlayerProfileId)
+            .ToListAsync(ct);
+        var confirmedIds = confirmed.ToHashSet();
+        var profiles = await _db.PlayerProfiles.AsNoTracking()
+            .Where(p => confirmedIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, ct);
+        var names = await AccessHelper.DisplayNamesForProfilesAsync(_db, confirmed, ct);
+        var validated = ValidateManualTeams(request.Teams, confirmedIds, profiles, names, validateColors: false);
+
+        var allMembers = draw.Teams.SelectMany(t => t.Members).ToList();
+        var membersByPlayer = allMembers.ToDictionary(m => m.PlayerProfileId);
+        var keptPlayerIds = new HashSet<Guid>();
+
+        for (var i = 0; i < resolved.Count; i++)
+        {
+            var target = resolved[i].Target;
+            foreach (var parsedMember in validated[i].Members)
+            {
+                var playerId = parsedMember.Candidate.PlayerProfileId;
+                keptPlayerIds.Add(playerId);
+                if (membersByPlayer.TryGetValue(playerId, out var existing))
+                {
+                    if (existing.MatchTeamId != target.Id)
+                    {
+                        var oldTeam = draw.Teams.FirstOrDefault(t => t.Members.Contains(existing));
+                        oldTeam?.Members.Remove(existing);
+                        existing.MatchTeamId = target.Id;
+                        target.Members.Add(existing);
+                    }
+                    existing.Role = parsedMember.Role;
+                    existing.SkillRatingSnapshot = parsedMember.Candidate.LineRating;
+                    existing.CanPlayGoalkeeperSnapshot = parsedMember.Candidate.CanPlayGoalkeeper;
+                    existing.GoalkeeperRatingSnapshot = parsedMember.Candidate.GoalkeeperRating;
+                }
+                else
+                {
+                    var member = new MatchTeamMember
+                    {
+                        Id = Guid.NewGuid(),
+                        MatchTeamId = target.Id,
+                        PlayerProfileId = playerId,
+                        Role = parsedMember.Role,
+                        SkillRatingSnapshot = parsedMember.Candidate.LineRating,
+                        CanPlayGoalkeeperSnapshot = parsedMember.Candidate.CanPlayGoalkeeper,
+                        GoalkeeperRatingSnapshot = parsedMember.Candidate.GoalkeeperRating
+                    };
+                    target.Members.Add(member);
+                    _db.MatchTeamMembers.Add(member);
+                }
+            }
+        }
+
+        foreach (var member in allMembers.Where(m => !keptPlayerIds.Contains(m.PlayerProfileId)))
+        {
+            var oldTeam = draw.Teams.FirstOrDefault(t => t.Members.Contains(member));
+            oldTeam?.Members.Remove(member);
+            _db.MatchTeamMembers.Remove(member);
+        }
+
+        var wasConfirmed = draw.Status == TeamDrawStatus.Confirmed;
+        draw.Status = TeamDrawStatus.Draft;
+        draw.ConfirmedAt = null;
+        if (match.Status == MatchStatus.Drawn)
+            match.Status = MatchStatus.RegistrationClosed;
+        match.UpdatedAt = DateTimeOffset.UtcNow;
+        match.Version++;
+        Audit(match, userId, "draw.roster", draw.Id, new
+        {
+            teams = resolved.Select((r, i) => new
+            {
+                teamId = r.Target.Id,
+                members = validated[i].Members.Select(m => new
+                {
+                    playerProfileId = m.Candidate.PlayerProfileId,
+                    role = m.Role.ToString()
+                }).ToList()
+            }).ToList(),
+            invalidatedConfirmation = wasConfirmed
+        });
+
+        await _db.SaveChangesAsync(ct);
+        return (await MapAsync(userId, match, draw.Id, ct))!;
+    }
+
+    public async Task<DrawDto> UpdateColorsAsync(Guid userId, Guid matchId, Guid drawId, UpdateDrawColorsRequest request, CancellationToken ct = default)
+    {
+        var (match, draw) = await LoadForAdminAsync(userId, matchId, drawId, ct);
+        if (match.Status is MatchStatus.Completed or MatchStatus.Cancelled)
+            throw new DomainException("Partida encerrada ou cancelada: as cores dos times não podem ser alteradas.");
+        if (draw.Status == TeamDrawStatus.Superseded)
+            throw new DomainException("Este sorteio foi substituído por outro.");
+        if (request?.Teams is null || request.Teams.Count == 0)
+            throw new DomainException("Informe ao menos uma cor de time para atualizar.");
+
+        var orderedTeams = draw.Teams.OrderBy(t => t.SortOrder).ToList();
+        var pending = new Dictionary<Guid, string?>();
+        foreach (var assignment in request.Teams)
+        {
+            MatchTeam? target = null;
+            if (assignment.TeamId is { } teamId && teamId != Guid.Empty)
+                target = orderedTeams.FirstOrDefault(t => t.Id == teamId);
+            else if (!string.IsNullOrWhiteSpace(assignment.TeamName))
+                target = orderedTeams.FirstOrDefault(t => string.Equals(t.Name, assignment.TeamName.Trim(), StringComparison.OrdinalIgnoreCase));
+            else if (assignment.SortOrder is { } sortOrder)
+                target = orderedTeams.FirstOrDefault(t => t.SortOrder == sortOrder);
+            if (target is null)
+                throw new DomainException("Time não pertence a este sorteio.");
+            if (pending.ContainsKey(target.Id))
+                throw new DomainException("Time repetido na atualização de cores.");
+            pending[target.Id] = NormalizeOptionalColor(assignment.Color);
+        }
+
+        var resultingColors = orderedTeams.ToDictionary(
+            t => t.Id,
+            t => pending.TryGetValue(t.Id, out var assigned)
+                ? ThreeColorDraw.ColorOf(new MatchTeam { Name = t.Name, Color = assigned })
+                : ThreeColorDraw.ColorOf(t));
+        if (resultingColors.Values.Where(c => c is not null).GroupBy(c => c!, StringComparer.Ordinal).Any(g => g.Count() > 1))
+            throw new DomainException("Não repita a mesma cor em times do sorteio.");
+
+        foreach (var (teamId, color) in pending)
+            orderedTeams.First(t => t.Id == teamId).Color = color;
+
+        match.UpdatedAt = DateTimeOffset.UtcNow;
+        match.Version++;
+        Audit(match, userId, "draw.colors", draw.Id, new
+        {
+            colors = orderedTeams.Select(t => new { teamId = t.Id, color = t.Color }).ToList()
+        });
+        await _db.SaveChangesAsync(ct);
+        return (await MapAsync(userId, match, draw.Id, ct))!;
+    }
+
+    public async Task<TeamColorsDto> GetTeamColorsAsync(Guid userId, Guid groupId, CancellationToken ct = default)
+    {
+        await AccessHelper.RequireMemberAsync(_db, userId, groupId, ct);
+        var group = await _db.FootballGroups.AsNoTracking().FirstOrDefaultAsync(g => g.Id == groupId, ct)
+            ?? throw new DomainException("Grupo não encontrado.");
+        var settings = GroupSettings.Parse(group.SettingsJson);
+        return new TeamColorsDto(ThreeColorDraw.AvailableColors, settings.GetActiveTeamColors());
+    }
+
+    public async Task<TeamColorsDto> UpdateTeamColorsAsync(Guid userId, Guid groupId, UpdateTeamColorsRequest request, CancellationToken ct = default)
+    {
+        await AccessHelper.RequireMemberAsync(_db, userId, groupId, ct, adminOnly: true);
+        ThreeColorDraw.ValidateActiveColors(request?.ActiveColors);
+        var activeColors = request!.ActiveColors!.ToList();
+
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var group = await _db.FootballGroups.AsNoTracking().FirstOrDefaultAsync(g => g.Id == groupId, ct)
+                ?? throw new DomainException("Grupo não encontrado.");
+            var originalJson = group.SettingsJson;
+            var settings = GroupSettings.Parse(originalJson);
+            settings.ActiveTeamColors = activeColors;
+            var updatedJson = settings.ToJson();
+
+            var affected = await _db.FootballGroups
+                .Where(g => g.Id == groupId && g.SettingsJson == originalJson)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(g => g.SettingsJson, updatedJson), ct);
+            if (affected != 1)
+            {
+                await tx.RollbackAsync(ct);
+                continue;
+            }
+
+            _db.AuditEntries.Add(new AuditEntry
+            {
+                Id = Guid.NewGuid(),
+                GroupId = groupId,
+                ActorUserId = userId,
+                Action = "group.team_colors",
+                EntityType = nameof(FootballGroup),
+                EntityId = groupId,
+                PayloadJson = JsonSerializer.Serialize(new { activeColors = settings.ActiveTeamColors })
+            });
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return new TeamColorsDto(ThreeColorDraw.AvailableColors, settings.GetActiveTeamColors());
+        }
+
+        throw new ConflictException("O grupo foi alterado por outra operação. Tente novamente.", "team_colors_conflict");
+    }
+
+    private static string? NormalizeOptionalColor(string? color)
+    {
+        if (string.IsNullOrWhiteSpace(color)) return null;
+        var trimmed = color.Trim();
+        if (!ThreeColorDraw.AvailableColors.Contains(trimmed))
+            throw new DomainException("Cor inválida. Use uma das cores disponíveis no catálogo.");
+        return trimmed;
+    }
+
+    private sealed record ParsedManualMember(DrawCandidate Candidate, TeamRole Role);
+    private sealed record ParsedManualTeam(string? Color, List<ParsedManualMember> Members);
+
+    private static List<ParsedManualTeam> ValidateManualTeams(
+        IReadOnlyList<ManualDrawTeam>? teams,
+        IReadOnlySet<Guid> confirmedIds,
+        IReadOnlyDictionary<Guid, PlayerProfile> profiles,
+        IReadOnlyDictionary<Guid, string> names,
+        bool validateColors)
+    {
+        if (teams is null || teams.Count != ThreeColorDraw.TeamNames.Count)
+            throw new DomainException("Informe exatamente 3 times.");
+        var usedPlayers = new HashSet<Guid>();
+        var usedColors = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<ParsedManualTeam>();
+        foreach (var team in teams)
+        {
+            if (team?.Members is null)
+                throw new DomainException("Informe os jogadores de cada time.");
+            var color = validateColors ? NormalizeOptionalColor(team.Color) : null;
+            if (color is not null && !usedColors.Add(color))
+                throw new DomainException("Não repita a mesma cor em times do sorteio.");
+            var members = new List<ParsedManualMember>();
+            foreach (var member in team.Members)
+            {
+                if (member is null)
+                    throw new DomainException("Jogador inválido no sorteio manual.");
+                if (!Enum.IsDefined(member.Role))
+                    throw new DomainException("Função inválida no sorteio manual. Use Goalkeeper ou Line.");
+                if (!confirmedIds.Contains(member.PlayerProfileId) || !profiles.TryGetValue(member.PlayerProfileId, out var profile))
+                    throw new DomainException("Jogador não confirmado nesta partida não pode entrar no sorteio manual.");
+                if (!usedPlayers.Add(member.PlayerProfileId))
+                    throw new DomainException("Jogador repetido no sorteio manual.");
+                var displayName = names.GetValueOrDefault(profile.Id, "Jogador");
+                if (member.Role == TeamRole.Goalkeeper && !profile.CanPlayGoalkeeper)
+                    throw new DomainException($"{displayName} não está marcado como apto para o gol.");
+                var candidate = new DrawCandidate(
+                    profile.Id,
+                    displayName,
+                    profile.SkillRating,
+                    profile.CanPlayGoalkeeper,
+                    profile.GoalkeeperRating);
+                members.Add(new ParsedManualMember(candidate, member.Role));
+            }
+            result.Add(new ParsedManualTeam(color, members));
+        }
+        if (usedPlayers.Count != confirmedIds.Count || confirmedIds.Any(id => !usedPlayers.Contains(id)))
+            throw new DomainException("Todos os jogadores confirmados devem ser alocados nos times.");
+        return result;
     }
 
     public async Task<DrawDto> ConfirmDrawAsync(Guid userId, Guid matchId, Guid drawId, CancellationToken ct = default)
@@ -248,11 +609,13 @@ public sealed class DrawService : IDrawService
 
     private async Task<(Match Match, TeamDraw Draw)> LoadForAdminAsync(Guid userId, Guid matchId, Guid drawId, CancellationToken ct)
     {
+        // Carrega a partida (com tracking) antes do sorteio: a versão lida é a mesma do snapshot validado.
+        var match = await _db.Matches.FirstOrDefaultAsync(m => m.Id == matchId, ct)
+            ?? throw new DomainException("Partida não encontrada.");
+        await AccessHelper.RequireAdminForMatchAsync(_db, userId, match, ct);
         var draw = await _db.TeamDraws.Include(d => d.Teams).ThenInclude(t => t.Members)
             .FirstOrDefaultAsync(d => d.Id == drawId && d.MatchId == matchId, ct)
             ?? throw new DomainException("Sorteio não encontrado nesta partida.");
-        var match = await _db.Matches.FirstAsync(m => m.Id == matchId, ct);
-        await AccessHelper.RequireAdminForMatchAsync(_db, userId, match, ct);
         return (match, draw);
     }
 
@@ -306,7 +669,7 @@ public sealed class DrawService : IDrawService
         {
             var entity = entities[i];
             var m = balance.Teams[i];
-            var color = ThreeColorDraw.ColorOf(entity.Name);
+            var color = ThreeColorDraw.ColorOf(entity);
             return new DrawTeamDto(
                 entity.Id, entity.Name, color, entity.SortOrder, m.LineCount,
                 isAdmin ? m.LineSum : null,
