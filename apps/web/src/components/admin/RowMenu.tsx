@@ -15,6 +15,7 @@ type MenuPosition = {
   right: number;
   top?: number;
   bottom?: number;
+  maxHeight: number;
   placement: "below" | "above";
 };
 
@@ -83,19 +84,23 @@ export function RowMenu({ label, children, disabled, closeOnSelect = false }: {
       const spaceAbove = rect.top - 16;
       const fitsBelow = menuHeight + 8 <= spaceBelow;
       const fitsAbove = menuHeight + 4 <= spaceAbove;
-      const aboveTop = rect.top - menuHeight - 4;
-      // Acima só quando não cabe abaixo e há mais espaço acima (ou cabe acima),
-      // sem nunca jogar o menu para fora do topo da viewport.
-      const placeAbove = !fitsBelow && (fitsAbove || (spaceAbove > spaceBelow && aboveTop >= 8));
+      // Acima quando não cabe abaixo e há mais espaço acima (ou cabe acima).
+      // Se não couber inteiro em nenhum lado, escolhe o lado com mais espaço e
+      // limita a altura ao espaço disponível, preservando 8px de margem na borda.
+      const placeAbove = !fitsBelow && (fitsAbove || spaceAbove > spaceBelow);
+      const maxHeight = placeAbove
+        ? Math.max(0, rect.top - 4 - 8)
+        : Math.max(0, window.innerHeight - rect.bottom - 4 - 8);
       setPosition(
         placeAbove
           ? {
               right,
               top: undefined,
               bottom: window.innerHeight - rect.top + 4,
+              maxHeight,
               placement: "above",
             }
-          : { right, top: rect.bottom + 4, bottom: undefined, placement: "below" },
+          : { right, top: rect.bottom + 4, bottom: undefined, maxHeight, placement: "below" },
       );
     };
     update();
@@ -146,9 +151,10 @@ export function RowMenu({ label, children, disabled, closeOnSelect = false }: {
                 top: position?.top,
                 bottom: position?.bottom,
                 right: position?.right ?? 8,
+                maxHeight: position?.maxHeight,
                 visibility: position ? "visible" : "hidden",
               }}
-              className={`fa-menu-in fixed z-50 flex min-w-[14rem] flex-col gap-1 rounded-card border border-line-subtle bg-card p-1 shadow-elevation-3 [&>*]:w-full [&_button]:w-full [&_button]:justify-start ${
+              className={`fa-menu-in fixed z-50 flex min-w-[14rem] flex-col gap-1 overflow-y-auto rounded-card border border-line-subtle bg-card p-1 shadow-elevation-3 [&>*]:w-full [&_button]:w-full [&_button]:justify-start ${
                 position?.placement === "above" ? "origin-bottom-right" : "origin-top-right"
               }`}
             >

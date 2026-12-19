@@ -239,14 +239,16 @@ describe("RowMenu em portal", () => {
       const menu = menuFor(trigger);
       expect(menu.style.top).toBe("84px");
       expect(menu.style.bottom).toBe("");
+      expect(menu.style.maxHeight).toBe("208px");
       expect(menu.className).toContain("origin-top-right");
       expect(menu.className).not.toContain("origin-bottom-right");
+      expect(menu.className).toContain("overflow-y-auto");
     } finally {
       restoreViewport();
     }
   });
 
-  it("nunca posiciona o menu acima do topo da viewport", () => {
+  it("não vaza pelo topo ao abrir acima sem caber inteiro", () => {
     const restoreViewport = setViewport(400, 300);
     try {
       vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
@@ -257,10 +259,36 @@ describe("RowMenu em portal", () => {
       fireEvent.click(trigger);
 
       const menu = menuFor(trigger);
-      // Acima do botão o topo ficaria em -4px; permanece abaixo, dentro da viewport pelo topo.
-      expect(menu.style.top).toBe("244px");
-      expect(menu.style.bottom).toBe("");
-      expect(menu.className).toContain("origin-top-right");
+      // Não cabe inteiro em nenhum lado e há mais espaço acima: abre acima,
+      // limitado ao topo da viewport (rect.top - 4 - 8 = 188px), sem vazar.
+      expect(menu.style.top).toBe("");
+      expect(menu.style.bottom).toBe("104px");
+      expect(menu.style.maxHeight).toBe("188px");
+      expect(menu.className).toContain("origin-bottom-right");
+      expect(menu.className).not.toContain("origin-top-right");
+    } finally {
+      restoreViewport();
+    }
+  });
+
+  it("abre acima com altura limitada e rolagem interna em viewport muito baixa", () => {
+    const restoreViewport = setViewport(400, 260);
+    try {
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(220);
+      renderMenu();
+      const trigger = screen.getByRole("button", { name: "Mais ações" });
+      mockRect(trigger, { x: 300, y: 150, left: 300, right: 340, top: 150, bottom: 190, width: 40, height: 40 });
+
+      fireEvent.click(trigger);
+
+      const menu = menuFor(trigger);
+      // Não cabe abaixo (54px livres) nem acima (134px), mas há mais espaço acima.
+      expect(menu.style.top).toBe("");
+      expect(menu.style.bottom).toBe("114px");
+      expect(menu.style.maxHeight).toBe("138px");
+      expect(menu.className).toContain("origin-bottom-right");
+      expect(menu.className).not.toContain("origin-top-right");
+      expect(menu.className).toContain("overflow-y-auto");
     } finally {
       restoreViewport();
     }
