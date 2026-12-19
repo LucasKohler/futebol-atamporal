@@ -144,7 +144,7 @@ public sealed class DrawService : IDrawService
         if (_notifications is not null)
         {
             var assignments = draw.Teams
-                .SelectMany(t => t.Members.Select(m => (m.PlayerProfileId, ThreeColorDraw.ColorOf(t.Name) ?? t.Name)))
+                .SelectMany(t => t.Members.Select(m => (m.PlayerProfileId, t.Name)))
                 .ToList();
             await _notifications.EnqueueDrawPublishedAsync(match.GroupId, match.Id, draw.Id, draw.ConfirmedAt!.Value, assignments, ct);
         }
@@ -287,7 +287,7 @@ public sealed class DrawService : IDrawService
 
         var legacy = draw.AlgorithmVersion is null;
         var colorTeams = draw.Teams.OrderBy(t => t.SortOrder).Select(t => new ColorTeam(
-            ThreeColorDraw.ColorOf(t.Name) ?? t.Name, t.SortOrder,
+            t.Name, t.SortOrder,
             t.Members
                 .OrderByDescending(m => m.Role).ThenByDescending(m => m.SkillRatingSnapshot).ThenBy(m => Name(m.PlayerProfileId), StringComparer.OrdinalIgnoreCase)
                 .Select(m => new ColorTeamMember(m.PlayerProfileId, Name(m.PlayerProfileId), m.Role, m.SkillRatingSnapshot,

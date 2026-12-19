@@ -56,8 +56,8 @@ function teams() {
     },
     {
       id: "t2",
-      name: "Vermelho",
-      color: "Vermelho",
+      name: "Preto",
+      color: "Preto",
       sortOrder: 2,
       lineCount: 3,
       lineSum: 18.3,
@@ -173,7 +173,7 @@ describe("Sorteio 3 cores", () => {
     expect(balance).not.toBeNull();
     expect(within(balance as HTMLElement).getByText("Dif. médias: 0,20")).toBeTruthy();
     expect(within(balance as HTMLElement).getByText("6,00").className).toContain("font-display");
-    expect(within(balance as HTMLElement).getByText("Vermelho")).toBeTruthy();
+    expect(within(balance as HTMLElement).getByText("Preto")).toBeTruthy();
   });
 
   it("mostra a etapa 2 da rodada com o selo Confirmado quando o sorteio está confirmado", async () => {
@@ -187,14 +187,18 @@ describe("Sorteio 3 cores", () => {
     expect(within(trail).getByRole("link", { name: "Admin" }).getAttribute("href")).toBe("/admin");
   });
 
-  it("pinta a barra do equilíbrio na cor de cada time", async () => {
+  it("pinta a barra do equilíbrio por time: Preto em prata e os demais na cor do time", async () => {
     render(<SorteioPage />);
 
-    const expected = { Laranja: "bg-team-orange", Vermelho: "bg-team-red", Verde: "bg-team-green" } as const;
+    const expected = { Laranja: "bg-team-orange", Preto: "bg-podium-silver", Verde: "bg-team-green" } as const;
     for (const [label, className] of Object.entries(expected)) {
       const meter = await screen.findByRole("meter", { name: `Média de linha do ${label}` });
       expect(meter.firstElementChild?.className).toContain(className);
     }
+    // O ponto do time continua preto (a barra é que vira prata).
+    const preto = screen.getByRole("meter", { name: "Média de linha do Preto" });
+    expect(preto.firstElementChild?.className).not.toContain("bg-team-black");
+    expect(screen.getAllByText("Preto").some((el) => el.className.includes("text-fg"))).toBe(true);
   });
 
   it("mantém Copiar lista e Refazer no mesmo par de botões em uma linha", async () => {
@@ -209,13 +213,13 @@ describe("Sorteio 3 cores", () => {
     expect(copy.className).toContain("border-line-control");
   });
 
-  it("revela Laranja, Vermelho e Verde em cascata com 0, 40 e 80 ms", async () => {
+  it("revela Laranja, Preto e Verde em cascata com 0, 40 e 80 ms", async () => {
     render(<SorteioPage />);
     await screen.findByRole("heading", { name: "Equilíbrio da linha" });
 
     for (const [label, delay] of [
       ["Laranja", "0ms"],
-      ["Vermelho", "40ms"],
+      ["Preto", "40ms"],
       ["Verde", "80ms"],
     ] as const) {
       const card = screen.getByRole("article", { name: `Time ${label}` });

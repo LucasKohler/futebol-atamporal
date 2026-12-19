@@ -3,7 +3,7 @@ import type { DrawTeam } from "./api";
 import { addQuickGoal, clampScore, emptySheet, goalProgress, markAllPresent, pruneAwards, type GameForm, type RosterPlayer } from "./round";
 import { lineRange, ratingBarPercent } from "./teams";
 
-// Dados fictícios: R = Laranja, B = Vermelho.
+// Dados fictícios: R = Vermelho, B = Preto.
 const roster: RosterPlayer[] = [
   { playerProfileId: "r1", displayName: "Ana", teamId: "R", isGoalkeeper: true },
   { playerProfileId: "r2", displayName: "Beto", teamId: "R", isGoalkeeper: false },

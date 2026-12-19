@@ -46,7 +46,7 @@ describe("sombras (revisão 27/11)", () => {
 
 describe("Súmula: cor do time em cada botão", () => {
   it("cores vêm dos tokens team-*", () => {
-    expect(teamStyle({ color: "Vermelho", name: "Vermelho" })).toMatchObject({ swatch: "bg-team-red", cssColor: "var(--team-red)" });
+    expect(teamStyle({ color: "Preto", name: "Preto" })).toMatchObject({ swatch: "bg-team-black ring-1 ring-fg-secondary", cssColor: "var(--team-black)" });
     expect(teamStyle({ color: "Verde", name: "Verde" })).toMatchObject({ swatch: "bg-team-green", border: "border-team-green" });
   });
 
