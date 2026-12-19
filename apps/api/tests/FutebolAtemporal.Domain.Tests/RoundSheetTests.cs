@@ -1,4 +1,6 @@
-﻿using FutebolAtemporal.Domain.Exceptions;
+﻿using System.Text.Json;
+using System.Text.Json.Serialization;
+using FutebolAtemporal.Domain.Exceptions;
 using FutebolAtemporal.Domain.Services;
 
 namespace FutebolAtemporal.Domain.Tests;
@@ -178,6 +180,115 @@ public class RoundSheetTests
         IReadOnlyList<RoundGoal> goals = kind == "win-with-penalty-winner" ? [new(1, P(2), false)] : [];
         var sheet = new RoundSheet(Lineup(), [game], goals, null, null, null, RulesVersion: 2);
         Assert.Throws<DomainException>(() => RoundRules.Validate(sheet, Teams));
+    }
+
+    [Fact]
+    public void Round_accepts_multiple_award_winners_and_zero_winners()
+    {
+        var sheet = new RoundSheet(
+            Lineup(),
+            [new(1, Red, Black, 1, 0), new(2, Black, Green, 1, 0)],
+            [new(1, P(2), false), new(2, P(5), false)],
+            null, null, null, RulesVersion: 2,
+            BestPlayerIds: [P(3), P(5)],
+            BestGoalkeeperIds: [P(1), P(4)]);
+
+        RoundRules.Validate(sheet, Teams);
+        Assert.Equal([P(3), P(5)], sheet.BestPlayerIds);
+        Assert.Equal([P(1), P(4)], sheet.BestGoalkeeperIds);
+        Assert.Equal(P(3), sheet.BestPlayerId);
+        Assert.Equal(P(1), sheet.BestGoalkeeperId);
+
+        var lines = RoundRules.PlayerLines(sheet, Teams).ToDictionary(l => l.PlayerProfileId);
+        Assert.True(lines[P(3)].BestPlayer);
+        Assert.True(lines[P(5)].BestPlayer);
+        Assert.False(lines[P(2)].BestPlayer);
+        Assert.True(lines[P(1)].BestGoalkeeper);
+        Assert.True(lines[P(4)].BestGoalkeeper);
+        Assert.False(lines[P(5)].BestGoalkeeper);
+
+        var zero = new RoundSheet(
+            Lineup(), [new(1, Red, Black, 0, 0)], [], null, null, null,
+            BestPlayerIds: [], BestGoalkeeperIds: []);
+        RoundRules.Validate(zero, Teams);
+        Assert.Empty(zero.BestPlayerIds);
+        Assert.Empty(zero.BestGoalkeeperIds);
+        Assert.Null(zero.BestPlayerId);
+        Assert.Null(zero.BestGoalkeeperId);
+        Assert.All(RoundRules.PlayerLines(zero, Teams), l => Assert.False(l.BestPlayer || l.BestGoalkeeper));
+    }
+
+    [Fact]
+    public void Awards_validation_checks_every_winner_in_lists()
+    {
+        var absentBestPlayer = new RoundSheet(
+            Lineup(), [new(1, Red, Black, 0, 0)], [], null, null, null,
+            BestPlayerIds: [P(3), P(9)]);
+        Assert.Throws<DomainException>(() => RoundRules.Validate(absentBestPlayer, Teams));
+
+        var linePlayerAsKeeper = new RoundSheet(
+            Lineup(), [new(1, Red, Black, 0, 0)], [], null, null, null,
+            BestGoalkeeperIds: [P(1), P(2)]);
+        Assert.Throws<DomainException>(() => RoundRules.Validate(linePlayerAsKeeper, Teams));
+    }
+
+    [Fact]
+    public void Old_sheet_json_scalar_awards_are_normalized_to_lists_and_new_json_keeps_legacy_scalars()
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        options.Converters.Add(new JsonStringEnumConverter());
+        var participants = Lineup().Select(p => new
+        {
+            playerProfileId = p.PlayerProfileId,
+            teamId = p.TeamId,
+            present = p.Present,
+            playedGoalkeeper = p.PlayedGoalkeeper
+        }).ToList();
+        var oldJson = JsonSerializer.Serialize(new
+        {
+            participants,
+            games = new[] { new { order = 1, homeTeamId = Red, awayTeamId = Black, homeScore = 0, awayScore = 0 } },
+            goals = Array.Empty<object>(),
+            bestPlayerId = P(3),
+            bestGoalkeeperId = P(4),
+            notes = "antiga"
+        });
+        var old = JsonSerializer.Deserialize<RoundSheet>(oldJson, options)!;
+        Assert.Equal([P(3)], old.BestPlayerIds);
+        Assert.Equal([P(4)], old.BestGoalkeeperIds);
+        Assert.Equal(P(3), old.BestPlayerId);
+        Assert.Equal(P(4), old.BestGoalkeeperId);
+
+        // Lista vazia lida de JSON antigo/inconsistente com escalar preenchido também normaliza para [escalar].
+        var oldWithEmptyList = JsonSerializer.Serialize(new
+        {
+            participants,
+            games = new[] { new { order = 1, homeTeamId = Red, awayTeamId = Black, homeScore = 0, awayScore = 0 } },
+            goals = Array.Empty<object>(),
+            bestPlayerId = P(3),
+            bestGoalkeeperId = P(4),
+            bestPlayerIds = Array.Empty<Guid>(),
+            bestGoalkeeperIds = Array.Empty<Guid>()
+        });
+        var normalized = JsonSerializer.Deserialize<RoundSheet>(oldWithEmptyList, options)!;
+        Assert.Equal([P(3)], normalized.BestPlayerIds);
+        Assert.Equal([P(4)], normalized.BestGoalkeeperIds);
+
+        var fresh = new RoundSheet(
+            Lineup(), [new(1, Red, Black, 0, 0)], [], null, null, null,
+            BestPlayerIds: [P(3), P(5)], BestGoalkeeperIds: [P(1), P(4)]);
+        var json = JsonSerializer.Serialize(fresh, options);
+        using var doc = JsonDocument.Parse(json);
+        Assert.Equal(P(3).ToString(), doc.RootElement.GetProperty("bestPlayerId").GetString());
+        Assert.Equal(2, doc.RootElement.GetProperty("bestPlayerIds").GetArrayLength());
+        Assert.Equal(P(1).ToString(), doc.RootElement.GetProperty("bestGoalkeeperId").GetString());
+        Assert.Equal(2, doc.RootElement.GetProperty("bestGoalkeeperIds").GetArrayLength());
+
+        var roundtrip = JsonSerializer.Deserialize<RoundSheet>(json, options)!;
+        Assert.Equal([P(3), P(5)], roundtrip.BestPlayerIds);
+        Assert.Equal([P(1), P(4)], roundtrip.BestGoalkeeperIds);
+        Assert.Equal(P(3), roundtrip.BestPlayerId);
+        Assert.Equal(P(1), roundtrip.BestGoalkeeperId);
     }
 
     [Fact]

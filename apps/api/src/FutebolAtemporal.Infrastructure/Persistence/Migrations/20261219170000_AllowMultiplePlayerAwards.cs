@@ -1,0 +1,41 @@
+using Microsoft.EntityFrameworkCore.Migrations;
+
+#nullable disable
+
+namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
+{
+    /// <summary>
+    /// awards: permite mais de um vencedor por tipo de prêmio na mesma partida, trocando o índice
+    /// único (MatchId, Type) por (MatchId, Type, PlayerProfileId). Nenhum dado existente é alterado.
+    /// </summary>
+    public partial class AllowMultiplePlayerAwards : Migration
+    {
+        /// <inheritdoc />
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.DropIndex(
+                name: "IX_PlayerAwards_MatchId_Type",
+                table: "PlayerAwards");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_PlayerAwards_MatchId_Type_PlayerProfileId",
+                table: "PlayerAwards",
+                columns: new[] { "MatchId", "Type", "PlayerProfileId" },
+                unique: true);
+        }
+
+        /// <inheritdoc />
+        protected override void Down(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.DropIndex(
+                name: "IX_PlayerAwards_MatchId_Type_PlayerProfileId",
+                table: "PlayerAwards");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_PlayerAwards_MatchId_Type",
+                table: "PlayerAwards",
+                columns: new[] { "MatchId", "Type" },
+                unique: true);
+        }
+    }
+}

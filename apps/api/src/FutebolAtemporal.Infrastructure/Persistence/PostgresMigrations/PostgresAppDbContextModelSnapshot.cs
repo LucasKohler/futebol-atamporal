@@ -915,7 +915,7 @@ namespace FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations
 
                     b.HasIndex("PlayerProfileId");
 
-                    b.HasIndex("MatchId", "Type")
+                    b.HasIndex("MatchId", "Type", "PlayerProfileId")
                         .IsUnique();
 
                     b.ToTable("PlayerAwards");

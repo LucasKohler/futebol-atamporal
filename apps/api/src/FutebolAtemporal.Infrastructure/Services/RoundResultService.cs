@@ -448,14 +448,16 @@ public sealed class RoundResultService : IRoundResultService
                 ? MergePresence(liveSheet.Participants, request.Presence, draw)
                 : liveSheet.Participants;
 
-            sheet = liveSheet with
-            {
-                Participants = mergedParticipants,
-                BestPlayerId = request.BestPlayerProfileId,
-                BestGoalkeeperId = request.BestGoalkeeperProfileId,
-                Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
-                RulesVersion = RoundRules.CurrentRulesVersion
-            };
+            sheet = new RoundSheet(
+                mergedParticipants,
+                liveSheet.Games,
+                liveSheet.Goals,
+                null,
+                null,
+                string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
+                RoundRules.CurrentRulesVersion,
+                ResolveAwardIds(request.BestPlayerProfileIds, request.BestPlayerProfileId),
+                ResolveAwardIds(request.BestGoalkeeperProfileIds, request.BestGoalkeeperProfileId));
         }
         else
         {
@@ -575,9 +577,14 @@ public sealed class RoundResultService : IRoundResultService
                 .FirstOrDefaultAsync(a => a.MatchId == matchId && a.Type == AwardType.ManOfTheMatch, ct);
             var legacyNames = award is null ? new Dictionary<Guid, string>()
                 : await AccessHelper.DisplayNamesForProfilesAsync(_db, [award.PlayerProfileId], ct);
+            var legacyBestName = award is null ? null : legacyNames.GetValueOrDefault(award.PlayerProfileId, "Jogador");
+            IReadOnlyList<Guid> legacyBestPlayerIds = award is null ? [] : [award.PlayerProfileId];
+            IReadOnlyList<string> legacyBestPlayerNames = legacyBestName is null ? [] : [legacyBestName];
             return new RoundResultDto(matchId, true, null, true, result.ClosedAt, localDate, [], [], [],
-                award?.PlayerProfileId, award is null ? null : legacyNames.GetValueOrDefault(award.PlayerProfileId, "Jogador"),
-                null, null, result.Notes, result.HomeScore, result.AwayScore, result.WinnerTeamId, [], RulesVersion: 1);
+                award?.PlayerProfileId, legacyBestName,
+                null, null, result.Notes, result.HomeScore, result.AwayScore, result.WinnerTeamId, [], RulesVersion: 1,
+                BestPlayerProfileIds: legacyBestPlayerIds, BestPlayerNames: legacyBestPlayerNames,
+                BestGoalkeeperProfileIds: [], BestGoalkeeperNames: []);
         }
 
         var chosen = revision is { } n
@@ -657,12 +664,20 @@ public sealed class RoundResultService : IRoundResultService
             ? revisions.OrderBy(r => r.Revision).Select(r => new RoundRevisionInfoDto(r.Revision, r.IsCurrent, r.CreatedAt, r.Reason)).ToList()
             : [];
 
+        var bestPlayerIds = sheet.BestPlayerIds.ToList();
+        var bestGoalkeeperIds = sheet.BestGoalkeeperIds.ToList();
+        var bestPlayerNames = bestPlayerIds.Select(Name).ToList();
+        var bestGoalkeeperNames = bestGoalkeeperIds.Select(Name).ToList();
         return new RoundResultDto(
             matchId, false, chosen.Revision, chosen.IsCurrent, chosen.CreatedAt, localDate,
             teams, games, participants,
-            sheet.BestPlayerId, sheet.BestPlayerId is { } bp ? Name(bp) : null,
-            sheet.BestGoalkeeperId, sheet.BestGoalkeeperId is { } bg ? Name(bg) : null,
-            sheet.Notes, null, null, null, history, RulesVersion: sheet.RulesVersion);
+            bestPlayerIds.Count > 0 ? bestPlayerIds[0] : null, bestPlayerNames.FirstOrDefault(),
+            bestGoalkeeperIds.Count > 0 ? bestGoalkeeperIds[0] : null, bestGoalkeeperNames.FirstOrDefault(),
+            sheet.Notes, null, null, null, history, RulesVersion: sheet.RulesVersion,
+            BestPlayerProfileIds: bestPlayerIds,
+            BestPlayerNames: bestPlayerNames,
+            BestGoalkeeperProfileIds: bestGoalkeeperIds,
+            BestGoalkeeperNames: bestGoalkeeperNames);
     }
 
     public async Task<SeasonStatsDto> GetSeasonAsync(Guid userId, Guid groupId, int? year, int? month, CancellationToken ct = default, bool allTime = false)
@@ -715,7 +730,7 @@ public sealed class RoundResultService : IRoundResultService
         var yearScorers = ScorerTable.Rank(GoalsOf(rounds));
         var monthScorers = scorerMonth is null ? [] : ScorerTable.Rank(GoalsOf(rounds.Where(r => r.Local.Month == scorerMonth)));
 
-        var colors = ThreeColorDraw.Colors.ToDictionary(c => c, _ => new int[8]);
+        var colors = ThreeColorDraw.AvailableColors.ToDictionary(c => c, _ => new int[8]);
         var players = new Dictionary<Guid, int[]>();
         int[] Row(Guid id) => players.TryGetValue(id, out var r) ? r : players[id] = new int[9];
 
@@ -888,7 +903,11 @@ public sealed class RoundResultService : IRoundResultService
         var teamById = orderedTeams.ToDictionary(t => t.Id);
         var byPlayer = sheet.Participants.ToDictionary(p => p.PlayerProfileId);
 
-        var names = await AccessHelper.DisplayNamesForProfilesAsync(_db, sheet.Participants.Select(p => p.PlayerProfileId), ct);
+        var participantIds = sheet.Participants.Select(p => p.PlayerProfileId).Distinct().ToList();
+        var names = await AccessHelper.DisplayNamesForProfilesAsync(_db, participantIds, ct);
+        var photos = await _db.PlayerProfiles.AsNoTracking()
+            .Where(p => participantIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => p.PhotoUrl, ct);
         string Name(Guid id) => names.GetValueOrDefault(id, "Jogador");
 
         var standings = RoundRules.Standings(sheet, teamIds);
@@ -956,7 +975,8 @@ public sealed class RoundResultService : IRoundResultService
                     line.GamesWonOnPenalties,
                     line.PenaltySaves,
                     teamStanding.Played > 0 ? teamStanding.GoalsAgainst : null,
-                    soleKeeper);
+                    soleKeeper,
+                    photos.GetValueOrDefault(p.PlayerProfileId));
             }).ToList();
 
         SuggestedNextGameDto? suggestedNext = null;
@@ -1006,7 +1026,7 @@ public sealed class RoundResultService : IRoundResultService
 
     private static IReadOnlyCollection<Guid> TeamIds(TeamDraw draw) => draw.Teams.Select(t => t.Id).ToList();
 
-    private static string? ColorOf(MatchTeam team) => ThreeColorDraw.ColorOf(team.Name);
+    private static string? ColorOf(MatchTeam team) => ThreeColorDraw.ColorOf(team);
 
     private static List<RoundGoal> NormalizeLiveGoals(int gameOrder, IReadOnlyList<LiveGoalInput>? inputs, List<RoundParticipant> participants)
     {
@@ -1111,8 +1131,14 @@ public sealed class RoundResultService : IRoundResultService
             g.Id is { } goalId && goalId != Guid.Empty ? goalId : Guid.NewGuid())).ToList();
 
         var notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
-        return new RoundSheet(participants, games, goals, request.BestPlayerProfileId, request.BestGoalkeeperProfileId, notes, RoundRules.CurrentRulesVersion);
+        return new RoundSheet(
+            participants, games, goals, null, null, notes, RoundRules.CurrentRulesVersion,
+            ResolveAwardIds(request.BestPlayerProfileIds, request.BestPlayerProfileId),
+            ResolveAwardIds(request.BestGoalkeeperProfileIds, request.BestGoalkeeperProfileId));
     }
+
+    private static IReadOnlyList<Guid> ResolveAwardIds(IReadOnlyList<Guid>? ids, Guid? legacyId)
+        => ids is not null ? ids.Distinct().ToList() : legacyId is { } id ? [id] : [];
 
     private async Task ApplyDerivedAsync(Match match, TeamDraw draw, RoundSheet sheet, Guid userId, CancellationToken ct)
     {
@@ -1125,9 +1151,11 @@ public sealed class RoundResultService : IRoundResultService
             reg.UpdatedAt = DateTimeOffset.UtcNow;
         }
 
+        var bestPlayerIds = sheet.BestPlayerIds;
+        var bestGoalkeeperIds = sheet.BestGoalkeeperIds;
         var awards = await _db.PlayerAwards.Where(a => a.MatchId == match.Id).ToListAsync(ct);
-        UpsertAward(awards, match.Id, AwardType.ManOfTheMatch, sheet.BestPlayerId, userId);
-        UpsertAward(awards, match.Id, AwardType.BestGoalkeeper, sheet.BestGoalkeeperId, userId);
+        SyncAwards(awards, match.Id, AwardType.ManOfTheMatch, bestPlayerIds, userId);
+        SyncAwards(awards, match.Id, AwardType.BestGoalkeeper, bestGoalkeeperIds, userId);
 
         var winners = RoundRules.Standings(sheet, TeamIds(draw)).Where(s => s.IsRoundWinner).Select(s => s.TeamId).ToList();
         var result = await _db.MatchResults.FirstOrDefaultAsync(r => r.MatchId == match.Id, ct);
@@ -1142,21 +1170,57 @@ public sealed class RoundResultService : IRoundResultService
         result.Notes = sheet.Notes;
     }
 
-    private void UpsertAward(List<PlayerAward> existing, Guid matchId, AwardType type, Guid? playerId, Guid userId)
+    private void SyncAwards(List<PlayerAward> existing, Guid matchId, AwardType type, IReadOnlyList<Guid> playerIds, Guid userId)
     {
-        var current = existing.FirstOrDefault(a => a.Type == type);
-        if (playerId is null)
+        var selected = playerIds.Distinct().ToList();
+        var current = existing.Where(a => a.Type == type).ToList();
+        if (selected.Count == 0)
         {
-            if (current is not null) _db.PlayerAwards.Remove(current);
+            foreach (var award in current)
+                _db.PlayerAwards.Remove(award);
             return;
         }
-        if (current is null)
-            _db.PlayerAwards.Add(new PlayerAward { Id = Guid.NewGuid(), MatchId = matchId, Type = type, PlayerProfileId = playerId.Value, AwardedByUserId = userId });
-        else
+
+        // Com um só vencedor reaproveita a linha existente, evitando remover e recriar sem necessidade.
+        if (selected.Count == 1)
         {
-            current.PlayerProfileId = playerId.Value;
-            current.AwardedByUserId = userId;
+            var keep = current.FirstOrDefault();
+            foreach (var extra in current.Skip(1))
+                _db.PlayerAwards.Remove(extra);
+            if (keep is null)
+                _db.PlayerAwards.Add(new PlayerAward
+                {
+                    Id = Guid.NewGuid(), MatchId = matchId, Type = type,
+                    PlayerProfileId = selected[0], AwardedByUserId = userId
+                });
+            else
+            {
+                keep.PlayerProfileId = selected[0];
+                keep.AwardedByUserId = userId;
+            }
+            return;
         }
+
+        var remaining = current.ToList();
+        foreach (var playerId in selected)
+        {
+            var matchRow = remaining.FirstOrDefault(a => a.PlayerProfileId == playerId);
+            if (matchRow is not null)
+            {
+                matchRow.AwardedByUserId = userId;
+                remaining.Remove(matchRow);
+            }
+            else
+            {
+                _db.PlayerAwards.Add(new PlayerAward
+                {
+                    Id = Guid.NewGuid(), MatchId = matchId, Type = type,
+                    PlayerProfileId = playerId, AwardedByUserId = userId
+                });
+            }
+        }
+        foreach (var extra in remaining)
+            _db.PlayerAwards.Remove(extra);
     }
 
     private void Audit(Match match, Guid userId, string action, object payload)
