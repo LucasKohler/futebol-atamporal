@@ -51,7 +51,7 @@
 
 ## 4. Contrato HTTP da Web
 
-- [ ] 4.1 [worker] Atualizar `api.ts` e `live.ts` com os novos tipos e chamadas HTTP: montagem manual (`createManualDraw`), edição de elenco (`updateDrawRoster`), atribuição de cores (`updateDrawColors`), configuração de cores do grupo (`getTeamColors`/`updateTeamColors`), `photoUrl` em `LivePlayer` e `bestPlayerProfileIds`/`bestGoalkeeperProfileIds` em fechamento e resultado da rodada. Atualizar `live.test.ts`.
+- [x] 4.1 [worker] Atualizar `api.ts` e `live.ts` com os novos tipos e chamadas HTTP: montagem manual (`createManualDraw`), edição de elenco (`updateDrawRoster`), atribuição de cores (`updateDrawColors`), configuração de cores do grupo (`getTeamColors`/`updateTeamColors`), `photoUrl` em `LivePlayer` e `bestPlayerProfileIds`/`bestGoalkeeperProfileIds` em fechamento e resultado da rodada. Atualizar `live.test.ts`.
   - DEPENDE DE: 2.3, 3.1, 3.2
   - ALVOS: `apps/web/src/lib/api.ts`, `apps/web/src/lib/live.ts`, `apps/web/src/lib/live.test.ts`
   - REF: `openspec/changes/cores-times-revisao-ux-admin/design.md`

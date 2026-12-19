@@ -274,3 +274,9 @@
 2026-12-19 | 3.2 | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 3 | codex ctx_81530aa845f9 | agy
 2026-12-19 | 3.2 | assumida | ok (dotnet test apps/api/FutebolAtemporal.slnx) | correção pequena | 1 | - | agy
 2026-12-19 | 3.2 | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 4 | codex ctx_416d5b7c9bfe | agy
+2026-12-19 | 4.1 | aceita | ok (lint, typecheck, 932 Vitest) | - | 1 | pi ctx_d9b7665942d6 | agy
+2026-12-19 | 4.1 | revisão | ok (lint, typecheck, 932 Vitest) | - | 1 | codex ctx_76fecf174d6b | agy
+2026-12-19 | 4.1 Correção R1 PR #45 | aceita | ok (lint, typecheck, 933 Vitest) | - | 1 | pi ctx_1ce35358a861 | agy
+2026-12-19 | 4.1 | revisão | ok (lint, typecheck, 933 Vitest) | - | 2 | codex ctx_bb18b9d5e6a5 | agy
+2026-12-19 | 4.1 Correção R2 PR #45 | aceita | ok (lint, typecheck, 935 Vitest) | - | 1 | pi ctx_a473d531fcdd | agy
+2026-12-19 | 4.1 | revisão | ok (lint, typecheck, 935 Vitest) | - | 3 | codex ctx_dba20b72b548 | agy
