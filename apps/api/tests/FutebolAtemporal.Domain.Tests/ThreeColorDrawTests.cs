@@ -21,7 +21,7 @@ public class ThreeColorDrawTests
         var roster = Roster(15, keepers: 3);
         var r = ThreeColorDraw.Draw(roster, "abc");
 
-        Assert.Equal(["Laranja", "Preto", "Verde"], r.Teams.Select(t => t.Color));
+        Assert.Equal(["Laranja", "Vermelho", "Verde"], r.Teams.Select(t => t.Color));
         Assert.Equal([0, 1, 2], r.Teams.Select(t => t.SortOrder));
         var ids = r.Teams.SelectMany(t => t.Members).Select(m => m.PlayerProfileId).ToList();
         Assert.Equal(15, ids.Count);
@@ -163,7 +163,7 @@ public class ThreeColorDrawTests
         var l2 = new ColorTeamMember(Id(4), "L2", TeamRole.Line, 5m, false, null);
         var balance = ThreeColorDraw.Evaluate([
             new ColorTeam("Laranja", 0, [gk1, gk2, l1]),
-            new ColorTeam("Preto", 1, [l2]),
+            new ColorTeam("Vermelho", 1, [l2]),
             new ColorTeam("Verde", 2, [])
         ]);
         Assert.Contains(balance.Blockers, b => b.Contains("Verde está sem jogador de linha"));
@@ -171,11 +171,11 @@ public class ThreeColorDrawTests
     }
 
     [Theory]
-    [InlineData("Vermelho", "Laranja")]
+    [InlineData("Vermelho", "Vermelho")]
     [InlineData("Laranja", "Laranja")]
-    [InlineData("Preto", "Preto")]
+    [InlineData("Preto", "Vermelho")]
     [InlineData("Verde", "Verde")]
-    public void Legacy_red_reads_as_orange(string stored, string expected)
+    public void Legacy_black_reads_as_red(string stored, string expected)
         => Assert.Equal(expected, ThreeColorDraw.ColorOf(stored));
 
     [Theory]

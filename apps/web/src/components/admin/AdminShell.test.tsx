@@ -85,7 +85,7 @@ describe("AdminShell (app-navigation)", () => {
     expect(comesBefore(trail, screen.getByRole("heading", { name: "SORTEIO 3 CORES" }))).toBe(true);
     expect(screen.queryByRole("navigation", { name: "Módulos do admin" })).toBeNull();
     // Sem descrição própria, a etapa não herda a do catálogo.
-    expect(screen.queryByText("Laranja, Preto e Verde equilibrados, trocas e escalação para o WhatsApp.")).toBeNull();
+    expect(screen.queryByText("Laranja, Vermelho e Verde equilibrados, trocas e escalação para o WhatsApp.")).toBeNull();
   });
 
   it("Voltar à Central pela trilha", () => {

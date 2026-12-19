@@ -23,7 +23,7 @@ import {
   waitingTeamId,
 } from "./live";
 
-// Dados fictícios: R = Vermelho, B = Preto, G = Verde.
+// Dados fictícios: R = Laranja, B = Vermelho, G = Verde.
 const player = (id: string, teamId: string, gk = false, present = true) => ({
   playerProfileId: id,
   displayName: id.toUpperCase(),
@@ -64,8 +64,8 @@ const day = (over: Partial<LiveDay> = {}): LiveDay => ({
   matchStatus: "InProgress",
   version: 3,
   teams: [
-    { id: "R", name: "Time 1", color: "Vermelho" },
-    { id: "B", name: "Time 2", color: "Preto" },
+    { id: "R", name: "Time 1", color: "Laranja" },
+    { id: "B", name: "Time 2", color: "Vermelho" },
     { id: "G", name: "Time 3", color: "Verde" },
   ],
   games: [game()],
@@ -79,7 +79,7 @@ const day = (over: Partial<LiveDay> = {}): LiveDay => ({
   ...over,
 });
 
-const colorOf = (id: string) => ({ R: "Vermelho", B: "Preto", G: "Verde" })[id] ?? "?";
+const colorOf = (id: string) => ({ R: "Laranja", B: "Vermelho", G: "Verde" })[id] ?? "?";
 
 describe("partida ao vivo", () => {
   it("próximo confronto vem do servidor (quem ganha fica) e a 3ª cor espera", () => {
@@ -177,7 +177,7 @@ describe("checagem e correção do dia", () => {
   });
 
   it("textos de resultado, conflito de versão e id de gol", () => {
-    expect(gameResultText(game(), colorOf)).toBe("Vermelho 1 x 1 Preto · pênaltis: Vermelho");
+    expect(gameResultText(game(), colorOf)).toBe("Laranja 1 x 1 Vermelho · pênaltis: Laranja");
     expect(savesText(game())).toBe("🧤 R1 (1)");
     expect(isVersionConflict(new ApiError("x", 409, "live_version_conflict", 4))).toBe(true);
     expect(isVersionConflict(new ApiError("x", 409, "game_in_progress", null))).toBe(false);

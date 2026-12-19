@@ -6,9 +6,9 @@ export type TeamStyle = {
   label: string;
   /** Só para conteúdo (resumo do WhatsApp); nunca como ícone de interface. */
   emoji: string;
-  /** Classes literais para o Tailwind detectar. O Preto leva contorno claro para aparecer no fundo escuro. */
+  /** Classes literais para o Tailwind detectar. */
   swatch: string;
-  /** Cor da barra do equilíbrio da linha; o Preto usa prata (silver-300) para ler no fundo escuro. */
+  /** Cor da barra do equilíbrio da linha. */
   bar: string;
   border: string;
   /** Texto na cor do time com contraste AA sobre `surface`. */
@@ -17,19 +17,19 @@ export type TeamStyle = {
   cssColor: string;
 };
 
-/** team-colors: Laranja, Preto e Verde (tokens `team-*` do design system). */
+/** team-colors: Laranja, Vermelho e Verde (tokens `team-*` do design system). */
 const ORANGE: TeamStyle = { label: "Laranja", emoji: "🟠", swatch: "bg-team-orange", bar: "bg-team-orange", border: "border-team-orange", text: "text-team-orange-text", cssColor: "var(--team-orange)" };
+const RED: TeamStyle = { label: "Vermelho", emoji: "🔴", swatch: "bg-team-red", bar: "bg-team-red", border: "border-team-red", text: "text-team-red-text", cssColor: "var(--team-red)" };
 const STYLES: Record<string, TeamStyle> = {
   Laranja: ORANGE,
-  // Nome legado (antes de 12/2026): lido como Laranja até a migração rodar.
-  Vermelho: ORANGE,
-  // Na barra, o Preto vira prata (token silver-300 via --podium-silver) para não sumir no fundo escuro.
-  Preto: { label: "Preto", emoji: "⚫", swatch: "bg-team-black ring-1 ring-fg-secondary", bar: "bg-podium-silver", border: "border-fg-secondary", text: "text-fg", cssColor: "var(--team-black)" },
+  Vermelho: RED,
+  // Nome legado (antes de 19/12/2026): o banco ainda guarda "Preto", lido como Vermelho.
+  Preto: RED,
   Verde: { label: "Verde", emoji: "🟢", swatch: "bg-team-green", bar: "bg-team-green", border: "border-team-green", text: "text-team-green-text", cssColor: "var(--team-green)" },
 };
 
 /** Ordem fixa das cores no app. */
-export const TEAM_COLORS = ["Laranja", "Preto", "Verde"] as const;
+export const TEAM_COLORS = ["Laranja", "Vermelho", "Verde"] as const;
 
 /** Estilo do time; sorteios antigos (Time A/B, sem cor) usam estilo neutro com o nome original. */
 export function teamStyle(team: Pick<DrawTeam, "color" | "name">): TeamStyle {
@@ -110,7 +110,7 @@ export function nextSwapSelection(
 export type SwapPreview = {
   playerA: string;
   playerB: string;
-  /** Frases do que muda, ex.: "Ana sai do Laranja (linha) e vai para o Preto (gol)". */
+  /** Frases do que muda, ex.: "Ana sai do Laranja (linha) e vai para o Vermelho (gol)". */
   moves: string[];
   /** Escalação confirmada volta a prévia e precisa de nova confirmação. */
   invalidatesConfirmation: boolean;

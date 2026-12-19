@@ -112,22 +112,22 @@ describe("prizeRanking (Craques / Melhor Goleiro do mês)", () => {
 });
 
 describe("colorShares (Cores em <mês>)", () => {
-  it("percentual de aproveitamento e vitórias por cor, na ordem Laranja, Preto, Verde", () => {
+  it("percentual de aproveitamento e vitórias por cor, na ordem Laranja, Vermelho, Verde", () => {
     const colors = [
       { color: "Verde", roundsWon: 0, wins: 10, draws: 2, losses: 10, goalsFor: 0, goalsAgainst: 0 },
       { color: "Laranja", roundsWon: 2, wins: 14, draws: 1, losses: 8, goalsFor: 0, goalsAgainst: 0 },
-      { color: "Preto", roundsWon: 1, wins: 12, draws: 0, losses: 10, goalsFor: 0, goalsAgainst: 0 },
+      { color: "Vermelho", roundsWon: 1, wins: 12, draws: 0, losses: 10, goalsFor: 0, goalsAgainst: 0 },
     ] as SeasonStats["colors"];
     expect(colorShares(colors)).toEqual([
       { color: "Laranja", percent: 61, wins: 14, label: "61% · 14 vitórias" },
-      { color: "Preto", percent: 55, wins: 12, label: "55% · 12 vitórias" },
+      { color: "Vermelho", percent: 55, wins: 12, label: "55% · 12 vitórias" },
       { color: "Verde", percent: 45, wins: 10, label: "45% · 10 vitórias" },
     ]);
   });
 
-  it("cor sem jogos fica com 0% e o nome legado Vermelho conta como Laranja", () => {
-    const colors = [{ color: "Vermelho", roundsWon: 0, wins: 1, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0 }] as SeasonStats["colors"];
-    expect(colorShares(colors)[0]).toMatchObject({ color: "Laranja", percent: 100, label: "100% · 1 vitória" });
+  it("cor sem jogos fica com 0% e o nome legado Preto conta como Vermelho", () => {
+    const colors = [{ color: "Preto", roundsWon: 0, wins: 1, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0 }] as SeasonStats["colors"];
+    expect(colorShares(colors)[0]).toMatchObject({ color: "Vermelho", percent: 100, label: "100% · 1 vitória" });
     expect(colorShares([])).toEqual([]);
   });
 });
