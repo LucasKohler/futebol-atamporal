@@ -1037,45 +1037,46 @@ test.describe('Contrato da API simulada do sorteio', () => {
     expect(roundHalfToEven(0.12355, 4)).toBe(0.1236);
   });
 
-  test('MOCK-DRAW-10 confirmação de rascunho não regride partida travada nem zera isLocked', async ({ page }) => {
+  test('MOCK-DRAW-10 confirmação de rascunho é recusada em partida bloqueada mantendo Draft', async ({ page }) => {
     const state = await openMockDrawPage(page);
     const created = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw`, { method: 'POST' });
     expect(created.status).toBe(200);
 
-    state.match.match.status = 'InProgress';
-    const confirmed = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/${created.body.id}/confirm`, {
-      method: 'POST',
-    });
-    expect(confirmed.status).toBe(200);
-    expect(confirmed.body.status).toBe('Confirmed');
-    expect(confirmed.body.isLocked).toBe(true);
-    const afterConfirm = await mockRequest<MatchDetail>(page, `/api/matches/${MATCH}`);
-    expect(afterConfirm.body.match.status).toBe('InProgress');
-
-    const idempotent = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/${created.body.id}/confirm`, {
-      method: 'POST',
-    });
-    expect(idempotent.status).toBe(200);
-    expect(idempotent.body.id).toBe(created.body.id);
-    expect(idempotent.body.status).toBe('Confirmed');
-    expect(idempotent.body.isLocked).toBe(true);
-    const afterIdempotent = await mockRequest<MatchDetail>(page, `/api/matches/${MATCH}`);
-    expect(afterIdempotent.body.match.status).toBe('InProgress');
-
-    state.match.match.status = 'Completed';
-    const completed = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/${created.body.id}/confirm`, {
-      method: 'POST',
-    });
-    expect(completed.status).toBe(200);
-    expect(completed.body.id).toBe(created.body.id);
-    expect(completed.body.status).toBe('Confirmed');
-    expect(completed.body.isLocked).toBe(true);
-    const afterCompleted = await mockRequest<MatchDetail>(page, `/api/matches/${MATCH}`);
-    expect(afterCompleted.body.match.status).toBe('Completed');
+    for (const status of ['Draft', 'InProgress', 'AwaitingClose', 'Completed', 'Cancelled']) {
+      state.match.match.status = status;
+      const attempt = await mockRequest<{ message?: string }>(
+        page,
+        `/api/matches/${MATCH}/draw/${created.body.id}/confirm`,
+        { method: 'POST' },
+      );
+      expect(attempt.status, `confirmar Draft em ${status}`).toBe(400);
+      const currentDraw = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw`);
+      expect(currentDraw.status).toBe(200);
+      expect(currentDraw.body.id).toBe(created.body.id);
+      expect(currentDraw.body.status).toBe('Draft');
+      expect(currentDraw.body.confirmedAt).toBeNull();
+      const currentMatch = await mockRequest<MatchDetail>(page, `/api/matches/${MATCH}`);
+      expect(currentMatch.body.match.status).toBe(status);
+    }
   });
 
-  test('MOCK-DRAW-11 confirmação idempotente preserva sorteio Confirmed travado e status da partida', async ({ page }) => {
+  test('MOCK-DRAW-11 confirmação idempotente zera canConfirm e usa critério completo de bloqueio em isLocked', async ({ page }) => {
     const state = await openMockDrawPage(page);
+    const seeded = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw`, { method: 'POST' });
+    expect(seeded.status).toBe(200);
+    state.draw!.status = 'Confirmed';
+    state.draw!.canConfirm = true;
+    const initialConfirmed = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/${seeded.body.id}/confirm`, {
+      method: 'POST',
+    });
+    expect(initialConfirmed.status).toBe(200);
+    expect(initialConfirmed.body.id).toBe(seeded.body.id);
+    expect(initialConfirmed.body.status).toBe('Confirmed');
+    expect(initialConfirmed.body.canConfirm).toBe(false);
+    expect(initialConfirmed.body.isLocked).toBe(false);
+    const afterInitial = await mockRequest<MatchDetail>(page, `/api/matches/${MATCH}`);
+    expect(afterInitial.body.match.status).toBe('RegistrationClosed');
+
     const created = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw`, { method: 'POST' });
     expect(created.status).toBe(200);
     const confirmed = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/${created.body.id}/confirm`, {
@@ -1084,19 +1085,33 @@ test.describe('Contrato da API simulada do sorteio', () => {
     expect(confirmed.status).toBe(200);
     expect(confirmed.body.status).toBe('Confirmed');
     expect(confirmed.body.isLocked).toBe(false);
+    expect(confirmed.body.canConfirm).toBe(false);
+    expect(confirmed.body.confirmedAt).not.toBeNull();
+    const afterConfirm = await mockRequest<MatchDetail>(page, `/api/matches/${MATCH}`);
+    expect(afterConfirm.body.match.status).toBe('Drawn');
 
-    state.match.match.status = 'InProgress';
-    state.draw = { ...state.draw!, isLocked: true };
-    const confirmedAt = state.draw.confirmedAt;
-    const idempotent = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/${created.body.id}/confirm`, {
-      method: 'POST',
+    state.match.match.status = 'AwaitingClose';
+    const colors = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draws/${created.body.id}/colors`, {
+      method: 'PUT',
+      body: { teams: [{ teamId: sortedTeams(confirmed.body)[0].id, color: 'Vermelho' }] },
     });
-    expect(idempotent.status).toBe(200);
-    expect(idempotent.body.id).toBe(created.body.id);
-    expect(idempotent.body.status).toBe('Confirmed');
-    expect(idempotent.body.isLocked).toBe(true);
-    expect(idempotent.body.confirmedAt).toBe(confirmedAt);
-    const after = await mockRequest<MatchDetail>(page, `/api/matches/${MATCH}`);
-    expect(after.body.match.status).toBe('InProgress');
+    expect(colors.status).toBe(200);
+    expect(colors.body.isLocked).toBe(true);
+    expect(colors.body.canConfirm).toBe(false);
+
+    for (const status of ['InProgress', 'AwaitingClose', 'Completed']) {
+      state.match.match.status = status;
+      const idempotent = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/${created.body.id}/confirm`, {
+        method: 'POST',
+      });
+      expect(idempotent.status, `reconfirmar em ${status}`).toBe(200);
+      expect(idempotent.body.id).toBe(created.body.id);
+      expect(idempotent.body.status).toBe('Confirmed');
+      expect(idempotent.body.isLocked).toBe(true);
+      expect(idempotent.body.canConfirm).toBe(false);
+      expect(idempotent.body.confirmedAt).toBe(confirmed.body.confirmedAt);
+      const afterIdempotent = await mockRequest<MatchDetail>(page, `/api/matches/${MATCH}`);
+      expect(afterIdempotent.body.match.status).toBe(status);
+    }
   });
 });

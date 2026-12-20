@@ -1365,8 +1365,12 @@ const DRAW_EDITABLE_STATUSES = new Set(["RegistrationOpen", "RegistrationClosed"
 const DRAW_LOCKED_MESSAGE =
   "Partida em andamento ou encerrada: o elenco sorteado está preservado e não pode ser alterado.";
 
+function matchIsLocked(status: string): boolean {
+  return !DRAW_EDITABLE_STATUSES.has(status);
+}
+
 function drawEditError(detail: MatchDetail): string | null {
-  return DRAW_EDITABLE_STATUSES.has(detail.match.status) ? null : DRAW_LOCKED_MESSAGE;
+  return matchIsLocked(detail.match.status) ? DRAW_LOCKED_MESSAGE : null;
 }
 
 function nextDrawId(s: MockState, prefix: string): string {
@@ -1542,7 +1546,7 @@ function buildManualDraw(
     confirmedAt: null,
     canConfirm: blockers.length === 0,
     blockers,
-    isLocked: false,
+    isLocked: matchIsLocked(detail.match.status),
     teams,
   };
 }
@@ -1814,7 +1818,7 @@ export async function mockApi(page: Page, s: MockState): Promise<void> {
         }>(route);
         const updated = applyDrawColors(s.draw, body.teams ?? []);
         if ("error" in updated) return json(route, { message: updated.error }, 400);
-        s.draw = updated;
+        s.draw = { ...updated, isLocked: matchIsLocked(detail.match.status) };
         return json(route, s.draw);
       }
       if (rest === "/draw/confirm" && method === "POST") return s.draw ? json(route, { ...s.draw, canConfirm: false }) : json(route, { message: "Sem sorteio" }, 404);
@@ -1823,20 +1827,24 @@ export async function mockApi(page: Page, s: MockState): Promise<void> {
         if (!s.draw || s.draw.id !== confirmDrawRoute[1] || s.draw.matchId !== matchId) {
           return json(route, { message: "Sorteio não encontrado nesta partida." }, 404);
         }
-        const matchLocked = detail.match.status === "InProgress" || detail.match.status === "Completed";
+        const matchLocked = matchIsLocked(detail.match.status);
         if (s.draw.status === "Confirmed") {
-          const locked = s.draw.isLocked || matchLocked;
-          if (locked !== s.draw.isLocked) s.draw = { ...s.draw, isLocked: locked };
+          s.draw = {
+            ...s.draw,
+            isLocked: s.draw.isLocked || matchLocked,
+            canConfirm: false,
+          };
           return json(route, s.draw);
         }
+        if (matchLocked) return json(route, { message: DRAW_LOCKED_MESSAGE }, 400);
         s.draw = {
           ...s.draw,
           status: "Confirmed",
           canConfirm: false,
-          isLocked: matchLocked,
+          isLocked: false,
           confirmedAt: new Date().toISOString(),
         };
-        if (!matchLocked) detail.match.status = "Drawn";
+        detail.match.status = "Drawn";
         return json(route, s.draw);
       }
       if (/^\/draw\/[^/]+\/swap$/.test(rest) && method === "POST") return s.draw ? json(route, s.draw) : json(route, { message: "Sem sorteio" }, 404);
