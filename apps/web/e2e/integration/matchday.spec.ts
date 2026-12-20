@@ -244,7 +244,6 @@ async function login(page: Page, phone: string) {
 }
 
 const colorLabel = (team: DrawTeam) => team.color ?? team.name;
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Abre o PlayerSelect (single ou multi) e devolve o listbox em portal. */
 async function openPlayerSelect(page: Page, trigger: Locator) {
@@ -256,15 +255,15 @@ async function openPlayerSelect(page: Page, trigger: Locator) {
 
 async function pickSinglePlayer(page: Page, trigger: Locator, name: string) {
   const listbox = await openPlayerSelect(page, trigger);
-  await listbox.getByRole('option', { name: new RegExp(`^${escapeRegExp(name)}(?:\\s|$)`) }).click();
+  await listbox.getByRole('option', { name }).click();
   await expect(page.getByRole('listbox')).toHaveCount(0);
 }
 
 async function pickMultiplePlayers(page: Page, label: string, names: string[]) {
-  const trigger = page.getByRole('button', { name: new RegExp(`^${escapeRegExp(label)}:`) });
+  const trigger = page.getByRole('button', { name: `${label}:` });
   const listbox = await openPlayerSelect(page, trigger);
   for (const name of names) {
-    await listbox.getByRole('option', { name: new RegExp(`^${escapeRegExp(name)}(?:\\s|$)`) }).click();
+    await listbox.getByRole('option', { name }).click();
   }
   await page.keyboard.press('Escape');
   await expect(page.getByRole('listbox')).toHaveCount(0);
@@ -481,10 +480,10 @@ test.describe('Dia de jogo e súmula', () => {
       await editor.getByRole('button', { name: 'Adicionar gol' }).click();
       const newGoalNumber = live.games[0].goals.length + 1;
       const authorTrigger = editor.getByRole('button', {
-        name: new RegExp(`^Autor do gol ${newGoalNumber}:`),
+        name: `Autor do gol ${newGoalNumber}:`,
       });
       await pickSinglePlayer(page, authorTrigger, scoredByBlack.displayName);
-      await expect(editor.getByRole('button', { name: new RegExp(`^Autor do gol ${newGoalNumber}:`) })).toContainText(
+      await expect(editor.getByRole('button', { name: `Autor do gol ${newGoalNumber}:` })).toContainText(
         scoredByBlack.displayName,
       );
       const editResponsePromise = page.waitForResponse(
