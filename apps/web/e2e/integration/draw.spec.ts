@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { adminClient, adminPhone, playerClient, testPassword } from './fixtures';
+import { createState, MATCH, mockApi, PAST_MATCH } from '../fixtures/mock-api';
 
 /**
  * Sorteio de três cores (TEAM-COLORS-01): o admin configura as 3 cores ativas do grupo (dentre as
@@ -53,7 +54,14 @@ type Draw = {
   status: string;
   teamCount: number;
   algorithmVersion: string | null;
+  confirmedAt: string | null;
+  strengthDelta: number | null;
+  lineAverageSpread: number | null;
+  lineSumSpread: number | null;
+  lineCountSpread: number;
+  totalCountSpread: number;
   goalkeepersAssigned: number;
+  goalkeeperSpread: number | null;
   blockers: string[];
   canConfirm: boolean;
   teams: DrawTeam[];
@@ -216,6 +224,78 @@ async function assignTeamColor(page: Page, matchId: string, drawId: string, team
   const response = await responsePromise;
   expect(response.status(), `atribuir ${color} ao ${teamName}`).toBe(200);
   await expect(page.getByText(`Cor ${color} aplicada ao ${teamName}.`, { exact: true })).toBeVisible();
+}
+
+type MockResponse<T> = { status: number; body: T };
+
+async function mockRequest<T>(
+  page: Page,
+  path: string,
+  options: { method?: string; body?: unknown } = {},
+): Promise<MockResponse<T>> {
+  return page.evaluate(
+    async ({ path: requestPath, method, body }) => {
+      const response = await fetch(requestPath, {
+        method,
+        headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        cache: 'no-store',
+      });
+      const text = await response.text();
+      let parsed: unknown = null;
+      if (text) {
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          parsed = text;
+        }
+      }
+      return { status: response.status, body: parsed };
+    },
+    { path, method: options.method ?? 'GET', body: options.body },
+  ) as Promise<MockResponse<T>>;
+}
+
+async function openMockDrawPage(page: Page) {
+  const state = createState();
+  await mockApi(page, state);
+  await page.goto('/login');
+  return state;
+}
+
+function sortedTeams(draw: Draw): DrawTeam[] {
+  return [...draw.teams].sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+function rosterFromDraw(draw: Draw, omitPlayerProfileId?: string) {
+  return {
+    teams: sortedTeams(draw).map((team) => ({
+      teamId: team.id,
+      name: team.name,
+      members: team.members
+        .filter((member) => member.playerProfileId !== omitPlayerProfileId)
+        .map((member) => ({ playerProfileId: member.playerProfileId, role: member.role })),
+    })),
+  };
+}
+
+function manualBody(
+  membersByTeam: Array<Array<{ playerProfileId: string; role: string }>>,
+  teamIds?: Array<string | null>,
+) {
+  return {
+    teams: membersByTeam.map((members, index) => ({
+      ...(teamIds?.[index] ? { teamId: teamIds[index] } : {}),
+      name: `Time ${index + 1}`,
+      members,
+    })),
+  };
+}
+
+function splitConfirmedIds(ids: string[]) {
+  const teams: string[][] = [[], [], []];
+  ids.forEach((id, index) => teams[index % 3].push(id));
+  return teams.map((team) => team.map((playerProfileId) => ({ playerProfileId, role: 'Line' })));
 }
 
 test.describe('Sorteio de três cores', () => {
@@ -481,16 +561,71 @@ test.describe('Sorteio de três cores', () => {
       const drawn = await getJson<MatchDetail>(admin, `/api/matches/${match.id}`);
       expect(drawn.match.status).toBe('Drawn');
 
-      // Depois da confirmação, a recarga mantém a mesma escalação, as cores e o status confirmado.
+      // Edição manual a partir de um sorteio já CONFIRMED: PUT /roster volta à prévia e a partida
+      // deixa de estar Drawn; a tela permite confirmar novamente.
+      await page.getByRole('button', { name: 'Editar escalação' }).click();
+      const confirmedEditor = page.locator('section[aria-label="Editar escalação"]');
+      await expect(confirmedEditor).toBeVisible();
+      await confirmedEditor.getByLabel(`Time de ${movedMember!.displayName}`, { exact: true }).selectOption({
+        label: ordered[0].name,
+      });
+      const reconfirmRosterPromise = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'PUT' &&
+          response.url().endsWith(`/api/matches/${match!.id}/draws/${draft.id}/roster`),
+      );
+      await confirmedEditor.getByRole('button', { name: 'Salvar alterações' }).click();
+      const reconfirmRosterResponse = await reconfirmRosterPromise;
+      expect(reconfirmRosterResponse.status()).toBe(200);
+      const reEditedDraw = (await reconfirmRosterResponse.json()) as Draw;
+      expect(reEditedDraw.id).toBe(draft.id);
+      expect(reEditedDraw.status).toBe('Draft');
+      expect(reEditedDraw.confirmedAt).toBeNull();
+      const reEditedTeams = sortedTeams(reEditedDraw);
+      const restoredOrigin = reEditedTeams.find((team) => team.id === ordered[0].id);
+      const restoredDestination = reEditedTeams.find((team) => team.id === destinationTeam.id);
+      expect(restoredOrigin!.members.some((member) => member.playerProfileId === movedMember!.playerProfileId)).toBe(true);
+      expect(restoredDestination!.members.some((member) => member.playerProfileId === movedMember!.playerProfileId)).toBe(false);
+      expect(reEditedTeams.map((team) => team.color)).toEqual(assignedColors);
+      await expect(
+        page.getByText('Escalação atualizada. Revise o equilíbrio antes de confirmar.', { exact: true }),
+      ).toBeVisible();
+      await expect(page.getByText('Não confirmado', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Confirmar escalação' })).toBeEnabled();
+      await expect(page.getByRole('button', { name: 'Iniciar partida' })).toHaveCount(0);
+      const afterInvalidation = await getJson<MatchDetail>(admin, `/api/matches/${match.id}`);
+      expect(afterInvalidation.match.status).toBe('RegistrationClosed');
+      const reEditedFromApi = await getJson<Draw>(admin, `/api/matches/${match.id}/draw`);
+      expect(reEditedFromApi.status).toBe('Draft');
+      expect(teamSignature(reEditedFromApi)).toEqual(teamSignature(reEditedDraw));
+
+      const reconfirmResponsePromise = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          response.url().endsWith(`/api/matches/${match!.id}/draw/${draft.id}/confirm`),
+      );
+      await page.getByRole('button', { name: 'Confirmar escalação' }).click();
+      const reconfirmResponse = await reconfirmResponsePromise;
+      expect(reconfirmResponse.status()).toBe(200);
+      const reconfirmed = (await reconfirmResponse.json()) as Draw;
+      expect(reconfirmed.id).toBe(draft.id);
+      expect(reconfirmed.status).toBe('Confirmed');
+      expect(teamSignature(reconfirmed)).toEqual(teamSignature(reEditedDraw));
+      await expect(page.getByText('Escalação confirmada.', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Iniciar partida' })).toBeVisible();
+      const drawnAgain = await getJson<MatchDetail>(admin, `/api/matches/${match.id}`);
+      expect(drawnAgain.match.status).toBe('Drawn');
+
+      // Depois da reconfirmação, a recarga mantém a mesma escalação, as cores e o status confirmado.
       await page.reload();
       await expect(page.getByRole('button', { name: 'Iniciar partida' })).toBeVisible();
       await expect(page.getByText('Confirmado', { exact: true })).toBeVisible();
-      await expectBoard(page, draftWithColors);
+      await expectBoard(page, reEditedDraw);
       const confirmedAfterReload = await getJson<Draw>(admin, `/api/matches/${match.id}/draw`);
       expect(confirmedAfterReload.id).toBe(draft.id);
       expect(confirmedAfterReload.seed).toBe(drawSeed);
       expect(confirmedAfterReload.status).toBe('Confirmed');
-      expect(teamSignature(confirmedAfterReload)).toEqual(teamSignature(draftWithColors));
+      expect(teamSignature(confirmedAfterReload)).toEqual(teamSignature(reEditedDraw));
     } finally {
       try {
         if (snapshotTaken) await removeMatchesCreatedAfter(admin, groupId, activeBefore);
@@ -510,5 +645,294 @@ test.describe('Sorteio de três cores', () => {
         }
       }
     }
+  });
+});
+
+test.describe('Contrato da API simulada do sorteio', () => {
+  test('MOCK-DRAW-01 rejeita cores e elenco com drawId de outra partida ou desconhecido com 404', async ({ page }) => {
+    await openMockDrawPage(page);
+    const created = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw`, { method: 'POST' });
+    expect(created.status).toBe(200);
+    const draw = created.body;
+    const teams = sortedTeams(draw);
+    const roster = rosterFromDraw(draw);
+    const colors = { teams: [{ teamId: teams[0].id, color: 'Vermelho' }] };
+
+    const crossMatchColors = await mockRequest(page, `/api/matches/${PAST_MATCH}/draws/${draw.id}/colors`, {
+      method: 'PUT',
+      body: colors,
+    });
+    expect(crossMatchColors.status).toBe(404);
+    const crossMatchRoster = await mockRequest(page, `/api/matches/${PAST_MATCH}/draws/${draw.id}/roster`, {
+      method: 'PUT',
+      body: roster,
+    });
+    expect(crossMatchRoster.status).toBe(404);
+    const unknownDraw = await mockRequest(page, `/api/matches/${MATCH}/draws/draw-inexistente/roster`, {
+      method: 'PUT',
+      body: roster,
+    });
+    expect(unknownDraw.status).toBe(404);
+
+    const persisted = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw`);
+    expect(persisted.body.id).toBe(draw.id);
+    expect(persisted.body.status).toBe('Draft');
+    expect(sortedTeams(persisted.body).map((team) => team.color)).toEqual([null, null, null]);
+  });
+
+  test('MOCK-DRAW-02 gera id único a cada sorteio automático ou manual e invalida a prévia anterior', async ({ page }) => {
+    const state = await openMockDrawPage(page);
+    const first = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw`, { method: 'POST' });
+    const second = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw`, { method: 'POST' });
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(second.body.id).not.toBe(first.body.id);
+
+    const staleColors = await mockRequest(page, `/api/matches/${MATCH}/draws/${first.body.id}/colors`, {
+      method: 'PUT',
+      body: { teams: [{ teamId: sortedTeams(first.body)[0].id, color: 'Vermelho' }] },
+    });
+    expect(staleColors.status).toBe(404);
+
+    const manualPayload = manualBody(splitConfirmedIds(state.match.confirmed.map((player) => player.playerProfileId)));
+    const manualFirst = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/manual`, {
+      method: 'POST',
+      body: manualPayload,
+    });
+    const manualSecond = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/manual`, {
+      method: 'POST',
+      body: manualPayload,
+    });
+    expect(manualFirst.status).toBe(200);
+    expect(manualSecond.status).toBe(200);
+    expect(new Set([first.body.id, second.body.id, manualFirst.body.id, manualSecond.body.id]).size).toBe(4);
+
+    const staleManual = await mockRequest(page, `/api/matches/${MATCH}/draws/${manualFirst.body.id}/roster`, {
+      method: 'PUT',
+      body: rosterFromDraw(manualSecond.body),
+    });
+    expect(staleManual.status).toBe(404);
+  });
+
+  test('MOCK-DRAW-03 recusa montagem manual e edição de elenco em partida em andamento ou encerrada', async ({ page }) => {
+    const state = await openMockDrawPage(page);
+    const created = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw`, { method: 'POST' });
+    const draw = created.body;
+    const confirm = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/${draw.id}/confirm`, { method: 'POST' });
+    expect(confirm.status).toBe(200);
+    const manualPayload = manualBody(splitConfirmedIds(state.match.confirmed.map((player) => player.playerProfileId)));
+    const roster = rosterFromDraw(draw);
+
+    state.match.match.status = 'InProgress';
+    const inProgressManual = await mockRequest(page, `/api/matches/${MATCH}/draw/manual`, {
+      method: 'POST',
+      body: manualPayload,
+    });
+    expect(inProgressManual.status).toBe(400);
+    const inProgressRoster = await mockRequest(page, `/api/matches/${MATCH}/draws/${draw.id}/roster`, {
+      method: 'PUT',
+      body: roster,
+    });
+    expect(inProgressRoster.status).toBe(400);
+    const afterInProgress = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw`);
+    expect(afterInProgress.body.id).toBe(draw.id);
+    expect(afterInProgress.body.status).toBe('Confirmed');
+
+    state.match.match.status = 'Completed';
+    const completedManual = await mockRequest(page, `/api/matches/${MATCH}/draw/manual`, {
+      method: 'POST',
+      body: manualPayload,
+    });
+    expect(completedManual.status).toBe(400);
+    const completedRoster = await mockRequest(page, `/api/matches/${MATCH}/draws/${draw.id}/roster`, {
+      method: 'PUT',
+      body: roster,
+    });
+    expect(completedRoster.status).toBe(400);
+    const afterCompleted = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw`);
+    expect(afterCompleted.body.id).toBe(draw.id);
+    expect(afterCompleted.body.status).toBe('Confirmed');
+  });
+
+  test('MOCK-DRAW-04 recusa teamIds repetidos ou times faltando na montagem manual e na edição', async ({ page }) => {
+    const state = await openMockDrawPage(page);
+    const created = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw`, { method: 'POST' });
+    const teams = sortedTeams(created.body);
+    const teamPayload = (team: DrawTeam, teamId = team.id, name = team.name) => ({
+      teamId,
+      name,
+      members: team.members.map((member) => ({ playerProfileId: member.playerProfileId, role: member.role })),
+    });
+
+    const duplicateRoster = await mockRequest(page, `/api/matches/${MATCH}/draws/${created.body.id}/roster`, {
+      method: 'PUT',
+      body: {
+        teams: [
+          teamPayload(teams[0]),
+          teamPayload(teams[1], teams[0].id, teams[1].name),
+          teamPayload(teams[2]),
+        ],
+      },
+    });
+    expect(duplicateRoster.status).toBe(400);
+
+    const missingRoster = await mockRequest(page, `/api/matches/${MATCH}/draws/${created.body.id}/roster`, {
+      method: 'PUT',
+      body: {
+        teams: [
+          teamPayload(teams[1]),
+          {
+            name: teams[1].name,
+            members: teams[0].members.map((member) => ({ playerProfileId: member.playerProfileId, role: member.role })),
+          },
+          teamPayload(teams[2]),
+        ],
+      },
+    });
+    expect(missingRoster.status).toBe(400);
+
+    const manualTeams = splitConfirmedIds(state.match.confirmed.map((player) => player.playerProfileId));
+    const duplicateManual = await mockRequest(page, `/api/matches/${MATCH}/draw/manual`, {
+      method: 'POST',
+      body: manualBody(manualTeams, [teams[0].id, teams[0].id, teams[2].id]),
+    });
+    expect(duplicateManual.status).toBe(400);
+    const missingManual = await mockRequest(page, `/api/matches/${MATCH}/draw/manual`, {
+      method: 'POST',
+      body: manualBody(manualTeams, [teams[0].id, teams[1].id, 'time-inexistente']),
+    });
+    expect(missingManual.status).toBe(400);
+  });
+
+  test('MOCK-DRAW-05 exige todos os confirmados alocados na montagem manual e na edição', async ({ page }) => {
+    const state = await openMockDrawPage(page);
+    const confirmedIds = state.match.confirmed.map((player) => player.playerProfileId);
+    const missingId = confirmedIds[confirmedIds.length - 1];
+    const manualPayload = manualBody(splitConfirmedIds(confirmedIds.slice(0, -1)));
+
+    const manualResult = await mockRequest(page, `/api/matches/${MATCH}/draw/manual`, {
+      method: 'POST',
+      body: manualPayload,
+    });
+    expect(manualResult.status).toBe(400);
+
+    const created = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw`, { method: 'POST' });
+    expect(created.status).toBe(200);
+    const rosterResult = await mockRequest(page, `/api/matches/${MATCH}/draws/${created.body.id}/roster`, {
+      method: 'PUT',
+      body: rosterFromDraw(created.body, missingId),
+    });
+    expect(rosterResult.status).toBe(400);
+  });
+
+  test('MOCK-DRAW-06 recalcula métricas agregadas do sorteio ao montar e ao editar o elenco', async ({ page }) => {
+    await openMockDrawPage(page);
+    const manualResult = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/manual`, {
+      method: 'POST',
+      body: {
+        teams: [
+          {
+            name: 'Time 1',
+            members: [
+              { playerProfileId: 'p-13', role: 'Goalkeeper' },
+              { playerProfileId: 'p-me', role: 'Line' },
+              { playerProfileId: 'p-1', role: 'Line' },
+              { playerProfileId: 'p-2', role: 'Line' },
+              { playerProfileId: 'p-3', role: 'Line' },
+              { playerProfileId: 'p-4', role: 'Line' },
+              { playerProfileId: 'p-5', role: 'Line' },
+            ],
+          },
+          {
+            name: 'Time 2',
+            members: [
+              { playerProfileId: 'p-14', role: 'Goalkeeper' },
+              { playerProfileId: 'p-6', role: 'Line' },
+              { playerProfileId: 'p-7', role: 'Line' },
+              { playerProfileId: 'p-12', role: 'Line' },
+            ],
+          },
+          {
+            name: 'Time 3',
+            members: [
+              { playerProfileId: 'p-8', role: 'Line' },
+              { playerProfileId: 'p-9', role: 'Line' },
+              { playerProfileId: 'p-10', role: 'Line' },
+              { playerProfileId: 'p-11', role: 'Line' },
+            ],
+          },
+        ],
+      },
+    });
+    expect(manualResult.status).toBe(200);
+    const manualDraw = manualResult.body;
+    expect(manualDraw.lineCountSpread).toBe(3);
+    expect(manualDraw.totalCountSpread).toBe(3);
+    expect(manualDraw.lineSumSpread).toBeCloseTo(23.3, 5);
+    expect(manualDraw.lineAverageSpread).toBeCloseTo(0.55, 5);
+    expect(manualDraw.strengthDelta).toBeCloseTo(23.3, 5);
+    expect(manualDraw.goalkeepersAssigned).toBe(2);
+    expect(manualDraw.goalkeeperSpread).toBeCloseTo(0.3, 5);
+    expect(manualDraw.blockers).toEqual([]);
+    expect(manualDraw.canConfirm).toBe(true);
+
+    const teams = sortedTeams(manualDraw);
+    const editedResult = await mockRequest<Draw>(
+      page,
+      `/api/matches/${MATCH}/draws/${manualDraw.id}/roster`,
+      {
+        method: 'PUT',
+        body: {
+          teams: [
+            {
+              teamId: teams[0].id,
+              name: teams[0].name,
+              members: [
+                { playerProfileId: 'p-13', role: 'Goalkeeper' },
+                { playerProfileId: 'p-6', role: 'Line' },
+                { playerProfileId: 'p-7', role: 'Line' },
+                { playerProfileId: 'p-8', role: 'Line' },
+              ],
+            },
+            {
+              teamId: teams[1].id,
+              name: teams[1].name,
+              members: [
+                { playerProfileId: 'p-14', role: 'Goalkeeper' },
+                { playerProfileId: 'p-me', role: 'Line' },
+                { playerProfileId: 'p-1', role: 'Line' },
+                { playerProfileId: 'p-2', role: 'Line' },
+              ],
+            },
+            {
+              teamId: teams[2].id,
+              name: teams[2].name,
+              members: [
+                { playerProfileId: 'p-3', role: 'Line' },
+                { playerProfileId: 'p-4', role: 'Line' },
+                { playerProfileId: 'p-5', role: 'Line' },
+                { playerProfileId: 'p-9', role: 'Line' },
+                { playerProfileId: 'p-10', role: 'Line' },
+                { playerProfileId: 'p-11', role: 'Line' },
+                { playerProfileId: 'p-12', role: 'Line' },
+              ],
+            },
+          ],
+        },
+      },
+    );
+    expect(editedResult.status).toBe(200);
+    const editedDraw = editedResult.body;
+    expect(editedDraw.id).toBe(manualDraw.id);
+    expect(editedDraw.status).toBe('Draft');
+    expect(editedDraw.lineCountSpread).toBe(4);
+    expect(editedDraw.totalCountSpread).toBe(3);
+    expect(editedDraw.lineSumSpread).toBeCloseTo(31.8, 5);
+    expect(editedDraw.lineAverageSpread).toBeCloseTo(0.63, 5);
+    expect(editedDraw.strengthDelta).toBeCloseTo(31.8, 5);
+    expect(editedDraw.goalkeepersAssigned).toBe(2);
+    expect(editedDraw.goalkeeperSpread).toBeCloseTo(0.3, 5);
+    expect(editedDraw.blockers).toEqual([]);
+    expect(editedDraw.canConfirm).toBe(true);
   });
 });

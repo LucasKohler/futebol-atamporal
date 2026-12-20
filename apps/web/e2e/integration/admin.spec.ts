@@ -112,6 +112,27 @@ async function requireOk(response: ApiResponseLike, action: string) {
   if (!response.ok()) throw new Error(`${action}: HTTP ${response.status()} ${await response.text()}`);
 }
 
+async function deactivateMembershipsBestEffort(
+  client: Pick<APIRequestContext, 'post'>,
+  groupId: string,
+  membershipIds: Array<string | null>,
+) {
+  const failures: unknown[] = [];
+  for (const id of membershipIds) {
+    if (!id) continue;
+    try {
+      const deactivate = await client.post(`/api/groups/${groupId}/memberships/${id}/status`, {
+        data: { status: 'Inactive' },
+      });
+      await requireOk(deactivate, 'Desativar o mensalista do RowMenu');
+      expect(deactivate.status()).toBe(200);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) throw failures[0];
+}
+
 async function getJson<T>(client: APIRequestContext, path: string): Promise<T> {
   const response = await client.get(path);
   await requireOk(response, path);
@@ -687,22 +708,35 @@ test.describe('Central administrativa', () => {
       await expect(menuButton).toBeFocused();
     } finally {
       try {
-        if (groupId) {
-          for (const id of [membershipId, fillerMembershipId]) {
-            if (!id) continue;
-            const deactivate = await admin.post(`/api/groups/${groupId}/memberships/${id}/status`, {
-              data: { status: 'Inactive' },
-            });
-            await requireOk(deactivate, 'Desativar o mensalista do RowMenu');
-            expect(deactivate.status()).toBe(200);
-          }
-        }
+        if (groupId) await deactivateMembershipsBestEffort(admin, groupId, [membershipId, fillerMembershipId]);
       } finally {
         await player.client.dispose();
         await filler.client.dispose();
         await admin.dispose();
       }
     }
+  });
+
+  test('INT-ADMIN-05-CLEANUP tenta desativar o segundo mensalista de apoio mesmo se o primeiro falhar', async () => {
+    const calls: string[] = [];
+    const client = {
+      post: async (url: string) => {
+        calls.push(url);
+        const failed = url.endsWith('/memberships/primeiro/status');
+        return {
+          ok: () => !failed,
+          status: () => (failed ? 500 : 200),
+          text: async () => (failed ? 'falha simulada' : ''),
+        };
+      },
+    } as unknown as Pick<APIRequestContext, 'post'>;
+    await expect(
+      deactivateMembershipsBestEffort(client, 'grupo-1', ['primeiro', 'segundo']),
+    ).rejects.toThrow(/Desativar o mensalista do RowMenu: HTTP 500/);
+    expect(calls).toEqual([
+      '/api/groups/grupo-1/memberships/primeiro/status',
+      '/api/groups/grupo-1/memberships/segundo/status',
+    ]);
   });
 
   test('INT-ADMIN-04 jogador recebe Área restrita e a API nega elenco, agenda e configurações', async ({ page }) => {
