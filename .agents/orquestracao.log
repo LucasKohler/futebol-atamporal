@@ -287,3 +287,19 @@
 2026-12-19 | 5.2 | aceita | ok (lint, typecheck, 946 Vitest) | - | 1 | pi ctx_7e0eafeaa836 | agy
 2026-12-19 | 5.3 | revisão | ok (lint, typecheck, 938 Vitest) | - | 1 | codex ctx_3f7abce113d0 | agy
 2026-12-19 | 5.4 | revisão | ok (lint, typecheck, 942 Vitest) | - | 1 | codex ctx_af97190ecf8e | agy
+2026-12-20 | 5.3 Correção R1 PR #46 | aceita | ok (lint, typecheck, 942 Vitest) | - | 1 | pi ctx_ef435fa9ec8a | agy
+2026-12-20 | 5.1 | revisão | ok (lint, typecheck, 940 Vitest) | - | 1 | codex ctx_87db935fdc95 | agy
+2026-12-20 | 5.2 | revisão | ok (lint, typecheck, 946 Vitest) | - | 1 | codex ctx_2501423112ed | agy
+2026-12-20 | 5.1 Correção R1 PR #48 | aceita | ok (lint, typecheck, 942 Vitest) | - | 1 | pi ctx_fd99fab520c6 | agy
+2026-12-20 | 5.3 | revisão | ok (lint, typecheck, 942 Vitest) | - | 2 | codex ctx_0a2690a0dff8 | agy
+2026-12-20 | 5.3 Correção R2 PR #46 | assumida | ok (lint, typecheck, 942 Vitest) | correção pequena | 1 | - | agy
+2026-12-20 | 5.2 Correção R1 PR #49 | aceita | ok (lint, typecheck, 956 Vitest) | - | 1 | pi ctx_cde7e1d38653 | agy
+2026-12-20 | 5.1 | revisão | ok (lint, typecheck, 942 Vitest) | - | 2 | codex ctx_450365430c94 | agy
+2026-12-20 | 5.3 | revisão | ok (lint, typecheck, 942 Vitest) | - | 3 | codex ctx_b407d0ff1e9d | agy
+2026-12-20 | 5.3 Correção R3 PR #46 | assumida | ok (lint, typecheck, 942 Vitest) | correção pequena | 1 | - | agy
+2026-12-20 | 5.2 | revisão | ok (lint, typecheck, 956 Vitest) | - | 2 | codex ctx_d955f23a8b4f | agy
+2026-12-20 | 5.3 | revisão | ok (lint, typecheck, 942 Vitest) | - | 4 | codex ctx_61d15b2fab3c | agy
+2026-12-20 | 5.3 Correção R4 PR #46 | assumida | ok (lint, typecheck, 942 Vitest) | correção pequena | 1 | - | agy
+2026-12-20 | 5.2 Correção R2 PR #49 | aceita | ok (lint, typecheck, 961 Vitest) | - | 1 | pi ctx_cf663c4c094d | agy
+2026-12-20 | 5.3 | revisão | ok (lint, typecheck, 942 Vitest) | - | 5 | codex ctx_540f53dca55f | agy
+2026-12-20 | 5.2 | revisão | ok (lint, typecheck, 961 Vitest) | - | 3 | codex ctx_0b8398043b82 | agy

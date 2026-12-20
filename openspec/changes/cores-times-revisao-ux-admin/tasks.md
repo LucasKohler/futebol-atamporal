@@ -59,7 +59,7 @@
 
 ## 5. Integração nas telas Web (Súmula, Times, Partida e Central do Admin)
 
-- [ ] 5.1 [worker] Substituir `<select>` nativos por `PlayerSelect` em `GameEditor.tsx` (Autor do gol, modo `single` com avatar e bolinha) e em `CloseDayTab.tsx` (Melhores da partida e Melhores goleiros, modo `multi` com avatar, bolinha e resumo de estatísticas, enviando arrays no fechamento e exibindo todos os premiados na celebração). Atualizar testes em `CloseDayTab.test.tsx` e `DayCheckTab.test.tsx`.
+- [x] 5.1 [worker] Substituir `<select>` nativos por `PlayerSelect` em `GameEditor.tsx` (Autor do gol, modo `single` com avatar e bolinha) e em `CloseDayTab.tsx` (Melhores da partida e Melhores goleiros, modo `multi` com avatar, bolinha e resumo de estatísticas, enviando arrays no fechamento e exibindo todos os premiados na celebração). Atualizar testes em `CloseDayTab.test.tsx` e `DayCheckTab.test.tsx`.
   - DEPENDE DE: 2.3, 4.1
   - ALVOS: `apps/web/src/components/admin/live/GameEditor.tsx`, `apps/web/src/components/admin/live/CloseDayTab.tsx`, `apps/web/src/components/admin/live/CloseDayTab.test.tsx`, `apps/web/src/components/admin/live/DayCheckTab.tsx`, `apps/web/src/components/admin/live/DayCheckTab.test.tsx`
   - REF: `openspec/changes/cores-times-revisao-ux-admin/specs/matchday-admin-ui/spec.md`, `https://stitch.google.com/projects/18402809461993918489`
@@ -71,13 +71,13 @@
   - REF: `openspec/changes/cores-times-revisao-ux-admin/specs/team-colors/spec.md`, `openspec/changes/cores-times-revisao-ux-admin/specs/matchday-admin-ui/spec.md`
   - VALIDADOR: `npm --prefix apps/web run lint && npm --prefix apps/web run typecheck && npm --prefix apps/web run test`
 
-- [ ] 5.3 [worker] Na tela da Partida (`/partida`), ocultar a lista geral expandida de confirmados quando os times da rodada já estiverem confirmados (`draw !== null`), mantendo os times, a pelada ao vivo e a fila de espera (com acesso recolhido opcional só para o admin gerenciar remoções enquanto não congelado). Atualizar `partida.test.tsx`.
+- [x] 5.3 [worker] Na tela da Partida (`/partida`), ocultar a lista geral expandida de confirmados quando os times da rodada já estiverem confirmados (`draw !== null`), mantendo os times, a pelada ao vivo e a fila de espera (com acesso recolhido opcional só para o admin gerenciar remoções enquanto não congelado). Atualizar `partida.test.tsx`.
   - DEPENDE DE: 4.1
   - ALVOS: `apps/web/src/app/(app)/partida/page.tsx`, `apps/web/src/app/(app)/partida/partida.test.tsx`
   - REF: `openspec/changes/cores-times-revisao-ux-admin/specs/match-registration-ui/spec.md`
   - VALIDADOR: `npm --prefix apps/web run lint && npm --prefix apps/web run typecheck && npm --prefix apps/web run test`
 
-- [ ] 5.4 [worker] Revisar a Central do Admin (`/admin`): remover o cabeçalho `"MÓDULOS DO GRUPO"`, atualizar `roundStep.ts` e `RoundStepper.tsx` para destacar **"Súmula ao vivo"** como CTA principal e **"Editar times"** junto em destaque após os times definidos (no lugar de "Sortear times"), e reordenar os blocos priorizando a operação da rodada no topo (card da partida → `RODADA SEMANAL` → indicadores → `PESSOAS`, `FINANCEIRO`, `GRUPO`). Atualizar `roundStep.test.ts`, `adminModules.test.ts` e `central.test.tsx`.
+- [x] 5.4 [worker] Revisar a Central do Admin (`/admin`): remover o cabeçalho `"MÓDULOS DO GRUPO"`, atualizar `roundStep.ts` e `RoundStepper.tsx` para destacar **"Súmula ao vivo"** como CTA principal e **"Editar times"** junto em destaque após os times definidos (no lugar de "Sortear times"), e reordenar os blocos priorizando a operação da rodada no topo (card da partida → `RODADA SEMANAL` → indicadores → `PESSOAS`, `FINANCEIRO`, `GRUPO`). Atualizar `roundStep.test.ts`, `adminModules.test.ts` e `central.test.tsx`.
   - DEPENDE DE: 4.1
   - ALVOS: `apps/web/src/lib/roundStep.ts`, `apps/web/src/lib/roundStep.test.ts`, `apps/web/src/components/admin/RoundStepper.tsx`, `apps/web/src/lib/adminModules.ts`, `apps/web/src/lib/adminModules.test.ts`, `apps/web/src/app/(app)/admin/page.tsx`, `apps/web/src/app/(app)/admin/central.test.tsx`
   - REF: `openspec/changes/cores-times-revisao-ux-admin/specs/admin-hub-ui/spec.md`, `openspec/changes/cores-times-revisao-ux-admin/design.md`
