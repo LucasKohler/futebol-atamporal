@@ -283,6 +283,17 @@ describe("Checagem do dia", () => {
     expect(screen.getByText("Placar: Laranja 1 × 2 Preto")).toBeTruthy();
   });
 
+  it("aria-label do gatilho do autor do gol inclui o time do autor selecionado", () => {
+    render(<Harness initial={makeDay()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Editar partida 1/ }));
+    expect(screen.getByRole("button", { name: "Autor do gol 1: Gui (Laranja)" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Autor do gol 1: Gui (Laranja)" }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: /Téo/ }));
+    expect(screen.getByRole("button", { name: "Autor do gol 1: Téo (Preto)" })).toBeTruthy();
+    expect(screen.queryByText(/\((Laranja|Preto|Verde)\)/)).toBeNull();
+  });
+
   it("editar o placar recalcula a tabela do dia", async () => {
     apiMock.updateLiveGame.mockResolvedValueOnce(DAY_AFTER_EDIT);
     render(<Harness initial={makeDay()} />);

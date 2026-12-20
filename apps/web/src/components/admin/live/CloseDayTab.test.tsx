@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveDay, RoundResult } from "@/lib/api";
 
@@ -189,6 +190,57 @@ describe("Fim e melhores (18b)", () => {
     });
     await waitFor(() => expect(onClose).toHaveBeenCalledWith(expect.objectContaining({ expectedLiveVersion: 9 })));
     expect(await screen.findByText(/Rodada concluída · 2 diárias lançadas/)).toBeTruthy();
+  });
+
+  it("tirar Gol do único goleiro premiado limpa o prêmio e não bloqueia Concluir dia", async () => {
+    const base = day();
+    api.updateLivePresence.mockImplementationOnce(
+      async (_matchId: string, body: { expectedVersion: number; presence: { playerProfileId: string; present: boolean; playedGoalkeeper: boolean }[] }) => ({
+        ...base,
+        version: body.expectedVersion + 1,
+        players: base.players.map((p) => {
+          const next = body.presence.find((x) => x.playerProfileId === p.playerProfileId);
+          return next ? { ...p, present: next.present, playedGoalkeeper: next.playedGoalkeeper } : p;
+        }),
+      }),
+    );
+    const onClose = vi.fn(() => Promise.resolve(true));
+    function Harness() {
+      const [current, setCurrent] = useState(base);
+      const mutate = async (fn: (version: number, d: LiveDay) => Promise<LiveDay>) => {
+        setCurrent(await fn(current.version, current));
+        return true;
+      };
+      return <CloseDayTab day={current} round={null} busy={false} mutate={mutate} onClose={onClose} />;
+    }
+    render(<Harness />);
+    await screen.findByText(/2 avulsos presentes/);
+
+    openSelect("Melhores goleiros: Sem prêmio");
+    const muralha = within(screen.getByRole("listbox")).getByRole("option", { name: /Muralha/ });
+    expect(within(muralha).getByText(/0 defesas pên\./)).toBeTruthy();
+    chooseMulti(/Muralha/);
+    closeSelect();
+    expect(screen.getByRole("button", { name: "Melhores goleiros: Muralha" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Muralha atuou no gol" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Melhores goleiros: Sem prêmio" })).toBeTruthy());
+
+    const conclude = screen.getByRole("button", { name: "Concluir dia e lançar diárias" });
+    expect(conclude).toHaveProperty("disabled", false);
+    fireEvent.click(conclude);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Confirmar e lançar diárias" }));
+    });
+    await waitFor(() =>
+      expect(onClose).toHaveBeenCalledWith(
+        expect.objectContaining({
+          bestGoalkeeperProfileIds: [],
+          bestGoalkeeperProfileId: null,
+        }),
+      ),
+    );
+    expect(await screen.findByText("Melhor Goleiro: sem prêmio")).toBeTruthy();
   });
 
   it("presença vira chip Veio/Gol com estado acessível", () => {

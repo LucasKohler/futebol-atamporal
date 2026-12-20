@@ -88,12 +88,13 @@ export function GameEditor({
         <p className="text-label uppercase text-fg-muted">Gols ({draft.goals.length})</p>
         {draft.goals.map((g, i) => {
           const selectedAuthor = authorOptions.find((o) => o.id === g.playerProfileId);
+          const authorTeam = selectedAuthor?.teamColor ?? selectedAuthor?.teamName;
           return (
             <div key={g.goalId} className="flex flex-wrap items-center gap-2 rounded-control border border-line-subtle bg-subtle p-2">
               <div className="min-w-0 flex-1">
                 <PlayerSelect
                   mode="single"
-                  ariaLabel={`Autor do gol ${i + 1}: ${selectedAuthor?.name ?? "Autor…"}`}
+                  ariaLabel={`Autor do gol ${i + 1}: ${selectedAuthor ? `${selectedAuthor.name}${authorTeam ? ` (${authorTeam})` : ""}` : "Autor…"}`}
                   placeholder="Autor…"
                   emptyLabel="Autor…"
                   options={authorOptions}

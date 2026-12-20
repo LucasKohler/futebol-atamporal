@@ -84,8 +84,16 @@ export function CloseDayTab({
   const presentKeepers = presentPlayers.filter((p) => p.playedGoalkeeper);
   const presentIds = new Set(presentPlayers.map((p) => p.playerProfileId));
   const keeperIds = new Set(presentKeepers.map((p) => p.playerProfileId));
-  const bestOk = best.every((id) => presentIds.has(id));
-  const bestGkOk = bestGk.every((id) => keeperIds.has(id));
+  const selectedBest = best.filter((id) => presentIds.has(id));
+  const selectedBestGk = bestGk.filter((id) => keeperIds.has(id));
+
+  // Se um premiado deixa de estar presente (ou de atuar no gol), limpa a seleção para o ID não ficar preso.
+  useEffect(() => {
+    const present = new Set(day.players.filter((p) => p.present).map((p) => p.playerProfileId));
+    const keepers = new Set(day.players.filter((p) => p.present && p.playedGoalkeeper).map((p) => p.playerProfileId));
+    setBest((prev) => (prev.every((id) => present.has(id)) ? prev : prev.filter((id) => present.has(id))));
+    setBestGk((prev) => (prev.every((id) => keepers.has(id)) ? prev : prev.filter((id) => keepers.has(id))));
+  }, [day.players]);
   const optionOf = (p: LivePlayer): PlayerOption => {
     const team = day.teams.find((t) => t.id === p.teamId);
     return {
@@ -131,10 +139,10 @@ export function CloseDayTab({
     const ok = await onClose({
       expectedLiveVersion: day.version,
       presence: day.players.map((p) => ({ playerProfileId: p.playerProfileId, present: p.present, playedGoalkeeper: p.playedGoalkeeper })),
-      bestPlayerProfileId: best[0] ?? null,
-      bestPlayerProfileIds: best,
-      bestGoalkeeperProfileId: bestGk[0] ?? null,
-      bestGoalkeeperProfileIds: bestGk,
+      bestPlayerProfileId: selectedBest[0] ?? null,
+      bestPlayerProfileIds: selectedBest,
+      bestGoalkeeperProfileId: selectedBestGk[0] ?? null,
+      bestGoalkeeperProfileIds: selectedBestGk,
       notes: notes.trim() || null,
     });
     setConfirm(false);
@@ -169,8 +177,8 @@ export function CloseDayTab({
           <StatusBadge tone="success">
             Rodada concluída{launched !== null && launched !== undefined ? ` · ${launched} ${launched === 1 ? "diária lançada" : "diárias lançadas"}` : ""}
           </StatusBadge>
-          <p className="text-body text-fg-secondary">Melhor Jogador: {awardText(round?.bestPlayerNames, round?.bestPlayerName, best)}</p>
-          <p className="text-body text-fg-secondary">Melhor Goleiro: {awardText(round?.bestGoalkeeperNames, round?.bestGoalkeeperName, bestGk)}</p>
+          <p className="text-body text-fg-secondary">Melhor Jogador: {awardText(round?.bestPlayerNames, round?.bestPlayerName, selectedBest)}</p>
+          <p className="text-body text-fg-secondary">Melhor Goleiro: {awardText(round?.bestGoalkeeperNames, round?.bestGoalkeeperName, selectedBestGk)}</p>
         </Card>
       ) : null}
 
@@ -245,7 +253,7 @@ export function CloseDayTab({
               label="Melhores da partida"
               emptyLabel="Sem prêmio"
               options={playerOptions}
-              value={best}
+              value={selectedBest}
               onChange={setBest}
               disabled={playerOptions.length === 0}
             />
@@ -256,7 +264,7 @@ export function CloseDayTab({
                 label="Melhores goleiros"
                 emptyLabel="Sem prêmio"
                 options={keeperOptions}
-                value={bestGk}
+                value={selectedBestGk}
                 onChange={setBestGk}
                 disabled={keeperOptions.length === 0}
               />
@@ -288,7 +296,7 @@ export function CloseDayTab({
               </p>
             ) : null}
 
-            <Button fullWidth icon="emoji_events" disabled={busy || !!issue || !bestOk || !bestGkOk} onClick={() => setConfirm(true)}>
+            <Button fullWidth icon="emoji_events" disabled={busy || !!issue} onClick={() => setConfirm(true)}>
               Concluir dia e lançar diárias
             </Button>
             {onBackToLive ? (
