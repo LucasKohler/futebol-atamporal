@@ -2,10 +2,11 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import { adminClient, adminPhone, playerClient, testPassword } from './fixtures';
 
 /**
- * Sorteio de três cores (task 3.1 / TEAM-COLORS-01): o admin sorteia e confirma pela web contra a
- * API real sobre SQLite isolado; a API confere as cores, a semente e a mesma escalação depois da
+ * Sorteio de três cores (TEAM-COLORS-01): o admin configura as 3 cores ativas do grupo (dentre as
+ * 4 do catálogo), sorteia Time 1/Time 2/Time 3 e atribui as cores sem repetir, pela web contra a
+ * API real sobre SQLite isolado; a API confere a semente, as cores e a mesma escalação depois da
  * recarga. As fixtures preparam somente jogadores, notas de goleiro e a partida — o resultado
- * testado (sorteio e confirmação) nasce das ações na web.
+ * testado (configuração, sorteio, cores e confirmação) nasce das ações na web.
  */
 
 type Me = {
@@ -14,6 +15,11 @@ type Me = {
 };
 
 type Group = { id: string; timeZoneId: string };
+
+type TeamColors = {
+  availableColors: string[];
+  activeColors: string[];
+};
 
 type MatchCreated = { id: string; groupId: string; title: string };
 
@@ -56,7 +62,9 @@ type Draw = {
 type PlayerHandle = Awaited<ReturnType<typeof playerClient>>;
 
 const drawSeed = 'integracao-sorteio-3cores';
-const expectedColors = ['Laranja', 'Preto', 'Verde'];
+const availableColors = ['Vermelho', 'Verde', 'Laranja', 'Preto'];
+const desiredActiveColors = ['Vermelho', 'Verde', 'Preto'];
+const assignedColors = ['Vermelho', 'Preto', 'Verde'];
 
 async function requireOk(response: { ok(): boolean; status(): number; text(): Promise<string> }, action: string) {
   if (!response.ok()) throw new Error(`${action}: HTTP ${response.status()} ${await response.text()}`);
@@ -143,6 +151,7 @@ async function login(page: Page, phone: string) {
 }
 
 const teamCards = (page: Page) => page.locator('section[aria-label="Times do sorteio"] > article');
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Mesma identidade, semente, cores e composição (nome/função) por time, sem depender da ordem do JSON. */
 function teamSignature(draw: Draw) {
@@ -156,39 +165,83 @@ function teamSignature(draw: Draw) {
     }));
 }
 
-/** O quadro de times da tela precisa refletir exatamente a escalação persistida. */
+/** O quadro de times da tela precisa refletir exatamente a escalação persistida e as 4 cores sem duplicar. */
 async function expectBoard(page: Page, draw: Draw) {
   const cards = teamCards(page);
   const teams = [...draw.teams].sort((a, b) => a.sortOrder - b.sortOrder);
-  await expect(cards).toHaveCount(expectedColors.length);
+  await expect(cards).toHaveCount(3);
   for (const [index, team] of teams.entries()) {
     const card = cards.nth(index);
-    const label = team.color ?? team.name;
-    await expect(card).toHaveAttribute('aria-label', `Time ${label}`);
+    await expect(card).toHaveAttribute('aria-label', team.name);
     await expect(card.locator('h3')).toContainText(team.name);
+    const colorSelect = card.getByLabel(`Cor do ${team.name}`);
+    await expect(colorSelect).toHaveValue(team.color ?? '');
+    const usedByOthers = teams.filter((other) => other.id !== team.id && other.color).map((other) => other.color as string);
+    for (const color of availableColors) {
+      const option = colorSelect.locator('option').filter({ hasText: new RegExp(`^${escapeRegExp(color)}$`) });
+      if (usedByOthers.includes(color)) await expect(option, `${color} repetida no ${team.name}`).toBeDisabled();
+      else await expect(option, `${color} disponível no ${team.name}`).toBeEnabled();
+    }
     await expect(card.locator('button')).toHaveCount(team.members.length);
     for (const member of team.members) {
       await expect(card.getByText(member.displayName, { exact: true })).toBeVisible();
+      const role = member.role === 'Goalkeeper' ? 'goleiro' : 'linha';
+      await expect(
+        card.getByRole('button', {
+          name: new RegExp(`^${escapeRegExp(member.displayName)}, ${role} do ${escapeRegExp(team.name)}`),
+        }),
+      ).toBeVisible();
     }
-    const goalkeepers = team.members.filter((member) => member.role === 'Goalkeeper').length;
-    await expect(card.getByRole('button', { name: new RegExp(`, goleiro do ${label}$`) })).toHaveCount(goalkeepers);
   }
 }
 
+async function chooseActiveColors(page: Page, colors: string[]) {
+  // Desmarca primeiro o que sai e depois marca o que entra: a tela recusa a 4ª cor ativa.
+  for (const color of availableColors) {
+    if (colors.includes(color)) continue;
+    const box = page.getByRole('checkbox', { name: color, exact: true });
+    if (await box.isChecked()) await box.click();
+  }
+  for (const color of availableColors) {
+    if (!colors.includes(color)) continue;
+    const box = page.getByRole('checkbox', { name: color, exact: true });
+    if (!(await box.isChecked())) await box.click();
+  }
+}
+
+async function assignTeamColor(page: Page, matchId: string, drawId: string, teamName: string, color: string) {
+  const responsePromise = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PUT' &&
+      response.url().endsWith(`/api/matches/${matchId}/draws/${drawId}/colors`),
+  );
+  await page.getByLabel(`Cor do ${teamName}`).selectOption(color);
+  const response = await responsePromise;
+  expect(response.status(), `atribuir ${color} ao ${teamName}`).toBe(200);
+  await expect(page.getByText(`Cor ${color} aplicada ao ${teamName}.`, { exact: true })).toBeVisible();
+}
+
 test.describe('Sorteio de três cores', () => {
-  test('INT-DRAW-01 / TEAM-COLORS-01 sorteio pela web mantém Laranja, Preto e Verde e persiste após recarga', async ({ page }) => {
-    test.setTimeout(90_000);
+  test('INT-DRAW-01 / TEAM-COLORS-01 quatro cores, 3 ativas do grupo e atribuição sem duplicar persistem após recarga', async ({ page }) => {
+    test.setTimeout(120_000);
     const admin = await adminClient();
     const players: PlayerHandle[] = [];
     let match: MatchCreated | null = null;
     let groupId = '';
     let activeBefore: string[] = [];
     let snapshotTaken = false;
+    let baselineActiveColors: string[] | null = null;
     try {
       const group = await groupOf(admin);
       groupId = group.id;
       activeBefore = await activeMatchIds(admin, group.id);
       snapshotTaken = true;
+
+      const initialColors = await getJson<TeamColors>(admin, `/api/groups/${group.id}/team-colors`);
+      expect(initialColors.availableColors).toEqual(availableColors);
+      expect(initialColors.activeColors).toHaveLength(3);
+      expect(new Set(initialColors.activeColors).size).toBe(3);
+      baselineActiveColors = initialColors.activeColors;
 
       match = await createDrawMatch(admin, group.id, `Sorteio três cores ${Date.now()}`);
 
@@ -216,6 +269,42 @@ test.describe('Sorteio de três cores', () => {
       await expect(page.getByText('9 confirmados', { exact: false })).toBeVisible();
       await expect(page.getByText('Nenhum sorteio ainda', { exact: true })).toBeVisible();
 
+      // Configuração das 3 cores ativas do grupo dentre as 4 do catálogo, persistida na API e na recarga.
+      const colorsCard = page.locator('section[aria-label="Cores ativas do grupo"]');
+      await expect(colorsCard).toBeVisible();
+      await expect(colorsCard.getByRole('checkbox')).toHaveCount(4);
+      for (const color of availableColors) {
+        await expect(colorsCard.getByRole('checkbox', { name: color, exact: true })).toBeVisible();
+      }
+      await chooseActiveColors(page, desiredActiveColors);
+      for (const color of availableColors) {
+        const box = colorsCard.getByRole('checkbox', { name: color, exact: true });
+        if (desiredActiveColors.includes(color)) await expect(box).toBeChecked();
+        else await expect(box).not.toBeChecked();
+      }
+      const saveColorsResponsePromise = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'PUT' && response.url().endsWith(`/api/groups/${group.id}/team-colors`),
+      );
+      await page.getByRole('button', { name: 'Salvar cores ativas' }).click();
+      const saveColorsResponse = await saveColorsResponsePromise;
+      expect(saveColorsResponse.status()).toBe(200);
+      expect(saveColorsResponse.request().postDataJSON()).toEqual({ activeColors: desiredActiveColors });
+      await expect(page.getByText('Cores ativas do grupo atualizadas.', { exact: true })).toBeVisible();
+      const savedColors = await getJson<TeamColors>(admin, `/api/groups/${group.id}/team-colors`);
+      expect(savedColors).toEqual({ availableColors, activeColors: desiredActiveColors });
+
+      await page.reload();
+      await expect(page.locator('section[aria-label="Cores ativas do grupo"]')).toBeVisible();
+      for (const color of availableColors) {
+        const box = page.locator('section[aria-label="Cores ativas do grupo"]').getByRole('checkbox', { name: color, exact: true });
+        if (desiredActiveColors.includes(color)) await expect(box).toBeChecked();
+        else await expect(box).not.toBeChecked();
+      }
+      expect((await getJson<TeamColors>(admin, `/api/groups/${group.id}/team-colors`)).activeColors).toEqual(
+        desiredActiveColors,
+      );
+
       // A semente é digitada na própria tela e fica registrada na auditoria do sorteio.
       await page.locator('summary').filter({ hasText: 'Semente do sorteio' }).click();
       await page.getByLabel('Semente (opcional, para repetir um sorteio)').fill(drawSeed);
@@ -238,8 +327,8 @@ test.describe('Sorteio de três cores', () => {
       expect(draft.canConfirm).toBe(true);
       expect(draft.goalkeepersAssigned).toBe(3);
       expect(draft.teams.map((team) => team.sortOrder)).toEqual([0, 1, 2]);
-      expect(draft.teams.map((team) => team.name)).toEqual(expectedColors);
-      expect(draft.teams.map((team) => team.color)).toEqual(expectedColors);
+      expect(draft.teams.map((team) => team.name)).toEqual(['Time 1', 'Time 2', 'Time 3']);
+      expect(draft.teams.map((team) => team.color)).toEqual([null, null, null]);
       expect(draft.teams.map((team) => team.members.length)).toEqual([3, 3, 3]);
       expect(draft.teams.map((team) => team.members.filter((member) => member.role === 'Goalkeeper').length)).toEqual([1, 1, 1]);
 
@@ -255,15 +344,40 @@ test.describe('Sorteio de três cores', () => {
       const closed = await getJson<MatchDetail>(admin, `/api/matches/${match.id}`);
       expect(closed.match.status).toBe('RegistrationClosed');
 
-      // Recarregar a tela lê o mesmo sorteio do servidor, sem estado local.
+      // Atribuição das cores pela tela, uma por time, dentre as 4 cores parametrizadas.
+      const ordered = [...draft.teams].sort((a, b) => a.sortOrder - b.sortOrder);
+      for (const [index, team] of ordered.entries()) {
+        await assignTeamColor(page, match.id, draft.id, team.name, assignedColors[index]);
+      }
+      const draftWithColors = (await getJson<Draw>(admin, `/api/matches/${match.id}/draw`)) as Draw;
+      expect(
+        [...draftWithColors.teams].sort((a, b) => a.sortOrder - b.sortOrder).map((team) => team.color),
+      ).toEqual(assignedColors);
+      expect(new Set(assignedColors).size).toBe(assignedColors.length);
+      expect(draftWithColors.teams.map((team) => team.name)).toEqual(['Time 1', 'Time 2', 'Time 3']);
+      await expectBoard(page, draftWithColors);
+
+      // A API recusa repetir cor entre times; o quadro permanece com uma cor por time.
+      const teamTwo = ordered[1];
+      const duplicateColor = await admin.put(`/api/matches/${match.id}/draws/${draft.id}/colors`, {
+        data: { teams: [{ teamId: teamTwo.id, color: 'Vermelho' }] },
+      });
+      expect(duplicateColor.status()).toBe(400);
+      expect((await duplicateColor.json() as { detail?: string }).detail).toBe(
+        'Não repita a mesma cor em times do sorteio.',
+      );
+      const afterDuplicate = await getJson<Draw>(admin, `/api/matches/${match.id}/draw`);
+      expect(teamSignature(afterDuplicate)).toEqual(teamSignature(draftWithColors));
+
+      // Recarregar a tela lê o mesmo sorteio e as mesmas cores do servidor, sem estado local.
       await page.reload();
       await expect(page.getByRole('button', { name: 'Confirmar escalação' })).toBeVisible();
       await expect(page.getByText(`Semente do sorteio (${drawSeed})`, { exact: true })).toBeVisible();
       await expect(page.getByText('Não confirmado', { exact: true })).toBeVisible();
-      await expectBoard(page, draft);
+      await expectBoard(page, draftWithColors);
       const draftAfterReload = await getJson<Draw>(admin, `/api/matches/${match.id}/draw`);
       expect(draftAfterReload.id).toBe(draft.id);
-      expect(teamSignature(draftAfterReload)).toEqual(teamSignature(draft));
+      expect(teamSignature(draftAfterReload)).toEqual(teamSignature(draftWithColors));
 
       const confirmResponsePromise = page.waitForResponse(
         (response) =>
@@ -276,7 +390,7 @@ test.describe('Sorteio de três cores', () => {
       const confirmed = (await confirmResponse.json()) as Draw;
       expect(confirmed.id).toBe(draft.id);
       expect(confirmed.status).toBe('Confirmed');
-      expect(teamSignature(confirmed)).toEqual(teamSignature(draft));
+      expect(teamSignature(confirmed)).toEqual(teamSignature(draftWithColors));
 
       await expect(page.getByText('Escalação confirmada.', { exact: true })).toBeVisible();
       await expect(page.getByText('Confirmado', { exact: true })).toBeVisible();
@@ -285,26 +399,40 @@ test.describe('Sorteio de três cores', () => {
       const persistedConfirmed = await getJson<Draw>(admin, `/api/matches/${match.id}/draw`);
       expect(persistedConfirmed.id).toBe(draft.id);
       expect(persistedConfirmed.status).toBe('Confirmed');
-      expect(teamSignature(persistedConfirmed)).toEqual(teamSignature(draft));
+      expect(teamSignature(persistedConfirmed)).toEqual(teamSignature(draftWithColors));
+      expect(
+        [...persistedConfirmed.teams].sort((a, b) => a.sortOrder - b.sortOrder).map((team) => team.color),
+      ).toEqual(assignedColors);
       const drawn = await getJson<MatchDetail>(admin, `/api/matches/${match.id}`);
       expect(drawn.match.status).toBe('Drawn');
 
-      // Depois da confirmação, a recarga mantém a mesma escalação e o status confirmado.
+      // Depois da confirmação, a recarga mantém a mesma escalação, as cores e o status confirmado.
       await page.reload();
       await expect(page.getByRole('button', { name: 'Iniciar partida' })).toBeVisible();
       await expect(page.getByText('Confirmado', { exact: true })).toBeVisible();
-      await expectBoard(page, draft);
+      await expectBoard(page, draftWithColors);
       const confirmedAfterReload = await getJson<Draw>(admin, `/api/matches/${match.id}/draw`);
       expect(confirmedAfterReload.id).toBe(draft.id);
       expect(confirmedAfterReload.seed).toBe(drawSeed);
       expect(confirmedAfterReload.status).toBe('Confirmed');
-      expect(teamSignature(confirmedAfterReload)).toEqual(teamSignature(draft));
+      expect(teamSignature(confirmedAfterReload)).toEqual(teamSignature(draftWithColors));
     } finally {
       try {
         if (snapshotTaken) await removeMatchesCreatedAfter(admin, groupId, activeBefore);
       } finally {
-        for (const player of [...players].reverse()) await player.client.dispose();
-        await admin.dispose();
+        try {
+          if (baselineActiveColors && groupId) {
+            await requireOk(
+              await admin.put(`/api/groups/${groupId}/team-colors`, {
+                data: { activeColors: baselineActiveColors },
+              }),
+              'Restaurar as cores ativas anteriores',
+            );
+          }
+        } finally {
+          for (const player of [...players].reverse()) await player.client.dispose();
+          await admin.dispose();
+        }
       }
     }
   });

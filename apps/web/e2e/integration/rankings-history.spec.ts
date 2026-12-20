@@ -33,7 +33,13 @@ type DrawTeam = {
   id: string;
   name: string;
   color: string | null;
+  sortOrder: number;
   members: DrawMember[];
+};
+
+type TeamColors = {
+  availableColors: string[];
+  activeColors: string[];
 };
 
 type Draw = {
@@ -113,6 +119,7 @@ type RoundResult = {
   isLegacy: boolean;
   revision: number | null;
   isCurrentRevision: boolean;
+  teams: Array<{ teamId: string; name: string; color: string | null }>;
   games: LiveGame[];
   participants: Array<{
     playerProfileId: string;
@@ -123,7 +130,13 @@ type RoundResult = {
     ownGoals: number;
   }>;
   bestPlayerProfileId: string | null;
+  bestPlayerName: string | null;
+  bestPlayerProfileIds: string[] | null;
+  bestPlayerNames: string[] | null;
   bestGoalkeeperProfileId: string | null;
+  bestGoalkeeperName: string | null;
+  bestGoalkeeperProfileIds: string[] | null;
+  bestGoalkeeperNames: string[] | null;
 };
 
 type PlayerHistory = {
@@ -215,11 +228,21 @@ async function setGoalkeeperRating(
   await requireOk(response, 'Definir nota de goleiro da rodada');
 }
 
-/** Sorteio confirmado pela API: pré-condição do dia (o sorteio em si é coberto pela task 3.1). */
-async function createConfirmedDraw(admin: APIRequestContext, matchId: string, seed: string): Promise<Draw> {
+/** Sorteio confirmado pela API com as cores atribuídas antes da confirmação. */
+async function createConfirmedDraw(
+  admin: APIRequestContext,
+  matchId: string,
+  seed: string,
+  colors: [string, string, string],
+): Promise<Draw> {
   const draftResponse = await admin.post(`/api/matches/${matchId}/draw`, { data: { seed } });
   await requireOk(draftResponse, 'Gerar sorteio da rodada de rankings');
   const draft = (await draftResponse.json()) as Draw;
+  const ordered = [...draft.teams].sort((a, b) => a.sortOrder - b.sortOrder);
+  const colorsResponse = await admin.put(`/api/matches/${matchId}/draws/${draft.id}/colors`, {
+    data: { teams: ordered.map((team, index) => ({ teamId: team.id, color: colors[index] })) },
+  });
+  await requireOk(colorsResponse, 'Atribuir cores ao sorteio da rodada de rankings');
   const confirmResponse = await admin.post(`/api/matches/${matchId}/draw/${draft.id}/confirm`);
   await requireOk(confirmResponse, 'Confirmar escalação da rodada de rankings');
   return (await confirmResponse.json()) as Draw;
@@ -379,6 +402,15 @@ test.describe('Rankings e histórico: partida concluída', () => {
       activeBefore = await activeMatchIds(admin, group.id);
       snapshotTaken = true;
 
+      const teamColors = await getJson<TeamColors>(admin, `/api/groups/${group.id}/team-colors`);
+      expect(teamColors.availableColors, 'catálogo com as 4 cores parametrizadas').toEqual([
+        'Vermelho',
+        'Verde',
+        'Laranja',
+        'Preto',
+      ]);
+      expect(teamColors.activeColors).toHaveLength(3);
+
       const baselineAll = await seasonOf(admin, group.id, undefined, undefined, true);
       const baselinePeriod = await seasonOf(admin, group.id, roundYear, roundMonth);
       expect(baselinePeriod.rounds, 'mês da rodada sem resíduo de outra spec').toHaveLength(0);
@@ -396,24 +428,38 @@ test.describe('Rankings e histórico: partida concluída', () => {
         await setGoalkeeperRating(admin, group.id, handles[index].me.playerProfileId, 9 - index);
       }
 
-      const draw = await createConfirmedDraw(admin, match.id, 'integracao-rankings-historico');
-      const orange = draw.teams.find((team) => colorLabel(team) === 'Laranja');
+      const draw = await createConfirmedDraw(admin, match.id, 'integracao-rankings-historico', [
+        'Vermelho',
+        'Preto',
+        'Verde',
+      ]);
+      const red = draw.teams.find((team) => colorLabel(team) === 'Vermelho');
       const black = draw.teams.find((team) => colorLabel(team) === 'Preto');
-      expect(orange, 'time Laranja no sorteio').toBeTruthy();
+      const green = draw.teams.find((team) => colorLabel(team) === 'Verde');
+      expect(red, 'time Vermelho no sorteio').toBeTruthy();
       expect(black, 'time Preto no sorteio').toBeTruthy();
-      const orangeLine = orange!.members.filter((member) => member.role === 'Line');
+      expect(green, 'Time 3 com cor Verde atribuída').toBeTruthy();
+      expect(red!.name).toBe('Time 1');
+      expect(black!.name).toBe('Time 2');
+      expect(green!.name).toBe('Time 3');
+      expect(red!.color).toBe('Vermelho');
+      expect(black!.color).toBe('Preto');
+      expect(green!.color).toBe('Verde');
+      const redLine = red!.members.filter((member) => member.role === 'Line');
       const blackLine = black!.members.filter((member) => member.role === 'Line');
-      expect(orangeLine.length, 'dois jogadores de linha no Laranja').toBeGreaterThanOrEqual(2);
+      expect(redLine.length, 'dois jogadores de linha no Vermelho').toBeGreaterThanOrEqual(2);
       expect(blackLine.length, 'dois jogadores de linha no Preto').toBeGreaterThanOrEqual(2);
-      const scorerA = orangeLine[0];
-      const scorerB = orangeLine[1];
+      const scorerA = redLine[0];
+      const scorerB = redLine[1];
       const scorerC = blackLine[0];
       const ownGoalScorer = blackLine[1];
-      const bestKeeper = orange!.members.find((member) => member.role === 'Goalkeeper');
-      expect(bestKeeper, 'goleiro do Laranja').toBeTruthy();
+      const redKeeper = red!.members.find((member) => member.role === 'Goalkeeper');
+      const blackKeeper = black!.members.find((member) => member.role === 'Goalkeeper');
+      expect(redKeeper, 'goleiro do Vermelho').toBeTruthy();
+      expect(blackKeeper, 'goleiro do Preto').toBeTruthy();
 
-      // Laranja 5 x 1 Preto: A e B marcam 2 cada, C marca 1 e o segundo do Preto faz um gol contra.
-      let live = await startLiveGame(admin, match.id, orange!.id, black!.id, 0);
+      // Vermelho 5 x 1 Preto: A e B marcam 2 cada, C marca 1 e o segundo do Preto faz um gol contra.
+      let live = await startLiveGame(admin, match.id, red!.id, black!.id, 0);
       expect(live.games, 'um confronto ao vivo').toHaveLength(1);
       const gameId = live.games[0].id;
       const addGoal = async (playerProfileId: string, ownGoal: boolean) => {
@@ -434,8 +480,8 @@ test.describe('Rankings e histórico: partida concluída', () => {
       const closeResponse = await admin.post(`/api/matches/${match.id}/result/round`, {
         data: {
           expectedLiveVersion: live.version,
-          bestPlayerProfileId: scorerA.playerProfileId,
-          bestGoalkeeperProfileId: bestKeeper!.playerProfileId,
+          bestPlayerProfileIds: [scorerA.playerProfileId, scorerB.playerProfileId],
+          bestGoalkeeperProfileIds: [redKeeper!.playerProfileId, blackKeeper!.playerProfileId],
           notes: 'Rodada executada pela suíte de rankings',
         },
       });
@@ -458,28 +504,49 @@ test.describe('Rankings e histórico: partida concluída', () => {
       expect(round.participants.filter((participant) => participant.present)).toHaveLength(9);
       expect(round.participants.find((participant) => participant.playerProfileId === ownGoalScorer.playerProfileId)?.ownGoals).toBe(1);
       expect(round.participants.find((participant) => participant.playerProfileId === ownGoalScorer.playerProfileId)?.goals).toBe(0);
+      expect(round.teams.find((team) => team.teamId === red!.id)).toMatchObject({ name: 'Time 1', color: 'Vermelho' });
+      expect(round.teams.find((team) => team.teamId === black!.id)).toMatchObject({ name: 'Time 2', color: 'Preto' });
+      expect(round.teams.find((team) => team.teamId === green!.id)).toMatchObject({ name: 'Time 3', color: 'Verde' });
       expect(round.bestPlayerProfileId).toBe(scorerA.playerProfileId);
-      expect(round.bestGoalkeeperProfileId).toBe(bestKeeper!.playerProfileId);
+      expect(round.bestPlayerName).toBe(scorerA.displayName);
+      expect(round.bestPlayerProfileIds).toEqual([scorerA.playerProfileId, scorerB.playerProfileId]);
+      expect(round.bestPlayerNames).toEqual([scorerA.displayName, scorerB.displayName]);
+      expect(round.bestGoalkeeperProfileId).toBe(redKeeper!.playerProfileId);
+      expect(round.bestGoalkeeperName).toBe(redKeeper!.displayName);
+      expect(round.bestGoalkeeperProfileIds).toEqual([redKeeper!.playerProfileId, blackKeeper!.playerProfileId]);
+      expect(round.bestGoalkeeperNames).toEqual([redKeeper!.displayName, blackKeeper!.displayName]);
 
       const roundOfSeason = season.rounds.find((item) => item.matchId === match.id);
       expect(roundOfSeason, 'rodada no período de 2025-03').toBeTruthy();
       expect(roundOfSeason!.localDate).toBe(roundLocalDate);
       expect(roundOfSeason!.title).toBe(roundTitle);
-      expect(roundOfSeason!.winnerColors).toEqual(['Laranja']);
+      expect(roundOfSeason!.winnerColors).toEqual(['Vermelho']);
+      expect(season.colors.map((row) => row.color)).toEqual(['Vermelho', 'Verde', 'Laranja', 'Preto']);
       expect(season.monthScorers).toHaveLength(3);
       const scorers = new Map(season.monthScorers.map((scorer) => [scorer.playerProfileId, scorer]));
       expect(scorers.get(scorerA.playerProfileId)).toMatchObject({ goals: 2, position: 1, isLeader: true });
       expect(scorers.get(scorerB.playerProfileId)).toMatchObject({ goals: 2, position: 1, isLeader: true });
       expect(scorers.get(scorerC.playerProfileId)).toMatchObject({ goals: 1, position: 3, isLeader: false });
       expect(scorers.has(ownGoalScorer.playerProfileId), 'gol contra fora da artilharia').toBe(false);
+      const redRow = season.colors.find((color) => color.color === 'Vermelho');
+      expect(redRow).toMatchObject({ roundsWon: 1, wins: 1, draws: 0, losses: 0 });
       const orangeRow = season.colors.find((color) => color.color === 'Laranja');
-      expect(orangeRow).toMatchObject({ roundsWon: 1, wins: 1, draws: 0, losses: 0 });
+      expect(orangeRow, 'Laranja não foi atribuída nesta rodada').toMatchObject({
+        roundsWon: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+      });
       const ownGoalRow = season.players.find((player) => player.playerProfileId === ownGoalScorer.playerProfileId);
       expect(ownGoalRow).toMatchObject({ goals: 0, ownGoals: 1 });
       const bestPlayerRow = season.players.find((player) => player.playerProfileId === scorerA.playerProfileId);
       expect(bestPlayerRow).toMatchObject({ roundsPlayed: 1, roundsWon: 1, gamesWon: 1, goals: 2, bestPlayer: 1 });
-      const bestKeeperRow = season.players.find((player) => player.playerProfileId === bestKeeper!.playerProfileId);
+      const secondBestPlayerRow = season.players.find((player) => player.playerProfileId === scorerB.playerProfileId);
+      expect(secondBestPlayerRow).toMatchObject({ roundsPlayed: 1, roundsWon: 1, gamesWon: 1, goals: 2, bestPlayer: 1 });
+      const bestKeeperRow = season.players.find((player) => player.playerProfileId === redKeeper!.playerProfileId);
       expect(bestKeeperRow).toMatchObject({ roundsPlayed: 1, bestGoalkeeper: 1 });
+      const secondKeeperRow = season.players.find((player) => player.playerProfileId === blackKeeper!.playerProfileId);
+      expect(secondKeeperRow).toMatchObject({ roundsPlayed: 1, bestGoalkeeper: 1 });
 
       const baselineGoals = baselineAll.players.reduce((sum, player) => sum + player.goals, 0);
       const baselineAthletes = baselineAll.players.filter((player) => player.roundsPlayed > 0).length;
@@ -522,20 +589,28 @@ test.describe('Rankings e histórico: partida concluída', () => {
       await expectRankRow(page, scorerA.displayName, '1º', '2');
       await expectRankRow(page, scorerC.displayName, '3º', '1');
 
-      // Cores e rodadas: o Laranja venceu o único jogo do período e aparece como campeão do dia.
+      // Cores e rodadas: as 4 cores aparecem e o Vermelho venceu o único jogo como campeão do dia.
       await page.getByRole('tab', { name: 'Cores e rodadas' }).click();
       await expect(page).toHaveURL(new RegExp(`aba=cores.*mes=${roundMonthQuery}`));
       await expect(page.getByRole('heading', { name: /CORES EM\s+MARÇO/ })).toBeVisible();
-      await expect(page.getByText('100% · 1 vitória', { exact: true })).toBeVisible();
+      await expect(page.locator('[data-color-row]')).toHaveCount(4);
+      const redShare = page.locator('[data-color-row="Vermelho"]');
+      await expect(redShare).toContainText('100% · 1 vitória');
+      const orangeShare = page.locator('[data-color-row="Laranja"]');
+      await expect(orangeShare).toContainText('0% · 0 vitórias');
+      await expect(page.locator('[data-color-row="Verde"]')).toBeVisible();
+      await expect(page.locator('[data-color-row="Preto"]')).toBeVisible();
       await expect(page.getByText(`12/03/2025 · ${roundTitle}`, { exact: true })).toBeVisible();
-      await expect(page.getByText('Campeão do dia: Laranja', { exact: true })).toBeVisible();
+      await expect(page.getByText('Campeão do dia: Vermelho', { exact: true })).toBeVisible();
       await expect(page.getByText('Fechada', { exact: true })).toBeVisible();
 
-      // Prêmios: Melhor Jogador e Melhor Goleiro do mês saem da rodada executada.
+      // Prêmios: os dois melhores jogadores e os dois melhores goleiros do mês saem da rodada executada.
       await page.getByRole('tab', { name: 'Prêmios' }).click();
       await expect(page.getByRole('heading', { name: /CRAQUES DE\s+MARÇO/ })).toBeVisible();
       await expectRankRow(page, scorerA.displayName, '1º', '1');
-      await expectRankRow(page, bestKeeper!.displayName, '1º', '1');
+      await expectRankRow(page, scorerB.displayName, '1º', '1');
+      await expectRankRow(page, redKeeper!.displayName, '1º', '1');
+      await expectRankRow(page, blackKeeper!.displayName, '1º', '1');
 
       // Histórico: totais medidos como baseline + delta e a linha do jogador logado.
       await page.getByRole('tab', { name: 'Histórico' }).click();

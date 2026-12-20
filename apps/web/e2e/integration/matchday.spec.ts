@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { adminClient, adminPhone, playerClient, testPassword } from './fixtures';
 
 /**
@@ -53,6 +53,8 @@ type LiveGoal = {
   teamCreditedId: string;
 };
 
+type PenaltySave = { goalkeeperProfileId: string; displayName: string; count: number };
+
 type LiveGame = {
   id: string;
   order: number;
@@ -65,6 +67,7 @@ type LiveGame = {
   goals: LiveGoal[];
   penaltyWinnerTeamId: string | null;
   winnerTeamId: string | null;
+  penaltySaves: PenaltySave[];
 };
 
 type LivePlayer = {
@@ -74,6 +77,8 @@ type LivePlayer = {
   present: boolean;
   playedGoalkeeper: boolean;
   goals: number;
+  penaltySaves: number;
+  photoUrl?: string | null;
 };
 
 type LiveDay = {
@@ -105,8 +110,12 @@ type RoundResult = {
   participants: Array<{ playerProfileId: string; displayName: string; present: boolean; playedGoalkeeper: boolean }>;
   bestPlayerProfileId: string | null;
   bestPlayerName: string | null;
+  bestPlayerProfileIds?: string[] | null;
+  bestPlayerNames?: string[] | null;
   bestGoalkeeperProfileId: string | null;
   bestGoalkeeperName: string | null;
+  bestGoalkeeperProfileIds?: string[] | null;
+  bestGoalkeeperNames?: string[] | null;
   revisions: Array<{ revision: number; isCurrent: boolean; reason: string | null }>;
 };
 
@@ -171,6 +180,12 @@ async function createConfirmedDraw(admin: APIRequestContext, matchId: string, se
   const draftResponse = await admin.post(`/api/matches/${matchId}/draw`, { data: { seed } });
   await requireOk(draftResponse, 'Gerar sorteio');
   const draft = (await draftResponse.json()) as Draw;
+  const ordered = [...draft.teams].sort((a, b) => a.sortOrder - b.sortOrder);
+  const colors = ['Laranja', 'Preto', 'Verde'];
+  const colorsResponse = await admin.put(`/api/matches/${matchId}/draws/${draft.id}/colors`, {
+    data: { teams: ordered.map((team, index) => ({ teamId: team.id, color: colors[index] })) },
+  });
+  await requireOk(colorsResponse, 'Atribuir cores ao sorteio');
   const confirmResponse = await admin.post(`/api/matches/${matchId}/draw/${draft.id}/confirm`);
   await requireOk(confirmResponse, 'Confirmar escalação');
   return (await confirmResponse.json()) as Draw;
@@ -229,6 +244,32 @@ async function login(page: Page, phone: string) {
 }
 
 const colorLabel = (team: DrawTeam) => team.color ?? team.name;
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Abre o PlayerSelect (single ou multi) e devolve o listbox em portal. */
+async function openPlayerSelect(page: Page, trigger: Locator) {
+  await trigger.click();
+  const listbox = page.getByRole('listbox');
+  await expect(listbox).toBeVisible();
+  return listbox;
+}
+
+async function pickSinglePlayer(page: Page, trigger: Locator, name: string) {
+  const listbox = await openPlayerSelect(page, trigger);
+  await listbox.getByRole('option', { name: new RegExp(`^${escapeRegExp(name)}(?:\\s|$)`) }).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+}
+
+async function pickMultiplePlayers(page: Page, label: string, names: string[]) {
+  const trigger = page.getByRole('button', { name: new RegExp(`^${escapeRegExp(label)}:`) });
+  const listbox = await openPlayerSelect(page, trigger);
+  for (const name of names) {
+    await listbox.getByRole('option', { name: new RegExp(`^${escapeRegExp(name)}(?:\\s|$)`) }).click();
+  }
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  return trigger;
+}
 
 test.describe('Dia de jogo e súmula', () => {
   test('INT-MATCHDAY-01 / MATCHDAY-ADMIN-UI-04/05/07/08/09/10/11 jogo ao vivo, presença e fechamento persistem', async ({ page }) => {
@@ -280,12 +321,18 @@ test.describe('Dia de jogo e súmula', () => {
             member.playerProfileId !== blackLine.playerProfileId,
         )!;
       const scoredByBlack = blackLine;
-      const bestPlayer = [orange, black, green]
-        .flatMap((team) => team.members)
-        .find((member) => member.role === 'Line' && member.playerProfileId !== absentPlayer.playerProfileId)!;
-      const bestKeeper = [orange, black, green]
-        .flatMap((team) => team.members)
-        .find((member) => member.role === 'Goalkeeper' && member.playerProfileId !== absentPlayer.playerProfileId)!;
+      const allMembers = [orange, black, green].flatMap((team) => team.members);
+      const bestPlayers = allMembers
+        .filter((member) => member.role === 'Line' && member.playerProfileId !== absentPlayer.playerProfileId)
+        .slice(0, 2);
+      const bestKeepers = allMembers
+        .filter((member) => member.role === 'Goalkeeper' && member.playerProfileId !== absentPlayer.playerProfileId)
+        .slice(0, 2);
+      expect(bestPlayers, 'dois melhores jogadores presentes').toHaveLength(2);
+      expect(bestKeepers, 'dois melhores goleiros presentes').toHaveLength(2);
+      const saveKeeper = [orange, black]
+        .map((team) => team.members.find((member) => member.role === 'Goalkeeper'))
+        .find((member): member is DrawMember => Boolean(member) && member!.playerProfileId !== absentPlayer.playerProfileId)!;
 
       await login(page, adminPhone);
       await page.goto('/admin/registro');
@@ -310,6 +357,7 @@ test.describe('Dia de jogo e súmula', () => {
       expect(live.games[0].status).toBe('InProgress');
       expect(live.games[0].homeTeamId).toBe(orange.id);
       expect(live.games[0].awayTeamId).toBe(black.id);
+      expect(live.players.every((player) => player.photoUrl === null || typeof player.photoUrl === 'string')).toBe(true);
 
       // Um segundo confronto não pode começar enquanto o primeiro está em andamento.
       const secondGame = await admin.post(`/api/matches/${match.id}/live/games`, {
@@ -374,6 +422,23 @@ test.describe('Dia de jogo e súmula', () => {
         .getByText('Laranja', { exact: true })
         .click();
       await expect(finishGame).toBeEnabled();
+
+      // Contrato real do SavesCounter no LiveTab: +1 grava a defesa de pênalti na súmula do jogo em andamento.
+      const saveResponsePromise = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'PUT' &&
+          response.url().endsWith(`/api/matches/${match!.id}/live/games/${live.games[0].id}`),
+      );
+      await page.getByRole('button', { name: `Mais uma defesa de pênalti de ${saveKeeper.displayName}` }).click();
+      expect((await saveResponsePromise).status()).toBe(200);
+      await expect(page.getByText(`Defesa de pênalti de ${saveKeeper.displayName} salva.`, { exact: true })).toBeVisible();
+      await expect(page.getByLabel(`1 defesas de ${saveKeeper.displayName}`)).toBeVisible();
+      live = await liveOf(admin, match.id);
+      expect(live.games[0].penaltySaves).toEqual([
+        { goalkeeperProfileId: saveKeeper.playerProfileId, displayName: saveKeeper.displayName, count: 1 },
+      ]);
+      // Em jogo, a defesa fica no confronto; o agregado por jogador só entra depois de finalizar.
+      expect(live.players.find((player) => player.playerProfileId === saveKeeper.playerProfileId)?.penaltySaves).toBe(0);
       const finishResponsePromise = page.waitForResponse(
         (response) =>
           response.request().method() === 'POST' &&
@@ -389,6 +454,10 @@ test.describe('Dia de jogo e súmula', () => {
       expect(live.games[0].decidedByPenalties).toBe(true);
       expect(live.games[0].penaltyWinnerTeamId).toBe(orange.id);
       expect(live.games[0].winnerTeamId).toBe(orange.id);
+      expect(live.games[0].penaltySaves).toEqual([
+        { goalkeeperProfileId: saveKeeper.playerProfileId, displayName: saveKeeper.displayName, count: 1 },
+      ]);
+      expect(live.players.find((player) => player.playerProfileId === saveKeeper.playerProfileId)?.penaltySaves).toBe(1);
 
       // Recarga no meio do dia: o placar e o vencedor continuam os mesmos.
       await page.reload();
@@ -410,9 +479,14 @@ test.describe('Dia de jogo e súmula', () => {
       await page.getByRole('button', { name: /^Editar partida 1:/ }).click();
       const editor = page.getByRole('group', { name: 'Editar Partida #1' });
       await editor.getByRole('button', { name: 'Adicionar gol' }).click();
-      await editor
-        .getByLabel(`Autor do gol ${live.games[0].goals.length + 1}`)
-        .selectOption({ label: `${scoredByBlack.displayName} (Preto)` });
+      const newGoalNumber = live.games[0].goals.length + 1;
+      const authorTrigger = editor.getByRole('button', {
+        name: new RegExp(`^Autor do gol ${newGoalNumber}:`),
+      });
+      await pickSinglePlayer(page, authorTrigger, scoredByBlack.displayName);
+      await expect(editor.getByRole('button', { name: new RegExp(`^Autor do gol ${newGoalNumber}:`) })).toContainText(
+        scoredByBlack.displayName,
+      );
       const editResponsePromise = page.waitForResponse(
         (response) =>
           response.request().method() === 'PUT' &&
@@ -443,6 +517,8 @@ test.describe('Dia de jogo e súmula', () => {
       await page.getByRole('tab', { name: 'Fim' }).click();
       await expect(page.getByText(/5 avulsos presentes receberão diária de R\$\s*25,00/)).toBeVisible();
       await page.getByRole('button', { name: 'Ver todos os 6 jogadores' }).click();
+      // O CloseDayTab lê a defesa de pênalti agregada do confronto finalizado no resumo de presença.
+      await expect(page.getByText(/1 defesas pên\./).first()).toBeVisible();
       const presenceButton = page.getByRole('button', { name: `${absentPlayer.displayName} presente` });
       await expect(presenceButton).toHaveAttribute('aria-pressed', 'true');
       const presenceResponsePromise = page.waitForResponse(
@@ -477,9 +553,21 @@ test.describe('Dia de jogo e súmula', () => {
       );
       await expect(page.getByText(/4 avulsos presentes receberão diária de R\$\s*25,00/)).toBeVisible();
 
-      // Melhores do dia e conclusão com lançamento das diárias.
-      await page.getByLabel('Melhor Jogador da Pelada').selectOption(bestPlayer.playerProfileId);
-      await page.getByLabel('Melhor Goleiro da Pelada').selectOption(bestKeeper.playerProfileId);
+      // Melhores do dia (PlayerSelect multi) e conclusão com lançamento das diárias.
+      const bestTrigger = await pickMultiplePlayers(
+        page,
+        'Melhores da partida',
+        bestPlayers.map((member) => member.displayName),
+      );
+      await expect(bestTrigger).toContainText(bestPlayers[0].displayName);
+      await expect(bestTrigger).toContainText(bestPlayers[1].displayName);
+      const keeperTrigger = await pickMultiplePlayers(
+        page,
+        'Melhores goleiros',
+        bestKeepers.map((member) => member.displayName),
+      );
+      await expect(keeperTrigger).toContainText(bestKeepers[0].displayName);
+      await expect(keeperTrigger).toContainText(bestKeepers[1].displayName);
       const concludeDay = page.getByRole('button', { name: 'Concluir dia e lançar diárias' });
       await expect(concludeDay).toBeEnabled();
       await concludeDay.click();
@@ -508,8 +596,18 @@ test.describe('Dia de jogo e súmula', () => {
       expect(round!.games[0].goals).toHaveLength(3);
       expect(round!.participants.filter((participant) => participant.present)).toHaveLength(5);
       expect(round!.participants.find((participant) => participant.playerProfileId === absentPlayer.playerProfileId)?.present).toBe(false);
-      expect(round!.bestPlayerProfileId).toBe(bestPlayer.playerProfileId);
-      expect(round!.bestGoalkeeperProfileId).toBe(bestKeeper.playerProfileId);
+      const expectedBestIds = bestPlayers.map((member) => member.playerProfileId);
+      const expectedBestNames = bestPlayers.map((member) => member.displayName);
+      const expectedKeeperIds = bestKeepers.map((member) => member.playerProfileId);
+      const expectedKeeperNames = bestKeepers.map((member) => member.displayName);
+      expect(round!.bestPlayerProfileId).toBe(expectedBestIds[0]);
+      expect(round!.bestPlayerName).toBe(expectedBestNames[0]);
+      expect(round!.bestPlayerProfileIds).toEqual(expectedBestIds);
+      expect(round!.bestPlayerNames).toEqual(expectedBestNames);
+      expect(round!.bestGoalkeeperProfileId).toBe(expectedKeeperIds[0]);
+      expect(round!.bestGoalkeeperName).toBe(expectedKeeperNames[0]);
+      expect(round!.bestGoalkeeperProfileIds).toEqual(expectedKeeperIds);
+      expect(round!.bestGoalkeeperNames).toEqual(expectedKeeperNames);
       expect(round!.revisions).toHaveLength(1);
 
       const completed = await getJson<MatchDetail>(admin, `/api/matches/${match.id}`);
@@ -542,8 +640,12 @@ test.describe('Dia de jogo e súmula', () => {
       await expect(page.getByText('Dia concluído', { exact: true })).toBeVisible();
       await page.getByRole('tab', { name: 'Fim' }).click();
       await expect(page.getByText(/Rodada concluída/)).toBeVisible();
-      await expect(page.getByText(`Melhor Jogador: ${bestPlayer.displayName}`, { exact: true })).toBeVisible();
-      await expect(page.getByText(`Melhor Goleiro: ${bestKeeper.displayName}`, { exact: true })).toBeVisible();
+      await expect(
+        page.getByText(`Melhor Jogador: ${expectedBestNames.join(', ')}`, { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(`Melhor Goleiro: ${expectedKeeperNames.join(', ')}`, { exact: true }),
+      ).toBeVisible();
       const roundAfterReload = await roundOrNull(admin, match.id);
       expect(roundAfterReload!.revision).toBe(1);
       expect(roundAfterReload!.games[0].awayScore).toBe(2);

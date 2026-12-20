@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { adminClient, adminPhone, playerClient, testPassword } from './fixtures';
 
 /**
@@ -251,6 +251,18 @@ function playerCards(page: Page) {
   return page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Editar' }) });
 }
 
+/** Confere a ordem no DOM (articulações com role region em seções que não se aninham). */
+async function expectBefore(first: Locator, second: Locator, reason: string) {
+  const firstHandle = await first.elementHandle();
+  const secondHandle = await second.elementHandle();
+  expect(firstHandle && secondHandle, `${reason}: elementos presentes`).toBeTruthy();
+  const comesFirst = await firstHandle!.evaluate(
+    (element, other) => Boolean(other && element.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING),
+    secondHandle,
+  );
+  expect(comesFirst, reason).toBe(true);
+}
+
 test.describe('Central administrativa', () => {
   test('INT-ADMIN-01 / ADMIN-HUB-UI-01 / ADMIN-HUB-UI-02 central acompanha a etapa e copia o resumo', async ({ page }) => {
     test.setTimeout(150_000);
@@ -285,9 +297,30 @@ test.describe('Central administrativa', () => {
 
       await expect(page.getByRole('heading', { level: 1, name: 'CENTRAL DO ADMIN' })).toBeVisible();
       await expect(page.getByText('PAINEL DO ADMIN', { exact: true })).toBeVisible();
-      await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+      const heroCard = page.locator('section[aria-labelledby="partida-titulo"]');
+      await expect(heroCard).toBeVisible();
+      await expect(heroCard.locator('#partida-titulo')).toContainText(title);
       await expect(page.getByText('Lista aberta', { exact: true })).toBeVisible();
       await expect(page.getByText('Modo simulador', { exact: true })).toBeVisible();
+
+      // Hierarquia da Central: card da partida -> RODADA SEMANAL -> indicadores -> PESSOAS, FINANCEIRO e GRUPO.
+      const roundModules = page.getByRole('region', { name: 'RODADA SEMANAL' });
+      const indicators = page.getByRole('region', { name: 'Indicadores da rodada' });
+      const peopleModules = page.getByRole('region', { name: 'PESSOAS' });
+      const financeModules = page.getByRole('region', { name: 'FINANCEIRO' });
+      const groupModules = page.getByRole('region', { name: 'GRUPO' });
+      for (const region of [roundModules, indicators, peopleModules, financeModules, groupModules]) {
+        await expect(region).toBeVisible();
+      }
+      await expectBefore(heroCard, roundModules, 'card da partida antes de RODADA SEMANAL');
+      await expectBefore(roundModules, indicators, 'RODADA SEMANAL antes dos indicadores');
+      await expectBefore(indicators, peopleModules, 'indicadores antes de PESSOAS');
+      await expectBefore(peopleModules, financeModules, 'PESSOAS antes de FINANCEIRO');
+      await expectBefore(financeModules, groupModules, 'FINANCEIRO antes de GRUPO');
+      await expect(roundModules.getByRole('link', { name: /Aberturas da lista/ })).toBeVisible();
+      await expect(peopleModules.getByRole('link', { name: /Elenco & Notas/ })).toHaveAttribute('href', '/admin/elenco');
+      await expect(financeModules.getByRole('link', { name: /Mensalidades & Pix/ })).toHaveAttribute('href', '/admin/mensalistas');
+      await expect(groupModules.getByRole('link', { name: /Notificações/ })).toHaveAttribute('href', '/admin/notificacoes');
 
       // Etapa 1 — Lista: o stepper marca a etapa e o primário leva ao sorteio.
       const stepper = page.getByRole('navigation', { name: 'Etapas da rodada semanal' });
@@ -295,12 +328,11 @@ test.describe('Central administrativa', () => {
       const sortear = page.getByRole('link', { name: /Sortear times/ });
       await expect(sortear).toHaveAttribute('href', '/admin/sorteio');
 
-      const vagas = page.getByText('Vagas', { exact: true }).locator('..');
+      const vagas = indicators.getByText('Vagas', { exact: true }).locator('..');
       await expect(vagas).toContainText('3/4');
       await expect(vagas).toContainText('0 na fila');
 
-      await expect(page.getByText('MÓDULOS DO GRUPO', { exact: true })).toBeVisible();
-      const aberturas = page.getByRole('link', { name: /Aberturas da lista/ });
+      const aberturas = roundModules.getByRole('link', { name: /Aberturas da lista/ });
       await expect(aberturas).toHaveAttribute('href', '/admin/aberturas');
       await expect(aberturas).toContainText('Abertura automática, vagas e multa');
 
@@ -331,26 +363,47 @@ test.describe('Central administrativa', () => {
       expect(draw.status).toBe('Confirmed');
       expect(draw.teams).toHaveLength(3);
 
-      // Etapa 3 — Jogo: partida sorteada; o primário inicia a partida (início da súmula).
+      // Etapa 3 — Jogo: partida sorteada; "Súmula ao vivo" é o CTA principal e "Editar times" fica em destaque.
       await page.reload();
       await expect(page.getByText('Times sorteados', { exact: true })).toBeVisible();
       await expect(stepper.locator('li[aria-current="step"]')).toHaveText(/Jogo/);
       await expect(page.getByText('Escalação confirmada', { exact: true })).toBeVisible();
-      const start = page.getByRole('button', { name: 'Iniciar partida' });
-      await expect(start).toBeVisible();
+      const liveSheet = page.getByRole('link', { name: 'Súmula ao vivo' });
+      await expect(liveSheet).toBeVisible();
+      await expect(liveSheet).toHaveAttribute('href', '/admin/registro');
+      await expect(liveSheet).toHaveClass(/bg-action/);
+      const editTeams = page.getByRole('link', { name: 'Editar times' });
+      await expect(editTeams).toBeVisible();
+      await expect(editTeams).toHaveAttribute('href', '/admin/sorteio');
+      await expect(editTeams).toHaveClass(/border-action/);
+      await expect(editTeams).toHaveClass(/bg-selected/);
+      await expectBefore(liveSheet, editTeams, 'Súmula ao vivo antes de Editar times');
 
+      await liveSheet.click();
+      await expect(page).toHaveURL(/\/admin\/registro$/);
+      const daySelect = page.getByLabel('Dia da pelada');
+      await expect(daySelect).toBeVisible();
+      await daySelect.selectOption(match.id);
+      const startLive = page.getByRole('button', { name: 'Iniciar Partida #1' });
+      await expect(startLive).toBeVisible();
       const startResponse = page.waitForResponse(
-        (response) => response.request().method() === 'POST' && response.url().endsWith(`/api/matches/${match!.id}/transition`),
+        (response) =>
+          response.request().method() === 'POST' && response.url().endsWith(`/api/matches/${match!.id}/live/games`),
       );
-      await start.click();
-      expect((await startResponse).status()).toBe(200);
-      await expect(page.getByText('Em andamento', { exact: true })).toBeVisible();
-      await expect(page.getByText('Partida em andamento', { exact: true })).toBeVisible();
-      await expect(page.getByText('Partida iniciada. O elenco está congelado.', { exact: true })).toBeVisible();
-      await expect(page.getByRole('link', { name: /Lançar súmula/ })).toHaveAttribute('href', '/admin/registro');
+      await startLive.click();
+      expect((await startResponse).status()).toBe(201);
+      await expect(page.getByRole('heading', { name: /Partida #1 · ao vivo/i })).toBeVisible();
       expect((await getJson<MatchDetail>(admin, `/api/matches/${match.id}`)).match.status).toBe('InProgress');
 
-      // Etapa 4 — Súmula: aguardando resultado, o primário abre a súmula do dia.
+      await page.goto('/admin');
+      await expect(page.getByText('Em andamento', { exact: true })).toBeVisible();
+      await expect(page.getByText('Partida em andamento', { exact: true })).toBeVisible();
+      await expect(stepper.locator('li[aria-current="step"]')).toHaveText(/Jogo/);
+      const liveInProgress = page.getByRole('link', { name: 'Súmula ao vivo' });
+      await expect(liveInProgress).toHaveAttribute('href', '/admin/registro');
+      await expect(page.getByRole('link', { name: 'Editar times' })).toHaveAttribute('href', '/admin/sorteio');
+
+      // Etapa 4 — Súmula: aguardando resultado, o primário continua abrindo a súmula do dia.
       await requireOk(
         await admin.post(`/api/matches/${match.id}/transition`, { data: { status: 'AwaitingClose' } }),
         'Levar a partida a aguardando súmula',
@@ -359,9 +412,10 @@ test.describe('Central administrativa', () => {
       await expect(page.getByText('Aguardando súmula', { exact: true })).toBeVisible();
       await expect(stepper.locator('li[aria-current="step"]')).toHaveText(/Súmula/);
       await expect(page.getByText('Aguardando a súmula', { exact: true })).toBeVisible();
-      const lancarSumula = page.getByRole('link', { name: /Lançar súmula/ });
-      await expect(lancarSumula).toHaveAttribute('href', '/admin/registro');
-      await lancarSumula.click();
+      const liveAwaitingClose = page.getByRole('link', { name: 'Súmula ao vivo' });
+      await expect(liveAwaitingClose).toHaveAttribute('href', '/admin/registro');
+      await expect(page.getByRole('link', { name: 'Editar times' })).toHaveAttribute('href', '/admin/sorteio');
+      await liveAwaitingClose.click();
       await expect(page).toHaveURL(/\/admin\/registro$/);
       await expect(page.getByRole('navigation', { name: 'Trilha' })).toContainText(/ETAPA 4 DE 4 · SÚMULA/);
       await expect(page.getByRole('heading', { level: 1, name: 'Partida #1' })).toBeVisible();
@@ -539,6 +593,75 @@ test.describe('Central administrativa', () => {
         if (scheduleSaved && baseline) await restoreSchedule(admin, groupId, baseline);
       } finally {
         if (snapshotTaken) await removeMatchesCreatedAfter(admin, groupId, activeBefore);
+        await admin.dispose();
+      }
+    }
+  });
+
+  test('INT-ADMIN-05 RowMenu de Mensalidades abre em portal fixo sem corte e fecha com Esc', async ({ page }) => {
+    test.setTimeout(120_000);
+    const admin = await adminClient();
+    // Começa com "Zzz" para ordenar por último na lista e obrigar o menu a lidar com a borda inferior.
+    const player = await playerClient(`Zzz Admin Menu ${Date.now()}`);
+    let groupId = '';
+    let membershipId: string | null = null;
+    try {
+      const group = await groupOf(admin);
+      groupId = group.id;
+      const me = await meOf(player.client);
+      const membershipResponse = await admin.post(`/api/groups/${group.id}/memberships`, {
+        data: { playerProfileId: me.playerProfileId },
+      });
+      await requireOk(membershipResponse, 'Tornar o jogador mensalista do menu');
+      membershipId = ((await membershipResponse.json()) as { id: string }).id;
+
+      await login(page, adminPhone);
+      await page.goto('/admin/mensalistas');
+      await expect(page.getByRole('tablist', { name: 'Visão financeira' })).toBeVisible();
+      await expect(page.getByRole('tab', { name: 'Cobranças mensais' })).toHaveAttribute('aria-selected', 'true');
+
+      const row = page.locator('li[data-pix-item^="m:"]').filter({ hasText: player.name });
+      await expect(row).toBeVisible({ timeout: 20_000 });
+      const menuButton = row.getByRole('button', { name: `Mais ações da mensalidade de ${player.name}` });
+      await expect(menuButton).toBeVisible();
+      await menuButton.scrollIntoViewIfNeeded();
+      await menuButton.click();
+      await expect(menuButton).toHaveAttribute('aria-expanded', 'true');
+      const menuId = await menuButton.getAttribute('aria-controls');
+      expect(menuId, 'aria-controls aponta o painel do RowMenu').toBeTruthy();
+      const menu = page.locator(`[id="${menuId}"]`);
+      await expect(menu).toBeVisible();
+
+      // O painel sai da lista com overflow-hidden e vive em portal no body, com position fixed dentro da viewport.
+      expect(await menu.evaluate((element) => element.parentElement === document.body)).toBe(true);
+      expect(await menu.evaluate((element) => getComputedStyle(element).position)).toBe('fixed');
+      const action = menu.getByRole('button', { name: /Gerar Pix|Ver QR Code Pix/ });
+      await expect(action).toBeVisible();
+      await expect(action).toBeInViewport({ ratio: 1 });
+      const viewport = page.viewportSize();
+      const box = await menu.boundingBox();
+      expect(viewport).not.toBeNull();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.y).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width + 1);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height + 1);
+
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+      await expect(menuButton).toHaveAttribute('aria-expanded', 'false');
+      await expect(menuButton).toBeFocused();
+    } finally {
+      try {
+        if (groupId && membershipId) {
+          const deactivate = await admin.post(`/api/groups/${groupId}/memberships/${membershipId}/status`, {
+            data: { status: 'Inactive' },
+          });
+          await requireOk(deactivate, 'Desativar o mensalista do RowMenu');
+          expect(deactivate.status()).toBe(200);
+        }
+      } finally {
+        await player.client.dispose();
         await admin.dispose();
       }
     }

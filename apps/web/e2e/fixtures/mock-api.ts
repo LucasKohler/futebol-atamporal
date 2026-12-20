@@ -33,6 +33,7 @@ import type {
   RoundResult,
   RoundTeam,
   SeasonStats,
+  TeamColors,
   User,
   WaitlistAuditEvent,
 } from "@/lib/api";
@@ -94,13 +95,16 @@ export const WAITLIST = [
   { id: "p-16", name: "Fábio Nunes" },
 ];
 
+export const AVAILABLE_TEAM_COLORS = ["Vermelho", "Verde", "Laranja", "Preto"];
+export const DEFAULT_ACTIVE_TEAM_COLORS = ["Vermelho", "Verde", "Laranja"];
+
 /** Times do sorteio 3 cores: índices em PLAYERS, na ordem do time. */
-type DrawTeamSeed = { id: string; color: string; sortOrder: number; indexes: number[] };
+type DrawTeamSeed = { id: string; name: string; color: string; sortOrder: number; indexes: number[] };
 
 const DRAW_TEAMS: DrawTeamSeed[] = [
-  { id: "t-orange", color: "Laranja", sortOrder: 1, indexes: [0, 10, 5, 8, 12] },
-  { id: "t-black", color: "Preto", sortOrder: 2, indexes: [6, 3, 7, 11, 13] },
-  { id: "t-green", color: "Verde", sortOrder: 3, indexes: [2, 1, 4, 9, 14] },
+  { id: "t-orange", name: "Time Laranja", color: "Laranja", sortOrder: 1, indexes: [0, 10, 5, 8, 12] },
+  { id: "t-black", name: "Time Preto", color: "Preto", sortOrder: 2, indexes: [6, 3, 7, 11, 13] },
+  { id: "t-green", name: "Time Verde", color: "Verde", sortOrder: 3, indexes: [2, 1, 4, 9, 14] },
 ];
 
 const playerById = (id: string) => PLAYERS.find((p) => p.id === id);
@@ -159,6 +163,7 @@ export type MockState = {
   adminFines: AdminFine[];
   pixCharges: PixCharge[];
   settings: GatewayStatus;
+  teamColors: TeamColors;
   schedule: RegistrationSchedule;
   campaignSummary: AdminNotificationSummary;
   campaigns: NotificationCampaign[];
@@ -364,6 +369,7 @@ export function createState(options: MockOptions = {}): MockState {
     adminFines: buildAdminFines(),
     pixCharges: buildPixCharges(),
     settings: gateway(),
+    teamColors: { availableColors: [...AVAILABLE_TEAM_COLORS], activeColors: [...DEFAULT_ACTIVE_TEAM_COLORS] },
     schedule: buildSchedule(),
     campaignSummary: buildCampaignSummary(now),
     campaigns: buildCampaigns(now),
@@ -377,15 +383,15 @@ export function createState(options: MockOptions = {}): MockState {
 
 // ---------- Sorteio e participantes ----------
 
-function buildTeam(team: (typeof DRAW_TEAMS)[number]): DrawTeam {
+function buildTeam(team: (typeof DRAW_TEAMS)[number], overrides?: { name?: string; color?: string | null }): DrawTeam {
   const goalkeeperIndex = team.indexes.find((i) => PLAYERS[i].goalkeeper);
   const goalkeeper = goalkeeperIndex === undefined ? null : PLAYERS[goalkeeperIndex];
   const line = team.indexes.filter((i) => !PLAYERS[i].goalkeeper).map((i) => PLAYERS[i]);
   const lineSum = line.reduce((sum, player) => sum + player.rating, 0);
   return {
     id: team.id,
-    name: `Time ${team.color}`,
-    color: team.color,
+    name: overrides?.name ?? team.name,
+    color: overrides && overrides.color !== undefined ? overrides.color : team.color,
     sortOrder: team.sortOrder,
     lineCount: line.length,
     lineSum,
@@ -403,9 +409,13 @@ function buildTeam(team: (typeof DRAW_TEAMS)[number]): DrawTeam {
   };
 }
 
-export function buildDraw(): Draw {
+/**
+ * `buildDraw()` mantém o quadro legado das capturas (Time Laranja/Preto/Verde) e o
+ * `{ namedTeams: true }` segue o contrato novo do sorteio: Time 1/2/3 sem cor até a atribuição.
+ */
+export function buildDraw(options: { namedTeams?: boolean } = {}): Draw {
   return {
-    id: "draw-readme",
+    id: options.namedTeams ? "draw-3cores" : "draw-readme",
     matchId: MATCH,
     seed: "atemporal-2026-12",
     status: "Confirmed",
@@ -427,7 +437,11 @@ export function buildDraw(): Draw {
     rosterChanges: [],
     canConfirm: true,
     isLocked: false,
-    teams: DRAW_TEAMS.map(buildTeam),
+    teams: DRAW_TEAMS.map((team, index) =>
+      options.namedTeams
+        ? buildTeam(team, { name: `Time ${index + 1}`, color: null })
+        : buildTeam(team),
+    ),
   };
 }
 
@@ -846,9 +860,10 @@ export function buildSeason(rankingPosition = 3): SeasonStats {
       rankingPosition,
     ),
     colors: [
+      { color: "Vermelho", roundsWon: 0, wins: 0, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0 },
+      { color: "Verde", roundsWon: 0, wins: 1, draws: 0, losses: 4, goalsFor: 4, goalsAgainst: 9 },
       { color: "Laranja", roundsWon: 2, wins: 4, draws: 1, losses: 1, goalsFor: 9, goalsAgainst: 5 },
       { color: "Preto", roundsWon: 1, wins: 3, draws: 1, losses: 2, goalsFor: 7, goalsAgainst: 6 },
-      { color: "Verde", roundsWon: 0, wins: 1, draws: 0, losses: 4, goalsFor: 4, goalsAgainst: 9 },
     ],
     players: [
       { playerProfileId: "p-10", displayName: "João Pedro Alves", roundsPlayed: 3, roundsWon: 2, gamesWon: 4, goals: 6, ownGoals: 0, bestPlayer: 2, bestGoalkeeper: 0 },
@@ -1117,6 +1132,7 @@ export function buildLiveDay(mode: Exclude<LiveMode, "none">): LiveDay {
         penaltySaves: 0,
         teamGoalsConceded: null,
         soleGoalkeeperForTeam: player.goalkeeper,
+        photoUrl: null,
       };
     }),
   );
@@ -1212,8 +1228,12 @@ export function buildRoundResult(): RoundResult {
     rulesVersion: 2,
     bestPlayerProfileId: "p-10",
     bestPlayerName: "João Pedro Alves",
+    bestPlayerProfileIds: ["p-10"],
+    bestPlayerNames: ["João Pedro Alves"],
     bestGoalkeeperProfileId: "p-12",
     bestGoalkeeperName: "André Duarte",
+    bestGoalkeeperProfileIds: ["p-12"],
+    bestGoalkeeperNames: ["André Duarte"],
     notes: null,
     legacyHomeScore: null,
     legacyAwayScore: null,
@@ -1330,6 +1350,167 @@ function goalFromBody(day: LiveDay, game: LiveGame, body: { goalId?: string; pla
     ownGoal: Boolean(body.ownGoal),
     teamCreditedId: body.ownGoal ? otherTeam(team) : team,
   };
+}
+
+type MockDrawTeamInput = {
+  teamId?: string | null;
+  name?: string | null;
+  color?: string | null;
+  members: Array<{ playerProfileId: string; role: "Goalkeeper" | "Line" | string }>;
+};
+
+function refreshDrawTeam(team: DrawTeam, members: DrawTeam["members"]): DrawTeam {
+  const line = members.filter((member) => member.role === "Line");
+  const lineSum = line.reduce((sum, member) => sum + (member.skillRating ?? 0), 0);
+  const goalkeeper = members.find((member) => member.role === "Goalkeeper") ?? null;
+  return {
+    ...team,
+    members,
+    lineCount: line.length,
+    lineSum,
+    lineAverage: line.length ? lineSum / line.length : null,
+    goalkeeperName: goalkeeper?.displayName ?? null,
+    goalkeeperRating: goalkeeper?.goalkeeperRating ?? null,
+    totalSkill: members.reduce((sum, member) => sum + (member.skillRating ?? member.goalkeeperRating ?? 0), 0),
+  };
+}
+
+/** Montagem manual (POST) ou edição de elenco (PUT): mantém cores e identidade do sorteio editado. */
+function buildManualDraw(
+  body: { teams?: MockDrawTeamInput[] },
+  existing?: Draw,
+): Draw | { error: string } {
+  const teamsInput = body.teams;
+  if (!teamsInput || teamsInput.length !== 3) return { error: "Informe exatamente 3 times para a montagem manual." };
+  const base = existing ?? buildDraw({ namedTeams: true });
+  const ordered = [...base.teams].sort((a, b) => a.sortOrder - b.sortOrder);
+  const profiles = groupPlayers();
+  const usedColors = new Set<string>();
+  const teams: Draw["teams"] = [];
+  for (const [index, input] of teamsInput.entries()) {
+    const current = input.teamId ? ordered.find((team) => team.id === input.teamId) : ordered[index];
+    const members = (input.members ?? []).map((member) => {
+      const profile = profiles.find((candidate) => candidate.playerProfileId === member.playerProfileId);
+      const role = member.role === "Goalkeeper" ? "Goalkeeper" : "Line";
+      return {
+        playerProfileId: member.playerProfileId,
+        displayName: profile?.displayName ?? playerName(member.playerProfileId),
+        role,
+        skillRating: role === "Line" ? profile?.lineRating ?? null : null,
+        goalkeeperRating: role === "Goalkeeper" ? profile?.goalkeeperRating ?? null : null,
+      };
+    });
+    const name = input.name?.trim() || "";
+    const rawColor = input.color !== undefined ? input.color : current?.color ?? null;
+    const color = typeof rawColor === "string" && rawColor.trim() ? rawColor.trim() : null;
+    if (color && !AVAILABLE_TEAM_COLORS.includes(color)) {
+      return { error: "Cor inválida. Use uma das cores disponíveis no catálogo." };
+    }
+    if (color && !usedColors.add(color)) {
+      return { error: "Não repita a mesma cor em times do sorteio." };
+    }
+    teams.push(
+      refreshDrawTeam(
+        {
+          id: current?.id ?? `t-${index + 1}`,
+          name: name || current?.name || `Time ${index + 1}`,
+          color,
+          sortOrder: current?.sortOrder ?? index,
+          lineCount: 0,
+          lineSum: 0,
+          lineAverage: null,
+          goalkeeperName: null,
+          goalkeeperRating: null,
+          members: [],
+          totalSkill: 0,
+        },
+        members,
+      ),
+    );
+  }
+  const blockers = teams.filter((team) => team.lineCount === 0).map((team) => `${team.name} está sem jogador de linha.`);
+  return {
+    ...base,
+    id: existing?.id ?? `draw-manual-${Date.now()}`,
+    seed: existing?.seed ?? "manual",
+    status: "Draft",
+    confirmedAt: null,
+    canConfirm: blockers.length === 0,
+    blockers,
+    isLocked: false,
+    teams,
+  };
+}
+
+/** Atribuição parcial de cores (PUT /colors): sem repetir cor entre os times. */
+function applyDrawColors(
+  draw: Draw,
+  assignments: Array<{ teamId?: string | null; teamName?: string | null; sortOrder?: number | null; color: string | null }>,
+): Draw | { error: string } {
+  if (assignments.length === 0) return { error: "Informe ao menos uma cor de time para atualizar." };
+  const teams = draw.teams.map((team) => ({ ...team }));
+  const pending = new Map<string, string | null>();
+  for (const assignment of assignments) {
+    const target = assignment.teamId
+      ? teams.find((team) => team.id === assignment.teamId)
+      : assignment.teamName
+        ? teams.find((team) => team.name.toLowerCase() === assignment.teamName!.trim().toLowerCase())
+        : assignment.sortOrder != null
+          ? teams.find((team) => team.sortOrder === assignment.sortOrder)
+          : undefined;
+    if (!target) return { error: "Time não pertence a este sorteio." };
+    if (pending.has(target.id)) return { error: "Time repetido na atualização de cores." };
+    const rawColor = assignment.color;
+    const color = typeof rawColor === "string" && rawColor.trim() ? rawColor.trim() : null;
+    if (color && !AVAILABLE_TEAM_COLORS.includes(color)) {
+      return { error: "Cor inválida. Use uma das cores disponíveis no catálogo." };
+    }
+    pending.set(target.id, color);
+  }
+  const resulting = teams.map((team) => (pending.has(team.id) ? pending.get(team.id)! : team.color));
+  const colors = resulting.filter((color): color is string => Boolean(color));
+  if (new Set(colors).size !== colors.length) return { error: "Não repita a mesma cor em times do sorteio." };
+  for (const team of teams) {
+    if (pending.has(team.id)) team.color = pending.get(team.id)!;
+  }
+  return { ...draw, teams };
+}
+
+type AwardBody = {
+  bestPlayerProfileId?: string | null;
+  bestPlayerProfileIds?: string[] | null;
+  bestGoalkeeperProfileId?: string | null;
+  bestGoalkeeperProfileIds?: string[] | null;
+  notes?: string | null;
+};
+
+/** Prêmios plurais com fallback para o campo singular legado; ausente preserva o valor atual. */
+function applyAwardFields(round: RoundResult, body: AwardBody) {
+  if (body.bestPlayerProfileIds !== undefined || body.bestPlayerProfileId !== undefined) {
+    const ids =
+      body.bestPlayerProfileIds !== undefined
+        ? (body.bestPlayerProfileIds ?? []).filter(Boolean)
+        : body.bestPlayerProfileId
+          ? [body.bestPlayerProfileId]
+          : [];
+    round.bestPlayerProfileIds = ids;
+    round.bestPlayerNames = ids.map(playerName);
+    round.bestPlayerProfileId = ids[0] ?? null;
+    round.bestPlayerName = ids[0] ? playerName(ids[0]) : null;
+  }
+  if (body.bestGoalkeeperProfileIds !== undefined || body.bestGoalkeeperProfileId !== undefined) {
+    const ids =
+      body.bestGoalkeeperProfileIds !== undefined
+        ? (body.bestGoalkeeperProfileIds ?? []).filter(Boolean)
+        : body.bestGoalkeeperProfileId
+          ? [body.bestGoalkeeperProfileId]
+          : [];
+    round.bestGoalkeeperProfileIds = ids;
+    round.bestGoalkeeperNames = ids.map(playerName);
+    round.bestGoalkeeperProfileId = ids[0] ?? null;
+    round.bestGoalkeeperName = ids[0] ? playerName(ids[0]) : null;
+  }
+  if (body.notes !== undefined) round.notes = body.notes;
 }
 
 /**
@@ -1458,12 +1639,40 @@ export async function mockApi(page: Page, s: MockState): Promise<void> {
       if (rest === "/draw") {
         if (method === "GET") return s.draw ? json(route, s.draw) : json(route, { message: "Sem sorteio" }, 404);
         if (method === "POST" && !/\/draw\/[^/]+\/confirm$/.test(rest)) {
-          s.draw = buildDraw();
+          s.draw = buildDraw({ namedTeams: true });
           return json(route, s.draw);
         }
       }
+      if (rest === "/draw/manual" && method === "POST") {
+        const built = buildManualDraw(readBody<{ teams?: MockDrawTeamInput[] }>(route));
+        if ("error" in built) return json(route, { message: built.error }, 400);
+        s.draw = built;
+        return json(route, s.draw);
+      }
+      const drawEditRoute = rest.match(/^\/draws\/([^/]+)\/(roster|colors)$/);
+      if (drawEditRoute && method === "PUT") {
+        if (!s.draw) return json(route, { message: "Sem sorteio" }, 404);
+        if (drawEditRoute[2] === "roster") {
+          const built = buildManualDraw(readBody<{ teams?: MockDrawTeamInput[] }>(route), s.draw);
+          if ("error" in built) return json(route, { message: built.error }, 400);
+          s.draw = built;
+          return json(route, s.draw);
+        }
+        const body = readBody<{
+          teams?: Array<{ teamId?: string | null; teamName?: string | null; sortOrder?: number | null; color: string | null }>;
+        }>(route);
+        const updated = applyDrawColors(s.draw, body.teams ?? []);
+        if ("error" in updated) return json(route, { message: updated.error }, 400);
+        s.draw = updated;
+        return json(route, s.draw);
+      }
       if (rest === "/draw/confirm" && method === "POST") return s.draw ? json(route, { ...s.draw, canConfirm: false }) : json(route, { message: "Sem sorteio" }, 404);
-      if (/^\/draw\/[^/]+\/confirm$/.test(rest) && method === "POST") return s.draw ? json(route, { ...s.draw, canConfirm: false, isLocked: true }) : json(route, { message: "Sem sorteio" }, 404);
+      if (/^\/draw\/[^/]+\/confirm$/.test(rest) && method === "POST") {
+        if (!s.draw) return json(route, { message: "Sem sorteio" }, 404);
+        s.draw = { ...s.draw, status: "Confirmed", canConfirm: false, isLocked: true, confirmedAt: new Date().toISOString() };
+        detail.match.status = "Drawn";
+        return json(route, s.draw);
+      }
       if (/^\/draw\/[^/]+\/swap$/.test(rest) && method === "POST") return s.draw ? json(route, s.draw) : json(route, { message: "Sem sorteio" }, 404);
 
       if (rest === "/join" && method === "POST") return json(route, joinMatch(detail));
@@ -1642,26 +1851,18 @@ export async function mockApi(page: Page, s: MockState): Promise<void> {
       if (rest === "/result/round") {
         if (method === "GET") return s.round ? json(route, s.round) : json(route, { message: "Dia ainda não fechado" }, 404);
         if (method === "POST") {
-          const body = readBody<{ bestPlayerProfileId?: string | null; bestGoalkeeperProfileId?: string | null; notes?: string | null }>(route);
+          const body = readBody<AwardBody>(route);
           const day = liveFor(s);
           day.matchStatus = "Completed";
           s.round = buildRoundResult();
-          if (body.bestPlayerProfileId !== undefined) {
-            s.round.bestPlayerProfileId = body.bestPlayerProfileId;
-            s.round.bestPlayerName = body.bestPlayerProfileId ? playerName(body.bestPlayerProfileId) : null;
-          }
-          if (body.bestGoalkeeperProfileId !== undefined) {
-            s.round.bestGoalkeeperProfileId = body.bestGoalkeeperProfileId;
-            s.round.bestGoalkeeperName = body.bestGoalkeeperProfileId ? playerName(body.bestGoalkeeperProfileId) : null;
-          }
-          if (body.notes !== undefined) s.round.notes = body.notes;
+          applyAwardFields(s.round, body);
           detail.match.status = "Completed";
           detail.myStatus = detail.myStatus ?? "Participated";
           detail.version = (detail.version ?? 1) + 1;
           return json(route, s.round);
         }
         if (method === "PUT") {
-          const body = readBody<{ reason?: string | null; bestPlayerProfileId?: string | null; bestGoalkeeperProfileId?: string | null; notes?: string | null }>(route);
+          const body = readBody<AwardBody & { reason?: string | null }>(route);
           const base = s.round ?? buildRoundResult();
           const revision = (base.revision ?? 1) + 1;
           s.round = {
@@ -1669,12 +1870,8 @@ export async function mockApi(page: Page, s: MockState): Promise<void> {
             revision,
             isCurrentRevision: true,
             revisions: [{ revision, isCurrent: true, createdAt: new Date().toISOString(), reason: body.reason ?? null }, ...base.revisions.map((item) => ({ ...item, isCurrent: false }))],
-            bestPlayerProfileId: body.bestPlayerProfileId ?? base.bestPlayerProfileId,
-            bestPlayerName: body.bestPlayerProfileId ? playerName(body.bestPlayerProfileId) : base.bestPlayerName,
-            bestGoalkeeperProfileId: body.bestGoalkeeperProfileId ?? base.bestGoalkeeperProfileId,
-            bestGoalkeeperName: body.bestGoalkeeperProfileId ? playerName(body.bestGoalkeeperProfileId) : base.bestGoalkeeperName,
-            notes: body.notes ?? base.notes,
           };
+          applyAwardFields(s.round, body);
           return json(route, s.round);
         }
       }
@@ -1692,6 +1889,22 @@ export async function mockApi(page: Page, s: MockState): Promise<void> {
     if (groupPath) {
       const rest = groupPath[2] ?? "";
 
+      if (rest === "/team-colors") {
+        if (method === "GET") return json(route, s.teamColors);
+        if (method === "PUT") {
+          const body = readBody<{ activeColors?: string[] }>(route);
+          const colors = body.activeColors ?? [];
+          if (
+            colors.length !== 3 ||
+            new Set(colors).size !== 3 ||
+            colors.some((color) => !s.teamColors.availableColors.includes(color))
+          ) {
+            return json(route, { message: "Escolha exatamente 3 cores ativas." }, 400);
+          }
+          s.teamColors = { ...s.teamColors, activeColors: colors };
+          return json(route, s.teamColors);
+        }
+      }
       if (rest === "/players" && method === "GET") return json(route, s.players);
       if (rest === "/season") return json(route, s.season);
       if (rest === "/rankings") {
