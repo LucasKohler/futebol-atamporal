@@ -1376,7 +1376,7 @@ function nextDrawId(s: MockState, prefix: string): string {
 }
 
 /** Arredonda para o par em empates, equivalente a Math.Round(value, digits, MidpointRounding.ToEven) do .NET. */
-function roundHalfToEven(value: number, digits: number): number {
+export function roundHalfToEven(value: number, digits: number): number {
   const factor = 10 ** digits;
   const scaled = value * factor;
   const floor = Math.floor(scaled);
@@ -1454,18 +1454,16 @@ function buildManualDraw(
   const teams: Draw["teams"] = [];
   for (const [index, input] of teamsInput.entries()) {
     let current: DrawTeam | undefined;
-    if (input.teamId) {
+    if (!existing) {
+      // Montagem manual nova ignora teamId/Name: os times são sempre Time 1/2/3 por posição.
+      current = ordered[index];
+    } else if (input.teamId) {
       current = ordered.find((team) => team.id === input.teamId);
       if (!current) return { error: "Time não pertence a este sorteio." };
-    } else if (existing) {
-      if (input.name?.trim()) {
-        current = ordered.find((team) => team.name.toLowerCase() === input.name!.trim().toLowerCase());
-        if (!current) return { error: "Time não pertence a este sorteio." };
-      } else {
-        current = ordered[index];
-      }
+    } else if (input.name?.trim()) {
+      current = ordered.find((team) => team.name.toLowerCase() === input.name!.trim().toLowerCase());
+      if (!current) return { error: "Time não pertence a este sorteio." };
     } else {
-      // Montagem manual nova: os times são Time 1/2/3 por posição; Name é exibição, não identidade.
       current = ordered[index];
     }
     if (!current) return { error: "Informe exatamente 3 times para a montagem manual." };
@@ -1825,8 +1823,20 @@ export async function mockApi(page: Page, s: MockState): Promise<void> {
         if (!s.draw || s.draw.id !== confirmDrawRoute[1] || s.draw.matchId !== matchId) {
           return json(route, { message: "Sorteio não encontrado nesta partida." }, 404);
         }
-        s.draw = { ...s.draw, status: "Confirmed", canConfirm: false, isLocked: false, confirmedAt: new Date().toISOString() };
-        detail.match.status = "Drawn";
+        const matchLocked = detail.match.status === "InProgress" || detail.match.status === "Completed";
+        if (s.draw.status === "Confirmed") {
+          const locked = s.draw.isLocked || matchLocked;
+          if (locked !== s.draw.isLocked) s.draw = { ...s.draw, isLocked: locked };
+          return json(route, s.draw);
+        }
+        s.draw = {
+          ...s.draw,
+          status: "Confirmed",
+          canConfirm: false,
+          isLocked: matchLocked,
+          confirmedAt: new Date().toISOString(),
+        };
+        if (!matchLocked) detail.match.status = "Drawn";
         return json(route, s.draw);
       }
       if (/^\/draw\/[^/]+\/swap$/.test(rest) && method === "POST") return s.draw ? json(route, s.draw) : json(route, { message: "Sem sorteio" }, 404);

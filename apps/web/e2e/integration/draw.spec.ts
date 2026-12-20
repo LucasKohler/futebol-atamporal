@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { adminClient, adminPhone, playerClient, testPassword } from './fixtures';
-import { createState, MATCH, mockApi, PAST_MATCH } from '../fixtures/mock-api';
+import { createState, MATCH, mockApi, PAST_MATCH, roundHalfToEven } from '../fixtures/mock-api';
 
 /**
  * Sorteio de três cores (TEAM-COLORS-01): o admin configura as 3 cores ativas do grupo (dentre as
@@ -756,8 +756,8 @@ test.describe('Contrato da API simulada do sorteio', () => {
     expect(afterCompleted.body.status).toBe('Confirmed');
   });
 
-  test('MOCK-DRAW-04 recusa teamIds repetidos ou times faltando na montagem manual e na edição', async ({ page }) => {
-    const state = await openMockDrawPage(page);
+  test('MOCK-DRAW-04 recusa teamIds repetidos ou times faltando na edição do elenco', async ({ page }) => {
+    await openMockDrawPage(page);
     const created = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw`, { method: 'POST' });
     const teams = sortedTeams(created.body);
     const teamPayload = (team: DrawTeam, teamId = team.id, name = team.name) => ({
@@ -792,18 +792,6 @@ test.describe('Contrato da API simulada do sorteio', () => {
       },
     });
     expect(missingRoster.status).toBe(400);
-
-    const manualTeams = splitConfirmedIds(state.match.confirmed.map((player) => player.playerProfileId));
-    const duplicateManual = await mockRequest(page, `/api/matches/${MATCH}/draw/manual`, {
-      method: 'POST',
-      body: manualBody(manualTeams, [teams[0].id, teams[0].id, teams[2].id]),
-    });
-    expect(duplicateManual.status).toBe(400);
-    const missingManual = await mockRequest(page, `/api/matches/${MATCH}/draw/manual`, {
-      method: 'POST',
-      body: manualBody(manualTeams, [teams[0].id, teams[1].id, 'time-inexistente']),
-    });
-    expect(missingManual.status).toBe(400);
   });
 
   test('MOCK-DRAW-05 exige todos os confirmados alocados na montagem manual e na edição', async ({ page }) => {
@@ -973,17 +961,27 @@ test.describe('Contrato da API simulada do sorteio', () => {
     expect(afterEdit.body.match.status).toBe('RegistrationClosed');
   });
 
-  test('MOCK-DRAW-08 montagem manual sem teamId usa posição e aceita nomes repetidos', async ({ page }) => {
+  test('MOCK-DRAW-08 montagem manual usa posição (ignora teamId) e aceita nomes repetidos', async ({ page }) => {
     const state = await openMockDrawPage(page);
     const manualTeams = splitConfirmedIds(state.match.confirmed.map((player) => player.playerProfileId));
+    const outOfOrderTeamIds = ['t-green', 't-orange', 't-black'];
     const manual = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/manual`, {
       method: 'POST',
-      body: { teams: manualTeams.map((members) => ({ name: 'Time 1', members })) },
+      body: {
+        teams: manualTeams.map((members, index) => ({
+          teamId: outOfOrderTeamIds[index],
+          name: 'Time 1',
+          members,
+        })),
+      },
     });
     expect(manual.status).toBe(200);
     const teams = sortedTeams(manual.body);
     expect(teams.map((team) => team.name)).toEqual(['Time 1', 'Time 2', 'Time 3']);
     expect(teams.map((team) => team.id)).toEqual(['t-orange', 't-black', 't-green']);
+    expect(teams.map((team) => team.members.map((member) => member.playerProfileId))).toEqual(
+      manualTeams.map((members) => members.map((member) => member.playerProfileId)),
+    );
   });
 
   test('MOCK-DRAW-09 arredonda média de linha e spreads com half-to-even', async ({ page }) => {
@@ -1033,5 +1031,72 @@ test.describe('Contrato da API simulada do sorteio', () => {
     expect(manual.body.lineAverageSpread).toBe(1.02);
     expect(manual.body.lineSumSpread).toBe(12.2);
     expect(manual.body.goalkeeperSpread).toBe(0.9);
+    expect(roundHalfToEven(0.125, 2)).toBe(0.12);
+    expect(roundHalfToEven(0.135, 2)).toBe(0.14);
+    expect(roundHalfToEven(0.12345, 4)).toBe(0.1234);
+    expect(roundHalfToEven(0.12355, 4)).toBe(0.1236);
+  });
+
+  test('MOCK-DRAW-10 confirmação de rascunho não regride partida travada nem zera isLocked', async ({ page }) => {
+    const state = await openMockDrawPage(page);
+    const created = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw`, { method: 'POST' });
+    expect(created.status).toBe(200);
+
+    state.match.match.status = 'InProgress';
+    const confirmed = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/${created.body.id}/confirm`, {
+      method: 'POST',
+    });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.status).toBe('Confirmed');
+    expect(confirmed.body.isLocked).toBe(true);
+    const afterConfirm = await mockRequest<MatchDetail>(page, `/api/matches/${MATCH}`);
+    expect(afterConfirm.body.match.status).toBe('InProgress');
+
+    const idempotent = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/${created.body.id}/confirm`, {
+      method: 'POST',
+    });
+    expect(idempotent.status).toBe(200);
+    expect(idempotent.body.id).toBe(created.body.id);
+    expect(idempotent.body.status).toBe('Confirmed');
+    expect(idempotent.body.isLocked).toBe(true);
+    const afterIdempotent = await mockRequest<MatchDetail>(page, `/api/matches/${MATCH}`);
+    expect(afterIdempotent.body.match.status).toBe('InProgress');
+
+    state.match.match.status = 'Completed';
+    const completed = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/${created.body.id}/confirm`, {
+      method: 'POST',
+    });
+    expect(completed.status).toBe(200);
+    expect(completed.body.id).toBe(created.body.id);
+    expect(completed.body.status).toBe('Confirmed');
+    expect(completed.body.isLocked).toBe(true);
+    const afterCompleted = await mockRequest<MatchDetail>(page, `/api/matches/${MATCH}`);
+    expect(afterCompleted.body.match.status).toBe('Completed');
+  });
+
+  test('MOCK-DRAW-11 confirmação idempotente preserva sorteio Confirmed travado e status da partida', async ({ page }) => {
+    const state = await openMockDrawPage(page);
+    const created = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw`, { method: 'POST' });
+    expect(created.status).toBe(200);
+    const confirmed = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/${created.body.id}/confirm`, {
+      method: 'POST',
+    });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.status).toBe('Confirmed');
+    expect(confirmed.body.isLocked).toBe(false);
+
+    state.match.match.status = 'InProgress';
+    state.draw = { ...state.draw!, isLocked: true };
+    const confirmedAt = state.draw.confirmedAt;
+    const idempotent = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/${created.body.id}/confirm`, {
+      method: 'POST',
+    });
+    expect(idempotent.status).toBe(200);
+    expect(idempotent.body.id).toBe(created.body.id);
+    expect(idempotent.body.status).toBe('Confirmed');
+    expect(idempotent.body.isLocked).toBe(true);
+    expect(idempotent.body.confirmedAt).toBe(confirmedAt);
+    const after = await mockRequest<MatchDetail>(page, `/api/matches/${MATCH}`);
+    expect(after.body.match.status).toBe('InProgress');
   });
 });
