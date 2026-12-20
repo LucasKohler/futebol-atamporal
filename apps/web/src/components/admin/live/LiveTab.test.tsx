@@ -79,12 +79,52 @@ describe("Súmula ao vivo (16b)", () => {
     expect(screen.getByRole("button", { name: /Desfazer o último gol de João/ }).textContent).toContain("Desfazer · João");
   });
 
-  it("título da partida, Desfazer em linha própria e Finalizar fixo no rodapé", () => {
+  it("título da partida, Desfazer em linha própria e Finalizar no fluxo normal, sem cobrir os cards", () => {
     setup(vi.fn(() => Promise.resolve(true)));
     expect(screen.getByRole("heading", { level: 1, name: /Partida #3 · ao vivo/i })).toBeTruthy();
-    const sticky = document.querySelector("[data-sticky-save]");
-    expect(sticky?.className).toContain("sticky");
-    expect(screen.getByRole("button", { name: "Finalizar Partida #3 e preparar #4" })).toBeTruthy();
+    expect(document.querySelector("[data-sticky-save]")).toBeNull();
+    const finish = screen.getByRole("button", { name: "Finalizar Partida #3 e preparar #4" });
+    expect(finish.closest("[data-sticky-save]")).toBeNull();
+    const wrapper = finish.parentElement!;
+    expect(wrapper.className).not.toContain("sticky");
+    expect(wrapper.className).not.toMatch(/\bbottom-/);
+    expect(wrapper.className).toContain("pt-1");
+  });
+
+  it("SavesCounter usa só a bolinha da cor com texto sr-only e mantém o goleiro de apelido longo na mesma linha dos controles", () => {
+    const d = {
+      ...day(),
+      players: [
+        { ...player("labubonico", "LABUBÔNICO", "V", true), penaltySaves: 0 },
+        { ...player("marcao", "Marcão", "P", true), penaltySaves: 0 },
+      ],
+    } as LiveDay;
+    setup(vi.fn(() => Promise.resolve(true)), d);
+    const section = screen.getByRole("heading", { name: "Goleiro defendeu pênalti?" }).closest("section")!;
+    const rows = Array.from(section.querySelectorAll(":scope > div > div"));
+    expect(rows).toHaveLength(2);
+    const row = rows[0];
+    expect(row.className).toContain("items-center");
+    expect(row.className).not.toContain("flex-wrap");
+    const left = row.firstElementChild as HTMLElement;
+    expect(left.className).toContain("min-w-0");
+    expect(left.className).toContain("flex-1");
+    const name = left.children[0] as HTMLElement;
+    expect(name.textContent).toBe("LABUBÔNICO");
+    expect(name.className).toContain("min-w-0");
+    expect(name.className).toContain("break-words");
+    expect(left.querySelector(".rounded-badge")).toBeNull();
+    expect(left.textContent).toBe("LABUBÔNICOVerde");
+    const dot = left.querySelector('[aria-hidden="true"]') as HTMLElement;
+    expect(dot.className).toContain("rounded-full");
+    expect(dot.className).toContain("bg-team-green");
+    const srOnly = left.querySelector(".sr-only") as HTMLElement;
+    expect(srOnly.textContent).toBe("Verde");
+    const right = row.lastElementChild as HTMLElement;
+    expect(right.className).toContain("shrink-0");
+    expect(right.querySelectorAll("button")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Tirar uma defesa de pênalti de LABUBÔNICO" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mais uma defesa de pênalti de LABUBÔNICO" })).toBeTruthy();
   });
 
   it("botões de gol têm alvo de 56 px e nome sem corte", () => {

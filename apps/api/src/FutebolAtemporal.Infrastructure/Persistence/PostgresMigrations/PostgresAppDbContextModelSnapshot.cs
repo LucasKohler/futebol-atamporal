@@ -494,6 +494,10 @@ namespace FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Color")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -896,6 +900,9 @@ namespace FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations
                     b.Property<Guid>("AwardedByUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("MatchId")
                         .HasColumnType("uuid");
 
@@ -911,7 +918,7 @@ namespace FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations
 
                     b.HasIndex("PlayerProfileId");
 
-                    b.HasIndex("MatchId", "Type")
+                    b.HasIndex("MatchId", "Type", "PlayerProfileId")
                         .IsUnique();
 
                     b.ToTable("PlayerAwards");

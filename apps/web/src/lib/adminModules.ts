@@ -52,7 +52,7 @@ export const ADMIN_MODULES: AdminModule[] = [
   {
     id: "sorteio",
     title: "Sorteio 3 Cores",
-    description: "Laranja, Preto e Verde equilibrados, trocas e escalação para o WhatsApp.",
+    description: "Times e cores equilibrados, trocas e escalação para o WhatsApp.",
     href: "/admin/sorteio",
     icon: "shuffle",
     order: 2,
@@ -157,7 +157,7 @@ export const ADMIN_HUB_SHORTCUTS: AdminModule[] = [
   },
 ];
 
-/** Seções "MÓDULOS DO GRUPO" da Central: catálogo e atalhos agrupados na ordem de cada grupo. */
+/** Seções da Central: catálogo e atalhos agrupados na ordem de cada grupo. */
 export function adminHubSections(modules: AdminModule[] = ADMIN_MODULES, shortcuts: AdminModule[] = ADMIN_HUB_SHORTCUTS) {
   return groupAdminModules([...modules, ...shortcuts]);
 }
