@@ -165,25 +165,26 @@ export default function PartidaPage() {
 
   const reloadRequestRef = useRef(0);
   const reload = useCallback(
-    async (groupId: string) => {
+    async (groupId: string): Promise<boolean> => {
       const request = ++reloadRequestRef.current;
       drawRequestRef.current += 1;
       let d: MatchDetail | null;
       try {
         d = chosenMatchId ? await api.getMatch(chosenMatchId) : await api.upcomingMatch(groupId);
       } catch (e) {
-        if (reloadRequestRef.current !== request) return;
+        if (reloadRequestRef.current !== request) return false;
         throw e;
       }
-      if (reloadRequestRef.current !== request) return;
+      if (reloadRequestRef.current !== request) return false;
       setDetail(d ? withRegistrationLists(d) : null);
       if (d) await loadDraw(d.match.id);
       else {
         setDraw(null);
         setRawDraw(null);
       }
-      if (reloadRequestRef.current !== request) return;
+      if (reloadRequestRef.current !== request) return false;
       setLoaded(true);
+      return true;
     },
     [chosenMatchId, loadDraw],
   );
@@ -191,6 +192,7 @@ export default function PartidaPage() {
   useEffect(() => {
     if (!group) return;
     setLoadError(null);
+    setRetrying(false);
     reload(group.id).catch((e) => {
       setLoadError(e instanceof Error ? e.message : "Não foi possível carregar a lista.");
       setLoaded(true);
@@ -202,8 +204,8 @@ export default function PartidaPage() {
     if (!group) return;
     setRetrying(true);
     try {
-      await reload(group.id);
-      setLoadError(null);
+      const applied = await reload(group.id);
+      if (applied) setLoadError(null);
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : "Não foi possível carregar a lista.");
     } finally {
