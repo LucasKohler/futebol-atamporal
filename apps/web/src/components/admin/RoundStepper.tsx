@@ -1,9 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import type { RoundStepView } from "@/lib/roundStep";
+import type { RoundCta, RoundStepView } from "@/lib/roundStep";
 import { Icon } from "@/components/icons/Icon";
+import { focusRing } from "@/components/admin/ui";
 import { Button, buttonClass } from "@/components/ui";
+
+/** Ação secundária destacada: borda e texto dourados, sem competir com o primário preenchido. */
+const highlightedSecondary = `press inline-flex min-h-touch w-full items-center justify-center gap-2 whitespace-nowrap rounded-full border border-action bg-selected px-4 py-2 text-button text-fg-brand shadow-glow-active transition-colors duration-instant ease-standard hover:border-fg-brand hover:bg-raised ${focusRing}`;
 
 /**
  * Stepper da rodada semanal: 4 etapas com a atual em dourado e o primário da etapa.
@@ -24,7 +28,11 @@ export function RoundStepper({
   compact?: boolean;
 }) {
   const cta = state.cta;
-  const showCta = cta && !(hideCtaOn && cta.href === hideCtaOn && cta.kind === "link");
+  const secondary = state.secondaryCta;
+  const hiddenOnCurrent = (action: RoundCta) =>
+    Boolean(hideCtaOn && action.href === hideCtaOn && (action.kind === "link" || action.navigate));
+  const showCta = Boolean(cta && !hiddenOnCurrent(cta));
+  const showSecondary = Boolean(secondary && !hiddenOnCurrent(secondary));
 
   return (
     <nav aria-label="Etapas da rodada semanal" className="flex flex-col gap-4">
@@ -64,17 +72,26 @@ export function RoundStepper({
               </p>
             ) : null}
           </div>
-          {showCta && cta ? (
-            cta.kind === "transition" && onTransition ? (
-              <Button fullWidth disabled={busy} onClick={() => onTransition(cta.to)} trailingIcon="arrow_forward">
-                {cta.label}
-              </Button>
-            ) : (
-              <Link href={cta.href} className={buttonClass("primary", true)}>
-                {cta.label}
-                <Icon name="arrow_forward" />
-              </Link>
-            )
+          {showCta || showSecondary ? (
+            <div className={showSecondary ? "grid grid-cols-2 gap-2 [&>*]:min-w-0" : undefined}>
+              {showCta && cta ? (
+                cta.kind === "transition" && onTransition && !cta.navigate ? (
+                  <Button fullWidth disabled={busy} onClick={() => onTransition(cta.to)} trailingIcon="arrow_forward">
+                    {cta.label}
+                  </Button>
+                ) : (
+                  <Link href={cta.href} className={buttonClass("primary", true)}>
+                    {cta.label}
+                    <Icon name="arrow_forward" />
+                  </Link>
+                )
+              ) : null}
+              {showSecondary && secondary ? (
+                <Link href={secondary.href} className={highlightedSecondary}>
+                  {secondary.label}
+                </Link>
+              ) : null}
+            </div>
           ) : null}
         </div>
       ) : null}
