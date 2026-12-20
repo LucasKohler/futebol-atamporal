@@ -16,7 +16,14 @@ export const ROUND_STEPS: { step: StepNumber; label: string; short: string }[] =
 
 export type RoundCta =
   | { kind: "link"; label: string; href: string }
-  | { kind: "transition"; label: string; to: "RegistrationOpen" | "InProgress" | "AwaitingClose"; href: string };
+  | {
+      kind: "transition";
+      label: string;
+      to: "RegistrationOpen" | "InProgress" | "AwaitingClose";
+      href: string;
+      /** Quando true, o CTA leva para `href` mesmo com `onTransition` (a transição acontece na tela de destino). */
+      navigate?: boolean;
+    };
 
 export type RoundInput = {
   status: string | null;
@@ -32,17 +39,27 @@ export type RoundStepView = {
   headline: string;
   blocker: string | null;
   cta: RoundCta | null;
+  /** Ação secundária destacada ao lado do CTA principal (ex.: "Editar times"). */
+  secondaryCta: RoundCta | null;
 };
 
 export const MIN_PLAYERS_TO_DRAW = 3;
 
-function view(current: StepNumber, headline: string, cta: RoundCta | null, blocker: string | null = null, finished = false): RoundStepView {
+function view(
+  current: StepNumber,
+  headline: string,
+  cta: RoundCta | null,
+  blocker: string | null = null,
+  finished = false,
+  secondaryCta: RoundCta | null = null,
+): RoundStepView {
   return {
     current,
     finished,
     headline,
     blocker,
     cta,
+    secondaryCta,
     steps: ROUND_STEPS.map((s) => ({
       ...s,
       status: finished || s.step < current ? "done" : s.step === current ? "current" : "upcoming",
@@ -52,7 +69,8 @@ function view(current: StepNumber, headline: string, cta: RoundCta | null, block
 
 const createMatch: RoundCta = { kind: "link", label: "Criar partida", href: "/partida" };
 const goDraw = (label: string): RoundCta => ({ kind: "link", label, href: "/admin/sorteio" });
-const goSheet: RoundCta = { kind: "link", label: "Lançar súmula", href: "/admin/registro" };
+const goSheet: RoundCta = { kind: "link", label: "Súmula ao vivo", href: "/admin/registro" };
+const editTeams: RoundCta = { kind: "link", label: "Editar times", href: "/admin/sorteio" };
 
 export function deriveRoundStep({ status, confirmedCount, draw }: RoundInput): RoundStepView {
   const tooFew =
@@ -82,11 +100,19 @@ export function deriveRoundStep({ status, confirmedCount, draw }: RoundInput): R
     case "Drawn":
       if (draw?.rosterChanged)
         return view(2, "A lista mudou depois da confirmação", goDraw("Refazer sorteio"), "A escalação confirmada ficou inválida.");
-      return view(3, "Escalação confirmada", { kind: "transition", label: "Iniciar partida", to: "InProgress", href: "/partida" });
+      // `to: InProgress` mantém o início disponível na tela de Sorteio; na Central o CTA leva para a Súmula ao vivo.
+      return view(
+        3,
+        "Escalação confirmada",
+        { kind: "transition", label: "Súmula ao vivo", to: "InProgress", href: "/admin/registro", navigate: true },
+        null,
+        false,
+        editTeams,
+      );
     case "InProgress":
-      return view(3, "Partida em andamento", goSheet);
+      return view(3, "Partida em andamento", goSheet, null, false, editTeams);
     case "AwaitingClose":
-      return view(4, "Aguardando a súmula", goSheet);
+      return view(4, "Aguardando a súmula", goSheet, null, false, editTeams);
     case "Completed":
       return view(4, "Rodada encerrada", { kind: "link", label: "Criar próxima partida", href: "/partida" }, null, true);
     default:

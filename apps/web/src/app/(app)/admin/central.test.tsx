@@ -41,6 +41,9 @@ vi.mock("@/components/admin/AdminShell", () => ({
 
 import AdminHubPage from "./page";
 
+/** A está antes de B no documento (o que a leitura em sequência e o teste de ordem enxergam). */
+const comesBefore = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
 const match: MatchDetail = {
   match: {
     id: "match-1",
@@ -211,22 +214,53 @@ describe("Central do admin", () => {
     expect(cta.className).toContain("bg-action");
     expect(cta.className).toContain("min-h-touch");
     expect(cta.getAttribute("href")).toBe("/admin/sorteio");
+    expect(screen.queryByRole("link", { name: /Editar times/ })).toBeNull();
   });
 
-  it("com a partida sorteada marca Jogo e o primário é iniciar a partida", async () => {
+  it("com a partida sorteada marca Jogo e usa Súmula ao vivo como primário com Editar times em destaque", async () => {
     apiMock.upcomingMatch.mockResolvedValue({ ...match, match: { ...match.match, status: "Drawn" } });
     apiMock.getDraw.mockResolvedValue(draw);
     render(<AdminHubPage />);
     await screen.findByRole("heading", { level: 1, name: "CENTRAL DO ADMIN" });
 
-    const stepper = screen.getByRole("navigation", { name: "Etapas da rodada semanal" });
+    const stepper = await screen.findByRole("navigation", { name: "Etapas da rodada semanal" });
     expect(within(stepper).getByText(/^Lista/).closest("li")?.textContent).toContain("concluída");
     expect(within(stepper).getByText(/^Jogo/).closest("li")?.getAttribute("aria-current")).toBe("step");
 
-    const cta = await screen.findByRole("button", { name: /Iniciar partida/ });
+    const cta = within(stepper).getByRole("link", { name: /Súmula ao vivo/ });
+    expect(cta.getAttribute("href")).toBe("/admin/registro");
     expect(cta.className).toContain("bg-action");
+    expect(cta.className).toContain("min-h-touch");
+
+    const editTeams = within(stepper).getByRole("link", { name: /Editar times/ });
+    expect(editTeams.getAttribute("href")).toBe("/admin/sorteio");
+    expect(editTeams.className).toContain("bg-selected");
+    expect(editTeams.className).toContain("border-action");
+    expect(editTeams.className).not.toContain("bg-action");
+    expect(cta.parentElement).toBe(editTeams.parentElement);
+    expect(within(stepper).queryByRole("link", { name: /Sortear times/ })).toBeNull();
     expect(screen.getByText("Times sorteados")).toBeTruthy();
   });
+
+  it.each(["InProgress", "AwaitingClose"] as const)(
+    "com a partida em %s o primário é Súmula ao vivo e Editar times fica em destaque",
+    async (status) => {
+      apiMock.upcomingMatch.mockResolvedValue({ ...match, match: { ...match.match, status } });
+      apiMock.getDraw.mockResolvedValue(draw);
+      render(<AdminHubPage />);
+      await screen.findByRole("heading", { level: 1, name: "CENTRAL DO ADMIN" });
+
+      const stepper = await screen.findByRole("navigation", { name: "Etapas da rodada semanal" });
+      const cta = within(stepper).getByRole("link", { name: /Súmula ao vivo/ });
+      expect(cta.getAttribute("href")).toBe("/admin/registro");
+      expect(cta.className).toContain("bg-action");
+      const editTeams = within(stepper).getByRole("link", { name: /Editar times/ });
+      expect(editTeams.getAttribute("href")).toBe("/admin/sorteio");
+      expect(editTeams.className).toContain("bg-selected");
+      expect(editTeams.className).toContain("border-action");
+      expect(within(stepper).queryByRole("link", { name: /Sortear times/ })).toBeNull();
+    },
+  );
 
   it("copia o resumo da lista no formato do WhatsApp", async () => {
     await renderLoaded();
@@ -277,18 +311,37 @@ describe("Central do admin", () => {
     expect(screen.queryByText("Modo simulador")).toBeNull();
   });
 
+  it("ordena os blocos da Central: partida, RODADA SEMANAL, indicadores e demais grupos", async () => {
+    await renderLoaded();
+
+    expect(screen.queryByText("MÓDULOS DO GRUPO")).toBeNull();
+    const partida = screen.getByRole("heading", { level: 2, name: /Pelada de quinta$/ }).closest("section")!;
+    const rodada = screen.getByRole("heading", { level: 2, name: "RODADA SEMANAL" }).closest("section")!;
+    const indicadores = screen.getByRole("region", { name: "Indicadores da rodada" });
+    const pessoas = screen.getByRole("heading", { level: 2, name: "PESSOAS" }).closest("section")!;
+    const financeiro = screen.getByRole("heading", { level: 2, name: "FINANCEIRO" }).closest("section")!;
+    const grupo = screen.getByRole("heading", { level: 2, name: "GRUPO" }).closest("section")!;
+
+    expect(comesBefore(partida, rodada)).toBe(true);
+    expect(comesBefore(rodada, indicadores)).toBe(true);
+    expect(comesBefore(indicadores, pessoas)).toBe(true);
+    expect(comesBefore(pessoas, financeiro)).toBe(true);
+    expect(comesBefore(financeiro, grupo)).toBe(true);
+
+    // RODADA SEMANAL logo abaixo do card dá acesso imediato ao dia de jogo.
+    expect(within(rodada).getByRole("link", { name: /Lista & Presença/ }).getAttribute("href")).toBe("/partida");
+    expect(within(rodada).getByRole("link", { name: /Súmula do dia/ }).getAttribute("href")).toBe("/admin/registro");
+  });
+
   it("Linhas agrupadas", async () => {
     await renderLoaded();
-    const heading = await screen.findByText("MÓDULOS DO GRUPO");
-    const section = heading.closest("section")!;
+    expect(screen.queryByText("MÓDULOS DO GRUPO")).toBeNull();
 
+    const titles = ["RODADA SEMANAL", "PESSOAS", "FINANCEIRO", "GRUPO"];
+    const sections = titles.map((title) => screen.getByRole("heading", { level: 2, name: title }).closest("section")!);
     // Quatro grupos, na ordem do catálogo, cada um com seu título.
-    expect(within(section).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
-      "RODADA SEMANAL",
-      "PESSOAS",
-      "FINANCEIRO",
-      "GRUPO",
-    ]);
+    expect(sections.map((section) => within(section).getByRole("heading", { level: 2 }).textContent)).toEqual(titles);
+    for (let i = 0; i < sections.length - 1; i++) expect(comesBefore(sections[i], sections[i + 1])).toBe(true);
 
     // Módulos em linhas de largura total, sem chips de navegação entre módulos.
     expect(screen.queryByRole("navigation", { name: "Módulos do admin" })).toBeNull();
@@ -302,9 +355,11 @@ describe("Central do admin", () => {
       ["Mensalidades & Pix", "/admin/mensalistas"],
       ["Notificações", "/admin/notificacoes"],
     ];
-    expect(within(section).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(links.map(([, href]) => href));
+    expect(sections.flatMap((section) => within(section).getAllByRole("link").map((link) => link.getAttribute("href")))).toEqual(
+      links.map(([, href]) => href),
+    );
     for (const [title, href] of links) {
-      expect(within(section).getByRole("link", { name: new RegExp(title) }).getAttribute("href")).toBe(href);
+      expect(screen.getByRole("link", { name: new RegExp(title) }).getAttribute("href")).toBe(href);
     }
 
     const descriptions: [string, string][] = [
@@ -315,16 +370,17 @@ describe("Central do admin", () => {
       ["Notificações", "Lembretes rápidos e comunicados"],
       ["Aberturas da lista", "Abertura automática, vagas e multa"],
       ["Reordenar fila", "Ordem da fila de espera e promoções"],
+      ["Sorteio 3 Cores", "Times e cores equilibrados, trocas e escalação para o WhatsApp."],
     ];
     for (const [title, description] of descriptions) {
-      const link = within(section).getByRole("link", { name: new RegExp(title) });
+      const link = screen.getByRole("link", { name: new RegExp(title) });
       expect(within(link).getByText(description)).toBeTruthy();
       // Ícone do módulo e chevron.
       expect(link.querySelectorAll("svg").length).toBeGreaterThanOrEqual(2);
     }
 
     // Descrição de módulo da Central: Súmula do dia sem emoji.
-    const sumula = within(section).getByRole("link", { name: /Súmula do dia/ });
+    const sumula = screen.getByRole("link", { name: /Súmula do dia/ });
     expect(sumula.textContent).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
   });
 
