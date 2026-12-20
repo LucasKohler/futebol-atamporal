@@ -45,11 +45,11 @@ const member = (id: string, displayName: string, role: "Goalkeeper" | "Line", ra
   goalkeeperRating: role === "Goalkeeper" ? rating : null,
 });
 
-function teams(colors: (string | null)[] = [null, null, null]) {
+function teams(colors: (string | null)[] = [null, null, null], names: string[] = ["Time 1", "Time 2", "Time 3"]) {
   return [
     {
       id: "t1",
-      name: "Time 1",
+      name: names[0],
       color: colors[0] ?? null,
       sortOrder: 0,
       lineCount: 4,
@@ -62,7 +62,7 @@ function teams(colors: (string | null)[] = [null, null, null]) {
     },
     {
       id: "t2",
-      name: "Time 2",
+      name: names[1],
       color: colors[1] ?? null,
       sortOrder: 1,
       lineCount: 3,
@@ -75,7 +75,7 @@ function teams(colors: (string | null)[] = [null, null, null]) {
     },
     {
       id: "t3",
-      name: "Time 3",
+      name: names[2],
       color: colors[2] ?? null,
       sortOrder: 2,
       lineCount: 4,
@@ -817,17 +817,171 @@ describe("Sorteio 3 cores", () => {
   });
 
   it("não anuncia remoção de cor quando o time legado mantém a cor pelo nome", async () => {
+    const legacy = makeDraw({ teams: teams(["Laranja", null, null], ["Vermelho", "Time 2", "Time 3"]) });
     api.upcomingMatch.mockResolvedValue(makeMatch("Drawn"));
-    api.getDraw.mockResolvedValue(makeDraw({ teams: teams(["Laranja", null, null]) }));
-    api.updateDrawColors.mockResolvedValue(makeDraw({ teams: teams(["Laranja", null, null]) }));
+    api.getDraw.mockResolvedValue(legacy);
+    api.updateDrawColors.mockResolvedValue(legacy);
     render(<SorteioPage />);
 
-    const color = (await screen.findByRole("combobox", { name: "Cor do Time 1" })) as HTMLSelectElement;
+    const color = (await screen.findByRole("combobox", { name: "Cor do Vermelho" })) as HTMLSelectElement;
     fireEvent.change(color, { target: { value: "" } });
 
     await waitFor(() => expect(api.updateDrawColors).toHaveBeenCalledWith("m1", "d1", { teams: [{ teamId: "t1", color: null }] }));
-    expect(await screen.findByText("O Time 1 mantém a cor Laranja pelo nome legado.")).toBeTruthy();
-    expect(screen.queryByText("Cor removida do Time 1.")).toBeNull();
+    expect(await screen.findByText("O Vermelho mantém a cor Laranja pelo nome legado.")).toBeTruthy();
+    expect(screen.queryByText("Cor removida do Vermelho.")).toBeNull();
+  });
+
+  it("sincroniza o rascunho do editor manual com os confirmados após falha ao salvar e permite salvar de novo", async () => {
+    const draw = makeDraw();
+    const detailA = confirmedFromDraw(draw);
+    const remaining = draw.teams.flatMap((team) => team.members).filter((m) => m.playerProfileId !== "bruno");
+    const baseB = makeMatch("RegistrationClosed", remaining.length + 1);
+    const detailB = {
+      ...baseB,
+      match: { ...baseB.match, confirmedCount: remaining.length + 1 },
+      confirmed: [
+        ...remaining.map((m, i) => ({
+          registrationId: `r${i + 1}`,
+          playerProfileId: m.playerProfileId,
+          displayName: m.displayName,
+          status: "Confirmed",
+          priorityClass: "Casual",
+          skillRating: null,
+        })),
+        {
+          registrationId: "r-novo",
+          playerProfileId: "novo",
+          displayName: "Novo Jogador",
+          status: "Confirmed",
+          priorityClass: "Casual",
+          skillRating: null,
+        },
+      ],
+    };
+    api.upcomingMatch.mockResolvedValueOnce(detailA).mockResolvedValue(detailB);
+    api.getMatch.mockResolvedValue(detailB);
+    api.getDraw.mockResolvedValue(draw);
+    api.updateDrawRoster.mockRejectedValueOnce(new Error("Falha ao salvar")).mockResolvedValue(makeDraw());
+    render(<SorteioPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Editar escalação" }));
+    await screen.findByRole("heading", { level: 2, name: "Editar escalação" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Time de Ana" }), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+
+    expect(await screen.findByText("Falha ao salvar")).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Time de Novo Jogador" })).toBeTruthy());
+    expect(await screen.findByRole("heading", { level: 2, name: "Editar escalação" })).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Time de Bruno" })).toBeNull();
+    expect((screen.getByRole("combobox", { name: "Time de Ana" }) as HTMLSelectElement).value).toBe("1");
+    const novo = screen.getByRole("combobox", { name: "Time de Novo Jogador" }) as HTMLSelectElement;
+    expect(novo.value).toBe("");
+
+    await waitFor(() => expect((screen.getByRole("button", { name: "Salvar alterações" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.change(novo, { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+
+    await waitFor(() => expect(api.updateDrawRoster).toHaveBeenCalledTimes(2));
+    const [, , body] = api.updateDrawRoster.mock.calls[1];
+    expect(body.teams[0].members).toContainEqual({ playerProfileId: "novo", role: "Line" });
+    expect(body.teams[1].members).toContainEqual({ playerProfileId: "ana", role: "Line" });
+    expect(body.teams.flatMap((team: { members: { playerProfileId: string }[] }) => team.members).some((m: { playerProfileId: string }) => m.playerProfileId === "bruno")).toBe(false);
+    expect(body.teams.reduce((total: number, team: { members: unknown[] }) => total + team.members.length, 0)).toBe(14);
+  });
+
+  it("oculta as ações de criação enquanto o sorteio da partida recém-carregada ainda está carregando", async () => {
+    const drawA = confirmedDraw({ seed: "sorteio-a" });
+    const detailA = confirmedFromDraw(drawA);
+    const drawB = makeDraw({ id: "d2", matchId: "m2", seed: "sorteio-b" });
+    const baseB = makeMatch("Drawn", 14);
+    const detailB = { ...baseB, match: { ...baseB.match, id: "m2" } };
+    const pendingDraw = deferred<ReturnType<typeof makeDraw>>();
+    api.upcomingMatch.mockResolvedValueOnce(detailA).mockResolvedValueOnce(detailB);
+    api.getDraw.mockResolvedValueOnce(drawA).mockReturnValueOnce(pendingDraw.promise);
+    const { rerender } = render(<SorteioPage />);
+
+    expect(await screen.findByText("Semente do sorteio (sorteio-a)")).toBeTruthy();
+    sessionState.group = { id: "g1", timeZoneId: "America/Sao_Paulo" };
+    rerender(<SorteioPage />);
+    await waitFor(() => expect(api.getDraw).toHaveBeenLastCalledWith("m2"));
+
+    expect(screen.queryByRole("button", { name: "Sortear times" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Montar times manualmente" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toMatch(/Carregando sorteio/);
+
+    await act(async () => {
+      pendingDraw.resolve(drawB);
+      await pendingDraw.promise;
+    });
+    expect(await screen.findByText("Semente do sorteio (sorteio-b)")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sortear times" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Montar times manualmente" })).toBeNull();
+  });
+
+  it("ignora leitura complementar antiga de getMatch ao trocar de partida", async () => {
+    const oldRefresh = deferred<ReturnType<typeof makeMatch>>();
+    const drawA = makeDraw({ seed: "sorteio-a" });
+    const detailA = confirmedFromDraw(drawA);
+    const drawB = makeDraw({ id: "d2", matchId: "m2", seed: "sorteio-b" });
+    const baseB = makeMatch("Drawn", 5);
+    const detailB = { ...baseB, match: { ...baseB.match, id: "m2" } };
+    api.upcomingMatch.mockResolvedValueOnce(detailA).mockResolvedValue(detailB);
+    api.getDraw.mockResolvedValueOnce(drawA).mockResolvedValue(drawB);
+    api.getMatch.mockReturnValueOnce(oldRefresh.promise);
+    api.confirmDraw.mockResolvedValue(confirmedDraw({ seed: "sorteio-a" }));
+    const { rerender } = render(<SorteioPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar escalação" }));
+    await waitFor(() => expect(api.getMatch).toHaveBeenCalledWith("m1"));
+    sessionState.group = { id: "g1", timeZoneId: "America/Sao_Paulo" };
+    rerender(<SorteioPage />);
+    expect(await screen.findByText("Semente do sorteio (sorteio-b)")).toBeTruthy();
+    expect(screen.getByText(/5 confirmados/)).toBeTruthy();
+
+    await act(async () => {
+      oldRefresh.resolve(detailA);
+      await oldRefresh.promise;
+    });
+    expect(screen.getByText("Semente do sorteio (sorteio-b)")).toBeTruthy();
+    expect(screen.queryByText("Semente do sorteio (sorteio-a)")).toBeNull();
+    expect(screen.getByText(/5 confirmados/)).toBeTruthy();
+  });
+
+  it("leva o foco ao conteúdo da página quando Refazer fecha com o botão acionador desabilitado", async () => {
+    const pending = deferred<ReturnType<typeof makeDraw>>();
+    api.upcomingMatch.mockResolvedValue(makeMatch("Drawn"));
+    api.getDraw.mockResolvedValue(confirmedDraw());
+    api.createDraw.mockReturnValueOnce(pending.promise);
+    render(<SorteioPage />);
+
+    const trigger = await screen.findByRole("button", { name: "Refazer" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole("alertdialog", { name: "Refazer o sorteio?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Refazer" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "Refazer o sorteio?" })).toBeNull());
+
+    const active = document.activeElement as HTMLElement | null;
+    expect(active).not.toBe(document.body);
+    expect(active?.getAttribute("tabindex")).toBe("-1");
+    expect(active?.contains(screen.getByRole("heading", { level: 1, name: "SORTEIO 3 CORES" }))).toBe(true);
+
+    await act(async () => {
+      pending.resolve(makeDraw());
+      await pending.promise;
+    });
+  });
+
+  it("foca o editor manual ao escolher montar times manualmente no diálogo Refazer", async () => {
+    api.upcomingMatch.mockResolvedValue(makeMatch("RegistrationClosed", 6));
+    api.getMatch.mockResolvedValue(makeMatch("RegistrationClosed", 6));
+    render(<SorteioPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Refazer" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Refazer o sorteio?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Montar times manualmente" }));
+    const heading = await screen.findByRole("heading", { level: 2, name: "Montar times manualmente" });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 
   it("anuncia remoção de cor quando a API retorna o time sem cor", async () => {
