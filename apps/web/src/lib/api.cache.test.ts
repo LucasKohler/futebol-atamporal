@@ -370,6 +370,42 @@ describe("cache de sessão com revalidação", () => {
     expect(await api.upcomingMatch("g1")).toEqual(writtenMatch);
     expect(upcomingReads).toBe(2);
   });
+
+  it("getDraw com awaitRevalidation propaga o erro de rede quando o cache tem null (404)", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    await expect(api.getDraw("m1", { awaitRevalidation: true })).resolves.toBeNull();
+
+    vi.useFakeTimers();
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    const result = api.getDraw("m1", { awaitRevalidation: true }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await vi.advanceTimersByTimeAsync(600);
+
+    const error = await result;
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as Error).message).toBe("Failed to fetch");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("upcomingMatch com awaitRevalidation propaga o erro de rede na revalidação do cache", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(match));
+    await expect(api.upcomingMatch("g1", { awaitRevalidation: true })).resolves.toEqual(match);
+
+    vi.useFakeTimers();
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    const result = api.upcomingMatch("g1", { awaitRevalidation: true }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await vi.advanceTimersByTimeAsync(600);
+
+    const error = await result;
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as Error).message).toBe("Failed to fetch");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe("saída da lista invalida as multas do grupo", () => {

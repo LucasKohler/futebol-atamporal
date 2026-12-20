@@ -1464,11 +1464,11 @@ export const api = {
       body: JSON.stringify({ amount, status }),
     }).then((r) => parseJson<Payment>(r));
   },
-  getDraw(matchId: string) {
+  getDraw(matchId: string, options?: CacheReadOptions) {
     return cachedGet(`/api/matches/${matchId}/draw`, (r) => {
       if (r.status === 404) return null;
       return parseJson<Draw>(r);
-    });
+    }, options);
   },
   createDraw(matchId: string, seed?: string) {
     return apiFetch(url(`/api/matches/${matchId}/draw`), {
