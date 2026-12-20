@@ -234,6 +234,97 @@
 2026-12-11 | Partida mobile: banner e confirmados | aceita | ok (lint, typecheck, build, 862 Vitest e 3 Playwright em 320/360/375 px) | - | 1 | pi ctx_b8ed1e2dca84 | Codex
 2026-12-11 | Partida mobile: revisão 1 (b2d8a5e) | revisão | ok (lint, typecheck, build, Vitest e Playwright) | 4 achados tratados: fonte ampliada, seletor, grade e moldura | 1 | agy ctx_1d1c42e26ee6 | Codex
 2026-12-11 | Partida mobile: ajustes da revisão | aceita | ok (lint, typecheck, build, 862 Vitest e 7 Playwright em build de produção com API simulada) | - | 1 | pi ctx_5e99c8ac632e | Codex
+2026-12-19 | 1.1 Testes team-colors (TDD) | aceita | ok (dotnet 10 falhou TDD antes da impl.) | - | 1 | pi ctx_427d09227aba | agy
+2026-12-19 | 2.1 RowMenu em portal | aceita | ok (lint, typecheck, 868 Vitest) | - | 1 | pi ctx_1aa03036fd90 | agy
+2026-12-19 | 2.2 SavesCounter e LiveTab | aceita | ok (lint, typecheck, 863 Vitest) | - | 1 | pi ctx_2a02b3c2d821 | agy
+2026-12-19 | 2.3 Tokens red, 4 cores e PlayerSelect | aceita | ok (lint, typecheck, 874 Vitest) | - | 1 | pi ctx_6027820349d0 | agy
+2026-12-19 | revisão web 2.2 R1: 3 achados, 0 corrigidos, 3 justificados | revisão | ok (lint, typecheck, 863 Vitest) | - | 1 | codex ctx_18e382c449e6 | agy
+2026-12-19 | revisão web 2.1 R1: 4 achados, 4 em correção, 0 justificados | revisão | ok (lint, typecheck, 868 Vitest) | - | 1 | codex ctx_94228f133cfa | agy
+2026-12-19 | 2.1 Correção R1 RowMenu | aceita | ok (lint, typecheck, 874 Vitest) | - | 1 | pi ctx_80430480612a | agy
+2026-12-19 | revisão web 2.1 R2: 1 achado, 0 corrigidos, 0 justificados (portão DECISÃO) | revisão | ok (lint, typecheck, 874 Vitest) | - | 2 | codex ctx_4dfc3e3fae07 | agy
+2026-12-19 | 1.2 Cores parametrizadas e migração aditiva | aceita | ok (dotnet 10 test, 477/477) | - | 1 | pi ctx_8b1235c430db | agy
+2026-12-19 | 1.2 Ajuste herança Migration e DatabaseProviderMigrationTests | assumida | ok (dotnet 10 test, 477/477) | correção pequena | 1 | - | agy
+
+2026-12-19 | revisão web 2.3 R1: 7 achados, 5 em correção, 2 baixas abertas | revisão | ok (lint, typecheck, 874 Vitest) | - | 1 | codex ctx_aceaf5f7ff2f | agy
+2026-12-19 | revisão api 1.1+1.2 R1: 5 achados, 5 em correção, 0 justificados | revisão | ok (dotnet 10 test, 477/477) | - | 1 | codex ctx_f6eb8a1cc762 | agy
+
+2026-12-19 | 2.3 Correção R1 PlayerSelect e teams | aceita | ok (lint, typecheck, 882 Vitest) | - | 1 | pi ctx_ce4719092d54 | agy
+
+2026-12-19 | revisão web 2.3 R2: 2 achados, 0 corrigidos, 0 justificados (portão DECISÃO) | revisão | ok (lint, typecheck, 882 Vitest) | - | 2 | codex ctx_75e97abcf315 | agy
+
+2026-12-19 | 1.1+1.2 Correção R1 API cores e migrations | aceita | ok (dotnet 10 test, 480/480) | - | 1 | pi ctx_34d3d1444132 | agy
+
+2026-12-19 | revisão api 1.1+1.2 R2: 1 achado, 0 corrigidos, 1 baixa aberta | revisão | ok (dotnet 10 test, 480/480) | - | 2 | codex ctx_ba239b3ea56f | agy
+2026-12-19 | 2.1 Correção R2 RowMenu viewport baixa | aceita | ok (lint, typecheck, 875 Vitest) | - | 1 | pi ctx_dae9a5aafd78 | agy
+2026-12-19 | 2.3 Correção R2 PlayerSelect Tab e flip | aceita | ok (lint, typecheck, 884 Vitest) | - | 1 | pi ctx_59a56152bc69 | agy
+2026-12-19 | revisão web 2.3 R3: 1 achado, 0 corrigidos, 1 baixa aberta | revisão | ok (lint, typecheck, 884 Vitest) | - | 3 | codex ctx_1e63f05116db | agy
+2026-12-19 | revisão web 2.1 R3: 1 achado, 1 em correção, 0 abertos | revisão | ok (lint, typecheck, 875 Vitest) | - | 3 | codex ctx_68bc82e3e9d2 | agy
+2026-12-19 | 2.1 Correção R3 RowMenu scrollHeight no resize | aceita | ok (lint, typecheck, 876 Vitest) | - | 1 | pi ctx_b7ce3f488cdc | agy
+2026-12-19 | revisão web 2.1 R4: 0 achados | revisão | ok (lint, typecheck, 876 Vitest) | - | 4 | codex ctx_f6aad8b97fc5 | agy
+2026-12-19 | fabrica-provas-web-api (.agents/fabrica.yaml + provar-api.mjs) | aceita | ok (ler_fabrica + provar-api.mjs 27+2 testes .NET 10 + vitest 10/10) | - | 1 | pi ctx_e9f1311084dd | agy
+2026-12-19 | 3.1 | rejeitada | falhou | 2 testes existentes (LiveMatchApiTests e RoundResultApiTests) falham porque helpers nao atribuem cores apos novo POST /draw sem cor; autorizado ajustar os 2 helpers para manter solucao completa verde | 1 | pi ctx_76281ea1c145 | agy
+2026-12-19 | 3.2 | rejeitada | ok (dotnet test apps/api/FutebolAtemporal.slnx) | DROP INDEX IF EXISTS em runtime dentro de RoundResultService; substituir por alteracao de indice no AppDbContext e migracoes EF Core (SQLite + Postgres) sem tocar dados historicos | 1 | pi ctx_a2457904699d | agy
+2026-12-19 | 3.1 | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 2 | pi ctx_efd6421cbeec | agy
+2026-12-19 | 3.2 | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 2 | pi ctx_d06a3de84d2c | agy
+2026-12-19 | 3.1 | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | codex ctx_6945c3d4ad00 | agy
+2026-12-19 | 3.2 | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | codex ctx_06be5e841c16 | agy
+2026-12-19 | 3.1 | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 2 | codex ctx_181763b8c26a | agy
+2026-12-19 | 3.2 | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 2 | codex ctx_c1b0acc8baec | agy
+2026-12-19 | 3.1 | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 3 | codex ctx_8c362cfccef6 | agy
+2026-12-19 | 3.2 | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 3 | codex ctx_81530aa845f9 | agy
+2026-12-19 | 3.2 | assumida | ok (dotnet test apps/api/FutebolAtemporal.slnx) | correção pequena | 1 | - | agy
+2026-12-19 | 3.2 | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 4 | codex ctx_416d5b7c9bfe | agy
+2026-12-19 | 4.1 | aceita | ok (lint, typecheck, 932 Vitest) | - | 1 | pi ctx_d9b7665942d6 | agy
+2026-12-19 | 4.1 | revisão | ok (lint, typecheck, 932 Vitest) | - | 1 | codex ctx_76fecf174d6b | agy
+2026-12-19 | 4.1 Correção R1 PR #45 | aceita | ok (lint, typecheck, 933 Vitest) | - | 1 | pi ctx_1ce35358a861 | agy
+2026-12-19 | 4.1 | revisão | ok (lint, typecheck, 933 Vitest) | - | 2 | codex ctx_bb18b9d5e6a5 | agy
+2026-12-19 | 4.1 Correção R2 PR #45 | aceita | ok (lint, typecheck, 935 Vitest) | - | 1 | pi ctx_a473d531fcdd | agy
+2026-12-19 | 4.1 | revisão | ok (lint, typecheck, 935 Vitest) | - | 3 | codex ctx_dba20b72b548 | agy
+2026-12-19 | 5.3 | aceita | ok (lint, typecheck, 938 Vitest) | - | 1 | pi ctx_ef435fa9ec8a | agy
+2026-12-19 | 5.4 | aceita | ok (lint, typecheck, 942 Vitest) | - | 1 | pi ctx_2b97b6e54966 | agy
+2026-12-19 | 5.1 | aceita | ok (lint, typecheck, 940 Vitest) | - | 1 | pi ctx_ffc31a7f04bd | agy
+2026-12-19 | 5.1 Correção CI PR #48 | aceita | ok (lint, typecheck, 940 Vitest) | - | 1 | pi ctx_6bf746dc4dbe | agy
+2026-12-19 | 5.2 | aceita | ok (lint, typecheck, 946 Vitest) | - | 1 | pi ctx_7e0eafeaa836 | agy
+2026-12-19 | 5.3 | revisão | ok (lint, typecheck, 938 Vitest) | - | 1 | codex ctx_3f7abce113d0 | agy
+2026-12-19 | 5.4 | revisão | ok (lint, typecheck, 942 Vitest) | - | 1 | codex ctx_af97190ecf8e | agy
+2026-12-20 | 5.3 Correção R1 PR #46 | aceita | ok (lint, typecheck, 942 Vitest) | - | 1 | pi ctx_ef435fa9ec8a | agy
+2026-12-20 | 5.1 | revisão | ok (lint, typecheck, 940 Vitest) | - | 1 | codex ctx_87db935fdc95 | agy
+2026-12-20 | 5.2 | revisão | ok (lint, typecheck, 946 Vitest) | - | 1 | codex ctx_2501423112ed | agy
+2026-12-20 | 5.1 Correção R1 PR #48 | aceita | ok (lint, typecheck, 942 Vitest) | - | 1 | pi ctx_fd99fab520c6 | agy
+2026-12-20 | 5.3 | revisão | ok (lint, typecheck, 942 Vitest) | - | 2 | codex ctx_0a2690a0dff8 | agy
+2026-12-20 | 5.3 Correção R2 PR #46 | assumida | ok (lint, typecheck, 942 Vitest) | correção pequena | 1 | - | agy
+2026-12-20 | 5.2 Correção R1 PR #49 | aceita | ok (lint, typecheck, 956 Vitest) | - | 1 | pi ctx_cde7e1d38653 | agy
+2026-12-20 | 5.1 | revisão | ok (lint, typecheck, 942 Vitest) | - | 2 | codex ctx_450365430c94 | agy
+2026-12-20 | 5.3 | revisão | ok (lint, typecheck, 942 Vitest) | - | 3 | codex ctx_b407d0ff1e9d | agy
+2026-12-20 | 5.3 Correção R3 PR #46 | assumida | ok (lint, typecheck, 942 Vitest) | correção pequena | 1 | - | agy
+2026-12-20 | 5.2 | revisão | ok (lint, typecheck, 956 Vitest) | - | 2 | codex ctx_d955f23a8b4f | agy
+2026-12-20 | 5.3 | revisão | ok (lint, typecheck, 942 Vitest) | - | 4 | codex ctx_61d15b2fab3c | agy
+2026-12-20 | 5.3 Correção R4 PR #46 | assumida | ok (lint, typecheck, 942 Vitest) | correção pequena | 1 | - | agy
+2026-12-20 | 5.2 Correção R2 PR #49 | aceita | ok (lint, typecheck, 961 Vitest) | - | 1 | pi ctx_cf663c4c094d | agy
+2026-12-20 | 5.3 | revisão | ok (lint, typecheck, 942 Vitest) | - | 5 | codex ctx_540f53dca55f | agy
+2026-12-20 | 5.2 | revisão | ok (lint, typecheck, 961 Vitest) | - | 3 | codex ctx_0b8398043b82 | agy
+2026-12-20 | 5.2 Correção R3 PR #49 | aceita | ok (lint, typecheck, 965 Vitest) | - | 1 | pi ctx_bfd4dc034537 | agy
+2026-12-20 | 5.2 | revisão | ok (lint, typecheck, 965 Vitest) | - | 4 | codex ctx_1f5147cf90ca | agy
+2026-12-20 | 5.2 Correção R4 PR #49 | aceita | ok (lint, typecheck, 970 Vitest) | - | 1 | pi ctx_b60a85dc5717 | agy
+2026-12-20 | 5.2 | revisão | ok (lint, typecheck, 970 Vitest) | - | 5 | codex ctx_145b4b4584b2 | agy
+2026-12-20 | 5.2 Correção R5 PR #49 | aceita | ok (lint, typecheck, 973 Vitest) | - | 1 | pi ctx_2bc5fe1a828e | agy
+2026-12-20 | 5.2 | revisão | ok (lint, typecheck, 973 Vitest) | - | 6 | codex ctx_28e81e0e9e05 | agy
+2026-12-20 | 6.1 | aceita | ok (lint, typecheck, 994 Vitest, build, 8 E2E integracao) | - | 1 | pi ctx_e389e6bbab07 | agy
+2026-12-20 | 6.1 Correção CI semgrep PR #50 | aceita | ok (lint, typecheck, 994 Vitest, build, INT-MATCHDAY-01) | - | 1 | pi ctx_731205c2300d | agy
+2026-12-20 | revisão apps/web/e2e R1: 10 achados, 10 a corrigir, 0 justificados | revisão | ok (lint, typecheck, 994 Vitest, build, INT-MATCHDAY-01) | - | 1 | codex ctx_72bf9911a0e4 | agy
+2026-12-20 | 6.1 Correção R1 PR #50 (parte 1) | aceita | ok (lint, typecheck, 994 Vitest, build) | - | 1 | pi ctx_2197505fcc09 | agy
+2026-12-20 | 6.1 Correção R1 PR #50 (parte 2) | aceita | ok (lint, typecheck, 994 Vitest, build, 6 E2E draw+admin) | - | 1 | pi ctx_b22e5fea1236 | agy
+2026-12-20 | revisão apps/web/e2e R2: 8 achados, 8 a corrigir, 0 justificados | revisão | ok (lint, typecheck, 994 Vitest, build, 6 E2E draw+admin) | - | 2 | codex ctx_c2da105ac06c | agy
+2026-12-20 | 6.1 Correção R2 PR #50 | aceita | ok (lint, typecheck, 994 Vitest, build, 13 E2E draw+admin) | - | 1 | pi ctx_480484950a4a | agy
+2026-12-20 | revisão apps/web/e2e R3: 4 achados, 4 a corrigir, 0 justificados | revisão | ok (lint, typecheck, 994 Vitest, build, 13 E2E draw+admin) | - | 3 | codex ctx_eccfd9534249 | agy
+2026-12-20 | 6.1 Correção R3 PR #50 | aceita | ok (lint, typecheck, 994 Vitest, build, 10 E2E draw) | - | 1 | pi ctx_30aa5ac9d872 | agy
+2026-12-20 | revisão apps/web/e2e R4: 4 achados, 4 a corrigir, 0 justificados | revisão | ok (lint, typecheck, 994 Vitest, build, 10 E2E draw) | - | 4 | codex ctx_f9642e9a7fc6 | agy
+2026-12-20 | 6.1 Correção R4 PR #50 | aceita | ok (lint, typecheck, 994 Vitest, build, 12 E2E draw) | - | 1 | pi ctx_fbb28f0c1a0a | agy
+2026-12-20 | revisão apps/web/e2e R5: 4 achados, 4 a corrigir, 0 justificados | revisão | ok (lint, typecheck, 994 Vitest, build, 12 E2E draw) | - | 5 | codex ctx_a36b7dfd0c81 | agy
+2026-12-20 | 6.1 Correção R5 PR #50 | aceita | ok (lint, typecheck, 994 Vitest, build, 12 E2E draw) | - | 1 | pi ctx_b0d0896a6f35 | agy
+2026-12-20 | revisão apps/web/e2e R6: 3 achados, 3 a corrigir, 0 justificados | revisão | ok (lint, typecheck, 994 Vitest, build, 12 E2E draw) | - | 6 | codex ctx_e29891f5d385 | agy
+2026-12-20 | 6.1 Correção R6 PR #50 | aceita | ok (lint, typecheck, 994 Vitest, build, 12 E2E draw) | - | 1 | pi ctx_08311241195c | agy
+2026-12-20 | revisão apps/web/e2e R7: 0 achados, 0 corrigidos, 0 justificados | revisão | ok (lint, typecheck, 994 Vitest, build, 12 E2E draw) | - | 7 | codex ctx_91fff98d9815 | agy
 2026-12-19 | cold-load-lento-primeiro-acesso 1 | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | pi ctx_1f801f892e9a | agy
 2026-12-19 | revisão apps/api R1: 2 achados, 0 corrigidos, 0 justificados | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | codex ctx_79cc25c6772f | agy
 2026-12-19 | cold-load-lento-primeiro-acesso 1 (correção R1) | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | pi ctx_54333e893558 | agy

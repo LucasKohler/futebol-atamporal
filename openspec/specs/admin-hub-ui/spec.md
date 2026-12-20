@@ -7,11 +7,15 @@ Define as telas de gestão do admin fora do dia de jogo: Central do admin (`08`)
 ## Requirements
 
 ### Requirement: Central do admin
-A Central SHALL mostrar "CENTRAL DO ADMIN", o card da partida atual com status, o stepper de 4 etapas (Lista, Sorteio, Jogo, Súmula) marcando a atual, o primário da etapa (ex.: "Sortear times"), "Copiar resumo", "Editar partida", os indicadores (Vagas, Elenco ativo, Mensalidades do mês, Diária avulsa), o "Modo simulador" quando ativo e os "MÓDULOS DO GRUPO" com descrição.
+A Central SHALL mostrar "CENTRAL DO ADMIN", o card da partida com status e stepper de 4 etapas (Lista, Times, Jogo, Súmula), "Copiar resumo", "Editar partida", módulos agrupados e indicadores (Vagas, Elenco ativo, Mensalidades do mês, Diária avulsa com modo simulador), priorizando a operação da rodada no topo. Após os times definidos, o CTA dourado MUST destacar **"Súmula ao vivo"** junto de **"Editar times"** em destaque, substituindo "Sortear times".
 
 #### Scenario: Primário segue a etapa
-- **WHEN** a partida está sorteada
-- **THEN** o stepper marca "Jogo" e o primário é o início da súmula
+- **WHEN** a partida tem confirmados suficientes e ainda não tem times confirmados
+- **THEN** o stepper marca a etapa atual e o primário leva à montagem/sorteio de times
+
+#### Scenario: Times definidos destacam Súmula ao vivo e Editar times
+- **WHEN** os times da rodada já estão definidos/confirmados e o admin abre a Central
+- **THEN** o CTA principal dourado abre "Súmula ao vivo" (`/admin/registro`) e "Editar times" (`/admin/sorteio`) aparece em destaque logo junto, sem exibir "Sortear times" como CTA principal
 
 #### Scenario: Copiar resumo
 - **WHEN** o admin toca "Copiar resumo"
@@ -40,11 +44,11 @@ A tela SHALL mostrar o alcance (membros ativos, com push, aparelhos, avisos em 3
 - **THEN** o app mostra quantos recebem no app e no celular antes da confirmação de envio
 
 ### Requirement: Módulos do grupo como navegação
-A seção "MÓDULOS DO GRUPO" da Central SHALL listar os módulos em linhas de largura total agrupadas por RODADA SEMANAL, PESSOAS, FINANCEIRO e GRUPO (protótipo E), cada linha com ícone, título, descrição, chevron e selo de pendências quando houver (ex.: "3 pendentes"). Ela é a única navegação entre módulos do admin.
+A Central SHALL listar os módulos em linhas de largura total agrupadas diretamente sob `RODADA SEMANAL`, `PESSOAS`, `FINANCEIRO` e `GRUPO`, sem exibir o cabeçalho redundante `"MÓDULOS DO GRUPO"`. Cada linha SHALL mostrar ícone, título, descrição, chevron e selo de pendências quando houver, sendo a única navegação entre módulos do admin.
 
 #### Scenario: Linhas agrupadas
 - **WHEN** o admin abre a Central em 375 px
-- **THEN** os módulos aparecem em linhas sob os quatro grupos, na ordem do catálogo, sem chips
+- **THEN** os módulos aparecem em linhas sob os quatro grupos, na ordem do catálogo, sem chips e sem o cabeçalho "MÓDULOS DO GRUPO"
 
 #### Scenario: Pendências na linha
 - **WHEN** há 3 vínculos Pix pendentes

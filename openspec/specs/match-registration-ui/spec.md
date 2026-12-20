@@ -7,7 +7,7 @@ Define as telas de lista e fila da partida para o jogador (`04s`) e para o admin
 ## Requirements
 
 ### Requirement: Partida do jogador
-A tela Partida SHALL mostrar o cabeçalho "LISTA DA PARTIDA", o card da próxima pelada (título, data/hora/local, vagas e fila, selo de status), a ação "Atualizar lista", a lista de confirmados, a fila de espera e, após o sorteio, os times da rodada e a tabela da pelada ao vivo (Cor, J, V, VP, D, SG, G).
+A tela Partida SHALL mostrar "LISTA DA PARTIDA", o card da próxima pelada, "Atualizar lista", a fila de espera e, após os times serem confirmados (sorteados ou montados), os times da rodada e a tabela da pelada ao vivo. Quando os times já estiverem confirmados, a tela MUST NOT exibir novamente a lista geral expandida de confirmados do dia; antes da confirmação dos times, a lista de confirmados SHALL ser exibida normalmente.
 
 #### Scenario: Elenco congelado
 - **WHEN** a partida está em andamento
@@ -20,6 +20,14 @@ A tela Partida SHALL mostrar o cabeçalho "LISTA DA PARTIDA", o card da próxima
 #### Scenario: Atualizar lista
 - **WHEN** o jogador toca "Atualizar lista"
 - **THEN** o ícone gira uma vez e a lista é recarregada da API
+
+#### Scenario: Times já definidos ocultam lista geral redundante
+- **WHEN** os times da rodada já estão confirmados e um jogador ou admin abre a tela da partida
+- **THEN** são exibidos os times da rodada, a pelada ao vivo e a fila de espera, sem repetir a lista geral aberta de confirmados
+
+#### Scenario: Antes dos times definidos a lista geral aparece normalmente
+- **WHEN** a partida ainda não tem times confirmados
+- **THEN** a lista geral de confirmados é exibida normalmente acima da fila de espera
 
 ### Requirement: Partida do admin
 A tela de partida do admin SHALL mostrar a etapa ("ETAPA 1 DE 4 · LISTA E FILA"), contadores (Confirmados, Livres, Na fila), o primário "Sortear 3 cores", atalhos "Aberturas" e "Reordenar fila", busca, confirmados numerados com função e vínculo (ex.: "Linha 6 · Mensalista"), menu "⋯" por linha e a fila com posição ordinal.
