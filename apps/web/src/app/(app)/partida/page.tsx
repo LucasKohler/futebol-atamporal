@@ -168,7 +168,13 @@ export default function PartidaPage() {
     async (groupId: string) => {
       const request = ++reloadRequestRef.current;
       drawRequestRef.current += 1;
-      const d = chosenMatchId ? await api.getMatch(chosenMatchId) : await api.upcomingMatch(groupId);
+      let d: MatchDetail | null;
+      try {
+        d = chosenMatchId ? await api.getMatch(chosenMatchId) : await api.upcomingMatch(groupId);
+      } catch (e) {
+        if (reloadRequestRef.current !== request) return;
+        throw e;
+      }
       if (reloadRequestRef.current !== request) return;
       setDetail(d ? withRegistrationLists(d) : null);
       if (d) await loadDraw(d.match.id);
