@@ -154,22 +154,37 @@ export default function PartidaPage() {
   const [autoEnroll, setAutoEnroll] = useState<WaitlistPlacement | undefined>(undefined);
 
   /** Só a escalação confirmada e ainda válida aparece na tela da partida. */
+  const drawRequestRef = useRef(0);
   const loadDraw = useCallback(async (matchId: string) => {
+    const request = ++drawRequestRef.current;
     const d = await api.getDraw(matchId).catch(() => null);
+    if (drawRequestRef.current !== request) return;
     setRawDraw(d);
     setDraw(d && d.status === "Confirmed" && !d.rosterChanged ? d : null);
   }, []);
 
+  const reloadRequestRef = useRef(0);
   const reload = useCallback(
-    async (groupId: string) => {
-      const d = chosenMatchId ? await api.getMatch(chosenMatchId) : await api.upcomingMatch(groupId);
+    async (groupId: string): Promise<boolean> => {
+      const request = ++reloadRequestRef.current;
+      drawRequestRef.current += 1;
+      let d: MatchDetail | null;
+      try {
+        d = chosenMatchId ? await api.getMatch(chosenMatchId) : await api.upcomingMatch(groupId);
+      } catch (e) {
+        if (reloadRequestRef.current !== request) return false;
+        throw e;
+      }
+      if (reloadRequestRef.current !== request) return false;
       setDetail(d ? withRegistrationLists(d) : null);
       if (d) await loadDraw(d.match.id);
       else {
         setDraw(null);
         setRawDraw(null);
       }
+      if (reloadRequestRef.current !== request) return false;
       setLoaded(true);
+      return true;
     },
     [chosenMatchId, loadDraw],
   );
@@ -177,6 +192,7 @@ export default function PartidaPage() {
   useEffect(() => {
     if (!group) return;
     setLoadError(null);
+    setRetrying(false);
     reload(group.id).catch((e) => {
       setLoadError(e instanceof Error ? e.message : "Não foi possível carregar a lista.");
       setLoaded(true);
@@ -188,8 +204,8 @@ export default function PartidaPage() {
     if (!group) return;
     setRetrying(true);
     try {
-      await reload(group.id);
-      setLoadError(null);
+      const applied = await reload(group.id);
+      if (applied) setLoadError(null);
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : "Não foi possível carregar a lista.");
     } finally {
@@ -283,6 +299,8 @@ export default function PartidaPage() {
   if (error) return <p className="p-lg text-danger">{error}</p>;
 
   const match = detail?.match;
+  const activeDraw = draw && match && draw.matchId === match.id ? draw : null;
+  const activeRawDraw = rawDraw && match && rawDraw.matchId === match.id ? rawDraw : null;
   const canJoin = !detail?.myStatus || detail.myStatus === "Withdrawn" || detail.myStatus === "Removed";
   // Mesma política da API: depois do início, ninguém sai nem é removido (elenco preservado).
   const frozen = match ? isLineupFrozen(match.status) : false;
@@ -312,7 +330,7 @@ export default function PartidaPage() {
             {matchChoices.map((m) => <option key={m.id} value={m.id}>{formatWhen(m.startsAt, zone)} · {m.title || "Partida"}</option>)}
           </select>
         </label> : null}
-        {isAdmin && detail ? <AdminRoundBar match={detail.match} draw={rawDraw} /> : null}
+        {isAdmin && detail ? <AdminRoundBar match={detail.match} draw={activeRawDraw} /> : null}
 
         <div aria-live="polite" role="status" className="sr-only">
           {notice ?? ""}
@@ -372,6 +390,7 @@ export default function PartidaPage() {
           <>
             <AdminMatchView
               detail={detail}
+              draw={activeDraw}
               query={query}
               onQueryChange={setQuery}
               busy={busy}
@@ -407,7 +426,7 @@ export default function PartidaPage() {
               }}
               onLeave={() => setLeaveOpen(true)}
             />
-            {draw ? <ConfirmedTeams draw={draw} /> : null}
+            {activeDraw ? <ConfirmedTeams draw={activeDraw} /> : null}
             {["Drawn", "InProgress", "AwaitingClose"].includes(match.status) ? <PublicLiveDay matchId={match.id} matchStatus={match.status} /> : null}
             {earlyJoin ? <RegistrationReasonDialog title="Entrar antes na fila de espera" onCancel={() => setEarlyJoin(false)}
               onSubmit={async (reason) => {
@@ -539,23 +558,25 @@ export default function PartidaPage() {
               />
             ) : null}
 
-            {draw ? <ConfirmedTeams draw={draw} /> : null}
+            {activeDraw ? <ConfirmedTeams draw={activeDraw} /> : null}
 
             {["Drawn", "InProgress", "AwaitingClose"].includes(match.status) ? <PublicLiveDay matchId={match.id} matchStatus={match.status} /> : null}
 
-            <PlayerList
-              title="Confirmados"
-              players={isAdmin ? filterRegistrations(detail.confirmed, query) : detail.confirmed}
-              positionOf={(p) => detail.confirmed.findIndex((x) => x.registrationId === p.registrationId) + 1}
-              isAdmin={isAdmin}
-              canRemove={isAdmin && !frozen}
-              busy={busy}
-              meId={user?.playerProfileId ?? undefined}
-              onRemove={(p) =>
-                run(() => api.removeRegistration(match.id, p.playerProfileId), `${playerDisplayName(p.displayName)} removido da lista.`)
-              }
-              emptyTitle="Ninguém confirmado ainda."
-            />
+            {activeDraw === null ? (
+              <PlayerList
+                title="Confirmados"
+                players={isAdmin ? filterRegistrations(detail.confirmed, query) : detail.confirmed}
+                positionOf={(p) => detail.confirmed.findIndex((x) => x.registrationId === p.registrationId) + 1}
+                isAdmin={isAdmin}
+                canRemove={isAdmin && !frozen}
+                busy={busy}
+                meId={user?.playerProfileId ?? undefined}
+                onRemove={(p) =>
+                  run(() => api.removeRegistration(match.id, p.playerProfileId), `${playerDisplayName(p.displayName)} removido da lista.`)
+                }
+                emptyTitle="Ninguém confirmado ainda."
+              />
+            ) : null}
 
             {detail.myStatus === "Confirmed" ? (
               <Card
@@ -750,6 +771,7 @@ function MenuAction({ icon, children, danger = false, disabled = false, onClick 
 /** Partida do admin (04a): etapa, vagas, contadores, sorteio, busca, listas com menu de linha e inscrição por exceção. */
 function AdminMatchView({
   detail,
+  draw,
   query,
   onQueryChange,
   busy,
@@ -765,6 +787,7 @@ function AdminMatchView({
   onLeave,
 }: {
   detail: MatchDetail;
+  draw: Draw | null;
   query: string;
   onQueryChange: (value: string) => void;
   busy: boolean;
@@ -791,11 +814,66 @@ function AdminMatchView({
   const canDraw = match.confirmedCount >= MIN_PLAYERS_TO_DRAW;
   const missing = Math.max(0, MIN_PLAYERS_TO_DRAW - match.confirmedCount);
   const frozen = isLineupFrozen(match.status);
+  const confirmedListHidden = draw !== null && frozen;
   const canJoin = !detail.myStatus || detail.myStatus === "Withdrawn" || detail.myStatus === "Removed";
   const windows = detail.registrationWindows;
   const canJoinNow = windows?.canJoinNow ?? match.status === "RegistrationOpen";
   const [pending, setPending] = useState<{ kind: "move" | "remove"; player: RegistrationPlayer } | null>(null);
   const pendingName = pending ? playerDisplayName(pending.player.displayName) : "";
+  const confirmedSection = (
+      <section aria-label={`Confirmados (${confirmed.length})`} className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-subtitle text-fg">Confirmados ({confirmed.length})</h2>
+          <RegistrationControls
+            key={`enroll-${match.id}`}
+            detail={detail}
+            ownId={meId}
+            locked={locked}
+            onChanged={onChanged}
+            enrollOnly
+            autoEnroll={autoEnroll}
+          />
+        </div>
+        {confirmed.length === 0 ? (
+          <EmptyState icon="group" title="Ninguém confirmado ainda.">
+            A lista ainda está vazia.
+          </EmptyState>
+        ) : (
+          <ol className="flex flex-col divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
+            {confirmed.map((player, index) => {
+              const name = playerDisplayName(player.displayName);
+              const position = allConfirmed.findIndex((x) => x.registrationId === player.registrationId) + 1 || index + 1;
+              return (
+                <li key={player.registrationId} className="flex min-h-[56px] items-center justify-between gap-2 px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="w-5 shrink-0 text-label tabular-nums text-fg-muted">{position}.</span>
+                    <div className="min-w-0">
+                      <p className="break-words text-body-strong text-fg">
+                        {name}
+                        {player.playerProfileId === meId ? (
+                          <span className="ml-2 rounded-badge bg-selected px-1.5 py-0.5 text-label text-fg-brand">Você</span>
+                        ) : null}
+                      </p>
+                      <p className="text-caption text-fg-muted">{registrationDetail(player)}</p>
+                    </div>
+                  </div>
+                  {!locked ? (
+                    <RowMenu label={`Ações para ${name}`} disabled={busy} closeOnSelect>
+                      <MenuAction icon="swap_vert" disabled={busy} onClick={() => setPending({ kind: "move", player })}>
+                        Mover para a fila
+                      </MenuAction>
+                      <MenuAction icon="delete" danger disabled={busy} onClick={() => setPending({ kind: "remove", player })}>
+                        Remover
+                      </MenuAction>
+                    </RowMenu>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </section>
+  );
 
   return (
     <>
@@ -855,7 +933,7 @@ function AdminMatchView({
         placeholder="Nome ou apelido"
         value={query}
         onChange={onQueryChange}
-        resultCount={confirmed.length + waitlist.length}
+        resultCount={(confirmedListHidden ? 0 : confirmed.length) + waitlist.length}
       />
 
       {msg ? (
@@ -865,58 +943,15 @@ function AdminMatchView({
       ) : null}
       {notice ? <p role="status" className="text-body text-fg-secondary">{notice}</p> : null}
 
-      <section aria-label={`Confirmados (${confirmed.length})`} className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-subtitle text-fg">Confirmados ({confirmed.length})</h2>
-          <RegistrationControls
-            key={`enroll-${match.id}`}
-            detail={detail}
-            ownId={meId}
-            locked={locked}
-            onChanged={onChanged}
-            enrollOnly
-            autoEnroll={autoEnroll}
-          />
-        </div>
-        {confirmed.length === 0 ? (
-          <EmptyState icon="group" title="Ninguém confirmado ainda.">
-            A lista ainda está vazia.
-          </EmptyState>
-        ) : (
-          <ol className="flex flex-col divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
-            {confirmed.map((player, index) => {
-              const name = playerDisplayName(player.displayName);
-              const position = allConfirmed.findIndex((x) => x.registrationId === player.registrationId) + 1 || index + 1;
-              return (
-                <li key={player.registrationId} className="flex min-h-[56px] items-center justify-between gap-2 px-4 py-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="w-5 shrink-0 text-label tabular-nums text-fg-muted">{position}.</span>
-                    <div className="min-w-0">
-                      <p className="break-words text-body-strong text-fg">
-                        {name}
-                        {player.playerProfileId === meId ? (
-                          <span className="ml-2 rounded-badge bg-selected px-1.5 py-0.5 text-label text-fg-brand">Você</span>
-                        ) : null}
-                      </p>
-                      <p className="text-caption text-fg-muted">{registrationDetail(player)}</p>
-                    </div>
-                  </div>
-                  {!locked ? (
-                    <RowMenu label={`Ações para ${name}`} disabled={busy} closeOnSelect>
-                      <MenuAction icon="swap_vert" disabled={busy} onClick={() => setPending({ kind: "move", player })}>
-                        Mover para a fila
-                      </MenuAction>
-                      <MenuAction icon="delete" danger disabled={busy} onClick={() => setPending({ kind: "remove", player })}>
-                        Remover
-                      </MenuAction>
-                    </RowMenu>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ol>
-        )}
-      </section>
+      {draw === null ? confirmedSection : confirmedListHidden ? null : (
+        <details className="group">
+          <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-label text-fg">
+            Gerenciar lista geral de confirmados
+            <Icon name="expand_more" className="text-fg-muted transition-transform duration-fast ease-standard group-open:rotate-180" />
+          </summary>
+          <div className="mt-2">{confirmedSection}</div>
+        </details>
+      )}
 
       <section aria-label={`Fila de espera (${waitlist.length})`} className="flex flex-col gap-2">
         <h2 className="text-subtitle text-fg">Fila de espera ({waitlist.length})</h2>

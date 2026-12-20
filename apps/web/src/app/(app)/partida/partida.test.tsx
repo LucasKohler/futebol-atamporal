@@ -378,6 +378,124 @@ describe("Partida do jogador", () => {
     expect(within(dialog).queryByText("Cancelamentos dentro do prazo não geram multa.")).toBeNull();
   });
 
+  it("com os times confirmados, jogador comum vê times, pelada ao vivo e fila, sem a lista geral de confirmados", async () => {
+    setup({
+      detail: { ...baseDetail, match: { ...baseDetail.match, status: "InProgress" } },
+      draw,
+      live: liveDay,
+    });
+    await renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Times da rodada" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Pelada ao vivo" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Fila de espera (1)" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Confirmados (2)" })).toBeNull();
+    expect(screen.queryByText("Gerenciar lista geral de confirmados")).toBeNull();
+  });
+
+  it("admin com times confirmados e elenco aberto vê a lista geral recolhida em details para remoções excepcionais", async () => {
+    setup({
+      admin: true,
+      detail: { ...baseDetail, match: { ...baseDetail.match, status: "Drawn" } },
+      draw,
+    });
+    await renderPage();
+
+    const summary = await screen.findByText("Gerenciar lista geral de confirmados");
+    expect(summary.tagName).toBe("SUMMARY");
+    const details = summary.closest("details");
+    expect(details).toBeTruthy();
+    expect(details!.open).toBe(false);
+    expect(within(details!).getByText("Confirmados (2)")).toBeTruthy();
+    expect(within(details!).getByText("Lucas 7")).toBeTruthy();
+    expect(within(details!).getByText("Bruno G")).toBeTruthy();
+  });
+
+  it("antes dos times definidos, a lista geral de confirmados aparece normalmente acima da fila", async () => {
+    setup();
+    await renderPage();
+
+    const confirmed = screen.getByRole("region", { name: "Confirmados (2)" });
+    expect(within(confirmed).getByText("Lucas 7")).toBeTruthy();
+    expect(screen.queryByText("Gerenciar lista geral de confirmados")).toBeNull();
+    const queue = screen.getByRole("heading", { name: "Fila de espera (1)" });
+    expect(confirmed.compareDocumentPosition(queue) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("admin: resposta atrasada do sorteio da partida anterior não substitui os times da partida atual", async () => {
+    const detailA = { ...baseDetail, match: { ...baseDetail.match, status: "Drawn" } };
+    const detailB = { ...baseDetail, match: { ...baseDetail.match, id: "m2", title: "Partida B", status: "Drawn" } };
+    const drawB: Draw = {
+      ...draw,
+      id: "d2",
+      matchId: "m2",
+      teams: draw.teams.map((team, index) => ({
+        ...team,
+        id: `b${index + 1}`,
+        name: index === 0 ? "Vermelho" : index === 1 ? "Preto" : "Verde",
+        color: index === 0 ? "Vermelho" : index === 1 ? "Preto" : "Verde",
+      })),
+    };
+    setup({ admin: true, detail: detailA });
+    let resolveDrawA: (value: Draw) => void = () => undefined;
+    const pendingDrawA = new Promise<Draw>((resolve) => {
+      resolveDrawA = resolve;
+    });
+    h.api.listMatches.mockResolvedValue([detailA.match, detailB.match]);
+    h.api.getMatch.mockImplementation((matchId: string) => Promise.resolve(matchId === "m2" ? detailB : detailA));
+    h.api.getDraw.mockImplementation((matchId: string) => (matchId === "m1" ? pendingDrawA : Promise.resolve(drawB)));
+    render(<PartidaPage />);
+
+    const select = await screen.findByLabelText("Partida para administrar");
+    fireEvent.change(select, { target: { value: "m2" } });
+
+    expect(await screen.findByText("Partida B")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Vermelho" })).toBeTruthy();
+
+    await act(async () => {
+      resolveDrawA({ ...draw, matchId: "m1" });
+    });
+    expect(screen.getByRole("heading", { name: "Vermelho" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Laranja" })).toBeNull();
+  });
+
+  it("jogador ignora sorteio de outra partida e mantém a lista geral de confirmados", async () => {
+    setup({ draw: { ...draw, matchId: "m2" } });
+    await renderPage();
+
+    expect(screen.queryByRole("heading", { name: "Times da rodada" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Confirmados (2)" })).toBeTruthy();
+  });
+
+  it("admin ignora sorteio de outra partida ao decidir times e lista de confirmados", async () => {
+    setup({
+      admin: true,
+      detail: { ...baseDetail, match: { ...baseDetail.match, status: "InProgress" } },
+      draw: { ...draw, matchId: "m2" },
+    });
+    await renderPage();
+
+    expect(screen.queryByRole("heading", { name: "Times da rodada" })).toBeNull();
+    expect(screen.queryByText("Gerenciar lista geral de confirmados")).toBeNull();
+    expect(screen.getByRole("region", { name: "Confirmados (2)" })).toBeTruthy();
+  });
+
+  it("admin com lista geral oculta não soma confirmados na contagem da busca", async () => {
+    setup({
+      admin: true,
+      detail: { ...baseDetail, match: { ...baseDetail.match, status: "InProgress" } },
+      draw,
+    });
+    await renderPage();
+
+    expect(screen.queryByText("Confirmados (2)")).toBeNull();
+    expect(screen.getByText("1 resultado")).toBeTruthy();
+    expect(screen.queryByText("3 resultados")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Buscar na lista ou fila"), { target: { value: "Lucas" } });
+    expect(screen.getByText("0 resultados")).toBeTruthy();
+  });
+
   it("depois do sorteio mostra os 3 times com goleiro e a tabela da pelada ao vivo", async () => {
     setup({
       detail: { ...baseDetail, match: { ...baseDetail.match, status: "InProgress" } },
