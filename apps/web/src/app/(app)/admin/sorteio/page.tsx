@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { focusRing, inputClass } from "@/components/admin/ui";
 import { Icon, type IconName } from "@/components/icons/Icon";
@@ -31,6 +31,8 @@ type ManualDraftTeam = { teamId?: string; name: string };
 type ManualDraftPlayer = { playerProfileId: string; displayName: string; teamIndex: number | null; role: ManualRole };
 type ManualDraft = { mode: "create" | "edit"; drawId: string | null; teams: ManualDraftTeam[]; players: ManualDraftPlayer[] };
 
+const DIALOG_FOCUSABLE = 'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
 /** Sorteio 3 cores: equilíbrio da linha, troca em dois toques e revelação em cascata dos três times. */
 export default function SorteioPage() {
   const { group, isAdmin } = useSession();
@@ -48,14 +50,20 @@ export default function SorteioPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [availableColors, setAvailableColors] = useState<string[]>([...TEAM_COLORS]);
-  const [activeColors, setActiveColors] = useState<string[]>([]);
+  const [savedActiveColors, setSavedActiveColors] = useState<string[]>([]);
+  const [draftActiveColors, setDraftActiveColors] = useState<string[]>([]);
   const [colorsLoading, setColorsLoading] = useState(true);
   const [colorsSaving, setColorsSaving] = useState(false);
+  const loadRequest = useRef(0);
 
   const reload = useCallback(async (groupId: string) => {
+    const request = ++loadRequest.current;
     const m = await api.upcomingMatch(groupId);
+    if (request !== loadRequest.current) return;
     setMatch(m);
-    setDraw(m ? await api.getDraw(m.match.id) : null);
+    const nextDraw = m ? await api.getDraw(m.match.id) : null;
+    if (request !== loadRequest.current) return;
+    setDraw(nextDraw && m && nextDraw.matchId === m.match.id ? nextDraw : null);
     setLoaded(true);
   }, []);
 
@@ -80,7 +88,8 @@ export default function SorteioPage() {
       .then((result) => {
         if (cancelled) return;
         setAvailableColors(result.availableColors.length > 0 ? result.availableColors : [...TEAM_COLORS]);
-        setActiveColors(result.activeColors);
+        setSavedActiveColors(result.activeColors);
+        setDraftActiveColors(result.activeColors);
       })
       .catch((e) => {
         if (!cancelled) setMsg(e instanceof Error ? e.message : "Erro ao carregar as cores do grupo.");
@@ -93,20 +102,19 @@ export default function SorteioPage() {
     };
   }, [group, isAdmin]);
 
-  // Esc cancela a seleção, a troca proposta ou o diálogo de refazer.
+  // Esc cancela a seleção ou a troca proposta; o diálogo de refazer cuida do próprio Esc e foco.
   useEffect(() => {
-    if (!selected && !pending && !redoOpen) return;
+    if (!selected && !pending) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (redoOpen && !busy) setRedoOpen(false);
       setSelected(null);
       setPending(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selected, pending, redoOpen, busy]);
+  }, [selected, pending]);
 
-  async function run(action: () => Promise<Draw | null>, success: string): Promise<boolean> {
+  async function run(action: () => Promise<Draw | null>, success: string | ((result: Draw | null) => string)): Promise<boolean> {
     setBusy(true);
     setMsg(null);
     setNotice(null);
@@ -114,7 +122,7 @@ export default function SorteioPage() {
       const result = await action();
       if (result) setDraw(result);
       if (match) setMatch(await api.getMatch(match.match.id));
-      setNotice(success);
+      setNotice(typeof success === "function" ? success(result) : success);
       return true;
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Erro");
@@ -127,29 +135,30 @@ export default function SorteioPage() {
     }
   }
 
-  const locked = draw?.isLocked ?? false;
+  const activeDraw = draw && match && draw.matchId === match.match.id ? draw : null;
+  const locked = activeDraw?.isLocked ?? false;
   const canEditColors = !!match && match.match.status !== "Completed" && match.match.status !== "Cancelled";
   const confirmedCount = match?.confirmed.length ?? 0;
-  const drawConfirmed = draw?.status === "Confirmed";
+  const drawConfirmed = activeDraw?.status === "Confirmed";
   const step = match
-    ? deriveRoundStep({ status: match.match.status, confirmedCount: match.match.confirmedCount, draw })
+    ? deriveRoundStep({ status: match.match.status, confirmedCount: match.match.confirmedCount, draw: activeDraw })
     : deriveRoundStep({ status: null, confirmedCount: 0, draw: null });
   const startCta = step.cta?.kind === "transition" && step.cta.to === "InProgress" ? step.cta : null;
 
   function pick(team: DrawTeam, playerProfileId: string, role: string, name: string) {
-    if (!draw || !match || locked || busy || pending) return;
+    if (!activeDraw || !match || locked || busy || pending) return;
     const next = nextSwapSelection(selected, { playerProfileId, teamId: team.id, role });
     const selectedColor = team.color ? `${teamName(team)} · ${team.color}` : teamName(team);
     setSelected(next.selected ? { ...next.selected, name, color: selectedColor } : null);
     // O segundo toque só propõe a troca; nada é gravado nem invalidado sem confirmação explícita.
-    if (next.swap) setPending(swapPreview(draw, next.swap[0], next.swap[1]));
+    if (next.swap) setPending(swapPreview(activeDraw, next.swap[0], next.swap[1]));
   }
 
   function confirmSwap() {
-    if (!draw || !match || !pending) return;
+    if (!activeDraw || !match || !pending) return;
     const { playerA, playerB, invalidatesConfirmation } = pending;
     void run(
-      () => api.swapPlayers(match.match.id, draw.id, playerA, playerB),
+      () => api.swapPlayers(match.match.id, activeDraw.id, playerA, playerB),
       invalidatesConfirmation
         ? "Troca feita. A escalação voltou a prévia: revise o equilíbrio e confirme de novo."
         : "Troca feita. Revise o equilíbrio antes de confirmar.",
@@ -181,26 +190,40 @@ export default function SorteioPage() {
   }
 
   function openManualEdit() {
-    if (!draw || !match || locked || busy) return;
-    const ordered = [...draw.teams].sort((a, b) => a.sortOrder - b.sortOrder);
-    setMsg(null);
-    setNotice(null);
-    setManual({
-      mode: "edit",
-      drawId: draw.id,
-      teams: ordered.map((team) => ({ teamId: team.id, name: teamName(team) })),
-      players: ordered.flatMap((team, teamIndex): ManualDraftPlayer[] =>
-        orderedMembers(team).map((member) => ({
+    if (!activeDraw || !match || locked || busy) return;
+    const ordered = [...activeDraw.teams].sort((a, b) => a.sortOrder - b.sortOrder);
+    const confirmedById = new Map(match.confirmed.map((player) => [player.playerProfileId, player]));
+    const players = ordered.flatMap((team, teamIndex): ManualDraftPlayer[] =>
+      orderedMembers(team)
+        .filter((member) => confirmedById.has(member.playerProfileId))
+        .map((member) => ({
           playerProfileId: member.playerProfileId,
           displayName: member.displayName,
           teamIndex,
           role: member.role === "Goalkeeper" ? "Goalkeeper" : "Line",
         })),
-      ),
+    );
+    const assignedIds = new Set(players.map((player) => player.playerProfileId));
+    const newcomers = match.confirmed
+      .filter((player) => !assignedIds.has(player.playerProfileId))
+      .map((player): ManualDraftPlayer => ({
+        playerProfileId: player.playerProfileId,
+        displayName: player.displayName,
+        teamIndex: null,
+        role: "Line",
+      }));
+    setMsg(null);
+    setNotice(null);
+    setManual({
+      mode: "edit",
+      drawId: activeDraw.id,
+      teams: ordered.map((team) => ({ teamId: team.id, name: teamName(team) })),
+      players: [...players, ...newcomers],
     });
   }
 
   function updateManualPlayer(index: number, patch: Partial<Pick<ManualDraftPlayer, "teamIndex" | "role">>) {
+    if (busy) return;
     setManual((prev) =>
       prev ? { ...prev, players: prev.players.map((player, i) => (i === index ? { ...player, ...patch } : player)) } : prev,
     );
@@ -209,11 +232,14 @@ export default function SorteioPage() {
 
   async function saveManual() {
     if (!manual || !match || busy) return;
-    if (manual.mode === "create" && manual.players.some((player) => player.teamIndex === null)) {
+    if (manual.players.some((player) => player.teamIndex === null)) {
       setNotice(null);
       setMsg("Aloque todos os jogadores confirmados nos times antes de salvar.");
       return;
     }
+    const mode = manual.mode;
+    const drawId = manual.drawId;
+    if (mode === "edit" && !drawId) return;
     const teamPayload = (teamIndex: number) => {
       const team = manual.teams[teamIndex];
       const members = manual.players
@@ -222,34 +248,44 @@ export default function SorteioPage() {
       return team.teamId ? { teamId: team.teamId, name: team.name, members } : { name: team.name, members };
     };
 
-    if (manual.mode === "create") {
-      const ok = await run(
-        () =>
-          api.createManualDraw(match.match.id, {
-            teams: [teamPayload(0), teamPayload(1), teamPayload(2)],
-          }),
-        "Times montados manualmente. Revise o equilíbrio antes de confirmar.",
+    setBusy(true);
+    setMsg(null);
+    setNotice(null);
+    try {
+      const saved =
+        mode === "create"
+          ? await api.createManualDraw(match.match.id, {
+              teams: [teamPayload(0), teamPayload(1), teamPayload(2)],
+            })
+          : await api.updateDrawRoster(match.match.id, drawId!, {
+              teams: [teamPayload(0), teamPayload(1), teamPayload(2)],
+            });
+      setDraw(saved);
+      setManual(null);
+      setNotice(
+        mode === "create"
+          ? "Times montados manualmente. Revise o equilíbrio antes de confirmar."
+          : "Escalação atualizada. Revise o equilíbrio antes de confirmar.",
       );
-      if (ok) setManual(null);
-      return;
+      try {
+        setMatch(await api.getMatch(match.match.id));
+      } catch {
+        // A gravação já foi confirmada pelo Draw retornado; a leitura complementar é só refresco.
+      }
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Erro");
+      if (group) await reload(group.id).catch(() => undefined);
+    } finally {
+      setSelected(null);
+      setPending(null);
+      setBusy(false);
     }
-
-    if (!manual.drawId) return;
-    const drawId = manual.drawId;
-    const ok = await run(
-      () =>
-        api.updateDrawRoster(match.match.id, drawId, {
-          teams: [teamPayload(0), teamPayload(1), teamPayload(2)],
-        }),
-      "Escalação atualizada. Revise o equilíbrio antes de confirmar.",
-    );
-    if (ok) setManual(null);
   }
 
   function changeTeamColor(team: DrawTeam, color: string | null) {
-    if (!draw || !match || busy || !canEditColors) return;
+    if (!activeDraw || !match || busy || !canEditColors) return;
     if (color) {
-      const usedBy = draw.teams.find((other) => other.id !== team.id && other.color === color);
+      const usedBy = activeDraw.teams.find((other) => other.id !== team.id && other.color === color);
       if (usedBy) {
         setNotice(null);
         setMsg(`A cor ${color} já está no ${teamName(usedBy)}. Cada cor só pode ficar em um time.`);
@@ -257,47 +293,53 @@ export default function SorteioPage() {
       }
     }
     void run(
-      () => api.updateDrawColors(match.match.id, draw.id, { teams: [{ teamId: team.id, color }] }),
-      color ? `Cor ${color} aplicada ao ${teamName(team)}.` : `Cor removida do ${teamName(team)}.`,
+      () => api.updateDrawColors(match.match.id, activeDraw.id, { teams: [{ teamId: team.id, color }] }),
+      (result) => {
+        if (color) return `Cor ${color} aplicada ao ${teamName(team)}.`;
+        const updatedTeam = result?.teams.find((t) => t.id === team.id);
+        if (updatedTeam?.color) return `O ${teamName(team)} mantém a cor ${updatedTeam.color} pelo nome legado.`;
+        if (updatedTeam) return `Cor removida do ${teamName(team)}.`;
+        return `Cor do ${teamName(team)} atualizada.`;
+      },
     );
   }
 
   function applyDefaultColors() {
-    if (!draw || !match || busy || !canEditColors) return;
-    if (activeColors.length !== 3 || new Set(activeColors).size !== 3) {
+    if (!activeDraw || !match || busy || !canEditColors) return;
+    if (savedActiveColors.length !== 3 || new Set(savedActiveColors).size !== 3) {
       setNotice(null);
       setMsg("Escolha exatamente 3 cores ativas do grupo antes de aplicar.");
       return;
     }
-    const ordered = [...draw.teams].sort((a, b) => a.sortOrder - b.sortOrder);
-    const assignments = ordered.slice(0, 3).map((team, index) => ({ teamId: team.id, color: activeColors[index] }));
+    const ordered = [...activeDraw.teams].sort((a, b) => a.sortOrder - b.sortOrder);
+    const assignments = ordered.slice(0, 3).map((team, index) => ({ teamId: team.id, color: savedActiveColors[index] }));
     void run(
-      () => api.updateDrawColors(match.match.id, draw.id, { teams: assignments }),
+      () => api.updateDrawColors(match.match.id, activeDraw.id, { teams: assignments }),
       "Cores padrão do grupo aplicadas aos times.",
     );
   }
 
   function toggleActiveColor(color: string) {
     setNotice(null);
-    if (activeColors.includes(color)) {
+    if (draftActiveColors.includes(color)) {
       setMsg(null);
-      setActiveColors(activeColors.filter((c) => c !== color));
+      setDraftActiveColors(draftActiveColors.filter((c) => c !== color));
       return;
     }
-    if (activeColors.length >= 3) {
+    if (draftActiveColors.length >= 3) {
       setMsg("Escolha exatamente 3 cores ativas. Desmarque uma cor antes de marcar outra.");
       return;
     }
     setMsg(null);
     const next = availableColors.includes(color)
-      ? availableColors.filter((c) => activeColors.includes(c) || c === color)
-      : [...activeColors, color];
-    setActiveColors(next);
+      ? availableColors.filter((c) => draftActiveColors.includes(c) || c === color)
+      : [...draftActiveColors, color];
+    setDraftActiveColors(next);
   }
 
   async function saveTeamColors() {
     if (!group) return;
-    if (activeColors.length !== 3 || new Set(activeColors).size !== 3) {
+    if (draftActiveColors.length !== 3 || new Set(draftActiveColors).size !== 3) {
       setNotice(null);
       setMsg("Selecione exatamente 3 cores ativas para salvar.");
       return;
@@ -306,9 +348,11 @@ export default function SorteioPage() {
     setMsg(null);
     setNotice(null);
     try {
-      const result = await api.updateTeamColors(group.id, activeColors);
+      const result = await api.updateTeamColors(group.id, draftActiveColors);
       setAvailableColors(result.availableColors.length > 0 ? result.availableColors : availableColors);
-      setActiveColors(result.activeColors ?? activeColors);
+      const nextActive = result.activeColors ?? draftActiveColors;
+      setSavedActiveColors(nextActive);
+      setDraftActiveColors(nextActive);
       setNotice("Cores ativas do grupo atualizadas.");
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Erro");
@@ -323,7 +367,7 @@ export default function SorteioPage() {
       link: `${window.location.origin}/partida`,
       now: new Date(),
       timeZone: group?.timeZoneId ?? "America/Sao_Paulo",
-      teams: draw ? buildTeamsSummary(draw) : null,
+      teams: activeDraw ? buildTeamsSummary(activeDraw) : null,
     });
     try {
       await navigator.clipboard.writeText(text);
@@ -336,7 +380,7 @@ export default function SorteioPage() {
   type PrimaryAction = { label: string; disabled: boolean; icon?: IconName; trailingIcon?: IconName; onClick: () => void };
   let primary: PrimaryAction | null = null;
   if (match && !locked) {
-    if (!draw) {
+    if (!activeDraw) {
       primary = {
         label: "Sortear times",
         icon: "shuffle",
@@ -347,8 +391,8 @@ export default function SorteioPage() {
       primary = {
         label: "Confirmar escalação",
         icon: "check",
-        disabled: busy || !draw.canConfirm || draw.rosterChanged,
-        onClick: () => void run(() => api.confirmDraw(match.match.id, draw.id), "Escalação confirmada."),
+        disabled: busy || !activeDraw.canConfirm || activeDraw.rosterChanged,
+        onClick: () => void run(() => api.confirmDraw(match.match.id, activeDraw.id), "Escalação confirmada."),
       };
     } else {
       primary = {
@@ -364,15 +408,15 @@ export default function SorteioPage() {
     }
   }
 
-  const badge = draw ? (
-    <StatusBadge tone={draw.rosterChanged ? "warning" : drawConfirmed ? "success" : "warning"}>
-      {draw.rosterChanged ? "Escalação desatualizada" : drawConfirmed ? "Confirmado" : "Não confirmado"}
+  const badge = activeDraw ? (
+    <StatusBadge tone={activeDraw.rosterChanged ? "warning" : drawConfirmed ? "success" : "warning"}>
+      {activeDraw.rosterChanged ? "Escalação desatualizada" : drawConfirmed ? "Confirmado" : "Não confirmado"}
     </StatusBadge>
   ) : match ? (
     <StatusBadge tone="info">{matchStatusLabel(match.match.status)}</StatusBadge>
   ) : null;
 
-  const orderedTeams = draw ? [...draw.teams].sort((a, b) => a.sortOrder - b.sortOrder) : [];
+  const orderedTeams = activeDraw ? [...activeDraw.teams].sort((a, b) => a.sortOrder - b.sortOrder) : [];
 
   return (
     <AdminShell moduleId="sorteio" title="" stage={{ step: 2, label: "Sorteio", badge }}>
@@ -399,7 +443,7 @@ export default function SorteioPage() {
               </EmptyState>
             ) : manual ? (
               <div className="flex flex-col gap-4">
-                {draw ? <BalanceCard draw={draw} teams={orderedTeams} /> : null}
+                {activeDraw ? <BalanceCard draw={activeDraw} teams={orderedTeams} /> : null}
                 <ManualEditor
                   draft={manual}
                   busy={busy}
@@ -427,10 +471,10 @@ export default function SorteioPage() {
                   ) : null}
                   {primary?.label === "Iniciar partida" && primary.disabled && !busy && !locked ? (
                     <p className="text-caption text-fg-muted">
-                      {draw?.rosterChanged ? "Refaça o sorteio para liberar o início da partida." : step.blocker ?? "Confirme a escalação para liberar o início da partida."}
+                      {activeDraw?.rosterChanged ? "Refaça o sorteio para liberar o início da partida." : step.blocker ?? "Confirme a escalação para liberar o início da partida."}
                     </p>
                   ) : null}
-                  {draw ? (
+                  {activeDraw ? (
                     <div className="flex flex-col gap-2">
                       <ButtonPair>
                         <Button variant="secondary-compact" icon="content_copy" disabled={busy} onClick={copyList}>
@@ -449,7 +493,7 @@ export default function SorteioPage() {
                         variant="secondary"
                         fullWidth
                         icon="sync"
-                        disabled={busy || !canEditColors || activeColors.length !== 3}
+                        disabled={busy || !canEditColors || savedActiveColors.length !== 3}
                         onClick={applyDefaultColors}
                       >
                         Aplicar cores padrão
@@ -462,13 +506,13 @@ export default function SorteioPage() {
                   )}
                 </Card>
 
-                {!draw ? (
+                {!activeDraw ? (
                   <EmptyState icon="shuffle" title="Nenhum sorteio ainda">
                     Toque em “Sortear times” para gerar a prévia dos três times ou em “Montar times manualmente” para escolher os times.
                   </EmptyState>
                 ) : (
                   <DrawReview
-                    draw={draw}
+                    draw={activeDraw}
                     selected={selected}
                     locked={locked || busy}
                     canEditColors={canEditColors}
@@ -479,14 +523,14 @@ export default function SorteioPage() {
                   />
                 )}
 
-                <SeedAudit draw={draw} seed={seed} onSeedChange={setSeed} />
+                <SeedAudit draw={activeDraw} seed={seed} onSeedChange={setSeed} />
               </>
             )}
 
             <TeamColorsCard
               loading={colorsLoading}
               colors={availableColors}
-              activeColors={activeColors}
+              activeColors={draftActiveColors}
               saving={colorsSaving}
               onToggle={toggleActiveColor}
               onSave={() => void saveTeamColors()}
@@ -497,7 +541,7 @@ export default function SorteioPage() {
 
       <RedoDialog
         open={redoOpen}
-        draw={draw}
+        draw={activeDraw}
         busy={busy}
         onAuto={redoDraw}
         onManual={openManualCreate}
@@ -757,9 +801,10 @@ function ManualEditor({
                   aria-label={`Time de ${name}`}
                   className={`${inputClass} min-h-touch py-1 text-label`}
                   value={player.teamIndex === null ? "" : String(player.teamIndex)}
+                  disabled={busy}
                   onChange={(e) => onChangePlayer(index, { teamIndex: e.target.value === "" ? null : Number(e.target.value) })}
                 >
-                  {draft.mode === "create" ? <option value="">Sem time</option> : null}
+                  <option value="">Sem time</option>
                   {draft.teams.map((team, teamIndex) => (
                     <option key={teamIndex} value={String(teamIndex)}>
                       {team.name}
@@ -772,6 +817,7 @@ function ManualEditor({
                   type="checkbox"
                   aria-label={`${name} como goleiro`}
                   checked={player.role === "Goalkeeper"}
+                  disabled={busy}
                   onChange={(e) => onChangePlayer(index, { role: e.target.checked ? "Goalkeeper" : "Line" })}
                 />
                 Goleiro
@@ -865,6 +911,50 @@ function RedoDialog({
   onManual: () => void;
   onCancel: () => void;
 }) {
+  const panel = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const onCancelRef = useRef(onCancel);
+  onCancelRef.current = onCancel;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement as HTMLElement | null;
+    cancelRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (busyRef.current) return;
+        e.preventDefault();
+        onCancelRef.current();
+        return;
+      }
+      if (e.key !== "Tab" || !panel.current) return;
+      const items = Array.from(panel.current.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE));
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (!panel.current.contains(active)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+        return;
+      }
+      if (e.shiftKey && active === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      previous?.focus?.();
+    };
+  }, [open]);
+
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
@@ -876,6 +966,7 @@ function RedoDialog({
         }}
       />
       <div
+        ref={panel}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="redo-draw-title"
@@ -899,7 +990,7 @@ function RedoDialog({
           <Button variant="secondary" fullWidth icon="groups" disabled={busy} onClick={onManual}>
             Montar times manualmente
           </Button>
-          <Button variant="secondary" fullWidth disabled={busy} onClick={onCancel}>
+          <Button ref={cancelRef} variant="secondary" fullWidth disabled={busy} onClick={onCancel}>
             Cancelar
           </Button>
         </div>
