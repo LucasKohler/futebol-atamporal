@@ -43,15 +43,90 @@ public sealed record RoundGoal(int GameOrder, Guid PlayerProfileId, bool OwnGoal
 /// <summary>
 /// Súmula completa da rodada de três cores; cada correção gera uma nova revisão desta súmula.
 /// RulesVersion = 1 (legado com empate 3/1) | 2 (opção A: pênaltis alternados + defesas de pênalti).
+/// Prêmios podem ter zero, um ou mais vencedores; listas são a fonte de verdade e os escalares
+/// legados (BestPlayerId/BestGoalkeeperId) guardam o primeiro vencedor para retrocompatibilidade.
 /// </summary>
-public sealed record RoundSheet(
-    IReadOnlyList<RoundParticipant> Participants,
-    IReadOnlyList<RoundGame> Games,
-    IReadOnlyList<RoundGoal> Goals,
-    Guid? BestPlayerId,
-    Guid? BestGoalkeeperId,
-    string? Notes,
-    int RulesVersion = 1);
+public sealed record RoundSheet
+{
+    private IReadOnlyList<Guid> _bestPlayerIds = [];
+    private IReadOnlyList<Guid> _bestGoalkeeperIds = [];
+    private Guid? _bestPlayerId;
+    private Guid? _bestGoalkeeperId;
+
+    public RoundSheet(
+        IReadOnlyList<RoundParticipant> Participants,
+        IReadOnlyList<RoundGame> Games,
+        IReadOnlyList<RoundGoal> Goals,
+        Guid? BestPlayerId,
+        Guid? BestGoalkeeperId,
+        string? Notes,
+        int RulesVersion = 1,
+        IReadOnlyList<Guid>? BestPlayerIds = null,
+        IReadOnlyList<Guid>? BestGoalkeeperIds = null)
+    {
+        this.Participants = Participants;
+        this.Games = Games;
+        this.Goals = Goals;
+        this.Notes = Notes;
+        this.RulesVersion = RulesVersion;
+        _bestPlayerIds = NormalizeAwardIds(BestPlayerIds, BestPlayerId);
+        _bestGoalkeeperIds = NormalizeAwardIds(BestGoalkeeperIds, BestGoalkeeperId);
+        _bestPlayerId = _bestPlayerIds.Count > 0 ? _bestPlayerIds[0] : null;
+        _bestGoalkeeperId = _bestGoalkeeperIds.Count > 0 ? _bestGoalkeeperIds[0] : null;
+    }
+
+    public IReadOnlyList<RoundParticipant> Participants { get; init; }
+    public IReadOnlyList<RoundGame> Games { get; init; }
+    public IReadOnlyList<RoundGoal> Goals { get; init; }
+
+    public Guid? BestPlayerId
+    {
+        get => _bestPlayerId;
+        init
+        {
+            _bestPlayerId = value;
+            if (value is null) _bestPlayerIds = [];
+            else if (_bestPlayerIds.Count == 0 || _bestPlayerIds[0] != value.Value) _bestPlayerIds = [value.Value];
+        }
+    }
+
+    public Guid? BestGoalkeeperId
+    {
+        get => _bestGoalkeeperId;
+        init
+        {
+            _bestGoalkeeperId = value;
+            if (value is null) _bestGoalkeeperIds = [];
+            else if (_bestGoalkeeperIds.Count == 0 || _bestGoalkeeperIds[0] != value.Value) _bestGoalkeeperIds = [value.Value];
+        }
+    }
+
+    public string? Notes { get; init; }
+    public int RulesVersion { get; init; }
+
+    public IReadOnlyList<Guid> BestPlayerIds
+    {
+        get => _bestPlayerIds;
+        init
+        {
+            _bestPlayerIds = NormalizeAwardIds(value, _bestPlayerId);
+            _bestPlayerId = _bestPlayerIds.Count > 0 ? _bestPlayerIds[0] : null;
+        }
+    }
+
+    public IReadOnlyList<Guid> BestGoalkeeperIds
+    {
+        get => _bestGoalkeeperIds;
+        init
+        {
+            _bestGoalkeeperIds = NormalizeAwardIds(value, _bestGoalkeeperId);
+            _bestGoalkeeperId = _bestGoalkeeperIds.Count > 0 ? _bestGoalkeeperIds[0] : null;
+        }
+    }
+
+    private static IReadOnlyList<Guid> NormalizeAwardIds(IReadOnlyList<Guid>? ids, Guid? legacy)
+        => ids is { Count: > 0 } ? ids.Distinct().ToList() : legacy is { } id ? [id] : [];
+}
 
 public sealed record TeamStanding(
     Guid TeamId,
@@ -214,12 +289,12 @@ public static class RoundRules
                     "invalid_game");
         }
 
-        if (sheet.BestPlayerId is { } best)
+        foreach (var best in sheet.BestPlayerIds)
         {
             if (!byPlayer.TryGetValue(best, out var p) || !p.Present)
                 throw new DomainException("Melhor Jogador deve estar entre os presentes.", "invalid_game");
         }
-        if (sheet.BestGoalkeeperId is { } bestKeeper)
+        foreach (var bestKeeper in sheet.BestGoalkeeperIds)
         {
             if (!byPlayer.TryGetValue(bestKeeper, out var p) || !p.Present)
                 throw new DomainException("Melhor Goleiro deve estar entre os presentes.", "invalid_game");
@@ -347,6 +422,8 @@ public static class RoundRules
             .GroupBy(s => s.GoalkeeperProfileId)
             .ToDictionary(g => g.Key, g => g.Sum(x => x.Count));
 
+        var bestPlayers = sheet.BestPlayerIds.ToHashSet();
+        var bestGoalkeepers = sheet.BestGoalkeeperIds.ToHashSet();
         return sheet.Participants.Select(p => new PlayerRoundLine(
             p.PlayerProfileId,
             p.TeamId,
@@ -356,8 +433,8 @@ public static class RoundRules
             p.Present ? sheet.Goals.Count(g => g.PlayerProfileId == p.PlayerProfileId && g.OwnGoal && (sheet.RulesVersion < 2 || finishedOrders.Contains(g.GameOrder))) : 0,
             p.Present ? standings[p.TeamId].Wins : 0,
             p.Present && standings[p.TeamId].IsRoundWinner,
-            sheet.BestPlayerId == p.PlayerProfileId,
-            sheet.BestGoalkeeperId == p.PlayerProfileId,
+            bestPlayers.Contains(p.PlayerProfileId),
+            bestGoalkeepers.Contains(p.PlayerProfileId),
             p.Present ? standings[p.TeamId].WinsPenalties : 0,
             p.Present ? savesByKeeper.GetValueOrDefault(p.PlayerProfileId, 0) : 0)).ToList();
     }

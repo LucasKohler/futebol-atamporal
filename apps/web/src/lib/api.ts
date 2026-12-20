@@ -341,7 +341,7 @@ export type DrawMember = {
 export type DrawTeam = {
   id: string;
   name: string;
-  /** "Laranja" | "Preto" | "Verde" ("Vermelho" em dados antigos, lido como Laranja); null em sorteios antigos (Time A/B). */
+  /** "Vermelho" | "Verde" | "Laranja" | "Preto" (catálogo parametrizado do grupo); null em sorteios antigos (Time A/B). */
   color: string | null;
   sortOrder: number;
   lineCount: number;
@@ -380,6 +380,34 @@ export type Draw = {
   teams: DrawTeam[];
 };
 
+export type ManualDrawMemberInput = { playerProfileId: string; role: "Goalkeeper" | "Line" };
+
+export type ManualDrawTeamInput = {
+  teamId?: string | null;
+  name?: string | null;
+  color?: string | null;
+  members: ManualDrawMemberInput[];
+};
+
+export type CreateManualDrawRequest = { teams: [ManualDrawTeamInput, ManualDrawTeamInput, ManualDrawTeamInput] };
+
+export type UpdateDrawRosterTeamInput = Omit<ManualDrawTeamInput, "color"> & { color?: never };
+
+export type UpdateDrawRosterRequest = {
+  teams: [UpdateDrawRosterTeamInput, UpdateDrawRosterTeamInput, UpdateDrawRosterTeamInput];
+};
+
+export type DrawColorAssignmentInput = {
+  teamId?: string | null;
+  teamName?: string | null;
+  sortOrder?: number | null;
+  color: string | null;
+};
+
+export type UpdateDrawColorsRequest = { teams: DrawColorAssignmentInput[] };
+
+export type TeamColors = { availableColors: string[]; activeColors: string[] };
+
 export type RankingRow = {
   playerProfileId: string;
   displayName: string;
@@ -403,7 +431,9 @@ export type RoundSheetPayload = {
   /** game = número do confronto (1, 2, 3...). */
   goals: { game: number; playerProfileId: string; ownGoal: boolean }[];
   bestPlayerProfileId?: string | null;
+  bestPlayerProfileIds?: string[] | null;
   bestGoalkeeperProfileId?: string | null;
+  bestGoalkeeperProfileIds?: string[] | null;
   notes?: string | null;
   /** Obrigatório na correção. */
   reason?: string | null;
@@ -466,6 +496,10 @@ export type RoundResult = {
   bestPlayerName: string | null;
   bestGoalkeeperProfileId: string | null;
   bestGoalkeeperName: string | null;
+  bestPlayerProfileIds?: string[] | null;
+  bestPlayerNames?: string[] | null;
+  bestGoalkeeperProfileIds?: string[] | null;
+  bestGoalkeeperNames?: string[] | null;
   notes: string | null;
   legacyHomeScore: number | null;
   legacyAwayScore: number | null;
@@ -506,6 +540,35 @@ export type SeasonStats = {
     penaltySaves?: number;
   }[];
   rounds: { matchId: string; title: string | null; localDate: string; isLegacy: boolean; winnerColors: string[]; games: string[] }[];
+};
+
+export type PlayerHistory = {
+  playerProfileId: string;
+  displayName: string;
+  /** Só para administradores; null para jogadores. */
+  skillRating: number | null;
+  history: {
+    matchId: string;
+    title?: string;
+    startsAt: string;
+    location: string;
+    status: string;
+    rating?: number;
+    /** Partidas ao vivo: pênaltis defendidos no dia e se atuou no gol. */
+    penaltySaves?: number;
+    playedGoalkeeper?: boolean;
+  }[];
+};
+
+/** Resposta de `GET /api/home/bootstrap` (Fatia 1): todos os painéis da Home em uma leitura. */
+export type HomeBootstrap = {
+  user: User;
+  group: Group | null;
+  upcoming: MatchDetail | null;
+  myPayments: MyPayments | null;
+  season: SeasonStats | null;
+  playerHistory: PlayerHistory | null;
+  notifications: MyNotifications | null;
 };
 
 // ---------- Partidas ao vivo (contrato 2026-11-26-contrato-api-partidas-ao-vivo.md, congelado) ----------
@@ -556,6 +619,7 @@ export type LivePlayer = {
   penaltySaves: number;
   teamGoalsConceded: number | null;
   soleGoalkeeperForTeam: boolean;
+  photoUrl?: string | null;
 };
 
 export type LiveDay = {
@@ -587,7 +651,9 @@ export type RoundSheetV2 = {
   }[];
   goals: { game: number; playerProfileId: string; ownGoal: boolean; id?: string }[];
   bestPlayerProfileId?: string | null;
+  bestPlayerProfileIds?: string[] | null;
   bestGoalkeeperProfileId?: string | null;
+  bestGoalkeeperProfileIds?: string[] | null;
   notes?: string | null;
   reason?: string | null;
 };
@@ -664,10 +730,12 @@ const jsonHeaders = { "Content-Type": "application/json" };
 const REQUEST_TIMEOUT_MS = 15_000;
 const GET_RETRY_DELAY_MS = 600;
 const RETRYABLE_STATUS = new Set([502, 503, 504]);
-/** TTL máximo do cache por aba: depois disso a leitura espera a rede em vez de servir o snapshot. */
+/** Tempo em que a leitura stale ainda é servida na hora e revalidada em segundo plano. */
 const CACHE_TTL_MS = 60_000;
+/** Dados recém-hidratados pelo bootstrap não disparam 2ª rodada de rede enquanto frescos. */
+const BOOTSTRAP_FRESH_MS = CACHE_TTL_MS;
 
-type CacheEntry = { value: unknown; storedAt: number };
+type CacheEntry = { value: unknown; storedAt: number; freshUntil?: number };
 
 /** Cache em memória por aba: chave = caminho + query string. */
 const getCache = new Map<string, CacheEntry>();
@@ -697,20 +765,36 @@ function notifyCacheListeners(key: string) {
 }
 
 /** Grava a resposta da geração atual e avisa quem está lendo o snapshot daquela chave. */
-function storeCache(key: string, value: unknown) {
-  getCache.set(key, { value, storedAt: Date.now() });
+function storeCache(key: string, value: unknown, options: { bootstrapFresh?: boolean } = {}) {
+  const now = Date.now();
+  getCache.set(key, {
+    value,
+    storedAt: now,
+    ...(options.bootstrapFresh ? { freshUntil: now + BOOTSTRAP_FRESH_MS } : {}),
+  });
   notifyCacheListeners(key);
+}
+
+/** Entrada recém-hidratada pelo bootstrap: ainda não precisa de revalidação em segundo plano. */
+function isBootstrapFresh(entry: CacheEntry): boolean {
+  return entry.freshUntil !== undefined && Date.now() < entry.freshUntil;
 }
 
 /**
  * Snapshot síncrono de uma leitura cacheada, para a Home pintar o dado anterior no primeiro frame.
- * Respeita o mesmo TTL do `cachedGet`: expirado = `undefined`. `undefined` significa "ainda não há
- * resposta"; `null` é uma resposta válida (ex.: partida futura ausente ou usuário sem grupo).
+ * O snapshot não expira por TTL: depois de 60 s continua sendo servido enquanto a leitura revalida
+ * em segundo plano. Só `clearApiCache()`/invalidação por escrita o descartam. `undefined` significa
+ * "ainda não há resposta"; `null` é uma resposta válida (ex.: partida futura ausente ou sem grupo).
  */
 export function peekCachedRead<T>(key: string): T | undefined {
   const entry = getCache.get(key);
-  if (!entry || Date.now() - entry.storedAt >= CACHE_TTL_MS) return undefined;
-  return entry.value as T;
+  return entry ? (entry.value as T) : undefined;
+}
+
+/** Snapshot de bootstrap ainda dentro da janela fresh (sem revalidação em segundo plano). */
+export function peekFreshCachedRead<T>(key: string): T | undefined {
+  const entry = getCache.get(key);
+  return entry && isBootstrapFresh(entry) ? (entry.value as T) : undefined;
 }
 
 /**
@@ -749,11 +833,12 @@ function invalidatePrefix(prefix: string) {
   }
 }
 
-/** Limpa o cache inteiro (logout/troca de conta) e impede que respostas em voo o repovoem. */
+/** Limpa o cache inteiro (logout/troca de conta), impede respostas em voo e descarta o bootstrap. */
 export function clearApiCache() {
   cacheGeneration += 1;
   getCache.clear();
   inFlightGets.clear();
+  discardHomeBootstrap();
 }
 
 function invalidateForWrite(path: string) {
@@ -857,20 +942,28 @@ function loadGet<T>(key: string, parse: (response: Response) => T | Promise<T>):
 type CacheReadOptions = { awaitRevalidation?: boolean };
 
 /**
- * GET com cache stale-while-revalidate: dentro do TTL responde na hora com o dado anterior e
- * revalida em segundo plano; expirado (ou sem cache), espera a rede e deduplica a requisição em voo.
- * Com `awaitRevalidation`, uma leitura com snapshot também espera a revalidação (inclusive uma que
- * outra tela já disparou) e propaga o erro, sem mudar o comportamento padrão dos demais chamadores.
+ * GET com cache stale-while-revalidate: dentro de 60 s responde na hora com o snapshot e revalida
+ * em segundo plano; depois de 60 s aguarda a revalidação (pending ou nova leitura) para que
+ * chamadores sem subscribeCachedRead recebam o dado atualizado. Sem cache espera a rede e
+ * deduplica a requisição em voo. Com `awaitRevalidation`, uma leitura dentro da janela também
+ * espera a revalidação (inclusive uma que outra tela já disparou) e propaga o erro. A janela fresh
+ * do bootstrap evita a 2ª rodada logo após o cold load.
  */
 function cachedGet<T>(key: string, parse: (response: Response) => T | Promise<T>, options: CacheReadOptions = {}): Promise<T> {
   const cached = getCache.get(key);
   if (cached && Date.now() - cached.storedAt < CACHE_TTL_MS) {
+    if (isBootstrapFresh(cached)) return Promise.resolve(cached.value as T);
     const pending = inFlightGets.get(key);
     if (pending) return options.awaitRevalidation ? (pending as Promise<T>) : Promise.resolve(cached.value as T);
     const revalidation = loadGet(key, parse);
     if (options.awaitRevalidation) return revalidation;
     void revalidation.catch(() => undefined);
     return Promise.resolve(cached.value as T);
+  }
+  if (cached) {
+    const pending = inFlightGets.get(key);
+    if (pending) return pending as Promise<T>;
+    return loadGet(key, parse);
   }
   const pending = inFlightGets.get(key);
   if (pending) return pending as Promise<T>;
@@ -934,10 +1027,11 @@ export function invalidateCurrentGroupCache() {
   invalidatePrefix(CURRENT_GROUP_KEY);
 }
 
-/** Mesma política stale-while-revalidate do `cachedGet`, com o tratamento de 401/404 do grupo. */
+/** Mesma política de `cachedGet`, com o tratamento de 401/404 do grupo. */
 function cachedCurrentGroup(): Promise<Group | null> {
   const cached = getCache.get(CURRENT_GROUP_KEY);
   if (cached && Date.now() - cached.storedAt < CACHE_TTL_MS) {
+    if (isBootstrapFresh(cached)) return Promise.resolve(cached.value as Group | null);
     if (!inFlightGets.has(CURRENT_GROUP_KEY)) void loadCurrentGroup().catch(() => undefined);
     return Promise.resolve(cached.value as Group | null);
   }
@@ -965,7 +1059,155 @@ export const apiReadKeys = {
   playerHistory(playerProfileId: string) {
     return `/api/players/${playerProfileId}/history`;
   },
+  notifications(groupId: string, opts: { before?: string | null; limit?: number } = {}) {
+    const qs = new URLSearchParams({ groupId });
+    if (opts.before) qs.set("before", opts.before);
+    if (opts.limit) qs.set("limit", String(opts.limit));
+    return `/api/notifications/me?${qs}`;
+  },
 };
+
+// ---------- Bootstrap da Home (pré-hidratação) ----------
+
+type HomeBootstrapHandle = { promise?: unknown } | Promise<Response> | Response;
+
+declare global {
+  interface Window {
+    __faHomeBootstrap?: unknown;
+  }
+}
+
+export type HomeBootstrapRead =
+  | { kind: "ok"; data: HomeBootstrap }
+  | { kind: "unauthorized" }
+  | { kind: "unavailable" };
+
+let bootstrapGeneration = 0;
+let bootstrapReadPromise: Promise<HomeBootstrapRead> | null = null;
+let bootstrapHydratedUserId: string | null = null;
+
+function bootstrapWindow(): (Window & { __faHomeBootstrap?: unknown }) | null {
+  return typeof window === "undefined" ? null : (window as Window & { __faHomeBootstrap?: unknown });
+}
+
+/** Indica se a página deixou um bootstrap para esta aba consumir (inclusive já em voo). */
+export function hasHomeBootstrap(): boolean {
+  return bootstrapReadPromise !== null || bootstrapWindow()?.__faHomeBootstrap != null;
+}
+
+/** Usuário cujo snapshot foi hidratado pelo bootstrap (para detectar troca de conta antes do apply). */
+export function bootstrappedUserId(): string | null {
+  return bootstrapHydratedUserId;
+}
+
+/** Descarta o handle/promessa pré-hidratação em voo (logout/troca de conta/limpeza do cache). */
+export function discardHomeBootstrap(): void {
+  bootstrapGeneration += 1;
+  bootstrapReadPromise = null;
+  bootstrapHydratedUserId = null;
+  const win = bootstrapWindow();
+  if (!win) return;
+  try {
+    delete win.__faHomeBootstrap;
+  } catch {
+    win.__faHomeBootstrap = undefined;
+  }
+}
+
+function takeHomeBootstrapHandle(): Promise<Response> | null {
+  const win = bootstrapWindow();
+  if (!win) return null;
+  const raw = win.__faHomeBootstrap as HomeBootstrapHandle | undefined;
+  if (raw == null) return null;
+  try {
+    delete win.__faHomeBootstrap;
+  } catch {
+    win.__faHomeBootstrap = undefined;
+  }
+  if (typeof Response !== "undefined" && raw instanceof Response) return Promise.resolve(raw);
+  if (typeof (raw as { then?: unknown }).then === "function") return raw as Promise<Response>;
+  if (typeof raw === "object" && raw !== null) {
+    const inner = (raw as { promise?: unknown }).promise;
+    if (inner && typeof (inner as { then?: unknown }).then === "function") return inner as Promise<Response>;
+  }
+  return null;
+}
+
+function withBootstrapTimeout<T>(promise: Promise<T>, onTimeout?: () => void): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      onTimeout?.();
+      reject(new Error("bootstrap timeout"));
+    }, REQUEST_TIMEOUT_MS);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+function hydrateHomeBootstrapCache(data: HomeBootstrap) {
+  bootstrapHydratedUserId = data.user.id;
+  const store = (key: string, value: unknown) => storeCache(key, value, { bootstrapFresh: true });
+  store(CURRENT_GROUP_KEY, data.group);
+  const group = data.group;
+  const profileId = data.user.playerProfileId;
+  if (!group) {
+    if (profileId) store(apiReadKeys.playerHistory(profileId), data.playerHistory ?? null);
+    return;
+  }
+  store(apiReadKeys.upcomingMatch(group.id), data.upcoming ?? null);
+  store(apiReadKeys.myPayments(group.id), data.myPayments ?? null);
+  if (data.season) store(apiReadKeys.season(group.id, data.season.year, data.season.month, false), data.season);
+  if (profileId) store(apiReadKeys.playerHistory(profileId), data.playerHistory ?? null);
+  if (data.notifications) store(apiReadKeys.notifications(group.id, { limit: 1 }), data.notifications);
+}
+
+/**
+ * Consome uma única vez o bootstrap pré-hidratado e hidrata o cache da aba. 401 é sessão anônima
+ * (nada entra no cache); 404/erro/rede viram `unavailable` para o chamador cair no fluxo atual.
+ */
+export function consumeHomeBootstrap(): Promise<HomeBootstrapRead> {
+  if (bootstrapReadPromise) return bootstrapReadPromise;
+  const handle = takeHomeBootstrapHandle();
+  if (!handle) return Promise.resolve({ kind: "unavailable" as const });
+  const generation = bootstrapGeneration;
+  const request = withBootstrapTimeout(
+    (async (): Promise<HomeBootstrapRead> => {
+      try {
+        const response = await handle;
+        if (generation !== bootstrapGeneration) return { kind: "unavailable" };
+        if (!response || typeof response !== "object") return { kind: "unavailable" };
+        if (response.status === 401) return { kind: "unauthorized" };
+        if (response.status === 404 || !response.ok) return { kind: "unavailable" };
+        let data: HomeBootstrap;
+        try {
+          data = (await response.json()) as HomeBootstrap;
+        } catch {
+          return { kind: "unavailable" };
+        }
+        if (generation !== bootstrapGeneration) return { kind: "unavailable" };
+        if (!data || typeof data !== "object" || !data.user) return { kind: "unavailable" };
+        hydrateHomeBootstrapCache(data);
+        return { kind: "ok", data };
+      } catch {
+        return { kind: "unavailable" };
+      }
+    })(),
+    () => {
+      // Invalida a geração no timeout: handle/JSON que cheguem depois não podem hidratar o cache.
+      if (generation === bootstrapGeneration) bootstrapGeneration += 1;
+    },
+  ).catch((): HomeBootstrapRead => ({ kind: "unavailable" }));
+  bootstrapReadPromise = request;
+  return request;
+}
 
 /**
  * Acorda a API (Cloud Run a frio) ao abrir o app. Passa pela política comum de GET — timeout de
@@ -1222,11 +1464,11 @@ export const api = {
       body: JSON.stringify({ amount, status }),
     }).then((r) => parseJson<Payment>(r));
   },
-  getDraw(matchId: string) {
+  getDraw(matchId: string, options?: CacheReadOptions) {
     return cachedGet(`/api/matches/${matchId}/draw`, (r) => {
       if (r.status === 404) return null;
       return parseJson<Draw>(r);
-    });
+    }, options);
   },
   createDraw(matchId: string, seed?: string) {
     return apiFetch(url(`/api/matches/${matchId}/draw`), {
@@ -1235,6 +1477,22 @@ export const api = {
       credentials: "include",
       body: JSON.stringify({ seed: seed ?? null }),
     }).then((r) => parseJson<Draw>(r));
+  },
+  createManualDraw(matchId: string, body: CreateManualDrawRequest) {
+    return send<Draw>("POST", `/api/matches/${matchId}/draw/manual`, body);
+  },
+  updateDrawRoster(matchId: string, drawId: string, body: UpdateDrawRosterRequest) {
+    const teams = body.teams.map((t) => ({ teamId: t.teamId, name: t.name, members: t.members }));
+    return send<Draw>("PUT", `/api/matches/${matchId}/draws/${drawId}/roster`, { teams });
+  },
+  updateDrawColors(matchId: string, drawId: string, body: UpdateDrawColorsRequest) {
+    return send<Draw>("PUT", `/api/matches/${matchId}/draws/${drawId}/colors`, body);
+  },
+  getTeamColors(groupId: string) {
+    return cachedGet(`/api/groups/${groupId}/team-colors`, (r) => parseJson<TeamColors>(r));
+  },
+  updateTeamColors(groupId: string, activeColors: string[]) {
+    return send<TeamColors>("PUT", `/api/groups/${groupId}/team-colors`, { activeColors });
   },
   confirmDraw(matchId: string, drawId: string) {
     return apiFetch(url(`/api/matches/${matchId}/draw/${drawId}/confirm`), {
@@ -1331,7 +1589,9 @@ export const api = {
       expectedLiveVersion: number;
       presence?: { playerProfileId: string; present: boolean; playedGoalkeeper?: boolean | null }[];
       bestPlayerProfileId?: string | null;
+      bestPlayerProfileIds?: string[] | null;
       bestGoalkeeperProfileId?: string | null;
+      bestGoalkeeperProfileIds?: string[] | null;
       notes?: string | null;
     },
   ) {
@@ -1372,25 +1632,7 @@ export const api = {
     return cachedGet(`/api/groups/${groupId}/rankings?sortBy=${sortBy}`, (r) => parseJson<RankingRow[]>(r));
   },
   playerHistory(playerProfileId: string) {
-    return cachedGet(apiReadKeys.playerHistory(playerProfileId), (r) =>
-      parseJson<{
-        playerProfileId: string;
-        displayName: string;
-        /** Só para administradores; null para jogadores. */
-        skillRating: number | null;
-        history: {
-          matchId: string;
-          title?: string;
-          startsAt: string;
-          location: string;
-          status: string;
-          rating?: number;
-          /** Partidas ao vivo: pênaltis defendidos no dia e se atuou no gol. */
-          penaltySaves?: number;
-          playedGoalkeeper?: boolean;
-        }[];
-      }>(r),
-    );
+    return cachedGet(apiReadKeys.playerHistory(playerProfileId), (r) => parseJson<PlayerHistory>(r));
   },
 
   // ---------- Pix Mercado Pago ----------
@@ -1518,11 +1760,21 @@ export const api = {
     throw new ApiError("O servidor não confirmou a remoção da inscrição.", r.status, "unexpected_status", null);
   },
   myNotifications(groupId: string, opts: { before?: string | null; limit?: number } = {}) {
-    const qs = new URLSearchParams({ groupId });
-    if (opts.before) qs.set("before", opts.before);
-    if (opts.limit) qs.set("limit", String(opts.limit));
-    // Polling do sino: a contagem precisa vir do servidor a cada ciclo, sem snapshot antigo.
-    return requestGet(`/api/notifications/me?${qs}`, (r) => parseJson<MyNotifications>(r));
+    const key = apiReadKeys.notifications(groupId, opts);
+    // 1ª leitura do sino no cold load: o snapshot hidratado pelo bootstrap evita um GET duplicado.
+    // Depois disso (e nos ciclos de polling/foco/evento) a leitura sempre vai à rede.
+    if (opts.limit === 1 && !opts.before) {
+      const cached = getCache.get(key);
+      if (cached && isBootstrapFresh(cached) && cached.value != null) {
+        cached.freshUntil = undefined;
+        return Promise.resolve(cached.value as MyNotifications);
+      }
+    }
+    const generation = cacheGeneration;
+    return requestGet(key, (r) => parseJson<MyNotifications>(r)).then((data) => {
+      if (generation === cacheGeneration && opts.limit === 1 && !opts.before) storeCache(key, data);
+      return data;
+    });
   },
   readNotification(id: string) {
     return send<void>("POST", `/api/notifications/${id}/read`);

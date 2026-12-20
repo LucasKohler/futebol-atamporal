@@ -65,6 +65,14 @@ public class LiveMatchApiTests : IClassFixture<WebApplicationFactory<Program>>
 
         var draw = await Json(await admin.PostAsJsonAsync($"/api/matches/{matchId}/draw", new { seed = prefix }));
         var drawId = draw.GetProperty("id").GetGuid();
+        var teamColors = new[] { "Laranja", "Preto", "Verde" };
+        var orderedTeams = draw.GetProperty("teams").EnumerateArray().OrderBy(t => t.GetProperty("sortOrder").GetInt32()).ToList();
+        var colorRes = await admin.PutAsJsonAsync($"/api/matches/{matchId}/draws/{drawId}/colors", new
+        {
+            teams = orderedTeams.Select((t, i) => new { teamId = t.GetProperty("id").GetGuid(), color = teamColors[i] }).ToArray()
+        });
+        Assert.Equal(HttpStatusCode.OK, colorRes.StatusCode);
+        draw = await Json(colorRes);
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/matches/{matchId}/draw/{drawId}/confirm", null)).StatusCode);
 
         var teams = draw.GetProperty("teams").EnumerateArray().Select(t =>
@@ -73,7 +81,7 @@ public class LiveMatchApiTests : IClassFixture<WebApplicationFactory<Program>>
             var keeper = members.First(m => m.GetProperty("role").GetString() == "Goalkeeper").GetProperty("playerProfileId").GetGuid();
             var line = members.Where(m => m.GetProperty("role").GetString() != "Goalkeeper")
                 .Select(m => m.GetProperty("playerProfileId").GetGuid()).ToList();
-            return new Team(t.GetProperty("id").GetGuid(), t.GetProperty("name").GetString()!, keeper, line);
+            return new Team(t.GetProperty("id").GetGuid(), t.GetProperty("color").GetString()!, keeper, line);
         }).ToList();
 
         return new LiveScenario(admin, player!, groupId, matchId, teams);
@@ -372,6 +380,83 @@ public class LiveMatchApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(g1Id, live.GetProperty("games")[0].GetProperty("id").GetGuid());
         Assert.Equal(1, live.GetProperty("games")[0].GetProperty("order").GetInt32());
         Assert.Equal(1, live.GetProperty("games")[0].GetProperty("homeScore").GetInt32());
+    }
+
+    [Fact]
+    public async Task Live_players_include_profile_photo_url()
+    {
+        var s = await DrawnScenarioAsync("14");
+        var withPhoto = s.Teams[0].Keeper;
+        var withoutPhoto = s.Teams[0].Line[0];
+        const string url = "https://cdn.example.test/photo.jpg";
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var profile = await db.PlayerProfiles.FirstAsync(p => p.Id == withPhoto);
+            profile.PhotoUrl = url;
+            await db.SaveChangesAsync();
+        }
+
+        var res = await s.Player.GetAsync($"/api/matches/{s.MatchId}/live");
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var live = await Json(res);
+        var players = live.GetProperty("players").EnumerateArray()
+            .ToDictionary(p => p.GetProperty("playerProfileId").GetGuid());
+        Assert.Equal(url, players[withPhoto].GetProperty("photoUrl").GetString());
+        Assert.Equal(JsonValueKind.Null, players[withoutPhoto].GetProperty("photoUrl").ValueKind);
+    }
+
+    [Fact]
+    public async Task Live_close_with_multiple_awards_exposes_lists_and_counts_all()
+    {
+        var s = await DrawnScenarioAsync("15", new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero));
+        var (red, black) = (s.Teams[0], s.Teams[1]);
+
+        var start = await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/live/games", new
+        {
+            homeTeamId = red.Id, awayTeamId = black.Id, expectedVersion = 0
+        });
+        Assert.Equal(HttpStatusCode.Created, start.StatusCode);
+        var live = await Json(start);
+        var gameId = live.GetProperty("games")[0].GetProperty("id").GetGuid();
+
+        var addGoal = await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/live/games/{gameId}/goals", new
+        {
+            goalId = Guid.NewGuid(), playerProfileId = red.Line[0], ownGoal = false, expectedVersion = 1
+        });
+        Assert.Equal(HttpStatusCode.OK, addGoal.StatusCode);
+
+        var finish = await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/live/games/{gameId}/finish", new
+        {
+            penaltyWinnerTeamId = (Guid?)null, penaltySaves = Array.Empty<object>(), expectedVersion = 2
+        });
+        Assert.Equal(HttpStatusCode.OK, finish.StatusCode);
+
+        var close = await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/result/round", new
+        {
+            expectedLiveVersion = 3,
+            bestPlayerProfileIds = new[] { red.Line[0], black.Line[0] },
+            bestGoalkeeperProfileIds = new[] { red.Keeper, black.Keeper }
+        });
+        Assert.Equal(HttpStatusCode.OK, close.StatusCode);
+        var round = await Json(close);
+
+        Assert.Equal(new[] { red.Line[0], black.Line[0] },
+            round.GetProperty("bestPlayerProfileIds").EnumerateArray().Select(x => x.GetGuid()).ToArray());
+        Assert.Equal(new[] { red.Keeper, black.Keeper },
+            round.GetProperty("bestGoalkeeperProfileIds").EnumerateArray().Select(x => x.GetGuid()).ToArray());
+        Assert.Equal(red.Line[0], round.GetProperty("bestPlayerProfileId").GetGuid());
+        Assert.Equal(red.Keeper, round.GetProperty("bestGoalkeeperProfileId").GetGuid());
+        Assert.Equal(2, round.GetProperty("bestPlayerNames").GetArrayLength());
+        Assert.Equal(2, round.GetProperty("bestGoalkeeperNames").GetArrayLength());
+
+        var season = await Json(await s.Player.GetAsync($"/api/groups/{s.GroupId}/season?year=2026&month=11"));
+        var players = season.GetProperty("players").EnumerateArray()
+            .ToDictionary(p => p.GetProperty("playerProfileId").GetGuid());
+        Assert.Equal(1, players[red.Line[0]].GetProperty("bestPlayer").GetInt32());
+        Assert.Equal(1, players[black.Line[0]].GetProperty("bestPlayer").GetInt32());
+        Assert.Equal(1, players[red.Keeper].GetProperty("bestGoalkeeper").GetInt32());
+        Assert.Equal(1, players[black.Keeper].GetProperty("bestGoalkeeper").GetInt32());
     }
 
     [Fact]

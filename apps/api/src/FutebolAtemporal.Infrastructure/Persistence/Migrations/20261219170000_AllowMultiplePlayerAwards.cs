@@ -1,0 +1,42 @@
+using Microsoft.EntityFrameworkCore.Migrations;
+
+#nullable disable
+
+namespace FutebolAtemporal.Infrastructure.Persistence.Migrations
+{
+    /// <summary>
+    /// awards: permite mais de um vencedor por tipo de prêmio na mesma partida, trocando o índice
+    /// único (MatchId, Type) por (MatchId, Type, PlayerProfileId), e adiciona CreatedAt aos prêmios
+    /// para ordenação determinística; prêmios existentes recebem um timestamp neutro.
+    /// </summary>
+    public partial class AllowMultiplePlayerAwards : Migration
+    {
+        /// <inheritdoc />
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.DropIndex(
+                name: "IX_PlayerAwards_MatchId_Type",
+                table: "PlayerAwards");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_PlayerAwards_MatchId_Type_PlayerProfileId",
+                table: "PlayerAwards",
+                columns: new[] { "MatchId", "Type", "PlayerProfileId" },
+                unique: true);
+
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "CreatedAt",
+                table: "PlayerAwards",
+                type: "TEXT",
+                nullable: false,
+                defaultValue: new DateTimeOffset(2026, 12, 19, 17, 0, 0, TimeSpan.Zero));
+        }
+
+        /// <inheritdoc />
+        protected override void Down(MigrationBuilder migrationBuilder)
+        {
+            throw new NotSupportedException(
+                "Migração forward-only: não reverte o índice de múltiplos premiados nem remove CreatedAt para preservar dados. Para reverter a versão da API após gravar múltiplos premiados, consolide antes cada categoria para no máximo 1 vencedor.");
+        }
+    }
+}

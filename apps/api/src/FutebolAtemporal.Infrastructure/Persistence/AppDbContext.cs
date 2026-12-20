@@ -161,6 +161,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
         {
             e.HasKey(x => x.Id);
             e.Property(x => x.Name).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Color).HasMaxLength(30);
             e.HasOne(x => x.TeamDraw).WithMany(d => d.Teams).HasForeignKey(x => x.TeamDrawId);
         });
 
@@ -214,7 +215,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
         builder.Entity<PlayerAward>(e =>
         {
             e.HasKey(x => x.Id);
-            e.HasIndex(x => new { x.MatchId, x.Type }).IsUnique();
+            e.HasIndex(x => new { x.MatchId, x.Type, x.PlayerProfileId }).IsUnique();
             e.Property(x => x.Type).HasConversion<string>().HasMaxLength(32);
             e.HasOne(x => x.Match).WithMany().HasForeignKey(x => x.MatchId);
             e.HasOne(x => x.PlayerProfile).WithMany().HasForeignKey(x => x.PlayerProfileId);

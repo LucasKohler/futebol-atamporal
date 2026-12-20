@@ -1,3 +1,4 @@
+using FutebolAtemporal.Domain.Entities;
 using FutebolAtemporal.Domain.Enums;
 using FutebolAtemporal.Domain.Exceptions;
 using FutebolAtemporal.Domain.Services;
@@ -181,7 +182,99 @@ public class ThreeColorDrawTests
     [Theory]
     [InlineData("Time A")]
     [InlineData("Time B")]
+    [InlineData("Time 1")]
+    [InlineData("Time 2")]
+    [InlineData("Time 3")]
     [InlineData("")]
     public void Teams_without_color_stay_null(string stored)
         => Assert.Null(ThreeColorDraw.ColorOf(stored));
+
+    [Fact]
+    public void Color_catalog_and_default_active_colors_match_contract()
+    {
+        Assert.Equal(["Vermelho", "Verde", "Laranja", "Preto"], ThreeColorDraw.AvailableColors);
+        Assert.Equal(["Vermelho", "Verde", "Laranja"], ThreeColorDraw.DefaultActiveColors);
+        Assert.Equal(["Time 1", "Time 2", "Time 3"], ThreeColorDraw.TeamNames);
+    }
+
+    [Fact]
+    public void Draw_with_team_names_returns_named_teams()
+    {
+        var r = ThreeColorDraw.Draw(Roster(15, keepers: 3), "team-names", ThreeColorDraw.TeamNames);
+
+        Assert.Equal(["Time 1", "Time 2", "Time 3"], r.Teams.Select(t => t.Color));
+        Assert.Equal([0, 1, 2], r.Teams.Select(t => t.SortOrder));
+        var ids = r.Teams.SelectMany(t => t.Members).Select(m => m.PlayerProfileId).ToList();
+        Assert.Equal(15, ids.Count);
+        Assert.Equal(15, ids.Distinct().Count());
+    }
+
+    [Fact]
+    public void Validate_active_colors_accepts_catalog_trios()
+    {
+        ThreeColorDraw.ValidateActiveColors(["Preto", "Verde", "Laranja"]);
+        ThreeColorDraw.ValidateActiveColors(["Vermelho", "Verde", "Laranja"]);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Vermelho,Verde")]
+    [InlineData("Vermelho,Verde,Laranja,Preto")]
+    [InlineData("Vermelho,Vermelho,Verde")]
+    [InlineData("Azul,Verde,Laranja")]
+    public void Validate_active_colors_rejects_invalid_lists(string? csv)
+    {
+        IReadOnlyList<string>? colors = csv is null ? null : csv.Split(',');
+        Assert.Throws<DomainException>(() => ThreeColorDraw.ValidateActiveColors(colors));
+    }
+
+    [Fact]
+    public void Group_settings_active_colors_default_to_light_trio()
+    {
+        Assert.Equal(["Vermelho", "Verde", "Laranja"], new GroupSettings().GetActiveTeamColors());
+        Assert.Equal(["Vermelho", "Verde", "Laranja"], GroupSettings.Parse("{}").GetActiveTeamColors());
+        Assert.Equal(["Vermelho", "Verde", "Laranja"], GroupSettings.Parse("""{"DefaultPlayerLimit":10}""").GetActiveTeamColors());
+        Assert.Equal(["Vermelho", "Verde", "Laranja"], new GroupSettings { ActiveTeamColors = [] }.GetActiveTeamColors());
+    }
+
+    [Fact]
+    public void Group_settings_invalid_active_colors_fall_back_to_light_trio()
+    {
+        Assert.Equal(["Vermelho", "Verde", "Laranja"], new GroupSettings { ActiveTeamColors = ["Preto", "Preto", "Azul"] }.GetActiveTeamColors());
+        Assert.Equal(["Vermelho", "Verde", "Laranja"], new GroupSettings { ActiveTeamColors = ["Preto", "Preto", "Laranja"] }.GetActiveTeamColors());
+        Assert.Equal(["Vermelho", "Verde", "Laranja"], new GroupSettings { ActiveTeamColors = ["Preto", "Verde"] }.GetActiveTeamColors());
+        Assert.Equal(["Vermelho", "Verde", "Laranja"], new GroupSettings { ActiveTeamColors = ["Preto", "Verde", "Azul"] }.GetActiveTeamColors());
+        Assert.Equal(["Vermelho", "Verde", "Laranja"], new GroupSettings { ActiveTeamColors = ["Preto", "Verde", "Laranja", "Vermelho"] }.GetActiveTeamColors());
+    }
+
+    [Fact]
+    public void Group_settings_roundtrip_preserves_active_colors()
+    {
+        var settings = new GroupSettings { ActiveTeamColors = ["Preto", "Verde", "Laranja"] };
+
+        var parsed = GroupSettings.Parse(settings.ToJson());
+
+        Assert.Equal(["Preto", "Verde", "Laranja"], parsed.ActiveTeamColors);
+        Assert.Equal(["Preto", "Verde", "Laranja"], parsed.GetActiveTeamColors());
+    }
+
+    [Theory]
+    [InlineData("Vermelho", null, "Laranja")]
+    [InlineData("Vermelho", "", null)]
+    [InlineData("Vermelho", "   ", null)]
+    [InlineData("Preto", null, "Preto")]
+    [InlineData("Time 1", null, null)]
+    [InlineData("Time 1", "Vermelho", "Vermelho")]
+    [InlineData("Time 1", " Preto ", "Preto")]
+    [InlineData("Time 2", "Preto", "Preto")]
+    [InlineData("Time 3", "Verde", "Verde")]
+    [InlineData("Time 3", "Laranja", "Laranja")]
+    [InlineData("Time 1", "Azul", null)]
+    public void ColorOf_match_team_reads_literal_color_or_legacy_name(string name, string? color, string? expected)
+    {
+        var team = new MatchTeam { Name = name, Color = color };
+
+        Assert.Equal(expected, ThreeColorDraw.ColorOf(team));
+    }
 }

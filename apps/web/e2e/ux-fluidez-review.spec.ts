@@ -354,7 +354,7 @@ const FINAL_SCREENS: FinalScreen[] = [
     state: { authenticated: true, stage: "registration-open" },
     setup: asAdmin,
     ready: "CENTRAL DO ADMIN",
-    loaded: "MÓDULOS DO GRUPO",
+    loaded: "RODADA SEMANAL",
   },
   {
     name: "admin-elenco",

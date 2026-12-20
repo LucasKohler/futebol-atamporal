@@ -1,4 +1,4 @@
-import { ApiError, type LiveDay, type LiveGame, type LiveGoalInput, type PenaltySaveInput, type RoundResult, type RoundSheetV2 } from "./api";
+import { ApiError, type LiveDay, type LiveGame, type LiveGoalInput, type PenaltySaveInput, type RoundSheetV2 } from "./api";
 
 /** Defesas de pênalti por goleiro num jogo: 1 a 10 (regra D4). */
 export const MAX_SAVES_PER_GAME = 10;
@@ -146,6 +146,13 @@ export function teamLookup(day: LiveDay) {
   return (id: string) => map.get(id);
 }
 
+/** Lista de vencedores da rodada (múltiplos) com fallback para o campo escalar legado. */
+export function resolveAwardIds(ids?: readonly string[] | null, singleId?: string | null): string[] {
+  const unique = [...new Set((ids ?? []).filter((id): id is string => typeof id === "string" && id.trim().length > 0))];
+  if (unique.length > 0) return unique;
+  return singleId && singleId.trim().length > 0 ? [singleId] : [];
+}
+
 /**
  * Dia fechado: monta a súmula v2 completa para a correção (PUT /result/round), aplicando a edição local
  * de um jogo (ou exclusão) sobre o retrato atual. Placar sempre derivado dos gols.
@@ -153,10 +160,19 @@ export function teamLookup(day: LiveDay) {
 export function buildCorrectionSheet(
   day: LiveDay,
   edits: Record<string, GameDraft | "deleted">,
-  round: Pick<RoundResult, "bestPlayerProfileId" | "bestGoalkeeperProfileId" | "notes"> | null,
+  round: {
+    bestPlayerProfileId?: string | null;
+    bestPlayerProfileIds?: string[] | null;
+    bestGoalkeeperProfileId?: string | null;
+    bestGoalkeeperProfileIds?: string[] | null;
+    notes?: string | null;
+  } | null,
   reason: string,
 ): RoundSheetV2 {
+  if (!round) throw new Error("Súmula da rodada indisponível para correção.");
   const teamOf = teamLookup(day);
+  const bestPlayerIds = resolveAwardIds(round?.bestPlayerProfileIds, round?.bestPlayerProfileId);
+  const bestGoalkeeperIds = resolveAwardIds(round?.bestGoalkeeperProfileIds, round?.bestGoalkeeperProfileId);
   const games = finishedGames(day)
     .filter((g) => edits[g.id] !== "deleted")
     .map((g) => {
@@ -178,8 +194,10 @@ export function buildCorrectionSheet(
       };
     }),
     goals: games.flatMap(({ draft }, i) => draft.goals.map((g) => ({ game: i + 1, playerProfileId: g.playerProfileId, ownGoal: g.ownGoal, id: g.goalId }))),
-    bestPlayerProfileId: round?.bestPlayerProfileId ?? null,
-    bestGoalkeeperProfileId: round?.bestGoalkeeperProfileId ?? null,
+    bestPlayerProfileId: bestPlayerIds[0] ?? null,
+    bestPlayerProfileIds: bestPlayerIds,
+    bestGoalkeeperProfileId: bestGoalkeeperIds[0] ?? null,
+    bestGoalkeeperProfileIds: bestGoalkeeperIds,
     notes: round?.notes ?? null,
     reason: reason.trim(),
   };

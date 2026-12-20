@@ -89,7 +89,8 @@ public sealed class ResultService : IResultService
                 Id = Guid.NewGuid(),
                 MatchId = matchId,
                 PlayerProfileId = request.ManOfTheMatchPlayerProfileId.Value,
-                AwardedByUserId = userId
+                AwardedByUserId = userId,
+                CreatedAt = DateTimeOffset.UtcNow
             });
         }
 
@@ -135,8 +136,12 @@ public sealed class ResultService : IResultService
         await AccessHelper.RequireMemberAsync(_db, userId, match.GroupId, ct);
         var result = await _db.MatchResults.AsNoTracking().FirstOrDefaultAsync(r => r.MatchId == matchId, ct);
         if (result is null) return null;
-        var award = await _db.PlayerAwards.AsNoTracking()
-            .FirstOrDefaultAsync(a => a.MatchId == matchId && a.Type == AwardType.ManOfTheMatch, ct);
+        // SQLite não traduz ORDER BY em DateTimeOffset; os prêmios de uma partida são poucos,
+        // então ordena em memória para manter a ordem determinística nos dois providers.
+        var awards = await _db.PlayerAwards.AsNoTracking()
+            .Where(a => a.MatchId == matchId && a.Type == AwardType.ManOfTheMatch)
+            .ToListAsync(ct);
+        var award = awards.OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).FirstOrDefault();
         return new MatchResultDto(matchId, result.HomeScore, result.AwayScore, result.WinnerTeamId,
             award?.PlayerProfileId, result.Notes, result.ClosedAt);
     }
