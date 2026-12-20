@@ -64,7 +64,7 @@ type PlayerHandle = Awaited<ReturnType<typeof playerClient>>;
 const drawSeed = 'integracao-sorteio-3cores';
 const availableColors = ['Vermelho', 'Verde', 'Laranja', 'Preto'];
 const desiredActiveColors = ['Vermelho', 'Verde', 'Preto'];
-const assignedColors = ['Vermelho', 'Preto', 'Verde'];
+const assignedColors = ['Laranja', 'Vermelho', 'Verde'];
 
 async function requireOk(response: { ok(): boolean; status(): number; text(): Promise<string> }, action: string) {
   if (!response.ok()) throw new Error(`${action}: HTTP ${response.status()} ${await response.text()}`);
@@ -151,7 +151,6 @@ async function login(page: Page, phone: string) {
 }
 
 const teamCards = (page: Page) => page.locator('section[aria-label="Times do sorteio"] > article');
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Mesma identidade, semente, cores e composição (nome/função) por time, sem depender da ordem do JSON. */
 function teamSignature(draw: Draw) {
@@ -178,7 +177,7 @@ async function expectBoard(page: Page, draw: Draw) {
     await expect(colorSelect).toHaveValue(team.color ?? '');
     const usedByOthers = teams.filter((other) => other.id !== team.id && other.color).map((other) => other.color as string);
     for (const color of availableColors) {
-      const option = colorSelect.locator('option').filter({ hasText: new RegExp(`^${escapeRegExp(color)}$`) });
+      const option = colorSelect.locator('option').filter({ hasText: color });
       if (usedByOthers.includes(color)) await expect(option, `${color} repetida no ${team.name}`).toBeDisabled();
       else await expect(option, `${color} disponível no ${team.name}`).toBeEnabled();
     }
@@ -187,9 +186,7 @@ async function expectBoard(page: Page, draw: Draw) {
       await expect(card.getByText(member.displayName, { exact: true })).toBeVisible();
       const role = member.role === 'Goalkeeper' ? 'goleiro' : 'linha';
       await expect(
-        card.getByRole('button', {
-          name: new RegExp(`^${escapeRegExp(member.displayName)}, ${role} do ${escapeRegExp(team.name)}`),
-        }),
+        card.getByRole('button', { name: `${member.displayName}, ${role} do ${team.name}` }),
       ).toBeVisible();
     }
   }
@@ -344,8 +341,84 @@ test.describe('Sorteio de três cores', () => {
       const closed = await getJson<MatchDetail>(admin, `/api/matches/${match.id}`);
       expect(closed.match.status).toBe('RegistrationClosed');
 
-      // Atribuição das cores pela tela, uma por time, dentre as 4 cores parametrizadas.
       const ordered = [...draft.teams].sort((a, b) => a.sortOrder - b.sortOrder);
+
+      // Trocar Laranja por Preto nas cores ativas e aplicar o padrão do grupo aos times já sorteados.
+      const applyDefaultsPromise = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'PUT' &&
+          response.url().endsWith(`/api/matches/${match!.id}/draws/${draft.id}/colors`),
+      );
+      await page.getByRole('button', { name: 'Aplicar cores padrão' }).click();
+      const applyDefaultsResponse = await applyDefaultsPromise;
+      expect(applyDefaultsResponse.status()).toBe(200);
+      const appliedDefaults = (await applyDefaultsResponse.json()) as Draw;
+      expect(appliedDefaults.status).toBe('Draft');
+      expect(
+        [...appliedDefaults.teams].sort((a, b) => a.sortOrder - b.sortOrder).map((team) => team.color),
+      ).toEqual(desiredActiveColors);
+      await expect(page.getByText('Cores padrão do grupo aplicadas aos times.', { exact: true })).toBeVisible();
+      await expectBoard(page, appliedDefaults);
+      const defaultsFromApi = await getJson<Draw>(admin, `/api/matches/${match.id}/draw`);
+      expect(
+        [...defaultsFromApi.teams].sort((a, b) => a.sortOrder - b.sortOrder).map((team) => team.color),
+      ).toEqual(desiredActiveColors);
+      expect(teamSignature(defaultsFromApi)).toEqual(teamSignature(appliedDefaults));
+
+      // Edição manual do elenco pela tela: move um jogador de linha do Time 1 para o Time 2.
+      const movedMember = ordered[0].members.find((member) => member.role === 'Line');
+      expect(movedMember, 'jogador de linha no Time 1 para mover manualmente').toBeTruthy();
+      const destinationTeam = ordered[1];
+      await page.getByRole('button', { name: 'Editar escalação' }).click();
+      const manualEditor = page.locator('section[aria-label="Editar escalação"]');
+      await expect(manualEditor).toBeVisible();
+      await manualEditor.getByLabel(`Time de ${movedMember!.displayName}`, { exact: true }).selectOption({
+        label: destinationTeam.name,
+      });
+      const rosterResponsePromise = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'PUT' &&
+          response.url().endsWith(`/api/matches/${match!.id}/draws/${draft.id}/roster`),
+      );
+      await manualEditor.getByRole('button', { name: 'Salvar alterações' }).click();
+      const rosterResponse = await rosterResponsePromise;
+      expect(rosterResponse.status()).toBe(200);
+      const editedDraw = (await rosterResponse.json()) as Draw;
+      expect(editedDraw.id).toBe(draft.id);
+      expect(editedDraw.status).toBe('Draft');
+      const editedTeams = [...editedDraw.teams].sort((a, b) => a.sortOrder - b.sortOrder);
+      const originAfterEdit = editedTeams.find((team) => team.id === ordered[0].id);
+      const destinationAfterEdit = editedTeams.find((team) => team.id === destinationTeam.id);
+      expect(originAfterEdit).toBeTruthy();
+      expect(destinationAfterEdit).toBeTruthy();
+      expect(
+        originAfterEdit!.members.some((member) => member.playerProfileId === movedMember!.playerProfileId),
+      ).toBe(false);
+      expect(
+        destinationAfterEdit!.members.some((member) => member.playerProfileId === movedMember!.playerProfileId),
+      ).toBe(true);
+      expect(editedTeams.map((team) => team.color)).toEqual(desiredActiveColors);
+      await expect(
+        page.getByText('Escalação atualizada. Revise o equilíbrio antes de confirmar.', { exact: true }),
+      ).toBeVisible();
+      await expect(teamCards(page).nth(0).getByText(movedMember!.displayName, { exact: true })).toHaveCount(0);
+      await expect(teamCards(page).nth(1).getByText(movedMember!.displayName, { exact: true })).toBeVisible();
+      await expectBoard(page, editedDraw);
+
+      const editedFromApi = await getJson<Draw>(admin, `/api/matches/${match.id}/draw`);
+      expect(teamSignature(editedFromApi)).toEqual(teamSignature(editedDraw));
+      await page.reload();
+      await expect(page.locator('section[aria-label="Times do sorteio"]')).toBeVisible();
+      await expect(teamCards(page).nth(0).getByText(movedMember!.displayName, { exact: true })).toHaveCount(0);
+      await expect(teamCards(page).nth(1).getByText(movedMember!.displayName, { exact: true })).toBeVisible();
+      await expectBoard(page, editedFromApi);
+      const editedAfterReload = await getJson<Draw>(admin, `/api/matches/${match.id}/draw`);
+      expect(teamSignature(editedAfterReload)).toEqual(teamSignature(editedDraw));
+      expect(
+        [...editedAfterReload.teams].sort((a, b) => a.sortOrder - b.sortOrder).map((team) => team.color),
+      ).toEqual(desiredActiveColors);
+
+      // Atribuição das cores pela tela, uma por time, dentre as 4 cores parametrizadas.
       for (const [index, team] of ordered.entries()) {
         await assignTeamColor(page, match.id, draft.id, team.name, assignedColors[index]);
       }
@@ -359,8 +432,10 @@ test.describe('Sorteio de três cores', () => {
 
       // A API recusa repetir cor entre times; o quadro permanece com uma cor por time.
       const teamTwo = ordered[1];
+      const duplicatedColor = assignedColors[0];
+      expect(assignedColors[1]).not.toBe(duplicatedColor);
       const duplicateColor = await admin.put(`/api/matches/${match.id}/draws/${draft.id}/colors`, {
-        data: { teams: [{ teamId: teamTwo.id, color: 'Vermelho' }] },
+        data: { teams: [{ teamId: teamTwo.id, color: duplicatedColor }] },
       });
       expect(duplicateColor.status()).toBe(400);
       expect((await duplicateColor.json() as { detail?: string }).detail).toBe(

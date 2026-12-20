@@ -601,10 +601,13 @@ test.describe('Central administrativa', () => {
   test('INT-ADMIN-05 RowMenu de Mensalidades abre em portal fixo sem corte e fecha com Esc', async ({ page }) => {
     test.setTimeout(120_000);
     const admin = await adminClient();
-    // Começa com "Zzz" para ordenar por último na lista e obrigar o menu a lidar com a borda inferior.
-    const player = await playerClient(`Zzz Admin Menu ${Date.now()}`);
+    const stamp = Date.now();
+    // "Aaa" fica antes do mensalista de apoio "Zzz", deixando conteúdo abaixo para rolar o botão até a borda.
+    const player = await playerClient(`Aaa Admin Menu ${stamp}`);
+    const filler = await playerClient(`Zzz Admin Menu ${stamp}`);
     let groupId = '';
     let membershipId: string | null = null;
+    let fillerMembershipId: string | null = null;
     try {
       const group = await groupOf(admin);
       groupId = group.id;
@@ -614,8 +617,15 @@ test.describe('Central administrativa', () => {
       });
       await requireOk(membershipResponse, 'Tornar o jogador mensalista do menu');
       membershipId = ((await membershipResponse.json()) as { id: string }).id;
+      const fillerMe = await meOf(filler.client);
+      const fillerResponse = await admin.post(`/api/groups/${group.id}/memberships`, {
+        data: { playerProfileId: fillerMe.playerProfileId },
+      });
+      await requireOk(fillerResponse, 'Tornar o jogador de apoio mensalista do menu');
+      fillerMembershipId = ((await fillerResponse.json()) as { id: string }).id;
 
       await login(page, adminPhone);
+      await page.setViewportSize({ width: 375, height: 420 });
       await page.goto('/admin/mensalistas');
       await expect(page.getByRole('tablist', { name: 'Visão financeira' })).toBeVisible();
       await expect(page.getByRole('tab', { name: 'Cobranças mensais' })).toHaveAttribute('aria-selected', 'true');
@@ -624,7 +634,14 @@ test.describe('Central administrativa', () => {
       await expect(row).toBeVisible({ timeout: 20_000 });
       const menuButton = row.getByRole('button', { name: `Mais ações da mensalidade de ${player.name}` });
       await expect(menuButton).toBeVisible();
-      await menuButton.scrollIntoViewIfNeeded();
+      // Encosta o acionador na borda inferior (acima da barra fixa) para faltar espaço abaixo do menu.
+      await menuButton.evaluate((element) => element.scrollIntoView({ block: 'end', inline: 'nearest' }));
+      await page.evaluate(() => window.scrollBy(0, 88));
+      const viewport = page.viewportSize();
+      expect(viewport).not.toBeNull();
+      const triggerBox = await menuButton.boundingBox();
+      expect(triggerBox).not.toBeNull();
+      expect(viewport!.height - (triggerBox!.y + triggerBox!.height), 'espaço abaixo do acionador').toBeLessThan(100);
       await menuButton.click();
       await expect(menuButton).toHaveAttribute('aria-expanded', 'true');
       const menuId = await menuButton.getAttribute('aria-controls');
@@ -635,17 +652,34 @@ test.describe('Central administrativa', () => {
       // O painel sai da lista com overflow-hidden e vive em portal no body, com position fixed dentro da viewport.
       expect(await menu.evaluate((element) => element.parentElement === document.body)).toBe(true);
       expect(await menu.evaluate((element) => getComputedStyle(element).position)).toBe('fixed');
-      const action = menu.getByRole('button', { name: /Gerar Pix|Ver QR Code Pix/ });
-      await expect(action).toBeVisible();
-      await expect(action).toBeInViewport({ ratio: 1 });
-      const viewport = page.viewportSize();
-      const box = await menu.boundingBox();
-      expect(viewport).not.toBeNull();
-      expect(box).not.toBeNull();
-      expect(box!.x).toBeGreaterThanOrEqual(0);
-      expect(box!.y).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width + 1);
-      expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height + 1);
+      const menuBox = await menu.boundingBox();
+      const buttonBox = await menuButton.boundingBox();
+      expect(menuBox).not.toBeNull();
+      expect(buttonBox).not.toBeNull();
+      expect(menuBox!.x).toBeGreaterThanOrEqual(0);
+      expect(menuBox!.y).toBeGreaterThanOrEqual(0);
+      expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(viewport!.width + 1);
+      expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(viewport!.height + 1);
+      expect(
+        menuBox!.y + menuBox!.height,
+        'sem espaço abaixo, o menu abre acima do acionador',
+      ).toBeLessThanOrEqual(buttonBox!.y + 1);
+
+      const actions = menu.getByRole('button');
+      const actionCount = await actions.count();
+      expect(actionCount).toBeGreaterThan(0);
+      await expect(menu.getByRole('button', { name: /Gerar Pix|Ver QR Code Pix/ })).toBeVisible();
+      for (let index = 0; index < actionCount; index += 1) {
+        const item = actions.nth(index);
+        await expect(item).toBeVisible();
+        await expect(item).toBeInViewport({ ratio: 1 });
+        const itemBox = await item.boundingBox();
+        expect(itemBox).not.toBeNull();
+        expect(itemBox!.x).toBeGreaterThanOrEqual(0);
+        expect(itemBox!.x + itemBox!.width).toBeLessThanOrEqual(viewport!.width + 1);
+        expect(itemBox!.y).toBeGreaterThanOrEqual(0);
+        expect(itemBox!.y + itemBox!.height).toBeLessThanOrEqual(viewport!.height + 1);
+      }
 
       await page.keyboard.press('Escape');
       await expect(menu).toHaveCount(0);
@@ -653,15 +687,19 @@ test.describe('Central administrativa', () => {
       await expect(menuButton).toBeFocused();
     } finally {
       try {
-        if (groupId && membershipId) {
-          const deactivate = await admin.post(`/api/groups/${groupId}/memberships/${membershipId}/status`, {
-            data: { status: 'Inactive' },
-          });
-          await requireOk(deactivate, 'Desativar o mensalista do RowMenu');
-          expect(deactivate.status()).toBe(200);
+        if (groupId) {
+          for (const id of [membershipId, fillerMembershipId]) {
+            if (!id) continue;
+            const deactivate = await admin.post(`/api/groups/${groupId}/memberships/${id}/status`, {
+              data: { status: 'Inactive' },
+            });
+            await requireOk(deactivate, 'Desativar o mensalista do RowMenu');
+            expect(deactivate.status()).toBe(200);
+          }
         }
       } finally {
         await player.client.dispose();
+        await filler.client.dispose();
         await admin.dispose();
       }
     }
