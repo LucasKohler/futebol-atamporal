@@ -154,14 +154,18 @@ export default function PartidaPage() {
   const [autoEnroll, setAutoEnroll] = useState<WaitlistPlacement | undefined>(undefined);
 
   /** Só a escalação confirmada e ainda válida aparece na tela da partida. */
+  const drawRequestRef = useRef(0);
   const loadDraw = useCallback(async (matchId: string) => {
+    const request = ++drawRequestRef.current;
     const d = await api.getDraw(matchId).catch(() => null);
+    if (drawRequestRef.current !== request) return;
     setRawDraw(d);
     setDraw(d && d.status === "Confirmed" && !d.rosterChanged ? d : null);
   }, []);
 
   const reload = useCallback(
     async (groupId: string) => {
+      drawRequestRef.current += 1;
       const d = chosenMatchId ? await api.getMatch(chosenMatchId) : await api.upcomingMatch(groupId);
       setDetail(d ? withRegistrationLists(d) : null);
       if (d) await loadDraw(d.match.id);
@@ -283,6 +287,8 @@ export default function PartidaPage() {
   if (error) return <p className="p-lg text-danger">{error}</p>;
 
   const match = detail?.match;
+  const activeDraw = draw && match && draw.matchId === match.id ? draw : null;
+  const activeRawDraw = rawDraw && match && rawDraw.matchId === match.id ? rawDraw : null;
   const canJoin = !detail?.myStatus || detail.myStatus === "Withdrawn" || detail.myStatus === "Removed";
   // Mesma política da API: depois do início, ninguém sai nem é removido (elenco preservado).
   const frozen = match ? isLineupFrozen(match.status) : false;
@@ -312,7 +318,7 @@ export default function PartidaPage() {
             {matchChoices.map((m) => <option key={m.id} value={m.id}>{formatWhen(m.startsAt, zone)} · {m.title || "Partida"}</option>)}
           </select>
         </label> : null}
-        {isAdmin && detail ? <AdminRoundBar match={detail.match} draw={rawDraw} /> : null}
+        {isAdmin && detail ? <AdminRoundBar match={detail.match} draw={activeRawDraw} /> : null}
 
         <div aria-live="polite" role="status" className="sr-only">
           {notice ?? ""}
@@ -372,7 +378,7 @@ export default function PartidaPage() {
           <>
             <AdminMatchView
               detail={detail}
-              draw={draw}
+              draw={activeDraw}
               query={query}
               onQueryChange={setQuery}
               busy={busy}
@@ -408,7 +414,7 @@ export default function PartidaPage() {
               }}
               onLeave={() => setLeaveOpen(true)}
             />
-            {draw ? <ConfirmedTeams draw={draw} /> : null}
+            {activeDraw ? <ConfirmedTeams draw={activeDraw} /> : null}
             {["Drawn", "InProgress", "AwaitingClose"].includes(match.status) ? <PublicLiveDay matchId={match.id} matchStatus={match.status} /> : null}
             {earlyJoin ? <RegistrationReasonDialog title="Entrar antes na fila de espera" onCancel={() => setEarlyJoin(false)}
               onSubmit={async (reason) => {
@@ -540,11 +546,11 @@ export default function PartidaPage() {
               />
             ) : null}
 
-            {draw ? <ConfirmedTeams draw={draw} /> : null}
+            {activeDraw ? <ConfirmedTeams draw={activeDraw} /> : null}
 
             {["Drawn", "InProgress", "AwaitingClose"].includes(match.status) ? <PublicLiveDay matchId={match.id} matchStatus={match.status} /> : null}
 
-            {draw === null ? (
+            {activeDraw === null ? (
               <PlayerList
                 title="Confirmados"
                 players={isAdmin ? filterRegistrations(detail.confirmed, query) : detail.confirmed}
@@ -796,6 +802,7 @@ function AdminMatchView({
   const canDraw = match.confirmedCount >= MIN_PLAYERS_TO_DRAW;
   const missing = Math.max(0, MIN_PLAYERS_TO_DRAW - match.confirmedCount);
   const frozen = isLineupFrozen(match.status);
+  const confirmedListHidden = draw !== null && frozen;
   const canJoin = !detail.myStatus || detail.myStatus === "Withdrawn" || detail.myStatus === "Removed";
   const windows = detail.registrationWindows;
   const canJoinNow = windows?.canJoinNow ?? match.status === "RegistrationOpen";
@@ -914,7 +921,7 @@ function AdminMatchView({
         placeholder="Nome ou apelido"
         value={query}
         onChange={onQueryChange}
-        resultCount={confirmed.length + waitlist.length}
+        resultCount={(confirmedListHidden ? 0 : confirmed.length) + waitlist.length}
       />
 
       {msg ? (
@@ -924,7 +931,7 @@ function AdminMatchView({
       ) : null}
       {notice ? <p role="status" className="text-body text-fg-secondary">{notice}</p> : null}
 
-      {draw === null ? confirmedSection : frozen ? null : (
+      {draw === null ? confirmedSection : confirmedListHidden ? null : (
         <details className="group">
           <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-label text-fg">
             Gerenciar lista geral de confirmados
