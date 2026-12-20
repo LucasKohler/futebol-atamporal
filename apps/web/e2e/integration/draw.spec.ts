@@ -44,6 +44,7 @@ type DrawTeam = {
   name: string;
   color: string | null;
   sortOrder: number;
+  lineAverage: number | null;
   members: DrawMember[];
 };
 
@@ -64,6 +65,7 @@ type Draw = {
   goalkeeperSpread: number | null;
   blockers: string[];
   canConfirm: boolean;
+  isLocked: boolean;
   teams: DrawTeam[];
 };
 
@@ -934,5 +936,102 @@ test.describe('Contrato da API simulada do sorteio', () => {
     expect(editedDraw.goalkeeperSpread).toBeCloseTo(0.3, 5);
     expect(editedDraw.blockers).toEqual([]);
     expect(editedDraw.canConfirm).toBe(true);
+  });
+
+  test('MOCK-DRAW-07 confirmação valida matchId/drawId, mantém isLocked falso em Drawn e aceita edição', async ({ page }) => {
+    const state = await openMockDrawPage(page);
+    const created = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw`, { method: 'POST' });
+    expect(created.status).toBe(200);
+    const draw = created.body;
+
+    const wrongMatch = await mockRequest(page, `/api/matches/${PAST_MATCH}/draw/${draw.id}/confirm`, { method: 'POST' });
+    expect(wrongMatch.status).toBe(404);
+    const wrongDraw = await mockRequest(page, `/api/matches/${MATCH}/draw/draw-inexistente/confirm`, { method: 'POST' });
+    expect(wrongDraw.status).toBe(404);
+    const untouched = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw`);
+    expect(untouched.body.id).toBe(draw.id);
+    expect(untouched.body.status).toBe('Draft');
+    expect(state.match.match.status).not.toBe('Drawn');
+
+    const confirmed = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/${draw.id}/confirm`, { method: 'POST' });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.id).toBe(draw.id);
+    expect(confirmed.body.status).toBe('Confirmed');
+    expect(confirmed.body.isLocked).toBe(false);
+    const afterConfirm = await mockRequest<MatchDetail>(page, `/api/matches/${MATCH}`);
+    expect(afterConfirm.body.match.status).toBe('Drawn');
+
+    const editAfterConfirm = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draws/${draw.id}/roster`, {
+      method: 'PUT',
+      body: rosterFromDraw(confirmed.body),
+    });
+    expect(editAfterConfirm.status).toBe(200);
+    expect(editAfterConfirm.body.id).toBe(draw.id);
+    expect(editAfterConfirm.body.status).toBe('Draft');
+    expect(editAfterConfirm.body.isLocked).toBe(false);
+    const afterEdit = await mockRequest<MatchDetail>(page, `/api/matches/${MATCH}`);
+    expect(afterEdit.body.match.status).toBe('RegistrationClosed');
+  });
+
+  test('MOCK-DRAW-08 montagem manual sem teamId usa posição e aceita nomes repetidos', async ({ page }) => {
+    const state = await openMockDrawPage(page);
+    const manualTeams = splitConfirmedIds(state.match.confirmed.map((player) => player.playerProfileId));
+    const manual = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/manual`, {
+      method: 'POST',
+      body: { teams: manualTeams.map((members) => ({ name: 'Time 1', members })) },
+    });
+    expect(manual.status).toBe(200);
+    const teams = sortedTeams(manual.body);
+    expect(teams.map((team) => team.name)).toEqual(['Time 1', 'Time 2', 'Time 3']);
+    expect(teams.map((team) => team.id)).toEqual(['t-orange', 't-black', 't-green']);
+  });
+
+  test('MOCK-DRAW-09 arredonda média de linha e spreads com half-to-even', async ({ page }) => {
+    await openMockDrawPage(page);
+    const manual = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/manual`, {
+      method: 'POST',
+      body: {
+        teams: [
+          {
+            name: 'Time 1',
+            members: [
+              { playerProfileId: 'p-4', role: 'Line' },
+              { playerProfileId: 'p-7', role: 'Line' },
+              { playerProfileId: 'p-8', role: 'Line' },
+              { playerProfileId: 'p-11', role: 'Line' },
+            ],
+          },
+          {
+            name: 'Time 2',
+            members: [
+              { playerProfileId: 'p-12', role: 'Goalkeeper' },
+              { playerProfileId: 'p-me', role: 'Line' },
+              { playerProfileId: 'p-1', role: 'Line' },
+              { playerProfileId: 'p-2', role: 'Line' },
+              { playerProfileId: 'p-3', role: 'Line' },
+            ],
+          },
+          {
+            name: 'Time 3',
+            members: [
+              { playerProfileId: 'p-13', role: 'Goalkeeper' },
+              { playerProfileId: 'p-14', role: 'Line' },
+              { playerProfileId: 'p-5', role: 'Line' },
+              { playerProfileId: 'p-6', role: 'Line' },
+              { playerProfileId: 'p-9', role: 'Line' },
+              { playerProfileId: 'p-10', role: 'Line' },
+            ],
+          },
+        ],
+      },
+    });
+    expect(manual.status).toBe(200);
+    const byName = new Map(sortedTeams(manual.body).map((team) => [team.name, team]));
+    expect(byName.get('Time 1')!.lineAverage).toBe(7.12);
+    expect(byName.get('Time 2')!.lineAverage).toBe(8.08);
+    expect(byName.get('Time 3')!.lineAverage).toBe(8.14);
+    expect(manual.body.lineAverageSpread).toBe(1.02);
+    expect(manual.body.lineSumSpread).toBe(12.2);
+    expect(manual.body.goalkeeperSpread).toBe(0.9);
   });
 });

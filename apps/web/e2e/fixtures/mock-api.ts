@@ -1375,6 +1375,23 @@ function nextDrawId(s: MockState, prefix: string): string {
   return `${prefix}-${next}`;
 }
 
+/** Arredonda para o par em empates, equivalente a Math.Round(value, digits, MidpointRounding.ToEven) do .NET. */
+function roundHalfToEven(value: number, digits: number): number {
+  const factor = 10 ** digits;
+  const scaled = value * factor;
+  const floor = Math.floor(scaled);
+  const difference = scaled - floor;
+  const tolerance = Number.EPSILON * Math.max(1, Math.abs(scaled)) * 4;
+  let rounded: number;
+  if (Math.abs(difference - 0.5) <= tolerance) {
+    rounded = floor % 2 === 0 ? floor : floor + 1;
+  } else {
+    rounded = difference < 0.5 ? floor : floor + 1;
+  }
+  const result = rounded / factor;
+  return Object.is(result, -0) ? 0 : result;
+}
+
 function refreshDrawTeam(team: DrawTeam, members: DrawTeam["members"]): DrawTeam {
   const line = members.filter((member) => member.role === "Line");
   const lineSum = line.reduce((sum, member) => sum + (member.skillRating ?? 0), 0);
@@ -1384,7 +1401,7 @@ function refreshDrawTeam(team: DrawTeam, members: DrawTeam["members"]): DrawTeam
     members,
     lineCount: line.length,
     lineSum,
-    lineAverage: line.length ? Math.round((lineSum / line.length) * 100) / 100 : null,
+    lineAverage: line.length ? roundHalfToEven(lineSum / line.length, 2) : null,
     goalkeeperName: goalkeeper?.displayName ?? null,
     goalkeeperRating: goalkeeper?.goalkeeperRating ?? null,
     totalSkill: members.reduce((sum, member) => sum + (member.skillRating ?? member.goalkeeperRating ?? 0), 0),
@@ -1394,7 +1411,6 @@ function refreshDrawTeam(team: DrawTeam, members: DrawTeam["members"]): DrawTeam
 /** Métricas agregadas do sorteio recalculadas a partir dos elencos atuais (mesmo contrato de ThreeColorDraw.Evaluate). */
 function refreshDrawMetrics(teams: Draw["teams"]) {
   const spread = (values: number[]) => (values.length ? Math.max(...values) - Math.min(...values) : 0);
-  const round = (value: number) => Math.round(value * 10000) / 10000;
   const lineCounts = teams.map((team) => team.lineCount);
   const totalCounts = teams.map((team) => team.members.length);
   const lineSums = teams.map((team) => team.lineSum ?? 0);
@@ -1402,15 +1418,15 @@ function refreshDrawMetrics(teams: Draw["teams"]) {
   const ratedGoalkeepers = teams
     .map((team) => team.members.find((member) => member.role === "Goalkeeper")?.goalkeeperRating)
     .filter((rating): rating is number => typeof rating === "number");
-  const lineSumSpread = round(spread(lineSums));
+  const lineSumSpread = roundHalfToEven(spread(lineSums), 4);
   return {
     strengthDelta: lineSumSpread,
-    lineAverageSpread: round(spread(lineAverages)),
+    lineAverageSpread: roundHalfToEven(spread(lineAverages), 4),
     lineSumSpread,
     lineCountSpread: spread(lineCounts),
     totalCountSpread: spread(totalCounts),
     goalkeepersAssigned: teams.filter((team) => team.members.some((member) => member.role === "Goalkeeper")).length,
-    goalkeeperSpread: ratedGoalkeepers.length >= 2 ? round(spread(ratedGoalkeepers)) : null,
+    goalkeeperSpread: ratedGoalkeepers.length >= 2 ? roundHalfToEven(spread(ratedGoalkeepers), 4) : null,
   };
 }
 
@@ -1441,11 +1457,15 @@ function buildManualDraw(
     if (input.teamId) {
       current = ordered.find((team) => team.id === input.teamId);
       if (!current) return { error: "Time não pertence a este sorteio." };
-    } else if (input.name?.trim()) {
-      const byName = ordered.find((team) => team.name.toLowerCase() === input.name!.trim().toLowerCase());
-      current = byName ?? (existing ? undefined : ordered[index]);
-      if (!current) return { error: "Time não pertence a este sorteio." };
+    } else if (existing) {
+      if (input.name?.trim()) {
+        current = ordered.find((team) => team.name.toLowerCase() === input.name!.trim().toLowerCase());
+        if (!current) return { error: "Time não pertence a este sorteio." };
+      } else {
+        current = ordered[index];
+      }
     } else {
+      // Montagem manual nova: os times são Time 1/2/3 por posição; Name é exibição, não identidade.
       current = ordered[index];
     }
     if (!current) return { error: "Informe exatamente 3 times para a montagem manual." };
@@ -1472,7 +1492,7 @@ function buildManualDraw(
         goalkeeperRating: role === "Goalkeeper" ? profile?.goalkeeperRating ?? null : null,
       });
     }
-    const name = input.name?.trim() || "";
+    const name = existing ? input.name?.trim() || "" : "";
     const rawColor = existing ? current.color ?? null : input.color;
     const color = typeof rawColor === "string" && rawColor.trim() ? rawColor.trim() : null;
     if (color && !AVAILABLE_TEAM_COLORS.includes(color)) {
@@ -1800,9 +1820,12 @@ export async function mockApi(page: Page, s: MockState): Promise<void> {
         return json(route, s.draw);
       }
       if (rest === "/draw/confirm" && method === "POST") return s.draw ? json(route, { ...s.draw, canConfirm: false }) : json(route, { message: "Sem sorteio" }, 404);
-      if (/^\/draw\/[^/]+\/confirm$/.test(rest) && method === "POST") {
-        if (!s.draw) return json(route, { message: "Sem sorteio" }, 404);
-        s.draw = { ...s.draw, status: "Confirmed", canConfirm: false, isLocked: true, confirmedAt: new Date().toISOString() };
+      const confirmDrawRoute = rest.match(/^\/draw\/([^/]+)\/confirm$/);
+      if (confirmDrawRoute && method === "POST") {
+        if (!s.draw || s.draw.id !== confirmDrawRoute[1] || s.draw.matchId !== matchId) {
+          return json(route, { message: "Sorteio não encontrado nesta partida." }, 404);
+        }
+        s.draw = { ...s.draw, status: "Confirmed", canConfirm: false, isLocked: false, confirmedAt: new Date().toISOString() };
         detail.match.status = "Drawn";
         return json(route, s.draw);
       }
