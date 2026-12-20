@@ -309,3 +309,19 @@
 2026-12-20 | 5.2 | revisão | ok (lint, typecheck, 970 Vitest) | - | 5 | codex ctx_145b4b4584b2 | agy
 2026-12-20 | 5.2 Correção R5 PR #49 | aceita | ok (lint, typecheck, 973 Vitest) | - | 1 | pi ctx_2bc5fe1a828e | agy
 2026-12-20 | 5.2 | revisão | ok (lint, typecheck, 973 Vitest) | - | 6 | codex ctx_28e81e0e9e05 | agy
+2026-12-20 | 6.1 | aceita | ok (lint, typecheck, 994 Vitest, build, 8 E2E integracao) | - | 1 | pi ctx_e389e6bbab07 | agy
+2026-12-20 | 6.1 Correção CI semgrep PR #50 | aceita | ok (lint, typecheck, 994 Vitest, build, INT-MATCHDAY-01) | - | 1 | pi ctx_731205c2300d | agy
+2026-12-20 | revisão apps/web/e2e R1: 10 achados, 10 a corrigir, 0 justificados | revisão | ok (lint, typecheck, 994 Vitest, build, INT-MATCHDAY-01) | - | 1 | codex ctx_72bf9911a0e4 | agy
+2026-12-20 | 6.1 Correção R1 PR #50 (parte 1) | aceita | ok (lint, typecheck, 994 Vitest, build) | - | 1 | pi ctx_2197505fcc09 | agy
+2026-12-20 | 6.1 Correção R1 PR #50 (parte 2) | aceita | ok (lint, typecheck, 994 Vitest, build, 6 E2E draw+admin) | - | 1 | pi ctx_b22e5fea1236 | agy
+2026-12-20 | revisão apps/web/e2e R2: 8 achados, 8 a corrigir, 0 justificados | revisão | ok (lint, typecheck, 994 Vitest, build, 6 E2E draw+admin) | - | 2 | codex ctx_c2da105ac06c | agy
+2026-12-20 | 6.1 Correção R2 PR #50 | aceita | ok (lint, typecheck, 994 Vitest, build, 13 E2E draw+admin) | - | 1 | pi ctx_480484950a4a | agy
+2026-12-20 | revisão apps/web/e2e R3: 4 achados, 4 a corrigir, 0 justificados | revisão | ok (lint, typecheck, 994 Vitest, build, 13 E2E draw+admin) | - | 3 | codex ctx_eccfd9534249 | agy
+2026-12-20 | 6.1 Correção R3 PR #50 | aceita | ok (lint, typecheck, 994 Vitest, build, 10 E2E draw) | - | 1 | pi ctx_30aa5ac9d872 | agy
+2026-12-20 | revisão apps/web/e2e R4: 4 achados, 4 a corrigir, 0 justificados | revisão | ok (lint, typecheck, 994 Vitest, build, 10 E2E draw) | - | 4 | codex ctx_f9642e9a7fc6 | agy
+2026-12-20 | 6.1 Correção R4 PR #50 | aceita | ok (lint, typecheck, 994 Vitest, build, 12 E2E draw) | - | 1 | pi ctx_fbb28f0c1a0a | agy
+2026-12-20 | revisão apps/web/e2e R5: 4 achados, 4 a corrigir, 0 justificados | revisão | ok (lint, typecheck, 994 Vitest, build, 12 E2E draw) | - | 5 | codex ctx_a36b7dfd0c81 | agy
+2026-12-20 | 6.1 Correção R5 PR #50 | aceita | ok (lint, typecheck, 994 Vitest, build, 12 E2E draw) | - | 1 | pi ctx_b0d0896a6f35 | agy
+2026-12-20 | revisão apps/web/e2e R6: 3 achados, 3 a corrigir, 0 justificados | revisão | ok (lint, typecheck, 994 Vitest, build, 12 E2E draw) | - | 6 | codex ctx_e29891f5d385 | agy
+2026-12-20 | 6.1 Correção R6 PR #50 | aceita | ok (lint, typecheck, 994 Vitest, build, 12 E2E draw) | - | 1 | pi ctx_08311241195c | agy
+2026-12-20 | revisão apps/web/e2e R7: 0 achados, 0 corrigidos, 0 justificados | revisão | ok (lint, typecheck, 994 Vitest, build, 12 E2E draw) | - | 7 | codex ctx_91fff98d9815 | agy

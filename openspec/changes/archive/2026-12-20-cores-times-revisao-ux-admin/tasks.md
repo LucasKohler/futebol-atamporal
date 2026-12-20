@@ -85,9 +85,9 @@
 
 ## 6. Verificação integrada e E2E
 
-- [ ] 6.1 [worker] Atualizar fixtures e testes de integração E2E para cobrir as 4 cores parametrizadas, montagem/edição manual de times (`Time 1/2/3` → cores), seletores `PlayerSelect` (single/multi), menu em portal sem corte e nova hierarquia da Central do Admin. Verificar passando lint, typecheck, test e build completos.
+- [x] 6.1 [worker] Atualizar fixtures e testes de integração E2E para cobrir as 4 cores parametrizadas, montagem/edição manual de times (`Time 1/2/3` → cores), seletores `PlayerSelect` (single/multi), menu em portal sem corte e nova hierarquia da Central do Admin. Verificar passando lint, typecheck, test e build completos.
   - DEPENDE DE: 2.1, 2.2, 5.1, 5.2, 5.3, 5.4
-  - ALVOS: `apps/web/e2e/fixtures/mock-api.ts`, `apps/web/e2e/integration/draw.spec.ts`, `apps/web/e2e/integration/matchday.spec.ts`, `apps/web/e2e/integration/rankings-history.spec.ts`
+  - ALVOS: `apps/web/e2e/fixtures/mock-api.ts`, `apps/web/e2e/integration/draw.spec.ts`, `apps/web/e2e/integration/matchday.spec.ts`, `apps/web/e2e/integration/rankings-history.spec.ts`, `apps/web/e2e/integration/admin.spec.ts`
   - REF: `openspec/changes/cores-times-revisao-ux-admin/proposal.md`
   - VALIDADOR: `npm --prefix apps/web run lint && npm --prefix apps/web run typecheck && npm --prefix apps/web run test && npm --prefix apps/web run build`
 
