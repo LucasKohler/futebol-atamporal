@@ -163,16 +163,20 @@ export default function PartidaPage() {
     setDraw(d && d.status === "Confirmed" && !d.rosterChanged ? d : null);
   }, []);
 
+  const reloadRequestRef = useRef(0);
   const reload = useCallback(
     async (groupId: string) => {
+      const request = ++reloadRequestRef.current;
       drawRequestRef.current += 1;
       const d = chosenMatchId ? await api.getMatch(chosenMatchId) : await api.upcomingMatch(groupId);
+      if (reloadRequestRef.current !== request) return;
       setDetail(d ? withRegistrationLists(d) : null);
       if (d) await loadDraw(d.match.id);
       else {
         setDraw(null);
         setRawDraw(null);
       }
+      if (reloadRequestRef.current !== request) return;
       setLoaded(true);
     },
     [chosenMatchId, loadDraw],
