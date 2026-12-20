@@ -29,7 +29,7 @@ type Selected = { playerProfileId: string; teamId: string; role: string; name: s
 type ManualRole = "Goalkeeper" | "Line";
 type ManualDraftTeam = { teamId?: string; name: string };
 type ManualDraftPlayer = { playerProfileId: string; displayName: string; teamIndex: number | null; role: ManualRole };
-type ManualDraft = { mode: "create" | "edit"; drawId: string | null; teams: ManualDraftTeam[]; players: ManualDraftPlayer[] };
+type ManualDraft = { matchId: string; mode: "create" | "edit"; drawId: string | null; teams: ManualDraftTeam[]; players: ManualDraftPlayer[] };
 
 const DIALOG_FOCUSABLE = 'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
@@ -80,6 +80,7 @@ export default function SorteioPage() {
   const [colorsLoading, setColorsLoading] = useState(true);
   const [colorsSaving, setColorsSaving] = useState(false);
   const [drawLoading, setDrawLoading] = useState(true);
+  const [drawError, setDrawError] = useState<string | null>(null);
   const loadRequest = useRef(0);
   const currentMatchId = useRef<string | null>(null);
   const pageFocusRef = useRef<HTMLDivElement>(null);
@@ -87,19 +88,39 @@ export default function SorteioPage() {
   const reload = useCallback(async (groupId: string): Promise<MatchDetail | null> => {
     const request = ++loadRequest.current;
     setDrawLoading(true);
+    setDrawError(null);
+    setRedoOpen(false);
     try {
       const m = await api.upcomingMatch(groupId);
       if (request !== loadRequest.current) return null;
-      currentMatchId.current = m?.match.id ?? null;
+      const previousMatchId = currentMatchId.current;
+      const nextMatchId = m?.match.id ?? null;
+      const matchChanged = previousMatchId !== nextMatchId;
+      currentMatchId.current = nextMatchId;
       setMatch(m);
+      if (matchChanged) {
+        setManual(null);
+        setSelected(null);
+        setPending(null);
+      } else if (m) {
+        setManual((prev) => (prev && prev.matchId === m.match.id ? syncManualDraft(prev, m.confirmed) : prev));
+      }
       if (!m) {
         setDraw(null);
         setLoaded(true);
         return null;
       }
-      const nextDraw = await api.getDraw(m.match.id);
-      if (request !== loadRequest.current) return null;
-      setDraw(nextDraw && nextDraw.matchId === m.match.id ? nextDraw : null);
+      try {
+        const nextDraw = await api.getDraw(m.match.id);
+        if (request !== loadRequest.current) return null;
+        setDraw(nextDraw && nextDraw.matchId === m.match.id ? nextDraw : null);
+        setDrawError(null);
+      } catch (e) {
+        if (request !== loadRequest.current) return null;
+        setDraw(null);
+        const message = e instanceof Error ? e.message.trim() : "";
+        setDrawError(message || "Não foi possível carregar o sorteio. Verifique a conexão e tente novamente.");
+      }
       setLoaded(true);
       return m;
     } finally {
@@ -164,7 +185,10 @@ export default function SorteioPage() {
     try {
       const result = await action();
       if (!stillCurrent()) return false;
-      if (result) setDraw(result);
+      if (result) {
+        setDraw(result);
+        setDrawError(null);
+      }
       if (matchId) {
         const refreshed = await api.getMatch(matchId);
         if (!stillCurrent()) return false;
@@ -186,6 +210,7 @@ export default function SorteioPage() {
   }
 
   const activeDraw = draw && match && draw.matchId === match.match.id ? draw : null;
+  const activeManual = manual && match && manual.matchId === match.match.id ? manual : null;
   const locked = activeDraw?.isLocked ?? false;
   const canEditColors = !!match && match.match.status !== "Completed" && match.match.status !== "Cancelled";
   const confirmedCount = match?.confirmed.length ?? 0;
@@ -215,18 +240,24 @@ export default function SorteioPage() {
     );
   }
 
+  function openRedoDialog() {
+    if (!match || !activeDraw || locked || busy || drawLoading || drawError) return;
+    setRedoOpen(true);
+  }
+
   function redoDraw() {
-    if (!match) return;
+    if (!match || busy || drawLoading || drawError) return;
     setRedoOpen(false);
     void run(() => api.createDraw(match.match.id, seed.trim() || undefined), "Sorteio gerado. Revise antes de confirmar.");
   }
 
   function openManualCreate() {
-    if (!match || busy || drawLoading) return;
+    if (!match || busy || drawLoading || drawError) return;
     setMsg(null);
     setNotice(null);
     setRedoOpen(false);
     setManual({
+      matchId: match.match.id,
       mode: "create",
       drawId: null,
       teams: [{ name: "Time 1" }, { name: "Time 2" }, { name: "Time 3" }],
@@ -240,7 +271,7 @@ export default function SorteioPage() {
   }
 
   function openManualEdit() {
-    if (!activeDraw || !match || locked || busy || drawLoading) return;
+    if (!activeDraw || !match || locked || busy || drawLoading || drawError) return;
     const ordered = [...activeDraw.teams].sort((a, b) => a.sortOrder - b.sortOrder);
     const confirmedById = new Map(match.confirmed.map((player) => [player.playerProfileId, player]));
     const players = ordered.flatMap((team, teamIndex): ManualDraftPlayer[] =>
@@ -265,6 +296,7 @@ export default function SorteioPage() {
     setMsg(null);
     setNotice(null);
     setManual({
+      matchId: match.match.id,
       mode: "edit",
       drawId: activeDraw.id,
       teams: ordered.map((team) => ({ teamId: team.id, name: teamName(team) })),
@@ -282,6 +314,10 @@ export default function SorteioPage() {
 
   async function saveManual() {
     if (!manual || !match || busy) return;
+    if (manual.matchId !== match.match.id) {
+      setManual(null);
+      return;
+    }
     if (manual.players.some((player) => player.teamIndex === null)) {
       setNotice(null);
       setMsg("Aloque todos os jogadores confirmados nos times antes de salvar.");
@@ -315,6 +351,7 @@ export default function SorteioPage() {
             });
       if (!stillCurrent()) return;
       setDraw(saved);
+      setDrawError(null);
       setManual(null);
       setNotice(
         mode === "create"
@@ -332,7 +369,13 @@ export default function SorteioPage() {
         setMsg(e instanceof Error ? e.message : "Erro");
         if (group) {
           const refreshed = await reload(group.id).catch(() => null);
-          if (refreshed) setManual((prev) => (prev ? syncManualDraft(prev, refreshed.confirmed) : prev));
+          if (refreshed) {
+            setManual((prev) => {
+              if (!prev) return prev;
+              if (prev.matchId !== refreshed.match.id) return null;
+              return syncManualDraft(prev, refreshed.confirmed);
+            });
+          }
         }
       }
     } finally {
@@ -421,6 +464,14 @@ export default function SorteioPage() {
     }
   }
 
+  function retryReload() {
+    if (!group || busy) return;
+    void reload(group.id).catch((e) => {
+      setMsg(e instanceof Error ? e.message : "Erro");
+      setLoaded(true);
+    });
+  }
+
   async function copyList() {
     if (!match) return;
     const text = buildWhatsAppSummary(match, {
@@ -439,7 +490,7 @@ export default function SorteioPage() {
 
   type PrimaryAction = { label: string; disabled: boolean; icon?: IconName; trailingIcon?: IconName; onClick: () => void };
   let primary: PrimaryAction | null = null;
-  if (match && !locked && !drawLoading) {
+  if (match && !locked && !drawLoading && !drawError) {
     if (!activeDraw) {
       primary = {
         label: "Sortear times",
@@ -501,11 +552,11 @@ export default function SorteioPage() {
                   Criar partida
                 </Link>
               </EmptyState>
-            ) : manual ? (
+            ) : activeManual ? (
               <div className="flex flex-col gap-4">
                 {activeDraw ? <BalanceCard draw={activeDraw} teams={orderedTeams} /> : null}
                 <ManualEditor
-                  draft={manual}
+                  draft={activeManual}
                   busy={busy}
                   onChangePlayer={updateManualPlayer}
                   onCancel={() => {
@@ -522,6 +573,16 @@ export default function SorteioPage() {
                     <p role="status" className="text-body text-fg-secondary">
                       Carregando sorteio…
                     </p>
+                  ) : drawError !== null ? (
+                    <div role="alert" className="flex flex-col gap-3 rounded-control border border-danger/40 bg-danger-bg p-3 text-danger">
+                      <p className="flex items-start gap-2 text-body">
+                        <Icon name="warning" className="mt-0.5 shrink-0" />
+                        <span>Não foi possível carregar o sorteio: {drawError}</span>
+                      </p>
+                      <Button variant="secondary" icon="sync" disabled={busy} onClick={retryReload}>
+                        Tentar novamente
+                      </Button>
+                    </div>
                   ) : (
                     <>
                       {locked ? (
@@ -546,7 +607,7 @@ export default function SorteioPage() {
                             <Button variant="secondary-compact" icon="content_copy" disabled={busy} onClick={copyList}>
                               Copiar lista
                             </Button>
-                            <Button variant="secondary-compact" icon="shuffle" disabled={busy || locked} onClick={() => setRedoOpen(true)}>
+                            <Button variant="secondary-compact" icon="shuffle" disabled={busy || locked || drawLoading || drawError !== null} onClick={openRedoDialog}>
                               Refazer
                             </Button>
                           </ButtonPair>
@@ -566,7 +627,7 @@ export default function SorteioPage() {
                           </Button>
                         </div>
                       ) : (
-                        <Button variant="secondary" fullWidth icon="groups" disabled={busy || confirmedCount < MIN_PLAYERS_TO_DRAW} onClick={openManualCreate}>
+                        <Button variant="secondary" fullWidth icon="groups" disabled={busy || drawError !== null || confirmedCount < MIN_PLAYERS_TO_DRAW} onClick={openManualCreate}>
                           Montar times manualmente
                         </Button>
                       )}
@@ -574,7 +635,7 @@ export default function SorteioPage() {
                   )}
                 </Card>
 
-                {drawLoading ? null : !activeDraw ? (
+                {drawLoading || drawError !== null ? null : !activeDraw ? (
                   <EmptyState icon="shuffle" title="Nenhum sorteio ainda">
                     Toque em “Sortear times” para gerar a prévia dos três times ou em “Montar times manualmente” para escolher os times.
                   </EmptyState>
@@ -591,7 +652,7 @@ export default function SorteioPage() {
                   />
                 )}
 
-                {drawLoading ? null : <SeedAudit draw={activeDraw} seed={seed} onSeedChange={setSeed} />}
+                {drawLoading || drawError !== null ? null : <SeedAudit draw={activeDraw} seed={seed} onSeedChange={setSeed} />}
               </>
             )}
 
@@ -608,7 +669,7 @@ export default function SorteioPage() {
       </div>
 
       <RedoDialog
-        open={redoOpen}
+        open={redoOpen && !drawLoading && drawError === null}
         draw={activeDraw}
         busy={busy}
         fallbackFocusRef={pageFocusRef}
