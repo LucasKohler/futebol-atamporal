@@ -1152,6 +1152,32 @@ describe("Sorteio 3 cores", () => {
     expect(api.getDraw).toHaveBeenCalledWith("m1", { awaitRevalidation: true });
   });
 
+  it("aguarda a revalidação de upcomingMatch ao carregar a partida", async () => {
+    render(<SorteioPage />);
+
+    await screen.findByRole("heading", { name: "Equilíbrio da linha" });
+    expect(api.upcomingMatch).toHaveBeenCalledWith("g1", { awaitRevalidation: true });
+  });
+
+  it("mostra erro com Tentar novamente quando upcomingMatch falha na primeira abertura sem cache", async () => {
+    api.upcomingMatch
+      .mockRejectedValueOnce(new Error("Falha ao carregar a partida"))
+      .mockResolvedValueOnce(makeMatch("RegistrationClosed", 6));
+    render(<SorteioPage />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Falha ao carregar a partida");
+    const retry = within(alert).getByRole("button", { name: "Tentar novamente" });
+    expect(screen.queryByText("Nenhuma partida disponível para sortear")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Criar partida" })).toBeNull();
+
+    fireEvent.click(retry);
+    expect(await screen.findByRole("heading", { name: "Equilíbrio da linha" })).toBeTruthy();
+    expect(screen.getByText("Semente do sorteio (auditoria-2911b)")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(api.upcomingMatch).toHaveBeenCalledTimes(2);
+  });
+
   it("desabilita salvar o editor manual durante o carregamento do sorteio e não envia a escrita", async () => {
     const reloadDraw = deferred<ReturnType<typeof makeDraw> | null>();
     api.upcomingMatch.mockResolvedValue(makeMatch("RegistrationClosed", 3));

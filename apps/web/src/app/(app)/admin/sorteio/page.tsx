@@ -92,7 +92,7 @@ export default function SorteioPage() {
     try {
       let m: MatchDetail | null;
       try {
-        m = await api.upcomingMatch(groupId);
+        m = await api.upcomingMatch(groupId, { awaitRevalidation: true });
       } catch (e) {
         if (request !== loadRequest.current) return null;
         setDraw(null);
@@ -557,11 +557,23 @@ export default function SorteioPage() {
         ) : (
           <>
             {!match ? (
-              <EmptyState icon="calendar_month" title="Nenhuma partida disponível para sortear">
-                <Link href="/partida" className={buttonClass("primary")}>
-                  Criar partida
-                </Link>
-              </EmptyState>
+              drawError !== null ? (
+                <div role="alert" className="flex flex-col gap-3 rounded-control border border-danger/40 bg-danger-bg p-3 text-danger">
+                  <p className="flex items-start gap-2 text-body">
+                    <Icon name="warning" className="mt-0.5 shrink-0" />
+                    <span>Não foi possível carregar o sorteio: {drawError}</span>
+                  </p>
+                  <Button variant="secondary" icon="sync" disabled={busy} onClick={retryReload}>
+                    Tentar novamente
+                  </Button>
+                </div>
+              ) : (
+                <EmptyState icon="calendar_month" title="Nenhuma partida disponível para sortear">
+                  <Link href="/partida" className={buttonClass("primary")}>
+                    Criar partida
+                  </Link>
+                </EmptyState>
+              )
             ) : activeManual ? (
               <div className="flex flex-col gap-4">
                 {drawLoading ? (
