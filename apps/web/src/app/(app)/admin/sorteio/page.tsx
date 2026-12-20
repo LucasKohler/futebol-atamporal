@@ -88,10 +88,19 @@ export default function SorteioPage() {
   const reload = useCallback(async (groupId: string): Promise<MatchDetail | null> => {
     const request = ++loadRequest.current;
     setDrawLoading(true);
-    setDrawError(null);
     setRedoOpen(false);
     try {
-      const m = await api.upcomingMatch(groupId);
+      let m: MatchDetail | null;
+      try {
+        m = await api.upcomingMatch(groupId);
+      } catch (e) {
+        if (request !== loadRequest.current) return null;
+        setDraw(null);
+        const message = e instanceof Error ? e.message.trim() : "";
+        setDrawError(message || "Não foi possível carregar o sorteio. Verifique a conexão e tente novamente.");
+        setLoaded(true);
+        return null;
+      }
       if (request !== loadRequest.current) return null;
       const previousMatchId = currentMatchId.current;
       const nextMatchId = m?.match.id ?? null;
@@ -107,11 +116,12 @@ export default function SorteioPage() {
       }
       if (!m) {
         setDraw(null);
+        setDrawError(null);
         setLoaded(true);
         return null;
       }
       try {
-        const nextDraw = await api.getDraw(m.match.id);
+        const nextDraw = await api.getDraw(m.match.id, { awaitRevalidation: true });
         if (request !== loadRequest.current) return null;
         setDraw(nextDraw && nextDraw.matchId === m.match.id ? nextDraw : null);
         setDrawError(null);
@@ -313,7 +323,7 @@ export default function SorteioPage() {
   }
 
   async function saveManual() {
-    if (!manual || !match || busy) return;
+    if (!manual || !match || busy || drawLoading || drawError !== null) return;
     if (manual.matchId !== match.match.id) {
       setManual(null);
       return;
@@ -554,10 +564,27 @@ export default function SorteioPage() {
               </EmptyState>
             ) : activeManual ? (
               <div className="flex flex-col gap-4">
+                {drawLoading ? (
+                  <p role="status" className="text-body text-fg-secondary">
+                    Carregando sorteio…
+                  </p>
+                ) : null}
+                {drawError !== null ? (
+                  <div role="alert" className="flex flex-col gap-3 rounded-control border border-danger/40 bg-danger-bg p-3 text-danger">
+                    <p className="flex items-start gap-2 text-body">
+                      <Icon name="warning" className="mt-0.5 shrink-0" />
+                      <span>Não foi possível carregar o sorteio: {drawError}</span>
+                    </p>
+                    <Button variant="secondary" icon="sync" disabled={busy} onClick={retryReload}>
+                      Tentar novamente
+                    </Button>
+                  </div>
+                ) : null}
                 {activeDraw ? <BalanceCard draw={activeDraw} teams={orderedTeams} /> : null}
                 <ManualEditor
                   draft={activeManual}
                   busy={busy}
+                  saveDisabled={busy || drawLoading || drawError !== null}
                   onChangePlayer={updateManualPlayer}
                   onCancel={() => {
                     setManual(null);
@@ -900,12 +927,14 @@ function TeamCard({
 function ManualEditor({
   draft,
   busy,
+  saveDisabled,
   onChangePlayer,
   onCancel,
   onSave,
 }: {
   draft: ManualDraft;
   busy: boolean;
+  saveDisabled: boolean;
   onChangePlayer: (index: number, patch: Partial<Pick<ManualDraftPlayer, "teamIndex" | "role">>) => void;
   onCancel: () => void;
   onSave: () => void;
@@ -964,7 +993,7 @@ function ManualEditor({
         <Button variant="secondary" disabled={busy} onClick={onCancel}>
           Cancelar
         </Button>
-        <Button variant="primary" loading={busy} onClick={onSave}>
+        <Button variant="primary" loading={busy} disabled={saveDisabled} onClick={onSave}>
           {draft.mode === "create" ? "Salvar times" : "Salvar alterações"}
         </Button>
       </ButtonPair>

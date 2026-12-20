@@ -903,7 +903,7 @@ describe("Sorteio 3 cores", () => {
     expect(await screen.findByText("Semente do sorteio (sorteio-a)")).toBeTruthy();
     sessionState.group = { id: "g1", timeZoneId: "America/Sao_Paulo" };
     rerender(<SorteioPage />);
-    await waitFor(() => expect(api.getDraw).toHaveBeenLastCalledWith("m2"));
+    await waitFor(() => expect(api.getDraw).toHaveBeenLastCalledWith("m2", { awaitRevalidation: true }));
 
     expect(screen.queryByRole("button", { name: "Sortear times" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Montar times manualmente" })).toBeNull();
@@ -1124,5 +1124,93 @@ describe("Sorteio 3 cores", () => {
     expect(screen.queryByRole("button", { name: "Refazer" })).toBeNull();
     expect(screen.queryByRole("alertdialog", { name: "Refazer o sorteio?" })).toBeNull();
     expect(api.createDraw).not.toHaveBeenCalled();
+  });
+
+  it("mantém o erro de carregamento e bloqueia as ações se upcomingMatch falhar na nova tentativa", async () => {
+    api.upcomingMatch
+      .mockResolvedValueOnce(makeMatch("RegistrationClosed", 6))
+      .mockRejectedValueOnce(new Error("Falha ao carregar a partida"));
+    api.getDraw.mockRejectedValueOnce(new Error("Falha de rede ao carregar o sorteio"));
+    render(<SorteioPage />);
+
+    const firstAlert = await screen.findByRole("alert");
+    expect(firstAlert.textContent).toContain("Falha de rede ao carregar o sorteio");
+    fireEvent.click(within(firstAlert).getByRole("button", { name: "Tentar novamente" }));
+
+    await waitFor(() => expect(api.upcomingMatch).toHaveBeenCalledTimes(2));
+    const retryAlert = await screen.findByRole("alert");
+    expect(retryAlert.textContent).toContain("Falha ao carregar a partida");
+    expect(within(retryAlert).getByRole("button", { name: "Tentar novamente" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sortear times" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Montar times manualmente" })).toBeNull();
+  });
+
+  it("aguarda a revalidação ao carregar o sorteio", async () => {
+    render(<SorteioPage />);
+
+    await screen.findByRole("heading", { name: "Equilíbrio da linha" });
+    expect(api.getDraw).toHaveBeenCalledWith("m1", { awaitRevalidation: true });
+  });
+
+  it("desabilita salvar o editor manual durante o carregamento do sorteio e não envia a escrita", async () => {
+    const reloadDraw = deferred<ReturnType<typeof makeDraw> | null>();
+    api.upcomingMatch.mockResolvedValue(makeMatch("RegistrationClosed", 3));
+    api.getMatch.mockResolvedValue(makeMatch("RegistrationClosed", 3));
+    api.getDraw.mockResolvedValueOnce(null).mockReturnValueOnce(reloadDraw.promise);
+    const { rerender } = render(<SorteioPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Montar times manualmente" }));
+    await screen.findByRole("heading", { level: 2, name: "Montar times manualmente" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 1" }), { target: { value: "0" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 2" }), { target: { value: "1" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 3" }), { target: { value: "2" } });
+
+    sessionState.group = { id: "g1", timeZoneId: "America/Sao_Paulo" };
+    rerender(<SorteioPage />);
+    await waitFor(() => expect(api.getDraw).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("Carregando sorteio…")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Montar times manualmente" })).toBeTruthy();
+    const save = screen.getByRole("button", { name: "Salvar times" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Cancelar" }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(save);
+    expect(api.createManualDraw).not.toHaveBeenCalled();
+    expect(api.updateDrawRoster).not.toHaveBeenCalled();
+
+    await act(async () => {
+      reloadDraw.resolve(null);
+      await reloadDraw.promise;
+    });
+  });
+
+  it("mostra o erro de carregamento acima do editor manual, bloqueia salvar e mantém Cancelar funcional", async () => {
+    api.upcomingMatch.mockResolvedValue(makeMatch("RegistrationClosed", 3));
+    api.getMatch.mockResolvedValue(makeMatch("RegistrationClosed", 3));
+    api.getDraw.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("Falha ao recarregar o sorteio"));
+    const { rerender } = render(<SorteioPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Montar times manualmente" }));
+    await screen.findByRole("heading", { level: 2, name: "Montar times manualmente" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 1" }), { target: { value: "0" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 2" }), { target: { value: "1" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 3" }), { target: { value: "2" } });
+
+    sessionState.group = { id: "g1", timeZoneId: "America/Sao_Paulo" };
+    rerender(<SorteioPage />);
+    await waitFor(() => expect(api.getDraw).toHaveBeenCalledTimes(2));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Falha ao recarregar o sorteio");
+    expect(within(alert).getByRole("button", { name: "Tentar novamente" })).toBeTruthy();
+    const heading = screen.getByRole("heading", { level: 2, name: "Montar times manualmente" });
+    expect(alert.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const save = screen.getByRole("button", { name: "Salvar times" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.click(save);
+    expect(api.createManualDraw).not.toHaveBeenCalled();
+    expect(api.updateDrawRoster).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { level: 2, name: "Montar times manualmente" })).toBeNull());
   });
 });
