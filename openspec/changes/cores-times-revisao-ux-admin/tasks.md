@@ -65,7 +65,7 @@
   - REF: `openspec/changes/cores-times-revisao-ux-admin/specs/matchday-admin-ui/spec.md`, `https://stitch.google.com/projects/18402809461993918489`
   - VALIDADOR: `npm --prefix apps/web run lint && npm --prefix apps/web run typecheck && npm --prefix apps/web run test`
 
-- [ ] 5.2 [worker] Atualizar `/admin/sorteio` para trabalhar com `Time 1`, `Time 2` e `Time 3`: oferecer "Sortear times" ou "Montar times manualmente", edição manual completa (trocar em 2 toques, mover jogador de time, alternar goleiro), seletor de cor por time dentre as 4 cores disponíveis (sem repetir cor) e controle para configurar as 3 cores ativas padrão do grupo. Atualizar `sorteio.test.tsx`.
+- [x] 5.2 [worker] Atualizar `/admin/sorteio` para trabalhar com `Time 1`, `Time 2` e `Time 3`: oferecer "Sortear times" ou "Montar times manualmente", edição manual completa (trocar em 2 toques, mover jogador de time, alternar goleiro), seletor de cor por time dentre as 4 cores disponíveis (sem repetir cor) e controle para configurar as 3 cores ativas padrão do grupo. Atualizar `sorteio.test.tsx`.
   - DEPENDE DE: 2.3, 4.1
   - ALVOS: `apps/web/src/app/(app)/admin/sorteio/page.tsx`, `apps/web/src/app/(app)/admin/sorteio/sorteio.test.tsx`
   - REF: `openspec/changes/cores-times-revisao-ux-admin/specs/team-colors/spec.md`, `openspec/changes/cores-times-revisao-ux-admin/specs/matchday-admin-ui/spec.md`

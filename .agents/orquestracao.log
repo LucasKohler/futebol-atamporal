@@ -303,3 +303,9 @@
 2026-12-20 | 5.2 Correção R2 PR #49 | aceita | ok (lint, typecheck, 961 Vitest) | - | 1 | pi ctx_cf663c4c094d | agy
 2026-12-20 | 5.3 | revisão | ok (lint, typecheck, 942 Vitest) | - | 5 | codex ctx_540f53dca55f | agy
 2026-12-20 | 5.2 | revisão | ok (lint, typecheck, 961 Vitest) | - | 3 | codex ctx_0b8398043b82 | agy
+2026-12-20 | 5.2 Correção R3 PR #49 | aceita | ok (lint, typecheck, 965 Vitest) | - | 1 | pi ctx_bfd4dc034537 | agy
+2026-12-20 | 5.2 | revisão | ok (lint, typecheck, 965 Vitest) | - | 4 | codex ctx_1f5147cf90ca | agy
+2026-12-20 | 5.2 Correção R4 PR #49 | aceita | ok (lint, typecheck, 970 Vitest) | - | 1 | pi ctx_b60a85dc5717 | agy
+2026-12-20 | 5.2 | revisão | ok (lint, typecheck, 970 Vitest) | - | 5 | codex ctx_145b4b4584b2 | agy
+2026-12-20 | 5.2 Correção R5 PR #49 | aceita | ok (lint, typecheck, 973 Vitest) | - | 1 | pi ctx_2bc5fe1a828e | agy
+2026-12-20 | 5.2 | revisão | ok (lint, typecheck, 973 Vitest) | - | 6 | codex ctx_28e81e0e9e05 | agy
