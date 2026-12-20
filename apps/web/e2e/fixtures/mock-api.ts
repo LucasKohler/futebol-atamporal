@@ -1818,7 +1818,12 @@ export async function mockApi(page: Page, s: MockState): Promise<void> {
         }>(route);
         const updated = applyDrawColors(s.draw, body.teams ?? []);
         if ("error" in updated) return json(route, { message: updated.error }, 400);
-        s.draw = { ...updated, isLocked: matchIsLocked(detail.match.status) };
+        const locked = matchIsLocked(detail.match.status);
+        s.draw = {
+          ...updated,
+          isLocked: locked,
+          canConfirm: locked || updated.status !== "Draft" ? false : updated.canConfirm,
+        };
         return json(route, s.draw);
       }
       if (rest === "/draw/confirm" && method === "POST") return s.draw ? json(route, { ...s.draw, canConfirm: false }) : json(route, { message: "Sem sorteio" }, 404);
@@ -1831,7 +1836,7 @@ export async function mockApi(page: Page, s: MockState): Promise<void> {
         if (s.draw.status === "Confirmed") {
           s.draw = {
             ...s.draw,
-            isLocked: s.draw.isLocked || matchLocked,
+            isLocked: matchLocked,
             canConfirm: false,
           };
           return json(route, s.draw);

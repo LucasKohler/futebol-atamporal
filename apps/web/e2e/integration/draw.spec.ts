@@ -1090,16 +1090,25 @@ test.describe('Contrato da API simulada do sorteio', () => {
     const afterConfirm = await mockRequest<MatchDetail>(page, `/api/matches/${MATCH}`);
     expect(afterConfirm.body.match.status).toBe('Drawn');
 
-    state.match.match.status = 'AwaitingClose';
-    const colors = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draws/${created.body.id}/colors`, {
-      method: 'PUT',
-      body: { teams: [{ teamId: sortedTeams(confirmed.body)[0].id, color: 'Vermelho' }] },
+    // Em Drawn com snapshot antigo isLocked=true, a reconfirmação idempotente recalcula false pelo status.
+    state.match.match.status = 'Drawn';
+    state.draw!.isLocked = true;
+    const drawnIdempotent = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/${created.body.id}/confirm`, {
+      method: 'POST',
     });
-    expect(colors.status).toBe(200);
-    expect(colors.body.isLocked).toBe(true);
-    expect(colors.body.canConfirm).toBe(false);
+    expect(drawnIdempotent.status).toBe(200);
+    expect(drawnIdempotent.body.id).toBe(created.body.id);
+    expect(drawnIdempotent.body.status).toBe('Confirmed');
+    expect(drawnIdempotent.body.isLocked).toBe(false);
+    expect(drawnIdempotent.body.canConfirm).toBe(false);
+    expect(drawnIdempotent.body.confirmedAt).toBe(confirmed.body.confirmedAt);
+    const afterDrawnIdempotent = await mockRequest<MatchDetail>(page, `/api/matches/${MATCH}`);
+    expect(afterDrawnIdempotent.body.match.status).toBe('Drawn');
 
+    // Cada status bloqueado parte de um Confirmed com isLocked=false e recalcula true pelo status atual.
     for (const status of ['InProgress', 'AwaitingClose', 'Completed']) {
+      state.draw!.isLocked = false;
+      expect(state.draw!.isLocked).toBe(false);
       state.match.match.status = status;
       const idempotent = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draw/${created.body.id}/confirm`, {
         method: 'POST',
@@ -1113,5 +1122,32 @@ test.describe('Contrato da API simulada do sorteio', () => {
       const afterIdempotent = await mockRequest<MatchDetail>(page, `/api/matches/${MATCH}`);
       expect(afterIdempotent.body.match.status).toBe(status);
     }
+
+    // PUT /colors em partida bloqueada calcula isLocked=true e não carrega canConfirm=true do snapshot Draft.
+    state.draw!.status = 'Draft';
+    state.draw!.isLocked = false;
+    state.draw!.canConfirm = true;
+    state.match.match.status = 'AwaitingClose';
+    const colorsLocked = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draws/${created.body.id}/colors`, {
+      method: 'PUT',
+      body: { teams: [{ teamId: sortedTeams(confirmed.body)[0].id, color: 'Vermelho' }] },
+    });
+    expect(colorsLocked.status).toBe(200);
+    expect(colorsLocked.body.status).toBe('Draft');
+    expect(colorsLocked.body.isLocked).toBe(true);
+    expect(colorsLocked.body.canConfirm).toBe(false);
+
+    // PUT /colors em sorteio já Confirmed (status != Draft) também força canConfirm=false.
+    state.draw!.status = 'Confirmed';
+    state.draw!.isLocked = false;
+    state.draw!.canConfirm = true;
+    state.match.match.status = 'Drawn';
+    const colorsConfirmed = await mockRequest<Draw>(page, `/api/matches/${MATCH}/draws/${created.body.id}/colors`, {
+      method: 'PUT',
+      body: { teams: [{ teamId: sortedTeams(confirmed.body)[0].id, color: 'Verde' }] },
+    });
+    expect(colorsConfirmed.status).toBe(200);
+    expect(colorsConfirmed.body.isLocked).toBe(false);
+    expect(colorsConfirmed.body.canConfirm).toBe(false);
   });
 });
