@@ -199,6 +199,29 @@ describe("telas usam só tokens do design system", () => {
   });
 });
 
+describe("seletores sem <select> nativo", () => {
+  it("nenhum arquivo de produção em src usa <select>", () => {
+    const offenders: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir)) {
+        const full = join(dir, entry);
+        if (statSync(full).isDirectory()) {
+          walk(full);
+          continue;
+        }
+        if (!/\.tsx?$/.test(entry) || /\.test\.tsx?$/.test(entry)) continue;
+        const source = readFileSync(full, "utf8")
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+        // Em JSX o elemento nativo é minúsculo; `<Select>` é o componente do DS.
+        if (/<select(?:\s|>|\/)/.test(source)) offenders.push(relative(SRC, full));
+      }
+    };
+    walk(SRC);
+    expect(offenders).toEqual([]);
+  });
+});
+
 describe("tema sem aliases Material 3 (15.1)", () => {
   it("a lista de exceções está vazia", () => {
     expect([...PENDING_MIGRATION]).toEqual([]);
