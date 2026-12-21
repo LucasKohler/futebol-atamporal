@@ -138,6 +138,7 @@ export default function PartidaPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
+  const [switchFineOpen, setSwitchFineOpen] = useState<"Line" | "Goalkeeper" | null>(null);
   /** Cada toque remonta o ícone e reinicia a animação de girar uma vez. */
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -325,6 +326,28 @@ export default function PartidaPage() {
     : undefined;
   const myBond = myEntry?.priorityClass === "Monthly" ? "Mensalista" : myEntry?.priorityClass === "Casual" ? "Avulso" : null;
 
+  const isSwitchTargetFull = (slot: "Line" | "Goalkeeper") => {
+    if (slot === "Goalkeeper") {
+      const confirmed = Math.max(goalkeeperConfirmedCount, match?.goalkeeperConfirmedCount ?? 0);
+      return confirmed >= goalkeeperLimit;
+    }
+    return (match?.confirmedCount ?? 0) >= (match?.playerLimit ?? 0);
+  };
+  const runSlotSwitch = (slot: "Line" | "Goalkeeper") => {
+    if (!match) return;
+    void run(
+      () => api.joinMatch(match.id, { slot, switchSlot: true }),
+      slot === "Goalkeeper" ? "Inscrição registrada na lista de goleiros." : "Inscrição registrada.",
+    );
+  };
+  const requestSlotSwitch = (slot: "Line" | "Goalkeeper") => {
+    if (detail?.myStatus === "Confirmed" && typeof fine === "number" && fine > 0 && isSwitchTargetFull(slot)) {
+      setSwitchFineOpen(slot);
+      return;
+    }
+    runSlotSwitch(slot);
+  };
+
   return (
     <div className="flex flex-col gap-5">
         {!isAdmin || !detail ? <ScreenTitle overline="LISTA DA PARTIDA" title="PRÓXIMA PELADA" /> : null}
@@ -334,9 +357,11 @@ export default function PartidaPage() {
           value={chosenMatchId}
           disabled={busy}
           onChange={(event) => {
+            const next = event.target.value;
+            if (next === chosenMatchId) return;
             setLoaded(false);
             setEarlyJoin(false);
-            setChosenMatchId(event.target.value);
+            setChosenMatchId(next);
             setQuery("");
           }}
         >
@@ -529,10 +554,7 @@ export default function PartidaPage() {
                   <Button
                     fullWidth
                     disabled={busy || !canJoinNow}
-                    onClick={() => void run(
-                      () => api.joinMatch(match.id, { slot: "Goalkeeper", switchSlot: true }),
-                      "Inscrição registrada na lista de goleiros.",
-                    )}
+                    onClick={() => requestSlotSwitch("Goalkeeper")}
                   >
                     <span className="inline-flex items-center gap-2">
                       <Icon name="sports_handball" size={18} />
@@ -545,10 +567,7 @@ export default function PartidaPage() {
                     variant="secondary"
                     fullWidth
                     disabled={busy || !canJoinNow}
-                    onClick={() => void run(
-                      () => api.joinMatch(match.id, { slot: "Line", switchSlot: true }),
-                      "Inscrição registrada.",
-                    )}
+                    onClick={() => requestSlotSwitch("Line")}
                   >
                     Entrar na lista
                   </Button>
@@ -591,7 +610,7 @@ export default function PartidaPage() {
                   Mensalistas: {formatRegistrationTime(windows.monthlyOpensAt, zone)} · Geral: {formatRegistrationTime(windows.casualOpensAt, zone)} ({zone})
                 </p>
               ) : null}
-              {(canJoin || (!frozen && canPlayGoalkeeper && mySlot === "Line")) && windowNotice ? (
+              {(canJoin || (!frozen && ((mySlot === "Line" && canPlayGoalkeeper) || mySlot === "Goalkeeper"))) && windowNotice ? (
                 <p className="text-body text-fg-secondary" role="status">{windowNotice}</p>
               ) : null}
               {msg ? (
@@ -672,6 +691,31 @@ export default function PartidaPage() {
                 "Inscrição registrada na lista de goleiros.",
               )}
             />
+
+            <ConfirmDialog
+              open={switchFineOpen !== null}
+              tone="danger"
+              title="Trocar de lista?"
+              confirmLabel="Confirmar troca"
+              cancelLabel="Manter minha vaga"
+              busy={busy}
+              onCancel={() => setSwitchFineOpen(null)}
+              onConfirm={() => {
+                const slot = switchFineOpen;
+                setSwitchFineOpen(null);
+                if (slot) runSlotSwitch(slot);
+              }}
+            >
+              <p>
+                Ao trocar para {switchFineOpen === "Goalkeeper" ? "a lista de goleiros" : "a lista de linha"}, sua vaga atual será liberada e você vai para o fim da fila se a lista estiver cheia.
+              </p>
+              <p className="mt-2">
+                {typeof fine === "number"
+                  ? `Trocar agora gera multa de ${formatMoney(fine)}`
+                  : "Cancelamentos dentro do prazo não geram multa."}
+              </p>
+            </ConfirmDialog>
+
             {earlyJoin ? <RegistrationReasonDialog title="Entrar antes na fila de espera" onCancel={() => setEarlyJoin(false)}
               onSubmit={async (reason) => {
                 const joined = await api.joinMatch(match.id, reason);

@@ -124,6 +124,64 @@ const gkLineDetail: MatchDetail = {
   },
 };
 
+const fullGoalkeeperFineDetail: MatchDetail = {
+  ...gkLineDetail,
+  leaveFineAmount: 15,
+  goalkeeperConfirmed: [
+    ...goalkeeperConfirmed,
+    {
+      registrationId: "g4",
+      playerProfileId: "p7",
+      displayName: "MURALHA",
+      status: "Confirmed",
+      priorityClass: "Casual",
+      waitlistPosition: null,
+      skillRating: null,
+      canPlayGoalkeeper: true,
+      primaryRole: "Goalkeeper",
+      slot: "Goalkeeper",
+    },
+  ],
+  match: {
+    ...gkLineDetail.match,
+    goalkeeperLimit: 3,
+    goalkeeperConfirmedCount: 3,
+    goalkeeperSpotsRemaining: 0,
+  },
+};
+
+const gkToFullLineFineDetail: MatchDetail = {
+  ...gkLineDetail,
+  mySlot: "Goalkeeper",
+  leaveFineAmount: 15,
+  confirmed: gkLineDetail.confirmed.filter((p) => p.playerProfileId !== "p1"),
+  goalkeeperConfirmed: [
+    ...goalkeeperConfirmed,
+    { ...gkLineDetail.confirmed[0], status: "Confirmed", primaryRole: "Line", slot: "Goalkeeper" },
+  ],
+};
+
+const freeGoalkeeperFineDetail: MatchDetail = {
+  ...gkLineDetail,
+  leaveFineAmount: 15,
+};
+
+const gkWindowNoticeDetail: MatchDetail = {
+  ...gkToFullLineFineDetail,
+  leaveFineAmount: null,
+  registrationWindows: {
+    isConfigured: true,
+    monthlyOpensAt: "2026-11-20T12:00:00Z",
+    casualOpensAt: "2026-11-25T12:00:00Z",
+    serverNowUtc: "2026-11-24T12:00:00Z",
+    myEligibility: "Casual",
+    isAdminEarlyBypass: false,
+    canJoinNow: false,
+    myOpensAt: "2026-11-25T12:00:00Z",
+    reasonCode: "CASUAL_WINDOW_NOT_OPEN",
+  },
+};
+
 const draw: Draw = {
   id: "d1",
   matchId: "m1",
@@ -874,6 +932,76 @@ describe("Partida do jogador", () => {
     fireEvent.click(lineButton);
     await waitFor(() => expect(h.api.joinMatch).toHaveBeenCalledWith("m1"));
     expect((await screen.findAllByText("Inscrição registrada.")).length).toBeGreaterThan(0);
+  });
+
+  it("admin: re-selecionar a opção atual no seletor não prende a tela no skeleton", async () => {
+    setup({ admin: true });
+    await renderPage();
+    const getMatchCalls = h.api.getMatch.mock.calls.length;
+    const upcomingCalls = h.api.upcomingMatch.mock.calls.length;
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Partida para administrar" }));
+    fireEvent.click(screen.getByRole("option", { name: "Próxima partida" }));
+
+    expect(screen.getByText("Pelada de Hoje")).toBeTruthy();
+    expect(screen.queryByRole("status", { name: "Carregando a partida" })).toBeNull();
+    expect(h.api.getMatch).toHaveBeenCalledTimes(getMatchCalls);
+    expect(h.api.upcomingMatch).toHaveBeenCalledTimes(upcomingCalls);
+  });
+
+  it("troca para lista de goleiros lotada com multa pede confirmação antes de chamar a API", async () => {
+    setup({ detail: fullGoalkeeperFineDetail });
+    await renderPage();
+
+    const gkButton = screen.getByRole("button", { name: "Entrar na lista de goleiros" });
+    fireEvent.click(gkButton);
+
+    let dialog = await screen.findByRole("alertdialog", { name: "Trocar de lista?" });
+    expect(within(dialog).getByText(/Trocar agora gera multa de R\$ 15,00/)).toBeTruthy();
+    expect(h.api.joinMatch).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Manter minha vaga" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(h.api.joinMatch).not.toHaveBeenCalled();
+
+    fireEvent.click(gkButton);
+    dialog = await screen.findByRole("alertdialog", { name: "Trocar de lista?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar troca" }));
+
+    await waitFor(() => expect(h.api.joinMatch).toHaveBeenCalledWith("m1", { slot: "Goalkeeper", switchSlot: true }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("troca para lista de linha lotada com multa também pede confirmação", async () => {
+    setup({ detail: gkToFullLineFineDetail });
+    await renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Entrar na lista" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Trocar de lista?" });
+    expect(within(dialog).getByText(/Trocar agora gera multa de R\$ 15,00/)).toBeTruthy();
+    expect(h.api.joinMatch).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar troca" }));
+    await waitFor(() => expect(h.api.joinMatch).toHaveBeenCalledWith("m1", { slot: "Line", switchSlot: true }));
+  });
+
+  it("troca para lista de goleiros com vaga livre não pergunta sobre multa", async () => {
+    setup({ detail: freeGoalkeeperFineDetail });
+    await renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Entrar na lista de goleiros" }));
+    await waitFor(() => expect(h.api.joinMatch).toHaveBeenCalledWith("m1", { slot: "Goalkeeper", switchSlot: true }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("jogador confirmado como goleiro vê o aviso da janela com o botão Entrar na lista desabilitado", async () => {
+    setup({ detail: gkWindowNoticeDetail });
+    await renderPage();
+
+    expect(screen.getByText("Você está na lista de goleiros · Avulso")).toBeTruthy();
+    const lineButton = screen.getByRole("button", { name: "Entrar na lista" }) as HTMLButtonElement;
+    expect(lineButton.disabled).toBe(true);
+    expect(screen.getByText(/A inscrição de diaristas abre em/)).toBeTruthy();
   });
 
   it("admin: seletor de partida usa CustomSelect em folha, sem select nativo", async () => {
