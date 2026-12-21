@@ -53,6 +53,7 @@ const players: GroupPlayer[] = [
     lineRating: 7.5,
     canPlayGoalkeeper: true,
     goalkeeperRating: 6.5,
+    primaryRole: "Goalkeeper",
   },
   {
     playerProfileId: "bruno",
@@ -64,6 +65,7 @@ const players: GroupPlayer[] = [
     lineRating: 5,
     canPlayGoalkeeper: false,
     goalkeeperRating: null,
+    primaryRole: "Line",
   },
   {
     playerProfileId: "carla",
@@ -75,6 +77,7 @@ const players: GroupPlayer[] = [
     lineRating: 6,
     canPlayGoalkeeper: true,
     goalkeeperRating: 8,
+    primaryRole: "Line",
   },
   {
     // Apto ao gol, mas sem nota: não entra em "Goleiros aptos" (a tela lista quem tem nota de goleiro).
@@ -87,6 +90,7 @@ const players: GroupPlayer[] = [
     lineRating: 4,
     canPlayGoalkeeper: true,
     goalkeeperRating: null,
+    primaryRole: "Line",
   },
 ];
 
@@ -98,6 +102,22 @@ beforeEach(() => {
     nickname,
     displayName: nickname ?? players[0].registeredName,
   }));
+  apiMock.setRatings.mockImplementation(
+    async (
+      _groupId: string,
+      id: string,
+      body: { lineRating: number; canPlayGoalkeeper: boolean; goalkeeperRating: number | null; primaryRole?: GroupPlayer["primaryRole"] },
+    ) => {
+      const current = players.find((p) => p.playerProfileId === id)!;
+      return {
+        ...current,
+        lineRating: body.lineRating,
+        canPlayGoalkeeper: body.canPlayGoalkeeper,
+        goalkeeperRating: body.goalkeeperRating,
+        primaryRole: body.primaryRole ?? current.primaryRole,
+      };
+    },
+  );
 });
 
 afterEach(() => {
@@ -197,5 +217,116 @@ describe("Elenco & Notas", () => {
     const row = await screen.findByRole("listitem", { name: "Lucas 7" });
     expect(within(row).getByText("11 99999-1012")).toBeTruthy();
     expect(within(row).queryByText("11999991012")).toBeNull();
+  });
+
+  it("cards fechados diferenciam Goleiro principal de Apto p/ gol", async () => {
+    render(<ElencoPage />);
+    const anaRow = await screen.findByRole("listitem", { name: "Ana Souza" });
+    const brunoRow = screen.getByRole("listitem", { name: "Bruno Lima" });
+    const carlaRow = screen.getByRole("listitem", { name: "Carla Dias" });
+    const diegoRow = screen.getByRole("listitem", { name: "Diego Alves" });
+
+    const anaBadge = within(anaRow).getByText("Goleiro");
+    expect(anaBadge.getAttribute("data-tone")).toBe("brand");
+    expect(within(anaRow).queryByText("Apto p/ gol")).toBeNull();
+
+    const carlaBadge = within(carlaRow).getByText("Apto p/ gol");
+    expect(carlaBadge.getAttribute("data-tone")).toBe("success");
+    expect(within(carlaRow).queryByText("Goleiro")).toBeNull();
+
+    expect(within(diegoRow).getByText("Apto p/ gol")).toBeTruthy();
+    expect(within(brunoRow).queryByText("Goleiro")).toBeNull();
+    expect(within(brunoRow).queryByText("Apto p/ gol")).toBeNull();
+  });
+
+  it("Função principal fica dentro de Notas; escolher Goleiro marca Apto para o gol e salva a função", async () => {
+    render(<ElencoPage />);
+    const brunoRow = await screen.findByRole("listitem", { name: "Bruno Lima" });
+    fireEvent.click(within(brunoRow).getByRole("button", { name: "Editar" }));
+
+    const form = screen.getByRole("form", { name: "Editar Bruno Lima" });
+    const notes = within(form).getByRole("group", { name: /Notas \(0 a 10\)/i });
+    const roleGroup = within(notes).getByRole("radiogroup", { name: "Função principal" });
+    const lineOption = within(roleGroup).getByRole("radio", { name: "Linha" });
+    const gkOption = within(roleGroup).getByRole("radio", { name: "Goleiro" });
+    expect(lineOption.getAttribute("aria-checked")).toBe("true");
+    expect(gkOption.getAttribute("aria-checked")).toBe("false");
+    expect(within(form).getByText(/permite escolher jogar na linha/i)).toBeTruthy();
+
+    const canGk = within(form).getByLabelText("Apto para o gol") as HTMLInputElement;
+    expect(canGk.checked).toBe(false);
+    fireEvent.click(gkOption);
+    expect(gkOption.getAttribute("aria-checked")).toBe("true");
+    expect(canGk.checked).toBe(true);
+
+    fireEvent.click(within(form).getByRole("button", { name: "Salvar alterações" }));
+
+    await waitFor(() =>
+      expect(apiMock.setRatings).toHaveBeenCalledWith(
+        "group-1",
+        "bruno",
+        expect.objectContaining({ canPlayGoalkeeper: true, primaryRole: "Goalkeeper" }),
+      ),
+    );
+    fireEvent.click(within(brunoRow).getAllByRole("button", { name: "Fechar" })[0]);
+    expect(within(brunoRow).queryByRole("form")).toBeNull();
+    const gkBadge = within(brunoRow).getByText("Goleiro");
+    expect(gkBadge.getAttribute("data-tone")).toBe("brand");
+  });
+
+  it("desmarcar Apto para o gol redefine a Função principal para Linha", async () => {
+    render(<ElencoPage />);
+    const anaRow = await screen.findByRole("listitem", { name: "Ana Souza" });
+    fireEvent.click(within(anaRow).getByRole("button", { name: "Editar" }));
+
+    const form = screen.getByRole("form", { name: "Editar Ana Souza" });
+    const roleGroup = within(form).getByRole("radiogroup", { name: "Função principal" });
+    const lineOption = within(roleGroup).getByRole("radio", { name: "Linha" });
+    const gkOption = within(roleGroup).getByRole("radio", { name: "Goleiro" });
+    expect(gkOption.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(within(form).getByLabelText("Apto para o gol"));
+    expect(lineOption.getAttribute("aria-checked")).toBe("true");
+    expect(gkOption.getAttribute("aria-checked")).toBe("false");
+
+    fireEvent.click(within(form).getByRole("button", { name: "Salvar alterações" }));
+
+    await waitFor(() =>
+      expect(apiMock.setRatings).toHaveBeenCalledWith(
+        "group-1",
+        "ana",
+        expect.objectContaining({ canPlayGoalkeeper: false, goalkeeperRating: null, primaryRole: "Line" }),
+      ),
+    );
+    fireEvent.click(within(anaRow).getAllByRole("button", { name: "Fechar" })[0]);
+    expect(within(anaRow).queryByText("Goleiro")).toBeNull();
+    expect(within(anaRow).queryByText("Apto p/ gol")).toBeNull();
+  });
+
+  it("Goleiro principal pode passar a jogar na linha mantendo Apto para o gol", async () => {
+    render(<ElencoPage />);
+    const anaRow = await screen.findByRole("listitem", { name: "Ana Souza" });
+    fireEvent.click(within(anaRow).getByRole("button", { name: "Editar" }));
+
+    const form = screen.getByRole("form", { name: "Editar Ana Souza" });
+    const roleGroup = within(form).getByRole("radiogroup", { name: "Função principal" });
+    fireEvent.click(within(roleGroup).getByRole("radio", { name: "Linha" }));
+    expect(within(roleGroup).getByRole("radio", { name: "Linha" }).getAttribute("aria-checked")).toBe("true");
+    expect((within(form).getByLabelText("Apto para o gol") as HTMLInputElement).checked).toBe(true);
+    expect((within(form).getByLabelText("Goleiro") as HTMLInputElement).disabled).toBe(false);
+
+    fireEvent.click(within(form).getByRole("button", { name: "Salvar alterações" }));
+
+    await waitFor(() =>
+      expect(apiMock.setRatings).toHaveBeenCalledWith(
+        "group-1",
+        "ana",
+        expect.objectContaining({ canPlayGoalkeeper: true, goalkeeperRating: 6.5, primaryRole: "Line" }),
+      ),
+    );
+    fireEvent.click(within(anaRow).getAllByRole("button", { name: "Fechar" })[0]);
+    const aptBadge = within(anaRow).getByText("Apto p/ gol");
+    expect(aptBadge.getAttribute("data-tone")).toBe("success");
+    expect(within(anaRow).queryByText("Goleiro")).toBeNull();
   });
 });

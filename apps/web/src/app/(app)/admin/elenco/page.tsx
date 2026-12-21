@@ -142,9 +142,16 @@ export default function ElencoPage() {
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                           <div className="flex min-w-0 flex-col">
-                            <h2 id={nameId} className="break-words text-body-strong text-fg">
-                              {name}
-                            </h2>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <h2 id={nameId} className="break-words text-body-strong text-fg">
+                                {name}
+                              </h2>
+                              {p.primaryRole === "Goalkeeper" ? (
+                                <StatusBadge tone="brand">Goleiro</StatusBadge>
+                              ) : p.canPlayGoalkeeper ? (
+                                <StatusBadge tone="success">Apto p/ gol</StatusBadge>
+                              ) : null}
+                            </div>
                             <span className="text-caption tabular-nums text-fg-muted">{formatPhone(p.phone, "compact")}</span>
                           </div>
                           <div className="flex flex-wrap gap-1.5">

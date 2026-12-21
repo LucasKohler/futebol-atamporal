@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { PasswordField } from "@/components/PasswordField";
 import { Button, ConfirmDialog, Overline, StatusBadge } from "@/components/ui";
-import { api, GroupPlayer, MonthlyMember } from "@/lib/api";
+import { api, GroupPlayer, MonthlyMember, type PlayerRole } from "@/lib/api";
 import { passwordProblem, registerErrorMessage } from "@/lib/password";
 import { formatRating, validateRatings } from "@/lib/ratings";
-import { inputClass } from "./ui";
+import { focusRing, inputClass } from "./ui";
 
 type Status = { error: boolean; text: string } | null;
 
@@ -43,6 +43,7 @@ export function PlayerEditor({
   const [line, setLine] = useState(String(player.lineRating));
   const [canGk, setCanGk] = useState(player.canPlayGoalkeeper);
   const [gk, setGk] = useState(player.goalkeeperRating === null ? "" : String(player.goalkeeperRating));
+  const [role, setRole] = useState<PlayerRole>(player.primaryRole ?? "Line");
   const [status, setStatus] = useState<Status>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
@@ -51,10 +52,11 @@ export function PlayerEditor({
   const ratingsChanged =
     line !== String(player.lineRating) ||
     canGk !== player.canPlayGoalkeeper ||
-    gk !== (player.goalkeeperRating === null ? "" : String(player.goalkeeperRating));
+    gk !== (player.goalkeeperRating === null ? "" : String(player.goalkeeperRating)) ||
+    role !== (player.primaryRole ?? "Line");
 
   async function save() {
-    const ratings = validateRatings({ lineRating: line, canPlayGoalkeeper: canGk, goalkeeperRating: gk });
+    const ratings = validateRatings({ lineRating: line, canPlayGoalkeeper: canGk, goalkeeperRating: gk, primaryRole: role });
     if (!ratings.ok) {
       setStatus({ error: true, text: ratings.error });
       return;
@@ -69,6 +71,7 @@ export function PlayerEditor({
       let updated = player;
       if (nickChanged) updated = await api.setNickname(groupId, id, nick.trim() || null);
       if (ratingsChanged) updated = await api.setRatings(groupId, id, ratings.value);
+      if (updated.primaryRole) setRole(updated.primaryRole);
       onPlayerSaved(updated);
       setStatus({
         error: false,
@@ -131,7 +134,10 @@ export function PlayerEditor({
                 checked={canGk}
                 onChange={(e) => {
                   setCanGk(e.target.checked);
-                  if (!e.target.checked) setGk("");
+                  if (!e.target.checked) {
+                    setGk("");
+                    setRole("Line");
+                  }
                 }}
               />
               Apto para o gol
@@ -148,6 +154,42 @@ export function PlayerEditor({
                 onChange={(e) => setGk(e.target.value)}
               />
             </label>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-label text-fg-secondary">Função principal</span>
+            <div
+              role="radiogroup"
+              aria-label="Função principal"
+              className="grid grid-cols-2 gap-2 rounded-full border border-line-subtle bg-card p-1"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={role === "Line"}
+                onClick={() => setRole("Line")}
+                className={`press inline-flex min-h-touch items-center justify-center rounded-full px-3 text-button transition-colors duration-instant ease-standard ${focusRing} ${
+                  role === "Line" ? "bg-action text-fg-on-brand shadow-glow-primary" : "bg-transparent text-fg-secondary hover:text-fg"
+                }`}
+              >
+                Linha
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={role === "Goalkeeper"}
+                onClick={() => {
+                  setRole("Goalkeeper");
+                  setCanGk(true);
+                }}
+                className={`press inline-flex min-h-touch items-center justify-center rounded-full px-3 text-button transition-colors duration-instant ease-standard ${focusRing} ${
+                  role === "Goalkeeper" ? "bg-action text-fg-on-brand shadow-glow-primary" : "bg-transparent text-fg-secondary hover:text-fg"
+                }`}
+              >
+                Goleiro
+              </button>
+            </div>
+            <p className="text-caption text-fg-muted">Exige estar apto para o gol e permite escolher jogar na linha.</p>
           </div>
         </fieldset>
 
