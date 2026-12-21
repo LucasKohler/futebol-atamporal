@@ -340,3 +340,7 @@
 2026-12-21 | 1.2 | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | pi ctx_f9889f53b2f3 | antigravity
 2026-12-21 | revisão apps/web R1: 6 achados, 6 corrigidos, 0 justificados | revisão | ok (npm --prefix apps/web run lint/typecheck/test/build) | - | 1 | codex ctx_cde9695314a7 | antigravity
 2026-12-21 | revisão apps/web R2: 2 achados, 0 corrigidos, 0 justificados | revisão | ok (npm --prefix apps/web run lint/typecheck/test/build) | - | 2 | codex ctx_cf4bf51341ce | antigravity
+2026-12-21 | revisão apps/api R1: 7 achados, 7 corrigidos, 0 justificados | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | codex ctx_2e3a855a8e46 | agy
+2026-12-21 | 1.2-r1-correcao | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | pi ctx_7d3a62d2f278 | agy
+2026-12-21 | 1.2-r1-ci-fix | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx --filter WaitlistWindowsApiTests) | - | 1 | pi ctx_a56f745f1050 | agy
+2026-12-21 | revisão apps/api R2: 5 achados, 0 corrigidos, 0 justificados | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 2 | codex ctx_81e2d811067a | agy
