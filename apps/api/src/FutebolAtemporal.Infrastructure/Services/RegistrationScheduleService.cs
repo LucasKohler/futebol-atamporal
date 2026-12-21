@@ -108,7 +108,8 @@ public sealed class RegistrationScheduleService(
     {
         var group = await db.FootballGroups.AsNoTracking().FirstOrDefaultAsync(g => g.Id == groupId, ct);
         if (group is null) return null;
-        var schedule = GroupSettings.Parse(group.SettingsJson).RegistrationSchedule;
+        var settings = GroupSettings.Parse(group.SettingsJson);
+        var schedule = settings.RegistrationSchedule;
         if (schedule is not { Enabled: true }) return null;
 
         // Agenda antiga/inválida (ex.: "9:00" em vez de "09:00") não derruba o ciclo: ela deixa de
@@ -165,6 +166,7 @@ public sealed class RegistrationScheduleService(
             StartsAt = occurrence.StartsAt,
             Location = schedule.Location,
             PlayerLimit = schedule.PlayerLimit,
+            GoalkeeperLimit = settings.DefaultGoalkeeperLimit,
             Status = MatchStatus.RegistrationOpen,
             MonthlyRegistrationOpensAt = occurrence.MonthlyOpensAt,
             CasualRegistrationOpensAt = occurrence.CasualOpensAt,
@@ -351,7 +353,7 @@ public sealed class RegistrationScheduleService(
             settings.AutoPromoteWaitlist, group.TimeZoneId,
             next?.StartsAt, next?.MonthlyOpensAt, next?.CasualOpensAt,
             settings.CancellationFine.Enabled, settings.CancellationFine.DeadlineTime, settings.CancellationFine.Amount,
-            schedulerSync);
+            schedulerSync, settings.DefaultPlayerLimit, settings.DefaultGoalkeeperLimit);
     }
 
     private static TimeZoneInfo TimeZoneOf(FootballGroup group)

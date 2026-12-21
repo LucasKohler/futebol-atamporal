@@ -1,5 +1,6 @@
 using FutebolAtemporal.Application.Abstractions;
 using FutebolAtemporal.Application.Auth;
+using FutebolAtemporal.Application.Notifications;
 using FutebolAtemporal.Domain.Entities;
 using FutebolAtemporal.Domain.Enums;
 using FutebolAtemporal.Domain.Exceptions;
@@ -13,8 +14,15 @@ namespace FutebolAtemporal.Infrastructure.Services;
 public sealed class GroupQueryService : IGroupQueryService
 {
     private readonly AppDbContext _db;
+    private readonly TimeProvider _clock;
+    private readonly INotificationTriggerService? _notifications;
 
-    public GroupQueryService(AppDbContext db) => _db = db;
+    public GroupQueryService(AppDbContext db, TimeProvider? clock = null, INotificationTriggerService? notifications = null)
+    {
+        _db = db;
+        _clock = clock ?? TimeProvider.System;
+        _notifications = notifications;
+    }
 
     public async Task<GroupDto?> GetCurrentGroupAsync(Guid userId, CancellationToken ct = default)
     {
@@ -30,8 +38,10 @@ public sealed class GroupQueryService : IGroupQueryService
         var group = await _db.FootballGroups.AsNoTracking().FirstOrDefaultAsync(g => g.Id == membership.GroupId, ct);
         if (group is null)
             return null;
+        var settings = GroupSettings.Parse(group.SettingsJson);
 
-        return new GroupDto(group.Id, group.Name, group.Slug, group.TimeZoneId, membership.Role.ToString());
+        return new GroupDto(group.Id, group.Name, group.Slug, group.TimeZoneId, membership.Role.ToString(),
+            settings.DefaultPlayerLimit, settings.DefaultGoalkeeperLimit);
     }
 
     public async Task<GroupDto?> GetByIdAsync(Guid groupId, Guid userId, CancellationToken ct = default)
@@ -44,8 +54,10 @@ public sealed class GroupQueryService : IGroupQueryService
         var group = await _db.FootballGroups.AsNoTracking().FirstOrDefaultAsync(g => g.Id == groupId, ct);
         if (group is null)
             return null;
+        var settings = GroupSettings.Parse(group.SettingsJson);
 
-        return new GroupDto(group.Id, group.Name, group.Slug, group.TimeZoneId, membership.Role.ToString());
+        return new GroupDto(group.Id, group.Name, group.Slug, group.TimeZoneId, membership.Role.ToString(),
+            settings.DefaultPlayerLimit, settings.DefaultGoalkeeperLimit);
     }
 
     public async Task<IReadOnlyList<GroupPlayerDto>> ListPlayersAsync(Guid userId, Guid groupId, CancellationToken ct = default)
@@ -67,7 +79,7 @@ public sealed class GroupQueryService : IGroupQueryService
             select new
             {
                 p.Id, u.DisplayName, u.Nickname, Phone = u.UserName ?? p.Phone ?? string.Empty,
-                p.SkillRating, p.CanPlayGoalkeeper, p.GoalkeeperRating
+                p.SkillRating, p.CanPlayGoalkeeper, p.GoalkeeperRating, p.PrimaryRole
             }
         ).ToListAsync(ct);
 
@@ -80,7 +92,8 @@ public sealed class GroupQueryService : IGroupQueryService
             monthlySet.Contains(r.Id),
             r.SkillRating,
             r.CanPlayGoalkeeper,
-            r.GoalkeeperRating)).ToList();
+            r.GoalkeeperRating,
+            r.PrimaryRole.ToString())).ToList();
     }
 
     public async Task<GroupPlayerDto> SetNicknameAsync(Guid userId, Guid groupId, Guid playerProfileId, string? nickname, CancellationToken ct = default)
@@ -99,9 +112,84 @@ public sealed class GroupQueryService : IGroupQueryService
     public async Task<GroupPlayerDto> SetRatingsAsync(Guid userId, Guid groupId, Guid playerProfileId, SetRatingsRequest request, CancellationToken ct = default)
     {
         var (profile, user) = await RequireGroupPlayerForAdminAsync(userId, groupId, playerProfileId, ct);
-        PlayerRatings.Apply(profile, request.LineRating, request.CanPlayGoalkeeper, request.GoalkeeperRating);
+        var wasGoalkeeper = profile.CanPlayGoalkeeper;
+        TeamRole? primaryRole = request.PrimaryRole is null ? null : ParsePrimaryRole(request.PrimaryRole);
+        PlayerRatings.Apply(profile, request.LineRating, request.CanPlayGoalkeeper, request.GoalkeeperRating, primaryRole);
+        var promoted = false;
+        if (wasGoalkeeper && !profile.CanPlayGoalkeeper)
+            promoted = await RemoveFromGoalkeeperSlotsAsync(groupId, profile.Id, _clock.GetUtcNow(), ct);
         await _db.SaveChangesAsync(ct);
+        if (promoted) _notifications?.SignalDispatcher();
         return await ToPlayerDtoAsync(groupId, profile, user, ct);
+    }
+
+    private async Task<bool> RemoveFromGoalkeeperSlotsAsync(Guid groupId, Guid playerProfileId, DateTimeOffset now, CancellationToken ct)
+    {
+        // SQLite não compara DateTimeOffset no banco; o filtro de data/status fica em memória.
+        var groupMatches = await _db.Matches.Where(m => m.GroupId == groupId).ToListAsync(ct);
+        var matches = groupMatches.Where(m => m.StartsAt >= now
+            && m.Status is MatchStatus.RegistrationOpen or MatchStatus.RegistrationClosed or MatchStatus.Drawn).ToList();
+        if (matches.Count == 0) return false;
+
+        var autoPromote = await AutoPromoteAsync(groupId, ct);
+        var matchIds = matches.Select(m => m.Id).ToList();
+        var regs = await _db.MatchRegistrations.Where(r => matchIds.Contains(r.MatchId)).ToListAsync(ct);
+        var anyPromoted = false;
+        foreach (var match in matches)
+        {
+            var matchRegs = regs.Where(r => r.MatchId == match.Id).ToList();
+            var affected = matchRegs.Where(r => r.PlayerProfileId == playerProfileId
+                && r.Slot == TeamRole.Goalkeeper
+                && r.Status is RegistrationStatus.Confirmed or RegistrationStatus.Waitlisted).ToList();
+            if (affected.Count > 0)
+            {
+                var hadConfirmed = affected.Any(r => r.Status == RegistrationStatus.Confirmed);
+                foreach (var reg in affected)
+                {
+                    reg.Status = RegistrationStatus.Removed;
+                    reg.WaitlistPosition = null;
+                    reg.ConfirmedAt = null;
+                    reg.UpdatedAt = now;
+                }
+                if (hadConfirmed)
+                {
+                    IReadOnlyList<MatchRegistration> promoted = [];
+                    if (autoPromote)
+                        promoted = WaitlistLogic.Rebalance(matchRegs, match.GoalkeeperLimit, now, TeamRole.Goalkeeper);
+                    else
+                        WaitlistLogic.Renumber(WaitlistLogic.QueueOrder(matchRegs, TeamRole.Goalkeeper), now);
+                    if (promoted.Count > 0)
+                    {
+                        anyPromoted = true;
+                        if (_notifications is not null)
+                            await _notifications.EnqueueWaitlistPromotedAsync(match.GroupId, match.Id,
+                                promoted.Select(p => (p.Id, p.PlayerProfileId, p.ConfirmedAt ?? now)).ToList(), ct);
+                    }
+                    await DrawRosterGuard.InvalidateIfRosterChangedAsync(_db, match,
+                        matchRegs.Where(r => r.Status == RegistrationStatus.Confirmed).Select(r => (r.PlayerProfileId, r.Slot)), ct);
+                }
+                else
+                    WaitlistLogic.Renumber(WaitlistLogic.QueueOrder(matchRegs, TeamRole.Goalkeeper), now);
+            }
+            // A versão muda mesmo sem inscrição ativa do jogador: um join concorrente que leu a aptidão
+            // antes da revogação falha no token de concorrência e relê o perfil já revogado.
+            match.UpdatedAt = now;
+            match.Version++;
+        }
+        return anyPromoted;
+    }
+
+    private async Task<bool> AutoPromoteAsync(Guid groupId, CancellationToken ct)
+    {
+        var json = await _db.FootballGroups.AsNoTracking().Where(g => g.Id == groupId).Select(g => g.SettingsJson).FirstOrDefaultAsync(ct);
+        return GroupSettings.Parse(json).AutoPromoteWaitlist;
+    }
+
+    private static TeamRole ParsePrimaryRole(string value)
+    {
+        if (Enum.TryParse<TeamRole>(value.Trim(), ignoreCase: true, out var role) && Enum.IsDefined(role))
+            return role;
+        throw new DomainException("Função principal inválida.", "invalid_primary_role");
     }
 
     private async Task<(PlayerProfile Profile, ApplicationUser User)> RequireGroupPlayerForAdminAsync(
@@ -136,6 +224,7 @@ public sealed class GroupQueryService : IGroupQueryService
             isMonthly,
             profile.SkillRating,
             profile.CanPlayGoalkeeper,
-            profile.GoalkeeperRating);
+            profile.GoalkeeperRating,
+            profile.PrimaryRole.ToString());
     }
 }
