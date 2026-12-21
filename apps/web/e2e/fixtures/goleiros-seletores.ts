@@ -25,6 +25,7 @@ import { createState, GROUP, MATCH, mockApi, type MockState } from "./mock-api";
 export const GOLEIROS_TIME_ZONE = "America/Sao_Paulo";
 export const GOLEIROS_STARTS_AT = "2026-11-26T23:00:00.000Z";
 export const GOLEIROS_TITLE = "Pelada de quinta";
+export const GOLEIROS_PLAYER_TITLE = "Pelada de Hoje · Quinta Ao Vivo (3 Cores)";
 export const GOLEIROS_LOCATION = "Arena Pombal";
 
 const LUCAS7 = "g-lucas7";
@@ -199,7 +200,7 @@ function elencoPlayers(): GroupPlayer[] {
     gk: number | null;
     role: PlayerRole;
   }> = [
-    { id: GK_LABUBONICO, registeredName: "Labubônico", nickname: "LABUBÔNICO", phone: "11988880001", monthly: true, line: 6.0, canGk: true, gk: 8.5, role: "Goalkeeper" },
+    { id: GK_LABUBONICO, registeredName: "Labubônico", nickname: "LABUBÔNICO", phone: "11988880001", monthly: true, line: 6.5, canGk: true, gk: 8.5, role: "Goalkeeper" },
     { id: GK_CARECA, registeredName: "Careca", nickname: "CARECA", phone: "11988880002", monthly: false, line: 7.0, canGk: true, gk: 7.0, role: "Line" },
     { id: GK_ZE, registeredName: "Zé da Luva", nickname: "ZÉ DA LUVA", phone: "11988880003", monthly: false, line: 5.5, canGk: true, gk: 6.0, role: "Line" },
     { id: LUCAS7, registeredName: "Lucas 7", nickname: "Lucas 7", phone: "11988880000", monthly: true, line: 8.0, canGk: false, gk: null, role: "Line" },
@@ -302,7 +303,7 @@ export function createJogadorListaGoleirosState(): MockState {
   s.matches = [];
   s.players = elencoPlayers();
   s.members = membersFor(s.players);
-  s.match = playerDetail();
+  s.match = playerDetail({ match: matchSummary({ title: GOLEIROS_PLAYER_TITLE }) });
   return s;
 }
 
@@ -316,6 +317,7 @@ export function createJogadorSemAptidaoState(): MockState {
   s.players = elencoPlayers();
   s.members = membersFor(s.players);
   s.match = playerDetail({
+    match: matchSummary({ title: GOLEIROS_PLAYER_TITLE }),
     myStatus: null,
     myWaitlistPosition: null,
     mySlot: null,
@@ -403,6 +405,17 @@ function boardSeeds(): BoardPlayerSeed[] {
   ];
 }
 
+const BEST_BOARD_ORDER = [
+  FIDELIS,
+  LABUBONICO,
+  BOARD_WALLACE,
+  BOARD_GAUCHO,
+  BOARD_GB,
+  BOARD_JUNINHO,
+  BOARD_DUDU,
+  BOARD_BETO,
+];
+
 function orderedBoardSeeds(mode: BoardMode): BoardPlayerSeed[] {
   const all = boardSeeds();
   const byId = new Map(all.map((seed) => [seed.id, seed]));
@@ -413,10 +426,7 @@ function orderedBoardSeeds(mode: BoardMode): BoardPlayerSeed[] {
           LABUBONICO, BOARD_JUNINHO, BOARD_DUDU, BOARD_RAFA,
         ]
       : mode === "best"
-        ? [
-            FIDELIS, LABUBONICO, BOARD_WALLACE, BOARD_GAUCHO, BOARD_JUNINHO, BOARD_DUDU, BOARD_BETO,
-            BOARD_MARCIO, BOARD_RAFA, BOARD_GB, BOARD_PERDIGAO, BOARD_PTK, BOARD_THALES,
-          ]
+        ? BEST_BOARD_ORDER
         : [
             FIDELIS, LABUBONICO, BOARD_WALLACE, BOARD_GAUCHO, BOARD_MARCIO, BOARD_JUNINHO, BOARD_DUDU,
             BOARD_RAFA, BOARD_BETO, BOARD_GB, BOARD_PERDIGAO, BOARD_PTK, BOARD_THALES,

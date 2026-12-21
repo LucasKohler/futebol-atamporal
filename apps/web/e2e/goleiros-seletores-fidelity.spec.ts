@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { expect, test, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type BrowserContext, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { MOCK_NOW } from "./fixtures/mock-api";
 import {
   createAdminPartidaState,
@@ -43,15 +43,29 @@ const VIEWPORT = { width: 390, height: 844 } as const;
 const BOARD_HTML = "board-seletores.html";
 const BOARD_PNG = "board-seletores.png";
 
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 function resolvePrototypesDir(): string | null {
   const repoRoot = resolve(process.cwd(), "..", "..");
-  const candidates: string[] = [];
-  if (process.env.GOLEIROS_PROTOTYPES_DIR) {
-    const configured = process.env.GOLEIROS_PROTOTYPES_DIR;
-    candidates.push(resolve(process.cwd(), configured));
+  const configured = process.env.GOLEIROS_PROTOTYPES_DIR?.trim();
+  if (configured) {
+    const candidates = [resolve(process.cwd(), configured)];
     if (!isAbsolute(configured)) candidates.push(resolve(repoRoot, configured));
+    const found = candidates.find((candidate) => isDirectory(candidate));
+    if (!found) {
+      throw new Error(`GOLEIROS_PROTOTYPES_DIR não existe: ${configured} (tentado: ${candidates.join(", ")})`);
+    }
+    return found;
   }
-  candidates.push(join(repoRoot, "openspec", "changes", "goleiros-lista-e-seletores", "prototipos"));
+  const candidates: string[] = [
+    join(repoRoot, "openspec", "changes", "goleiros-lista-e-seletores", "prototipos"),
+  ];
   const archiveDir = join(repoRoot, "openspec", "changes", "archive");
   if (existsSync(archiveDir)) {
     for (const entry of readdirSync(archiveDir).filter((name) => name.endsWith("-goleiros-lista-e-seletores")).sort()) {
@@ -59,10 +73,11 @@ function resolvePrototypesDir(): string | null {
     }
   }
   candidates.push(join(repoRoot, ".agents", "tmp", "prototipos"));
-  return candidates.find((candidate) => existsSync(candidate)) ?? null;
+  return candidates.find((candidate) => isDirectory(candidate)) ?? null;
 }
 
 const PROTOTYPES_DIR = resolvePrototypesDir();
+const HAS_PROTOTYPES = PROTOTYPES_DIR !== null;
 
 function findPrototypeFile(name: string): string | null {
   if (!PROTOTYPES_DIR) return null;
@@ -148,10 +163,10 @@ async function renderPrototypeHtml(context: BrowserContext, htmlPath: string): P
 }
 
 async function prototypeBuffer(context: BrowserContext, baseName: string): Promise<Buffer> {
-  const png = findPrototypeFile(`${baseName}.png`);
-  if (png) return readFileSync(png);
   const html = findPrototypeFile(`${baseName}.html`);
   if (html) return renderPrototypeHtml(context, html);
+  const png = findPrototypeFile(`${baseName}.png`);
+  if (png) return readFileSync(png);
   throw new Error(
     `Protótipo de ${baseName} não encontrado em ${PROTOTYPES_DIR ?? "(nenhum diretório de protótipos localizado)"}`,
   );
@@ -250,6 +265,23 @@ function pairHtml(prototype: Buffer, app: Buffer) {
 </main></body></html>`;
 }
 
+async function controlScreenshot(page: Page, locator: Locator): Promise<Buffer> {
+  await locator.scrollIntoViewIfNeeded();
+  const box = await locator.boundingBox();
+  if (!box) throw new Error("controle sem caixa visível para captura");
+  const margin = 6;
+  return await page.screenshot({
+    type: "png",
+    animations: "disabled",
+    clip: {
+      x: Math.max(0, Math.floor(box.x - margin)),
+      y: Math.max(0, Math.floor(box.y - margin)),
+      width: Math.ceil(box.width + margin * 2),
+      height: Math.ceil(box.height + margin * 2),
+    },
+  });
+}
+
 async function writePair(context: BrowserContext, label: string, prototype: Buffer, app: Buffer, outPath: string) {
   const composer = await context.newPage();
   try {
@@ -274,10 +306,11 @@ async function captureNewScreen(page: Page, testInfo: TestInfo, name: string, pr
   await expectNoApplicationError(page);
   await expectNoLoadingState(page);
   const appPng = await page.screenshot({ fullPage: true, animations: "disabled" });
-  const prototype = await prototypeBuffer(page.context(), prototypeBase);
   const appPath = join(dir, `${name}.png`);
   writeFileSync(appPath, appPng);
   testInfo.attachments.push({ name, path: appPath, contentType: "image/png" });
+  if (!HAS_PROTOTYPES) return;
+  const prototype = await prototypeBuffer(page.context(), prototypeBase);
   const pairsDir = join(dir, "pairs");
   mkdirSync(pairsDir, { recursive: true });
   const pairPath = join(pairsDir, `${name}.png`);
@@ -298,10 +331,11 @@ async function captureBoardScreen(
   await expectNoApplicationError(page);
   await expectNoLoadingState(page);
   const png = appPng ?? (await page.screenshot({ fullPage: false, animations: "disabled" }));
-  const prototype = await boardReference(page.context(), boardIndex);
   const appPath = join(dir, `${name}.png`);
   writeFileSync(appPath, png);
   testInfo.attachments.push({ name, path: appPath, contentType: "image/png" });
+  if (!HAS_PROTOTYPES) return;
+  const prototype = await boardReference(page.context(), boardIndex);
   const pairsDir = join(dir, "pairs");
   mkdirSync(pairsDir, { recursive: true });
   const pairPath = join(pairsDir, `${name}.png`);
@@ -358,6 +392,7 @@ test.describe("Goleiros e seletores · fidelidade visual em 390 px", () => {
     await page.clock.setFixedTime(FIXED_NOW);
     await page.goto("/partida", { waitUntil: "domcontentloaded" });
     await expect(page.getByText("PRÓXIMA PELADA").first()).toBeVisible();
+    await expect(page.getByText("Pelada de Hoje · Quinta Ao Vivo (3 Cores)").first()).toBeVisible();
     await expect(page.getByText("Você está na lista de linha · Avulso")).toBeVisible();
     await expect(page.getByText("12/14 vagas · fila 2")).toBeVisible();
     await expect(page.getByText("2/3 vagas · fila 1")).toBeVisible();
@@ -378,6 +413,7 @@ test.describe("Goleiros e seletores · fidelidade visual em 390 px", () => {
     await page.clock.setFixedTime(FIXED_NOW);
     await page.goto("/partida", { waitUntil: "domcontentloaded" });
     await expect(page.getByText("PRÓXIMA PELADA").first()).toBeVisible();
+    await expect(page.getByText("Pelada de Hoje · Quinta Ao Vivo (3 Cores)").first()).toBeVisible();
     await expect(page.getByText("Fora da lista").first()).toBeVisible();
     const blocked = page.getByRole("button", { name: /Entrar na lista de goleiros/ });
     await expect(blocked).toBeDisabled();
@@ -431,6 +467,7 @@ test.describe("Goleiros e seletores · fidelidade visual em 390 px", () => {
     const editor = card.getByRole("form");
     await expect(editor).toBeVisible();
     await expect(editor.getByText("Função principal")).toBeVisible();
+    await expect(editor.getByRole("textbox", { name: "Linha" })).toHaveValue("6.5");
     await expect(editor.getByRole("radio", { name: "Linha" })).toBeVisible();
     await expect(editor.getByRole("radio", { name: "Goleiro" })).toHaveAttribute("aria-checked", "true");
     await expect(editor.getByLabel("Apto para o gol")).toBeChecked();
@@ -482,8 +519,13 @@ test.describe("Goleiros e seletores · fidelidade visual em 390 px", () => {
     await trigger.focus();
     await page.keyboard.press("Enter");
     dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("option", { name: /Fidelis/ })).toHaveAttribute("aria-selected", "true");
-    await expect(dialog.getByRole("option", { name: /LABUBÔNICO/ })).toHaveAttribute("aria-selected", "true");
+    await expect(dialog.locator("[data-option-id]")).toHaveCount(8);
+    const fidelisOption = dialog.getByRole("option", { name: /Fidelis/ });
+    const labubonicoOption = dialog.getByRole("option", { name: /LABUBÔNICO/ });
+    await expect(fidelisOption).toHaveAttribute("aria-selected", "true");
+    await expect(labubonicoOption).toHaveAttribute("aria-selected", "true");
+    await expect(fidelisOption).toBeInViewport();
+    await expect(labubonicoOption).toBeInViewport();
     await expect(dialog.getByPlaceholder("Buscar jogador")).toBeVisible();
     await captureBoardScreen(page, test.info(), "seletores-tela-2-melhores-da-partida", 1);
     expectNoProblems(problems);
@@ -529,20 +571,25 @@ test.describe("Goleiros e seletores · fidelidade visual em 390 px", () => {
 
     const field = page.getByRole("combobox", { name: "Membro do grupo" });
     await expect(field).toContainText("Selecione");
-    const empty = await field.screenshot({ type: "png", animations: "disabled" });
+    const empty = await controlScreenshot(page, field);
 
     await field.click();
     await expect(page.getByPlaceholder("Buscar jogador")).toBeVisible();
     await page.getByRole("option", { name: /Fidelis/ }).click();
-    await expect(field).toContainText("Fidelis");
-    const filled = await field.screenshot({ type: "png", animations: "disabled" });
-
-    await field.focus();
-    await page.keyboard.press("Enter");
-    await expect(page.getByPlaceholder("Buscar jogador")).toBeVisible();
-    const focused = await field.screenshot({ type: "png", animations: "disabled" });
-    await page.keyboard.press("Escape");
     await expect(page.getByPlaceholder("Buscar jogador")).toHaveCount(0);
+    await expect(field).toContainText("Fidelis");
+    const filled = await controlScreenshot(page, field);
+
+    const outerDialog = page.getByRole("dialog");
+    await outerDialog.getByRole("button", { name: "Fechar" }).focus();
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await page.keyboard.press("Tab");
+      if (await field.evaluate((element) => element === document.activeElement)) break;
+    }
+    await expect(field).toBeFocused();
+    await expect.poll(() => field.evaluate((element) => element.matches(":focus-visible"))).toBe(true);
+    await expect(page.getByPlaceholder("Buscar jogador")).toHaveCount(0);
+    const focused = await controlScreenshot(page, field);
 
     const boardPage = await page.context().newPage();
     const boardProblems = trackProblems(boardPage);
