@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { inputClass } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
-import { Button, PlayerSelect, type PlayerOption } from "@/components/ui";
+import { Button, CustomSelect, PlayerSelect, type CustomSelectOption, type PlayerOption } from "@/components/ui";
 import type { LiveDay } from "@/lib/api";
 import { clampSaves, draftIssues, goalkeepersForGame, newGoalId, scoreFromGoals, teamLookup, type GameDraft } from "@/lib/live";
 import { playerDisplayName } from "@/lib/playerDisplayName";
@@ -41,6 +40,10 @@ export function GameEditor({
   const tied = home === away;
   const issues = draftIssues(draft, day);
   const authors = day.players.filter((p) => p.teamId === draft.homeTeamId || p.teamId === draft.awayTeamId);
+  const teamOptions: CustomSelectOption[] = day.teams.map((t) => {
+    const style = teamStyle(t);
+    return { id: t.id, label: style.label, teamColor: t.color, teamName: style.label };
+  });
   const authorOptions: PlayerOption[] = authors.map((p) => {
     const team = day.teams.find((t) => t.id === p.teamId);
     return {
@@ -64,16 +67,14 @@ export function GameEditor({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {(["homeTeamId", "awayTeamId"] as const).map((side) => (
-          <label key={side} className="flex flex-col gap-1 text-label text-fg-secondary">
-            {side === "homeTeamId" ? "Cor 1" : "Cor 2"}
-            <select className={inputClass} value={draft[side]} onChange={(e) => set({ [side]: e.target.value } as Partial<GameDraft>)}>
-              {day.teams.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {teamStyle(t).label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <CustomSelect
+            key={side}
+            mode="single"
+            label={side === "homeTeamId" ? "Cor 1" : "Cor 2"}
+            options={teamOptions}
+            value={draft[side]}
+            onChange={(value) => set({ [side]: value } as Partial<GameDraft>)}
+          />
         ))}
       </div>
 
@@ -94,6 +95,7 @@ export function GameEditor({
               <div className="min-w-0 flex-1">
                 <PlayerSelect
                   mode="single"
+                  groupByTeam
                   ariaLabel={`Autor do gol ${i + 1}: ${selectedAuthor ? `${selectedAuthor.name}${authorTeam ? ` (${authorTeam})` : ""}` : "Autor…"}`}
                   placeholder="Autor…"
                   emptyLabel="Autor…"

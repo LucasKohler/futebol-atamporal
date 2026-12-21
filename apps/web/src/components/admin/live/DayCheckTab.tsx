@@ -10,6 +10,7 @@ import {
   Card,
   ConfirmDialog,
   Overline,
+  Select,
   StatusBadge,
   StickyTable,
   TeamDot,
@@ -179,16 +180,15 @@ export function DayCheckTab({
 
       {editing === "new" ? (
         <div className="flex flex-col gap-3">
-          <label className="flex flex-col gap-1 text-label text-fg-secondary sm:max-w-xs">
-            Posição da partida esquecida
-            <select className={inputClass} value={insertAt} onChange={(e) => setInsertAt(Number(e.target.value))}>
+          <div className="sm:max-w-xs">
+            <Select label="Posição da partida esquecida" value={insertAt} onChange={(e) => setInsertAt(Number(e.target.value))}>
               {Array.from({ length: finishedGames(day).length + 1 }, (_, i) => i + 1).map((n) => (
                 <option key={n} value={n}>
                   #{n}
                 </option>
               ))}
-            </select>
-          </label>
+            </Select>
+          </div>
           <GameEditor
             day={day}
             initial={blankDraft()}

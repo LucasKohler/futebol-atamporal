@@ -143,6 +143,59 @@ describe("Fim e melhores (18b)", () => {
     );
   });
 
+  it("Melhores da partida limita a 3 selecionados e mostra a contagem no seletor", async () => {
+    render(<CloseDayTab day={day()} round={null} busy={false} mutate={vi.fn()} onClose={vi.fn()} />);
+    await screen.findByText(/2 avulsos presentes/);
+
+    openSelect("Melhores da partida");
+    const dialog = screen.getByRole("dialog", { name: "Melhores da partida" });
+    expect(within(dialog).getByText("Escolha até 3")).toBeTruthy();
+    expect(within(dialog).getByText("0/3")).toBeTruthy();
+    chooseMulti(/Gui/);
+    chooseMulti(/Fábio/);
+    chooseMulti(/Muralha/);
+    expect(within(dialog).getByText("3/3")).toBeTruthy();
+
+    const mensal = within(screen.getByRole("listbox")).getByRole("option", { name: /Mensal/ });
+    expect(mensal.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(mensal);
+    expect(within(screen.getByRole("listbox")).getByRole("option", { name: /Mensal/ }).getAttribute("aria-selected")).toBe("false");
+    expect(within(dialog).getByText("3/3")).toBeTruthy();
+
+    confirmMulti(3);
+    expect(screen.getByRole("combobox", { name: "Melhores da partida" }).querySelectorAll("[data-chip]")).toHaveLength(3);
+  });
+
+  it("Melhores goleiros limita a 2 selecionados e mostra a contagem no seletor", async () => {
+    const d = day();
+    d.players = [
+      ...d.players.map((p) => (p.playerProfileId === "muralha" ? { ...p, playedGoalkeeper: true } : p)),
+      pl("gato", "Gato", "V", { playedGoalkeeper: true }),
+      pl("terceiro", "Terceiro Goleiro", "L", { playedGoalkeeper: true }),
+    ];
+    render(<CloseDayTab day={d} round={null} busy={false} mutate={vi.fn()} onClose={vi.fn()} />);
+    await screen.findByText(/4 avulsos presentes/);
+
+    openSelect("Melhores goleiros");
+    const dialog = screen.getByRole("dialog", { name: "Melhores goleiros" });
+    expect(within(dialog).getByText("Escolha até 2")).toBeTruthy();
+    expect(within(dialog).getByText("0/2")).toBeTruthy();
+    chooseMulti(/Muralha/);
+    chooseMulti(/Gato/);
+    expect(within(dialog).getByText("2/2")).toBeTruthy();
+
+    const terceiro = within(screen.getByRole("listbox")).getByRole("option", { name: /Terceiro Goleiro/ });
+    expect(terceiro.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(terceiro);
+    expect(
+      within(screen.getByRole("listbox")).getByRole("option", { name: /Terceiro Goleiro/ }).getAttribute("aria-selected"),
+    ).toBe("false");
+    expect(within(dialog).getByText("2/2")).toBeTruthy();
+
+    confirmMulti(2);
+    expect(screen.getByRole("combobox", { name: "Melhores goleiros" }).querySelectorAll("[data-chip]")).toHaveLength(2);
+  });
+
   it("conclui com 0 prêmios enviando arrays vazios e legados nulos", async () => {
     const onClose = vi.fn(() => Promise.resolve(true));
     render(<CloseDayTab day={day()} round={null} busy={false} mutate={vi.fn()} onClose={onClose} />);
