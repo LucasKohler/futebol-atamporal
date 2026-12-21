@@ -203,13 +203,17 @@ public class ThreeColorDrawTests
     }
 
     [Fact]
-    public void Small_roster_with_registered_goalkeepers_flags_the_short_line()
+    public void Small_roster_prioritizes_line_players()
     {
-        // 5 confirmados, 3 inscritos no gol: os 3 vão ao gol; a linha fica com 2 e é bloqueada.
+        // 5 confirmados, 3 inscritos no gol: 2 vão ao gol e 1 excedente vai para a linha.
         var r = ThreeColorDraw.Draw(Roster(5, keepers: 3), "small");
-        Assert.Equal(3, r.Balance.GoalkeepersAssigned);
-        Assert.Equal(2, r.Balance.Teams.Sum(t => t.LineCount));
-        Assert.Contains(r.Balance.Blockers, b => b.Contains("Menos de três jogadores de linha"));
+        Assert.Equal(2, r.Balance.GoalkeepersAssigned);
+        Assert.Equal(3, r.Balance.Teams.Sum(t => t.LineCount));
+        Assert.All(r.Balance.Teams, t => Assert.Equal(1, t.LineCount));
+        var excess = r.Teams.SelectMany(t => t.Members)
+            .Single(m => m.GoalkeeperRating.HasValue && m.Role == TeamRole.Line);
+        Assert.Equal(TeamRole.Line, excess.Role);
+        Assert.Empty(r.Balance.Blockers);
     }
 
     [Fact]

@@ -128,7 +128,7 @@ public static class ThreeColorDraw
 
         // Só quem se inscreveu no slot de goleiro disputa as vagas de gol; a lista de linha não é fallback.
         var keeperPool = roster.Where(p => p.RegisteredSlot == TeamRole.Goalkeeper && p.CanPlayGoalkeeper).ToList();
-        var keeperSlots = Math.Min(keeperPool.Count, 3);
+        var keeperSlots = Math.Min(keeperPool.Count, Math.Min(3, Math.Max(0, n - 3)));
         var keeperSets = KeeperSets(keeperPool, keeperSlots, rng);
         var perSet = Math.Max(30, SearchBudget / keeperSets.Count);
 

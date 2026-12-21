@@ -295,6 +295,31 @@ public class ThreeColorDrawApiTests : IClassFixture<WebApplicationFactory<Progra
     }
 
     [Fact]
+    public async Task Confirmed_slot_change_after_draw_marks_roster_changed_and_blocks_confirmation()
+    {
+        var s = await ScenarioAsync("13");
+        var draw = await DrawAsync(s, "slot-change");
+        var drawId = draw.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await s.Admin.PostAsync($"/api/matches/{s.MatchId}/draw/{drawId}/confirm", null)).StatusCode);
+
+        // Reabre a lista e troca um goleiro confirmado para a linha (a linha tem vaga: ele segue confirmado).
+        Assert.Equal(HttpStatusCode.OK, (await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/transition", new { status = "RegistrationClosed" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/transition", new { status = "RegistrationOpen" })).StatusCode);
+        var switched = await Json(await s.Players["G1"].Client.PostAsJsonAsync($"/api/matches/{s.MatchId}/join", new { slot = "Line", switchSlot = true }));
+        Assert.Equal("Confirmed", switched.GetProperty("myStatus").GetString());
+        Assert.Equal("Line", switched.GetProperty("mySlot").GetString());
+        Assert.Contains(switched.GetProperty("confirmed").EnumerateArray(), r => r.GetProperty("playerProfileId").GetGuid() == s.Players["G1"].ProfileId);
+
+        var current = await Json(await s.Admin.GetAsync($"/api/matches/{s.MatchId}/draw"));
+        Assert.Equal("Draft", current.GetProperty("status").GetString());
+        Assert.True(current.GetProperty("rosterChanged").GetBoolean());
+        Assert.False(current.GetProperty("canConfirm").GetBoolean());
+
+        var confirm = await s.Admin.PostAsync($"/api/matches/{s.MatchId}/draw/{drawId}/confirm", null);
+        Assert.Equal(HttpStatusCode.BadRequest, confirm.StatusCode);
+    }
+
+    [Fact]
     public async Task Started_match_freezes_lineup_leave_remove_and_limit_are_refused()
     {
         // Regressão do QA (corte 2): sorteio confirmado + InProgress + desistência rebaixava o sorteio e travava a rodada.

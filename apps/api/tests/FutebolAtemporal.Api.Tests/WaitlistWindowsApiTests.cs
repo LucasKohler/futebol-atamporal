@@ -278,6 +278,26 @@ public class WaitlistWindowsApiTests : IClassFixture<WebApplicationFactory<Progr
     }
 
     [Fact]
+    public async Task Waitlist_audit_snapshot_includes_slot_for_each_queue_entry()
+    {
+        var (admin, groupId, route) = await CreateMatchAsync(playerLimit: 2);
+        var (_, lineId) = await RegisterAsync("11988881261");
+        var (_, gkId) = await RegisterAsync("11988881262");
+        var detail = await ReadAsync(await admin.GetAsync(route));
+        (await admin.PutAsJsonAsync($"/api/groups/{groupId}/players/{gkId}/ratings",
+            new { lineRating = 5m, canPlayGoalkeeper = true, goalkeeperRating = 7m })).EnsureSuccessStatusCode();
+
+        var first = await ReadAsync(await EnrollAsync(admin, route, lineId, "Waitlist", Version(detail), "Line"));
+        await ReadAsync(await EnrollAsync(admin, route, gkId, "Waitlist", Version(first), "Goalkeeper"));
+
+        var events = await ReadAsync(await admin.GetAsync($"{route}/waitlist/audit"));
+        var afterWaitlist = events[0].GetProperty("after").GetProperty("waitlist").EnumerateArray().ToList();
+        Assert.Equal(2, afterWaitlist.Count);
+        Assert.Equal("Line", afterWaitlist.Single(e => e.GetProperty("playerProfileId").GetGuid() == lineId).GetProperty("slot").GetString());
+        Assert.Equal("Goalkeeper", afterWaitlist.Single(e => e.GetProperty("playerProfileId").GetGuid() == gkId).GetProperty("slot").GetString());
+    }
+
+    [Fact]
     public async Task Audit_failure_rolls_back_the_registration_and_match_version()
     {
         var (admin, _, route) = await CreateMatchAsync();
@@ -381,9 +401,9 @@ public class WaitlistWindowsApiTests : IClassFixture<WebApplicationFactory<Progr
         }));
     }
 
-    private static Task<HttpResponseMessage> EnrollAsync(HttpClient admin, string route, Guid target, string placement, int version)
+    private static Task<HttpResponseMessage> EnrollAsync(HttpClient admin, string route, Guid target, string placement, int version, string? slot = null)
         => admin.PostAsJsonAsync($"{route}/registrations/admin-enroll",
-            new { playerProfileId = target, placement, expectedVersion = version, reason = Reason });
+            new { playerProfileId = target, placement, expectedVersion = version, reason = Reason, slot });
 
     private static int Version(JsonElement detail) => detail.GetProperty("version").GetInt32();
     private static Guid[] Ids(JsonElement detail, string list)

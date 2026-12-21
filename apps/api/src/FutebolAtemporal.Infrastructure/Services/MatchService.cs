@@ -120,7 +120,7 @@ public sealed class MatchService : IMatchService
             promoted.AddRange(WaitlistLogic.Rebalance(regs, match.GoalkeeperLimit, match.UpdatedAt.Value, TeamRole.Goalkeeper));
         // Promoção por aumento de limite depois do sorteio invalida a escalação confirmada.
         await DrawRosterGuard.InvalidateIfRosterChangedAsync(
-            _db, match, regs.Where(r => r.Status == RegistrationStatus.Confirmed).Select(r => r.PlayerProfileId), ct);
+            _db, match, regs.Where(r => r.Status == RegistrationStatus.Confirmed).Select(r => (r.PlayerProfileId, r.Slot)), ct);
         match.Version++;
         if (promoted.Count > 0 && _notifications is not null)
             await _notifications.EnqueueWaitlistPromotedAsync(match.GroupId, match.Id, promoted.Select(p => (p.Id, p.PlayerProfileId, p.ConfirmedAt ?? match.UpdatedAt!.Value)).ToList(), ct);
@@ -261,7 +261,7 @@ public sealed class MatchService : IMatchService
                     : r.Status == RegistrationStatus.Waitlisted ? r.WaitlistedAt ?? r.CreatedAt : null,
                 player?.CanPlayGoalkeeper ?? false,
                 (player?.PrimaryRole ?? TeamRole.Line).ToString(),
-                player?.GoalkeeperRating,
+                isAdmin ? player?.GoalkeeperRating : null,
                 r.Slot.ToString());
         }
 

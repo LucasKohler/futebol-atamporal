@@ -71,7 +71,11 @@ public sealed class RegistrationService : IRegistrationService
                 var reason = ValidateReason(request?.Reason);
                 var before = Snapshot(match, regs);
                 if (existing is not null)
+                {
+                    if (existing.Status == RegistrationStatus.Confirmed)
+                        await LaunchFineIfDueAsync(match, existing, now, ct);
                     await WithdrawFromSlotAsync(match, regs, existing, now, ct);
+                }
                 var earlyEntry = Enroll(match, regs, profile.Id, monthly, now, requestedSlot);
                 WaitlistLogic.SetPosition(regs, earlyEntry, null, now);
                 Audit(userId, match, regs, "AdminEarlySelfJoin", reason, before, now,
@@ -79,10 +83,17 @@ public sealed class RegistrationService : IRegistrationService
                 return true;
             }
 
+            RegistrationStatus? switchPlacement = null;
             if (existing is not null)
+            {
+                // Troca de vaga que tira o confirmado da partida depois do limite da multa não pode burlar a cobrança.
+                switchPlacement = NormalPlacement(match, regs, requestedSlot);
+                if (existing.Status == RegistrationStatus.Confirmed && switchPlacement != RegistrationStatus.Confirmed)
+                    await LaunchFineIfDueAsync(match, existing, now, ct);
                 await WithdrawFromSlotAsync(match, regs, existing, now, ct);
+            }
             var entry = Enroll(match, regs, profile.Id, monthly, now, requestedSlot);
-            if (NormalPlacement(match, regs, requestedSlot) == RegistrationStatus.Confirmed)
+            if ((switchPlacement ?? NormalPlacement(match, regs, requestedSlot)) == RegistrationStatus.Confirmed)
                 WaitlistLogic.Confirm(entry, now);
             else
                 WaitlistLogic.SetPosition(regs, entry, null, now);
@@ -374,7 +385,7 @@ public sealed class RegistrationService : IRegistrationService
         match.MonthlyRegistrationOpensAt,
         match.CasualRegistrationOpensAt,
         Confirmed = regs.Where(r => r.Status == RegistrationStatus.Confirmed).Select(r => r.PlayerProfileId).Order().ToArray(),
-        Waitlist = WaitlistLogic.QueueOrder(regs).Select(r => new { r.PlayerProfileId, r.WaitlistPosition }).ToArray()
+        Waitlist = WaitlistLogic.QueueOrder(regs).Select(r => new { r.PlayerProfileId, r.WaitlistPosition, Slot = r.Slot.ToString() }).ToArray()
     }, AuditJson);
 
     private void Audit(Guid userId, Match match, List<MatchRegistration> regs, string action, string reason,
@@ -427,13 +438,14 @@ public sealed class RegistrationService : IRegistrationService
     }
 
     private async Task WithdrawFromSlotAsync(
-        Match match, List<MatchRegistration> regs, MatchRegistration registration, DateTimeOffset now, CancellationToken ct)
+        Match match, List<MatchRegistration> regs, MatchRegistration registration, DateTimeOffset now, CancellationToken ct,
+        RegistrationStatus finalStatus = RegistrationStatus.Withdrawn)
     {
         var slot = registration.Slot;
         var releasedSpot = registration.Status == RegistrationStatus.Confirmed;
-        registration.Status = RegistrationStatus.Withdrawn;
+        registration.Status = finalStatus;
         registration.WaitlistPosition = null;
-        registration.WithdrawnAt = now;
+        registration.WithdrawnAt = finalStatus == RegistrationStatus.Withdrawn ? now : null;
         registration.UpdatedAt = now;
         if (releasedSpot && await AutoPromoteAsync(match.GroupId, ct))
             WaitlistLogic.Rebalance(regs, SlotLimit(match, slot), now, slot);
@@ -470,7 +482,7 @@ public sealed class RegistrationService : IRegistrationService
                 throw new DomainException("Inscrição já encerrada.");
 
             var now = _clock.GetUtcNow();
-            await WithdrawFromSlotAsync(match, regs, reg, now, ct);
+            await WithdrawFromSlotAsync(match, regs, reg, now, ct, RegistrationStatus.Removed);
             return true;
         }, ct);
 
@@ -502,7 +514,7 @@ public sealed class RegistrationService : IRegistrationService
                         .Select(r => (r.PlayerProfileId, r.Slot)).ToList();
                     if (!roster.SetEquals(updatedRoster))
                         await DrawRosterGuard.InvalidateIfRosterChangedAsync(
-                            _db, match, updatedRoster.Select(r => r.PlayerProfileId), ct);
+                            _db, match, updatedRoster, ct);
 
                     var promoted = regs
                         .Where(r => waitlistedBefore.Contains(r.Id) && r.Status == RegistrationStatus.Confirmed)

@@ -41,7 +41,8 @@ public class MatchesIntegrationTests : IClassFixture<WebApplicationFactory<Progr
 
     private static async Task<JsonElement> ReadAsync(HttpResponseMessage response)
     {
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException($"{(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
@@ -178,7 +179,7 @@ public class MatchesIntegrationTests : IClassFixture<WebApplicationFactory<Progr
         var g1Item = g1Join.GetProperty("goalkeeperConfirmed")[0];
         Assert.True(g1Item.GetProperty("canPlayGoalkeeper").GetBoolean());
         Assert.Equal("Goalkeeper", g1Item.GetProperty("primaryRole").GetString());
-        Assert.Equal(7m, g1Item.GetProperty("goalkeeperRating").GetDecimal());
+        Assert.Equal(JsonValueKind.Null, g1Item.GetProperty("goalkeeperRating").ValueKind);
         Assert.Equal("Goalkeeper", g1Item.GetProperty("slot").GetString());
 
         var g2Join = await ReadAsync(await JoinAsync(g2, matchId, "Goalkeeper"));
@@ -418,9 +419,104 @@ public class MatchesIntegrationTests : IClassFixture<WebApplicationFactory<Progr
         var rosterItem = detail.GetProperty("goalkeeperConfirmed")[0];
         Assert.Equal("Goalkeeper", rosterItem.GetProperty("primaryRole").GetString());
         Assert.True(rosterItem.GetProperty("canPlayGoalkeeper").GetBoolean());
-        Assert.Equal(8m, rosterItem.GetProperty("goalkeeperRating").GetDecimal());
+        Assert.Equal(JsonValueKind.Null, rosterItem.GetProperty("goalkeeperRating").ValueKind);
         Assert.True(detail.GetProperty("canPlayGoalkeeper").GetBoolean());
         Assert.Equal("Goalkeeper", detail.GetProperty("primaryRole").GetString());
+    }
+
+    [Fact]
+    public async Task Member_does_not_receive_goalkeeper_rating_in_match_detail_but_admin_does()
+    {
+        var (admin, groupId, _) = await AdminAsync();
+        var match = await CreateMatchAsync(admin, groupId, "Sigilo notas", Casual.AddHours(6), playerLimit: 4, goalkeeperLimit: 2);
+        var matchId = match.GetProperty("id").GetGuid();
+        var (gk, gkId) = await RegisterAsync("11988881101", "Goleiro Sigilo");
+        var (member, memberId) = await RegisterAsync("11988881102", "Linha Sigilo");
+        await RateAsync(admin, groupId, gkId, true, 8.5m, primaryRole: "Goalkeeper");
+        await RateAsync(admin, groupId, memberId, false, null);
+        await ReadAsync(await JoinAsync(gk, matchId, "Goalkeeper"));
+        await ReadAsync(await JoinAsync(member, matchId));
+
+        var memberDetail = await ReadAsync(await member.GetAsync($"/api/matches/{matchId}"));
+        var memberKeeper = memberDetail.GetProperty("goalkeeperConfirmed").EnumerateArray()
+            .Single(r => r.GetProperty("playerProfileId").GetGuid() == gkId);
+        Assert.Equal(JsonValueKind.Null, memberKeeper.GetProperty("goalkeeperRating").ValueKind);
+        Assert.All(memberDetail.GetProperty("confirmed").EnumerateArray(), r =>
+            Assert.Equal(JsonValueKind.Null, r.GetProperty("goalkeeperRating").ValueKind));
+
+        var adminDetail = await ReadAsync(await admin.GetAsync($"/api/matches/{matchId}"));
+        var adminKeeper = adminDetail.GetProperty("goalkeeperConfirmed").EnumerateArray()
+            .Single(r => r.GetProperty("playerProfileId").GetGuid() == gkId);
+        Assert.Equal(8.5m, adminKeeper.GetProperty("goalkeeperRating").GetDecimal());
+    }
+
+    [Fact]
+    public async Task Revoking_goalkeeper_aptitude_removes_active_goalkeeper_registrations_and_promotes_next()
+    {
+        var (admin, groupId, _) = await AdminAsync();
+        var matchA = await CreateMatchAsync(admin, groupId, "Gol A", Casual.AddHours(6), playerLimit: 4, goalkeeperLimit: 1);
+        var matchB = await CreateMatchAsync(admin, groupId, "Gol B", Casual.AddHours(8), playerLimit: 4, goalkeeperLimit: 1);
+        var idA = matchA.GetProperty("id").GetGuid();
+        var idB = matchB.GetProperty("id").GetGuid();
+
+        var (g1, g1Id) = await RegisterAsync("11988881111", "Goleiro 1");
+        var (g2, g2Id) = await RegisterAsync("11988881112", "Goleiro 2");
+        var (g3, g3Id) = await RegisterAsync("11988881113", "Goleiro 3");
+        var (h1, h1Id) = await RegisterAsync("11988881114", "Goleiro B");
+        foreach (var id in new[] { g1Id, g2Id, g3Id, h1Id })
+            await RateAsync(admin, groupId, id, true, 7m);
+
+        await ReadAsync(await JoinAsync(g1, idA, "Goalkeeper"));
+        await ReadAsync(await JoinAsync(g2, idA, "Goalkeeper"));
+        await ReadAsync(await JoinAsync(g3, idA, "Goalkeeper"));
+        await ReadAsync(await JoinAsync(h1, idB, "Goalkeeper"));
+        await ReadAsync(await JoinAsync(g1, idB, "Goalkeeper"));
+
+        var beforeA = await ReadAsync(await admin.GetAsync($"/api/matches/{idA}"));
+        Assert.Equal([g1Id], Ids(beforeA, "goalkeeperConfirmed"));
+        Assert.Equal([g2Id, g3Id], Ids(beforeA, "goalkeeperWaitlist"));
+        var beforeB = await ReadAsync(await admin.GetAsync($"/api/matches/{idB}"));
+        Assert.Equal([h1Id], Ids(beforeB, "goalkeeperConfirmed"));
+        Assert.Equal([g1Id], Ids(beforeB, "goalkeeperWaitlist"));
+
+        await RateAsync(admin, groupId, g1Id, false, null);
+
+        var afterA = await ReadAsync(await admin.GetAsync($"/api/matches/{idA}"));
+        Assert.Equal([g2Id], Ids(afterA, "goalkeeperConfirmed"));
+        Assert.Equal([g3Id], Ids(afterA, "goalkeeperWaitlist"));
+        Assert.DoesNotContain(g1Id, Ids(afterA, "goalkeeperConfirmed"));
+        Assert.DoesNotContain(g1Id, Ids(afterA, "goalkeeperWaitlist"));
+
+        var afterB = await ReadAsync(await admin.GetAsync($"/api/matches/{idB}"));
+        Assert.Equal([h1Id], Ids(afterB, "goalkeeperConfirmed"));
+        Assert.Empty(Ids(afterB, "goalkeeperWaitlist"));
+
+        // Quem saiu do gol na B, depois da revogação, não promove o jogador inapto.
+        await ReadAsync(await h1.PostAsync($"/api/matches/{idB}/leave", null));
+        var afterLeaveB = await ReadAsync(await admin.GetAsync($"/api/matches/{idB}"));
+        Assert.Empty(Ids(afterLeaveB, "goalkeeperConfirmed"));
+        Assert.Empty(Ids(afterLeaveB, "goalkeeperWaitlist"));
+    }
+
+    [Fact]
+    public async Task Admin_remove_persists_removed_status_without_withdrawn_at()
+    {
+        var (admin, groupId, _) = await AdminAsync();
+        var match = await CreateMatchAsync(admin, groupId, "Remocao", Casual.AddHours(6), playerLimit: 2, goalkeeperLimit: 1);
+        var matchId = match.GetProperty("id").GetGuid();
+        var (player, playerId) = await RegisterAsync("11988881121", "Removido");
+        await ReadAsync(await JoinAsync(player, matchId));
+
+        var removed = await ReadAsync(await admin.PostAsync($"/api/matches/{matchId}/registrations/{playerId}/remove", null));
+        Assert.Empty(Ids(removed, "confirmed"));
+        Assert.Empty(Ids(removed, "waitlist"));
+
+        using var scope = _host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var registration = await db.MatchRegistrations.SingleAsync(r => r.MatchId == matchId && r.PlayerProfileId == playerId);
+        Assert.Equal(RegistrationStatus.Removed, registration.Status);
+        Assert.Null(registration.WithdrawnAt);
+        Assert.Null(registration.WaitlistPosition);
     }
 
     [Fact]

@@ -42,7 +42,7 @@ public class CancellationFineApiTests : IClassFixture<WebApplicationFactory<Prog
 
     private sealed record Scenario(HttpClient Admin, Guid GroupId, string Route, Guid MatchId);
 
-    private async Task<Scenario> ScenarioAsync(bool fineEnabled = true, decimal amount = 15m)
+    private async Task<Scenario> ScenarioAsync(bool fineEnabled = true, decimal amount = 15m, int playerLimit = 2)
     {
         var admin = _host.CreateClient();
         (await TestAuth.LoginAsync(admin, AdminPhone)).EnsureSuccessStatusCode();
@@ -55,7 +55,7 @@ public class CancellationFineApiTests : IClassFixture<WebApplicationFactory<Prog
         }));
         var match = await ReadAsync(await admin.PostAsJsonAsync("/api/matches", new
         {
-            groupId, title = "Pelada de quinta", startsAt = Kickoff, location = "Arena Pombal", playerLimit = 2, openRegistrations = true,
+            groupId, title = "Pelada de quinta", startsAt = Kickoff, location = "Arena Pombal", playerLimit, openRegistrations = true,
         }));
         var id = match.GetProperty("id").GetGuid();
         return new Scenario(admin, groupId, $"/api/matches/{id}", id);
@@ -143,6 +143,40 @@ public class CancellationFineApiTests : IClassFixture<WebApplicationFactory<Prog
     }
 
     [Fact]
+    public async Task Switch_slot_from_confirmed_to_waitlist_after_fine_deadline_charges_fine()
+    {
+        var s = await ScenarioAsync();
+        var (p1, _) = await JoinAsync(s, "11977773401");
+        var (p2, _) = await JoinAsync(s, "11977773402");
+        var (gk, gkId) = await JoinGoalkeeperAsync(s, "11977773403");
+        Assert.Equal("Confirmed", (await ReadAsync(await gk.GetAsync(s.Route))).GetProperty("myStatus").GetString());
+
+        _clock.Now = At(17, 10);
+        var switched = await ReadAsync(await gk.PostAsJsonAsync($"{s.Route}/join", new { slot = "Line", switchSlot = true }));
+        Assert.Equal("Waitlisted", switched.GetProperty("myStatus").GetString());
+        Assert.Equal("Line", switched.GetProperty("mySlot").GetString());
+
+        var fine = Assert.Single(await AdminFinesAsync(s));
+        Assert.Equal(gkId, fine.GetProperty("playerProfileId").GetGuid());
+        Assert.Equal(15m, fine.GetProperty("amount").GetDecimal());
+    }
+
+    [Fact]
+    public async Task Switch_slot_from_confirmed_to_confirmed_after_fine_deadline_does_not_charge_fine()
+    {
+        var s = await ScenarioAsync(playerLimit: 3);
+        await JoinAsync(s, "11977773501");
+        await JoinAsync(s, "11977773502");
+        var (gk, _) = await JoinGoalkeeperAsync(s, "11977773503");
+
+        _clock.Now = At(17, 10);
+        var switched = await ReadAsync(await gk.PostAsJsonAsync($"{s.Route}/join", new { slot = "Line", switchSlot = true }));
+        Assert.Equal("Confirmed", switched.GetProperty("myStatus").GetString());
+        Assert.Equal("Line", switched.GetProperty("mySlot").GetString());
+        Assert.Empty(await AdminFinesAsync(s));
+    }
+
+    [Fact]
     public async Task Admin_waives_fine_with_reason_and_it_stops_charging()
     {
         var s = await ScenarioAsync();
@@ -168,6 +202,17 @@ public class CancellationFineApiTests : IClassFixture<WebApplicationFactory<Prog
         var reg = await ReadAsync(await client.PostAsJsonAsync("/api/auth/register", new { phone, displayName = $"Jogador {phone[^3..]}", password = TestAuth.Password }));
         await ReadAsync(await client.PostAsync($"{s.Route}/join", null));
         return (client, reg.GetProperty("playerProfileId").GetGuid());
+    }
+
+    private async Task<(HttpClient Client, Guid Profile)> JoinGoalkeeperAsync(Scenario s, string phone)
+    {
+        var client = _host.CreateClient();
+        var reg = await ReadAsync(await client.PostAsJsonAsync("/api/auth/register", new { phone, displayName = $"Goleiro {phone[^3..]}", password = TestAuth.Password }));
+        var profileId = reg.GetProperty("playerProfileId").GetGuid();
+        (await s.Admin.PutAsJsonAsync($"/api/groups/{s.GroupId}/players/{profileId}/ratings",
+            new { lineRating = 5m, canPlayGoalkeeper = true, goalkeeperRating = 7m })).EnsureSuccessStatusCode();
+        await ReadAsync(await client.PostAsJsonAsync($"{s.Route}/join", new { slot = "Goalkeeper" }));
+        return (client, profileId);
     }
 
     private static async Task<JsonElement> MyPaymentsAsync(HttpClient c, Guid groupId)

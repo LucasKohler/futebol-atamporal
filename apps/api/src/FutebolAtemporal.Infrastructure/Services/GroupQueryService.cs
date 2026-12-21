@@ -13,8 +13,13 @@ namespace FutebolAtemporal.Infrastructure.Services;
 public sealed class GroupQueryService : IGroupQueryService
 {
     private readonly AppDbContext _db;
+    private readonly TimeProvider _clock;
 
-    public GroupQueryService(AppDbContext db) => _db = db;
+    public GroupQueryService(AppDbContext db, TimeProvider? clock = null)
+    {
+        _db = db;
+        _clock = clock ?? TimeProvider.System;
+    }
 
     public async Task<GroupDto?> GetCurrentGroupAsync(Guid userId, CancellationToken ct = default)
     {
@@ -104,10 +109,52 @@ public sealed class GroupQueryService : IGroupQueryService
     public async Task<GroupPlayerDto> SetRatingsAsync(Guid userId, Guid groupId, Guid playerProfileId, SetRatingsRequest request, CancellationToken ct = default)
     {
         var (profile, user) = await RequireGroupPlayerForAdminAsync(userId, groupId, playerProfileId, ct);
+        var wasGoalkeeper = profile.CanPlayGoalkeeper;
         TeamRole? primaryRole = request.PrimaryRole is null ? null : ParsePrimaryRole(request.PrimaryRole);
         PlayerRatings.Apply(profile, request.LineRating, request.CanPlayGoalkeeper, request.GoalkeeperRating, primaryRole);
+        if (wasGoalkeeper && !profile.CanPlayGoalkeeper)
+            await RemoveFromGoalkeeperSlotsAsync(groupId, profile.Id, _clock.GetUtcNow(), ct);
         await _db.SaveChangesAsync(ct);
         return await ToPlayerDtoAsync(groupId, profile, user, ct);
+    }
+
+    private async Task RemoveFromGoalkeeperSlotsAsync(Guid groupId, Guid playerProfileId, DateTimeOffset now, CancellationToken ct)
+    {
+        // SQLite não compara DateTimeOffset no banco; o filtro de data/status fica em memória.
+        var groupMatches = await _db.Matches.Where(m => m.GroupId == groupId).ToListAsync(ct);
+        var matches = groupMatches.Where(m => m.StartsAt >= now
+            && m.Status is MatchStatus.RegistrationOpen or MatchStatus.RegistrationClosed or MatchStatus.Drawn).ToList();
+        if (matches.Count == 0) return;
+
+        var matchIds = matches.Select(m => m.Id).ToList();
+        var regs = await _db.MatchRegistrations.Where(r => matchIds.Contains(r.MatchId)).ToListAsync(ct);
+        foreach (var match in matches)
+        {
+            var matchRegs = regs.Where(r => r.MatchId == match.Id).ToList();
+            var affected = matchRegs.Where(r => r.PlayerProfileId == playerProfileId
+                && r.Slot == TeamRole.Goalkeeper
+                && r.Status is RegistrationStatus.Confirmed or RegistrationStatus.Waitlisted).ToList();
+            if (affected.Count == 0) continue;
+
+            var hadConfirmed = affected.Any(r => r.Status == RegistrationStatus.Confirmed);
+            foreach (var reg in affected)
+            {
+                reg.Status = RegistrationStatus.Removed;
+                reg.WaitlistPosition = null;
+                reg.ConfirmedAt = null;
+                reg.UpdatedAt = now;
+            }
+            if (hadConfirmed)
+            {
+                WaitlistLogic.Rebalance(matchRegs, match.GoalkeeperLimit, now, TeamRole.Goalkeeper);
+                await DrawRosterGuard.InvalidateIfRosterChangedAsync(_db, match,
+                    matchRegs.Where(r => r.Status == RegistrationStatus.Confirmed).Select(r => (r.PlayerProfileId, r.Slot)), ct);
+            }
+            else
+                WaitlistLogic.Renumber(WaitlistLogic.QueueOrder(matchRegs, TeamRole.Goalkeeper), now);
+            match.UpdatedAt = now;
+            match.Version++;
+        }
     }
 
     private static TeamRole ParsePrimaryRole(string value)
