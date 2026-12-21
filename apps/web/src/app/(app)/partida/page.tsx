@@ -1481,7 +1481,7 @@ function AdminMatchView({
 function CreateMatchForm({ groupId, onCreated }: { groupId: string; onCreated: (match: MatchSummary) => void }) {
   const [location, setLocation] = useState("Arena Central");
   const [openRegistrations, setOpenRegistrations] = useState(true);
-  const [limit, setLimit] = useState(21);
+  const [limit, setLimit] = useState("");
   const [goalkeeperLimit, setGoalkeeperLimit] = useState("");
   const [when, setWhen] = useState(() => {
     const d = new Date();
@@ -1500,6 +1500,13 @@ function CreateMatchForm({ groupId, onCreated }: { groupId: string; onCreated: (
         setBusy(true);
         setFormError(null);
         try {
+          const trimmedPlayerLimit = limit.trim();
+          const parsedPlayerLimit = trimmedPlayerLimit === "" ? undefined : Number(trimmedPlayerLimit);
+          const validPlayerLimit = parsedPlayerLimit !== undefined
+            && Number.isInteger(parsedPlayerLimit)
+            && parsedPlayerLimit >= 2
+            ? parsedPlayerLimit
+            : undefined;
           const trimmedGoalkeeperLimit = goalkeeperLimit.trim();
           const parsedGoalkeeperLimit = trimmedGoalkeeperLimit === "" ? undefined : Number(trimmedGoalkeeperLimit);
           const validGoalkeeperLimit = parsedGoalkeeperLimit !== undefined
@@ -1513,7 +1520,7 @@ function CreateMatchForm({ groupId, onCreated }: { groupId: string; onCreated: (
             title: "Pelada semanal",
             startsAt: new Date(when).toISOString(),
             location,
-            playerLimit: limit,
+            ...(validPlayerLimit !== undefined ? { playerLimit: validPlayerLimit } : {}),
             ...(validGoalkeeperLimit !== undefined ? { goalkeeperLimit: validGoalkeeperLimit } : {}),
             openRegistrations,
           });
@@ -1535,11 +1542,11 @@ function CreateMatchForm({ groupId, onCreated }: { groupId: string; onCreated: (
       </label>
       <label className="text-label text-fg-secondary">
         Limite
-        <input type="number" min={2} className={`mt-1 w-full ${inputClass}`} value={limit} onChange={(e) => setLimit(Number(e.target.value))} />
+        <input type="number" min={2} placeholder="Padrão do grupo" className={`mt-1 w-full ${inputClass}`} value={limit} onChange={(e) => setLimit(e.target.value)} />
       </label>
       <label className="text-label text-fg-secondary">
         Limite de goleiros
-        <input type="number" min={1} max={20} placeholder="Padrao do grupo (4)" className={`mt-1 w-full ${inputClass}`} value={goalkeeperLimit} onChange={(e) => setGoalkeeperLimit(e.target.value)} />
+        <input type="number" min={1} max={20} placeholder="Padrão do grupo" className={`mt-1 w-full ${inputClass}`} value={goalkeeperLimit} onChange={(e) => setGoalkeeperLimit(e.target.value)} />
       </label>
       <label className="flex items-center gap-2 text-label text-fg-secondary">
         <input type="checkbox" checked={openRegistrations} onChange={(e) => setOpenRegistrations(e.target.checked)} /> Abrir a lista imediatamente

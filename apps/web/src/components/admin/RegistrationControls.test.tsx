@@ -370,6 +370,28 @@ describe("Inscrever exceção", () => {
     expect(h.api.listPlayers).toHaveBeenCalledWith("g1");
     expect(document.querySelector("select")).toBeNull();
   });
+
+  it("Escape fecha só o seletor aninhado e preserva o motivo do formulário aberto", async () => {
+    setup();
+    h.api.listPlayers.mockResolvedValue([
+      { ...eligible, playerProfileId: "p10", displayName: "Goleiro Novo", canPlayGoalkeeper: true, goalkeeperRating: 7 },
+    ]);
+    render(<RegistrationControls detail={detail} locked={false} onChanged={vi.fn()} enrollOnly slot="Goalkeeper" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Inscrever goleiro" }));
+    const reasonDialog = await screen.findByRole("dialog", { name: "Inscrever goleiro por exceção" });
+    const reason = within(reasonDialog).getByLabelText(/Motivo/) as HTMLTextAreaElement;
+    fireEvent.change(reason, { target: { value: "Motivo preservado" } });
+
+    fireEvent.click(within(reasonDialog).getByRole("combobox", { name: "Membro do grupo" }));
+    expect(await screen.findByRole("dialog", { name: "Membro do grupo" })).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Membro do grupo" })).toBeNull());
+
+    const stillOpen = screen.getByRole("dialog", { name: "Inscrever goleiro por exceção" });
+    expect((within(stillOpen).getByLabelText(/Motivo/) as HTMLTextAreaElement).value).toBe("Motivo preservado");
+  });
 });
 
 describe("Limites da partida e seletores customizados", () => {

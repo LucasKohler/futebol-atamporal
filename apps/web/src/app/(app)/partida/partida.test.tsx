@@ -1226,33 +1226,39 @@ describe("Partida do jogador", () => {
     await waitFor(() => expect(h.api.removeRegistration).toHaveBeenCalledWith("m1", "p5"));
   });
 
-  it("admin: criar partida usa 21 de linha e não envia limite de goleiros vazio", async () => {
+  it("admin: criar partida sem editar limites omite playerLimit e goalkeeperLimit", async () => {
     setup({ admin: true, detail: baseDetail });
     h.api.upcomingMatch.mockResolvedValue(null);
     h.api.listMatches.mockResolvedValue([]);
     render(<PartidaPage />);
     await screen.findByText("Nenhuma partida aberta no momento.");
 
-    expect((screen.getByLabelText("Limite") as HTMLInputElement).value).toBe("21");
+    const playerLimit = screen.getByLabelText("Limite") as HTMLInputElement;
     const gkLimit = screen.getByLabelText("Limite de goleiros") as HTMLInputElement;
+    expect(playerLimit.value).toBe("");
+    expect(playerLimit.placeholder).toBe("Padrão do grupo");
     expect(gkLimit.value).toBe("");
-    expect(gkLimit.placeholder).toBe("Padrao do grupo (4)");
+    expect(gkLimit.placeholder).toBe("Padrão do grupo");
+
     fireEvent.click(screen.getByRole("button", { name: "Criar partida e abrir lista" }));
     await waitFor(() => expect(h.api.createMatch).toHaveBeenCalledTimes(1));
-    expect(h.api.createMatch).toHaveBeenCalledWith(expect.objectContaining({ playerLimit: 21 }));
-    expect(h.api.createMatch.mock.calls[0][0]).not.toHaveProperty("goalkeeperLimit");
+    const payload = h.api.createMatch.mock.calls[0][0];
+    expect(payload).toEqual(expect.objectContaining({ groupId: "g1", openRegistrations: true }));
+    expect(payload).not.toHaveProperty("playerLimit");
+    expect(payload).not.toHaveProperty("goalkeeperLimit");
   });
 
-  it("admin: criar partida envia goalkeeperLimit quando preenchido", async () => {
+  it("admin: criar partida envia playerLimit e goalkeeperLimit quando preenchidos", async () => {
     setup({ admin: true, detail: baseDetail });
     h.api.upcomingMatch.mockResolvedValue(null);
     h.api.listMatches.mockResolvedValue([]);
     render(<PartidaPage />);
     await screen.findByText("Nenhuma partida aberta no momento.");
 
+    fireEvent.change(screen.getByLabelText("Limite"), { target: { value: "15" } });
     fireEvent.change(screen.getByLabelText("Limite de goleiros"), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: "Criar partida e abrir lista" }));
     await waitFor(() => expect(h.api.createMatch).toHaveBeenCalledTimes(1));
-    expect(h.api.createMatch).toHaveBeenCalledWith(expect.objectContaining({ playerLimit: 21, goalkeeperLimit: 5 }));
+    expect(h.api.createMatch).toHaveBeenCalledWith(expect.objectContaining({ playerLimit: 15, goalkeeperLimit: 5 }));
   });
 });
