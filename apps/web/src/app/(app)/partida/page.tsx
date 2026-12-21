@@ -1064,17 +1064,42 @@ function AdminMatchView({
   const zone = detail.groupTimeZoneId ?? "UTC";
   const allConfirmed = asList(detail.confirmed);
   const allWaitlist = asList(detail.waitlist);
+  const allGoalkeeperConfirmed = asList(detail.goalkeeperConfirmed);
+  const allGoalkeeperWaitlist = asList(detail.goalkeeperWaitlist);
   const confirmed = filterRegistrations(allConfirmed, query);
   const waitlist = filterRegistrations(allWaitlist, query);
-  const canDraw = match.confirmedCount >= MIN_PLAYERS_TO_DRAW;
-  const missing = Math.max(0, MIN_PLAYERS_TO_DRAW - match.confirmedCount);
+  const goalkeeperConfirmed = filterRegistrations(allGoalkeeperConfirmed, query);
+  const goalkeeperWaitlist = filterRegistrations(allGoalkeeperWaitlist, query);
+  const goalkeeperLimit = match.goalkeeperLimit ?? 4;
+  const lineConfirmedCount = Math.max(allConfirmed.length, match.confirmedCount ?? 0);
+  const lineWaitlistCount = Math.max(allWaitlist.length, match.waitlistCount ?? 0);
+  const goalkeeperConfirmedCount = Math.max(allGoalkeeperConfirmed.length, match.goalkeeperConfirmedCount ?? 0);
+  const goalkeeperWaitlistCount = Math.max(allGoalkeeperWaitlist.length, match.goalkeeperWaitlistCount ?? 0);
+  const totalConfirmed = lineConfirmedCount + goalkeeperConfirmedCount;
+  const totalFree = Math.max(0, match.playerLimit - lineConfirmedCount) + Math.max(0, goalkeeperLimit - goalkeeperConfirmedCount);
+  const totalWaitlist = lineWaitlistCount + goalkeeperWaitlistCount;
+  const missingGoalkeepers = Math.max(0, 3 - goalkeeperConfirmedCount);
+  const canDraw = totalConfirmed >= MIN_PLAYERS_TO_DRAW;
+  const missing = Math.max(0, MIN_PLAYERS_TO_DRAW - totalConfirmed);
   const frozen = isLineupFrozen(match.status);
   const confirmedListHidden = draw !== null && frozen;
   const canJoin = !detail.myStatus || detail.myStatus === "Withdrawn" || detail.myStatus === "Removed";
   const windows = detail.registrationWindows;
   const canJoinNow = windows?.canJoinNow ?? match.status === "RegistrationOpen";
-  const [pending, setPending] = useState<{ kind: "move" | "remove"; player: RegistrationPlayer } | null>(null);
+  const [tab, setTab] = useState<"Linha" | "Goleiros">("Linha");
+  const [pending, setPending] = useState<{ kind: "move" | "remove"; player: RegistrationPlayer; slot: "Line" | "Goalkeeper" } | null>(null);
   const pendingName = pending ? playerDisplayName(pending.player.displayName) : "";
+  const lineTabId = `tab-linha-${match.id}`;
+  const gkTabId = `tab-goleiros-${match.id}`;
+  const linePanelId = `panel-linha-${match.id}`;
+  const gkPanelId = `panel-goleiros-${match.id}`;
+  function switchTabWithKey(event: { key: string; preventDefault: () => void }, current: "Linha" | "Goleiros") {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    event.preventDefault();
+    const next = current === "Linha" ? "Goleiros" : "Linha";
+    setTab(next);
+    document.getElementById(next === "Linha" ? lineTabId : gkTabId)?.focus();
+  }
   const confirmedSection = (
       <section aria-label={`Confirmados (${confirmed.length})`} className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1114,10 +1139,10 @@ function AdminMatchView({
                   </div>
                   {!locked ? (
                     <RowMenu label={`Ações para ${name}`} disabled={busy} closeOnSelect>
-                      <MenuAction icon="swap_vert" disabled={busy} onClick={() => setPending({ kind: "move", player })}>
+                      <MenuAction icon="swap_vert" disabled={busy} onClick={() => setPending({ kind: "move", player, slot: "Line" })}>
                         Mover para a fila
                       </MenuAction>
-                      <MenuAction icon="delete" danger disabled={busy} onClick={() => setPending({ kind: "remove", player })}>
+                      <MenuAction icon="delete" danger disabled={busy} onClick={() => setPending({ kind: "remove", player, slot: "Line" })}>
                         Remover
                       </MenuAction>
                     </RowMenu>
@@ -1152,9 +1177,9 @@ function AdminMatchView({
             cartão a largura intrínseca do rótulo; sem espaço para os três, `flex-wrap` quebra a linha. */}
         <div className="flex flex-wrap gap-2 [&>*]:flex-1 [&&>*]:min-w-max max-sm:[&>*]:px-1.5">
           {/* 04a: só a fila usa o dourado; confirmados e vagas ficam no texto primário. */}
-          <StatCard value={<span className="text-fg">{match.confirmedCount}</span>} label="CONFIRMADOS" />
-          <StatCard value={<span className="text-fg">{match.spotsRemaining}</span>} label="LIVRES" />
-          <StatCard value={match.waitlistCount} label="NA FILA" />
+          <StatCard value={<span className="text-fg">{totalConfirmed}</span>} label="CONFIRMADOS" />
+          <StatCard value={<span className="text-fg">{totalFree}</span>} label="LIVRES" />
+          <StatCard value={totalWaitlist} label="NA FILA" />
         </div>
 
         {canDraw ? (
@@ -1183,6 +1208,36 @@ function AdminMatchView({
         </ButtonPair>
       </Card>
 
+      <div role="tablist" aria-label="Listas da partida" className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          id={lineTabId}
+          role="tab"
+          aria-selected={tab === "Linha"}
+          aria-controls={linePanelId}
+          tabIndex={tab === "Linha" ? 0 : -1}
+          onClick={() => setTab("Linha")}
+          onKeyDown={(event) => switchTabWithKey(event, "Linha")}
+          className={`btn-tactile inline-flex min-h-touch items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-label tabular-nums ${tab === "Linha" ? "border-action bg-action text-fg-on-brand shadow-glow-primary" : "border-line-subtle bg-card text-fg-secondary hover:bg-raised"} ${focusRing}`}
+        >
+          Linha {lineConfirmedCount}/{match.playerLimit} · fila {lineWaitlistCount}
+        </button>
+        <button
+          type="button"
+          id={gkTabId}
+          role="tab"
+          aria-selected={tab === "Goleiros"}
+          aria-controls={gkPanelId}
+          tabIndex={tab === "Goleiros" ? 0 : -1}
+          onClick={() => setTab("Goleiros")}
+          onKeyDown={(event) => switchTabWithKey(event, "Goleiros")}
+          className={`btn-tactile inline-flex min-h-touch items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-label tabular-nums ${tab === "Goleiros" ? "border-action bg-action text-fg-on-brand shadow-glow-primary" : "border-line-subtle bg-card text-fg-secondary hover:bg-raised"} ${focusRing}`}
+        >
+          <Icon name="sports_handball" size={16} />
+          <span>Goleiros {goalkeeperConfirmedCount}/{goalkeeperLimit} · fila {goalkeeperWaitlistCount}</span>
+        </button>
+      </div>
+
       <AdminSearch
         label="Buscar na lista ou fila"
         placeholder="Nome ou apelido"
@@ -1198,54 +1253,159 @@ function AdminMatchView({
       ) : null}
       {notice ? <p role="status" className="text-body text-fg-secondary">{notice}</p> : null}
 
-      {draw === null ? confirmedSection : confirmedListHidden ? null : (
-        <details className="group">
-          <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-label text-fg">
-            Gerenciar lista geral de confirmados
-            <Icon name="expand_more" className="text-fg-muted transition-transform duration-fast ease-standard group-open:rotate-180" />
-          </summary>
-          <div className="mt-2">{confirmedSection}</div>
-        </details>
-      )}
-
-      <section aria-label={`Fila de espera (${waitlist.length})`} className="flex flex-col gap-2">
-        <h2 className="text-subtitle text-fg">Fila de espera ({waitlist.length})</h2>
-        {waitlist.length === 0 ? (
-          <EmptyState icon="hourglass_top" title="Fila vazia">
-            Quem entrar agora fica no fim da fila.
-          </EmptyState>
-        ) : (
-          <ol className="flex flex-col divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
-            {waitlist.map((player, index) => {
-              const name = playerDisplayName(player.displayName);
-              const position = player.waitlistPosition ?? index + 1;
-              return (
-                <li key={player.registrationId} className="flex min-h-[56px] items-center justify-between gap-2 px-4 py-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="w-5 shrink-0 text-label tabular-nums text-fg-brand">{position}º</span>
-                    <div className="min-w-0">
-                      <p className="break-words text-body-strong text-fg">
-                        {name}
-                        {player.playerProfileId === meId ? (
-                          <span className="ml-2 rounded-badge bg-selected px-1.5 py-0.5 text-label text-fg-brand">Você</span>
-                        ) : null}
-                      </p>
-                      <p className="text-caption text-fg-muted">{registrationDetail(player)}</p>
-                    </div>
-                  </div>
-                  {!locked ? (
-                    <RowMenu label={`Ações para ${name}`} disabled={busy} closeOnSelect>
-                      <MenuAction icon="delete" danger disabled={busy} onClick={() => setPending({ kind: "remove", player })}>
-                        Remover
-                      </MenuAction>
-                    </RowMenu>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ol>
+      <div id={linePanelId} role="tabpanel" aria-labelledby={lineTabId} hidden={tab !== "Linha"} className={tab === "Linha" ? "flex flex-col gap-4" : "hidden"}>
+        {draw === null ? confirmedSection : confirmedListHidden ? null : (
+          <details className="group">
+            <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-label text-fg">
+              Gerenciar lista geral de confirmados
+              <Icon name="expand_more" className="text-fg-muted transition-transform duration-fast ease-standard group-open:rotate-180" />
+            </summary>
+            <div className="mt-2">{confirmedSection}</div>
+          </details>
         )}
-      </section>
+
+        <section aria-label={`Fila de espera (${waitlist.length})`} className="flex flex-col gap-2">
+          <h2 className="text-subtitle text-fg">Fila de espera ({waitlist.length})</h2>
+          {waitlist.length === 0 ? (
+            <EmptyState icon="hourglass_top" title="Fila vazia">
+              Quem entrar agora fica no fim da fila.
+            </EmptyState>
+          ) : (
+            <ol className="flex flex-col divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
+              {waitlist.map((player, index) => {
+                const name = playerDisplayName(player.displayName);
+                const position = player.waitlistPosition ?? index + 1;
+                return (
+                  <li key={player.registrationId} className="flex min-h-[56px] items-center justify-between gap-2 px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="w-5 shrink-0 text-label tabular-nums text-fg-brand">{position}º</span>
+                      <div className="min-w-0">
+                        <p className="break-words text-body-strong text-fg">
+                          {name}
+                          {player.playerProfileId === meId ? (
+                            <span className="ml-2 rounded-badge bg-selected px-1.5 py-0.5 text-label text-fg-brand">Você</span>
+                          ) : null}
+                        </p>
+                        <p className="text-caption text-fg-muted">{registrationDetail(player)}</p>
+                      </div>
+                    </div>
+                    {!locked ? (
+                      <RowMenu label={`Ações para ${name}`} disabled={busy} closeOnSelect>
+                        <MenuAction icon="delete" danger disabled={busy} onClick={() => setPending({ kind: "remove", player, slot: "Line" })}>
+                          Remover
+                        </MenuAction>
+                      </RowMenu>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
+      </div>
+
+      <div id={gkPanelId} role="tabpanel" aria-labelledby={gkTabId} hidden={tab !== "Goleiros"} className={tab === "Goleiros" ? "flex flex-col gap-4" : "hidden"}>
+        {missingGoalkeepers > 0 ? (
+          <div role="note" className="rounded-card border border-warning/30 bg-warning-bg p-3 flex items-start gap-2">
+            <Icon name="warning" size={18} className="mt-0.5 shrink-0 text-warning" />
+            <p className="text-caption text-warning text-pretty">
+              {missingGoalkeepers === 1 ? "Falta 1 goleiro" : `Faltam ${missingGoalkeepers} goleiros`} para os 3 times. Se ninguém entrar, o sorteio avisa: sem goleiro apto.
+            </p>
+          </div>
+        ) : null}
+
+        <section aria-label={`Goleiros confirmados (${goalkeeperConfirmed.length})`} className="flex flex-col gap-2">
+          <h2 className="text-subtitle text-fg">Goleiros confirmados ({goalkeeperConfirmed.length})</h2>
+          {goalkeeperConfirmed.length === 0 ? (
+            <EmptyState icon="sports_handball" title="Nenhum goleiro confirmado ainda.">
+              Só entra quem é apto para o gol.
+            </EmptyState>
+          ) : (
+            <ol className="flex flex-col divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
+              {goalkeeperConfirmed.map((player, index) => {
+                const name = playerDisplayName(player.displayName);
+                const position = allGoalkeeperConfirmed.findIndex((x) => x.registrationId === player.registrationId) + 1 || index + 1;
+                const roleLabel = player.primaryRole === "Goalkeeper" ? "Goleiro principal" : "Apto para o gol";
+                return (
+                  <li key={player.registrationId} className="flex min-h-[56px] items-center justify-between gap-2 px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="w-5 shrink-0 text-label tabular-nums text-fg-muted">{position}.</span>
+                      <div className="min-w-0">
+                        <p className="break-words text-body-strong text-fg">
+                          {name}
+                          {player.playerProfileId === meId ? (
+                            <span className="ml-2 rounded-badge bg-selected px-1.5 py-0.5 text-label text-fg-brand">Você</span>
+                          ) : null}
+                        </p>
+                        <p className="text-caption text-fg-muted">
+                          {roleLabel}
+                          {player.goalkeeperRating !== null && player.goalkeeperRating !== undefined ? ` · Nota ${formatRating(player.goalkeeperRating)}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                    {!locked ? (
+                      <RowMenu label={`Ações para ${name}`} disabled={busy} closeOnSelect>
+                        <MenuAction icon="swap_vert" disabled={busy} onClick={() => setPending({ kind: "move", player, slot: "Goalkeeper" })}>
+                          Mover para a fila
+                        </MenuAction>
+                        <MenuAction icon="delete" danger disabled={busy} onClick={() => setPending({ kind: "remove", player, slot: "Goalkeeper" })}>
+                          Remover
+                        </MenuAction>
+                      </RowMenu>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
+
+        <section aria-label={`Fila de goleiros (${goalkeeperWaitlist.length})`} className="flex flex-col gap-2">
+          <h2 className="text-subtitle text-fg">Fila de goleiros ({goalkeeperWaitlist.length})</h2>
+          {goalkeeperWaitlist.length === 0 ? (
+            <p className="rounded-control border border-line-subtle bg-subtle px-3 py-3 text-caption text-fg-muted">
+              Fila de goleiros vazia.
+            </p>
+          ) : (
+            <ol className="flex flex-col divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
+              {goalkeeperWaitlist.map((player, index) => {
+                const name = playerDisplayName(player.displayName);
+                const position = player.waitlistPosition ?? index + 1;
+                return (
+                  <li key={player.registrationId} className="flex min-h-[56px] items-center justify-between gap-2 px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="w-5 shrink-0 text-label tabular-nums text-fg-brand">{position}</span>
+                      <div className="min-w-0">
+                        <p className="break-words text-body-strong text-fg">
+                          {name}
+                          {player.playerProfileId === meId ? (
+                            <span className="ml-2 rounded-badge bg-selected px-1.5 py-0.5 text-label text-fg-brand">Você</span>
+                          ) : null}
+                        </p>
+                        <p className="text-caption text-fg-muted">
+                          {player.goalkeeperRating !== null && player.goalkeeperRating !== undefined
+                            ? `Nota ${formatRating(player.goalkeeperRating)} · Apto para o gol`
+                            : "Apto para o gol"}
+                        </p>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
+
+        <RegistrationControls
+          key={`enroll-gk-${match.id}`}
+          detail={detail}
+          ownId={meId}
+          locked={locked}
+          onChanged={onChanged}
+          enrollOnly
+          slot="Goalkeeper"
+        />
+      </div>
 
       {/* Card do app (não existe no 04a): fica depois das listas para o topo seguir o Stitch. */}
       <Card className="flex flex-col gap-3">
@@ -1309,7 +1469,9 @@ function AdminMatchView({
         <p>
           {pending?.kind === "remove"
             ? "A inscrição sai da lista e a vaga é liberada."
-            : "A pessoa vai para o fim da fila e o próximo da fila entra na vaga."}
+            : pending?.slot === "Goalkeeper"
+              ? "A pessoa vai para o fim da fila de goleiros e o próximo da fila entra na vaga."
+              : "A pessoa vai para o fim da fila e o próximo da fila entra na vaga."}
         </p>
       </ConfirmDialog>
     </>
@@ -1319,7 +1481,8 @@ function AdminMatchView({
 function CreateMatchForm({ groupId, onCreated }: { groupId: string; onCreated: (match: MatchSummary) => void }) {
   const [location, setLocation] = useState("Arena Central");
   const [openRegistrations, setOpenRegistrations] = useState(true);
-  const [limit, setLimit] = useState(14);
+  const [limit, setLimit] = useState("");
+  const [goalkeeperLimit, setGoalkeeperLimit] = useState("");
   const [when, setWhen] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7));
@@ -1337,12 +1500,28 @@ function CreateMatchForm({ groupId, onCreated }: { groupId: string; onCreated: (
         setBusy(true);
         setFormError(null);
         try {
+          const trimmedPlayerLimit = limit.trim();
+          const parsedPlayerLimit = trimmedPlayerLimit === "" ? undefined : Number(trimmedPlayerLimit);
+          const validPlayerLimit = parsedPlayerLimit !== undefined
+            && Number.isInteger(parsedPlayerLimit)
+            && parsedPlayerLimit >= 2
+            ? parsedPlayerLimit
+            : undefined;
+          const trimmedGoalkeeperLimit = goalkeeperLimit.trim();
+          const parsedGoalkeeperLimit = trimmedGoalkeeperLimit === "" ? undefined : Number(trimmedGoalkeeperLimit);
+          const validGoalkeeperLimit = parsedGoalkeeperLimit !== undefined
+            && Number.isInteger(parsedGoalkeeperLimit)
+            && parsedGoalkeeperLimit >= 1
+            && parsedGoalkeeperLimit <= 20
+            ? parsedGoalkeeperLimit
+            : undefined;
           const created = await api.createMatch({
             groupId,
             title: "Pelada semanal",
             startsAt: new Date(when).toISOString(),
             location,
-            playerLimit: limit,
+            ...(validPlayerLimit !== undefined ? { playerLimit: validPlayerLimit } : {}),
+            ...(validGoalkeeperLimit !== undefined ? { goalkeeperLimit: validGoalkeeperLimit } : {}),
             openRegistrations,
           });
           onCreated(created);
@@ -1363,7 +1542,11 @@ function CreateMatchForm({ groupId, onCreated }: { groupId: string; onCreated: (
       </label>
       <label className="text-label text-fg-secondary">
         Limite
-        <input type="number" min={2} className={`mt-1 w-full ${inputClass}`} value={limit} onChange={(e) => setLimit(Number(e.target.value))} />
+        <input type="number" min={2} placeholder="Padrão do grupo" className={`mt-1 w-full ${inputClass}`} value={limit} onChange={(e) => setLimit(e.target.value)} />
+      </label>
+      <label className="text-label text-fg-secondary">
+        Limite de goleiros
+        <input type="number" min={1} max={20} placeholder="Padrão do grupo" className={`mt-1 w-full ${inputClass}`} value={goalkeeperLimit} onChange={(e) => setGoalkeeperLimit(e.target.value)} />
       </label>
       <label className="flex items-center gap-2 text-label text-fg-secondary">
         <input type="checkbox" checked={openRegistrations} onChange={(e) => setOpenRegistrations(e.target.checked)} /> Abrir a lista imediatamente

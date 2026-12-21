@@ -17,6 +17,13 @@ const h = vi.hoisted(() => ({
     leaveMatch: vi.fn(),
     removeRegistration: vi.fn(),
     createMatch: vi.fn(),
+    listPlayers: vi.fn(),
+    adminEnroll: vi.fn(),
+    adjustRegistrationStatus: vi.fn(),
+    updateRegistrationWindows: vi.fn(),
+    moveWaitlist: vi.fn(),
+    waitlistAudit: vi.fn(),
+    updateMatch: vi.fn(),
   },
 }));
 
@@ -171,6 +178,63 @@ const freeGoalkeeperFineDetail: MatchDetail = {
   },
 };
 
+const registrationWindows = {
+  isConfigured: true,
+  monthlyOpensAt: "2026-11-25T20:00:00Z",
+  casualOpensAt: "2026-11-26T20:00:00Z",
+  serverNowUtc: "2026-11-26T21:00:00Z",
+  myEligibility: "Monthly" as const,
+  isAdminEarlyBypass: false,
+  canJoinNow: true,
+  myOpensAt: null,
+  reasonCode: null,
+};
+
+const adminLineConfirmed: RegistrationPlayer[] = Array.from({ length: 12 }, (_, index) => ({
+  registrationId: `al${index + 1}`,
+  playerProfileId: index === 0 ? "p1" : `alp${index + 1}`,
+  displayName: index === 0 ? "Lucas 7" : `Linha ${index + 1}`,
+  status: "Confirmed",
+  priorityClass: index % 2 === 0 ? "Monthly" : "Casual",
+  waitlistPosition: null,
+  skillRating: 7,
+}));
+
+const adminLineWaitlist: RegistrationPlayer[] = [
+  { registrationId: "aw1", playerProfileId: "ap1", displayName: "Nando", status: "Waitlisted", priorityClass: "Casual", waitlistPosition: 1, skillRating: null },
+  { registrationId: "aw2", playerProfileId: "ap2", displayName: "Otávio", status: "Waitlisted", priorityClass: "Casual", waitlistPosition: 2, skillRating: null },
+];
+
+const adminGoalkeeperConfirmed: RegistrationPlayer[] = [
+  { registrationId: "ag1", playerProfileId: "p4", displayName: "LABUBÔNICO", status: "Confirmed", priorityClass: "Casual", waitlistPosition: null, skillRating: null, canPlayGoalkeeper: true, primaryRole: "Goalkeeper", slot: "Goalkeeper", goalkeeperRating: 8.5 },
+  { registrationId: "ag2", playerProfileId: "p5", displayName: "CARECA", status: "Confirmed", priorityClass: "Monthly", waitlistPosition: null, skillRating: 7, canPlayGoalkeeper: true, primaryRole: "Line", slot: "Goalkeeper", goalkeeperRating: 7 },
+];
+
+const adminGoalkeeperWaitlist: RegistrationPlayer[] = [
+  { registrationId: "agw1", playerProfileId: "p6", displayName: "ZÉ DA LUVA", status: "Waitlisted", priorityClass: "Casual", waitlistPosition: 1, skillRating: null, canPlayGoalkeeper: true, primaryRole: "Line", slot: "Goalkeeper", goalkeeperRating: 6 },
+];
+
+const adminRegistrationDetail: MatchDetail = {
+  ...baseDetail,
+  confirmed: adminLineConfirmed,
+  waitlist: adminLineWaitlist,
+  goalkeeperConfirmed: adminGoalkeeperConfirmed,
+  goalkeeperWaitlist: adminGoalkeeperWaitlist,
+  version: 7,
+  registrationWindows,
+  match: {
+    ...baseDetail.match,
+    playerLimit: 14,
+    confirmedCount: 12,
+    waitlistCount: 2,
+    spotsRemaining: 2,
+    goalkeeperLimit: 3,
+    goalkeeperConfirmedCount: 2,
+    goalkeeperWaitlistCount: 1,
+    goalkeeperSpotsRemaining: 1,
+  },
+};
+
 const gkWindowNoticeDetail: MatchDetail = {
   ...gkToFullLineFineDetail,
   leaveFineAmount: null,
@@ -314,6 +378,13 @@ function setup({ detail = baseDetail, draw: drawValue = null, live = null, admin
   h.api.leaveMatch.mockResolvedValue({ ...detail, myStatus: "Withdrawn" });
   h.api.removeRegistration.mockResolvedValue(detail);
   h.api.createMatch.mockResolvedValue(detail.match);
+  h.api.listPlayers.mockResolvedValue([]);
+  h.api.adminEnroll.mockResolvedValue(detail);
+  h.api.adjustRegistrationStatus.mockResolvedValue(detail);
+  h.api.updateRegistrationWindows.mockResolvedValue(detail);
+  h.api.moveWaitlist.mockResolvedValue(detail);
+  h.api.waitlistAudit.mockResolvedValue([]);
+  h.api.updateMatch.mockResolvedValue(detail);
 }
 
 async function renderPage() {
@@ -1041,5 +1112,153 @@ describe("Partida do jogador", () => {
     expect(within(listbox).getByRole("option", { name: /Partida B/ })).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("admin: contadores reais somam linha e goleiros e batem com as abas", async () => {
+    setup({ admin: true, detail: adminRegistrationDetail });
+    await renderPage();
+
+    const confirmedStat = screen.getByText("CONFIRMADOS").parentElement!;
+    const freeStat = screen.getByText("LIVRES").parentElement!;
+    const queueStat = screen.getByText("NA FILA").parentElement!;
+    expect(confirmedStat.textContent).toContain("14");
+    expect(freeStat.textContent).toContain("3");
+    expect(queueStat.textContent).toContain("3");
+
+    const tablist = screen.getByRole("tablist", { name: "Listas da partida" });
+    const lineTab = within(tablist).getByRole("tab", { name: "Linha 12/14 · fila 2" });
+    const gkTab = within(tablist).getByRole("tab", { name: "Goleiros 2/3 · fila 1" });
+    expect(lineTab.getAttribute("aria-selected")).toBe("true");
+    expect(gkTab.getAttribute("aria-selected")).toBe("false");
+    expect(screen.getByRole("tabpanel", { name: "Linha 12/14 · fila 2" })).toBeTruthy();
+    const linePanel = document.getElementById(lineTab.getAttribute("aria-controls")!)!;
+    const gkPanel = document.getElementById(gkTab.getAttribute("aria-controls")!)!;
+    expect(linePanel.className).toContain("flex");
+    expect(linePanel.className).not.toContain("hidden");
+    expect(gkPanel.className).toContain("hidden");
+    expect(gkPanel.className).not.toContain("flex");
+    expect(gkPanel.hasAttribute("hidden")).toBe(true);
+
+    fireEvent.click(gkTab);
+    expect(gkTab.getAttribute("aria-selected")).toBe("true");
+    expect(lineTab.getAttribute("aria-selected")).toBe("false");
+    expect(screen.getByRole("tabpanel", { name: "Goleiros 2/3 · fila 1" })).toBeTruthy();
+    expect(screen.queryByRole("tabpanel", { name: "Linha 12/14 · fila 2" })).toBeNull();
+    expect(gkPanel.className).toContain("flex");
+    expect(gkPanel.className).not.toContain("hidden");
+    expect(linePanel.className).toContain("hidden");
+    expect(linePanel.className).not.toContain("flex");
+    expect(linePanel.hasAttribute("hidden")).toBe(true);
+  });
+
+  it("admin: aba Goleiros mostra aviso âmbar, listas e Inscrever goleiro filtrado a aptos com slot Goalkeeper", async () => {
+    const semAptidao = { playerProfileId: "p9", registeredName: "Caio", nickname: null, displayName: "Caio", phone: "11999990000", isMonthlyMember: false, lineRating: 6, canPlayGoalkeeper: false, goalkeeperRating: null };
+    const apto = { playerProfileId: "p10", registeredName: "Goleiro Novo", nickname: null, displayName: "Goleiro Novo", phone: "11999990001", isMonthlyMember: false, lineRating: 5, canPlayGoalkeeper: true, goalkeeperRating: 7 };
+    setup({ admin: true, detail: adminRegistrationDetail });
+    h.api.listPlayers.mockResolvedValue([semAptidao, apto]);
+    h.api.adminEnroll.mockResolvedValue(adminRegistrationDetail);
+    await renderPage();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Goleiros 2/3 · fila 1" }));
+
+    const warning = screen.getByRole("note");
+    expect(warning.className).toContain("bg-warning-bg");
+    expect(warning.textContent).toContain("Falta 1 goleiro para os 3 times");
+    expect(screen.getByRole("heading", { name: "Goleiros confirmados (2)" })).toBeTruthy();
+    expect(screen.getByText("LABUBÔNICO")).toBeTruthy();
+    expect(screen.getByText("CARECA")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Fila de goleiros (1)" })).toBeTruthy();
+    expect(screen.getByText("ZÉ DA LUVA")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Inscrever goleiro" }));
+    const dialog = await screen.findByRole("dialog", { name: "Inscrever goleiro por exceção" });
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(document.querySelector("select")).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Membro do grupo" }));
+    const listbox = screen.getByRole("listbox", { name: "Membro do grupo" });
+    expect(within(listbox).queryByRole("option", { name: "Caio" })).toBeNull();
+    fireEvent.click(within(listbox).getByRole("option", { name: "Goleiro Novo" }));
+    fireEvent.change(within(dialog).getByLabelText(/Motivo/), { target: { value: "Goleiro confirmado de última hora" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar" }));
+
+    await waitFor(() => expect(h.api.adminEnroll).toHaveBeenCalledTimes(1));
+    expect(h.api.adminEnroll).toHaveBeenCalledWith("m1", {
+      reason: "Goleiro confirmado de última hora",
+      expectedVersion: 7,
+      playerProfileId: "p10",
+      placement: "Auto",
+      targetWaitlistPosition: undefined,
+      demotePlayerProfileId: undefined,
+      slot: "Goalkeeper",
+    });
+  });
+
+  it("admin: move goleiro confirmado para a fila de goleiros com confirmação", async () => {
+    setup({ admin: true, detail: adminRegistrationDetail });
+    await renderPage();
+    fireEvent.click(screen.getByRole("tab", { name: "Goleiros 2/3 · fila 1" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Ações para LABUBÔNICO" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mover para a fila" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Mover LABUBÔNICO para a fila?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mover para a fila" }));
+
+    await waitFor(() => expect(h.api.adjustRegistrationStatus).toHaveBeenCalledTimes(1));
+    expect(h.api.adjustRegistrationStatus).toHaveBeenCalledWith("m1", "p4", {
+      reason: "Movido para a fila pelo admin na lista da partida.",
+      expectedVersion: 7,
+      targetStatus: "Waitlisted",
+      promoteNext: true,
+    });
+  });
+
+  it("admin: remove goleiro confirmado com confirmação", async () => {
+    setup({ admin: true, detail: adminRegistrationDetail });
+    await renderPage();
+    fireEvent.click(screen.getByRole("tab", { name: "Goleiros 2/3 · fila 1" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Ações para CARECA" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remover" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Remover CARECA?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remover" }));
+
+    await waitFor(() => expect(h.api.removeRegistration).toHaveBeenCalledWith("m1", "p5"));
+  });
+
+  it("admin: criar partida sem editar limites omite playerLimit e goalkeeperLimit", async () => {
+    setup({ admin: true, detail: baseDetail });
+    h.api.upcomingMatch.mockResolvedValue(null);
+    h.api.listMatches.mockResolvedValue([]);
+    render(<PartidaPage />);
+    await screen.findByText("Nenhuma partida aberta no momento.");
+
+    const playerLimit = screen.getByLabelText("Limite") as HTMLInputElement;
+    const gkLimit = screen.getByLabelText("Limite de goleiros") as HTMLInputElement;
+    expect(playerLimit.value).toBe("");
+    expect(playerLimit.placeholder).toBe("Padrão do grupo");
+    expect(gkLimit.value).toBe("");
+    expect(gkLimit.placeholder).toBe("Padrão do grupo");
+
+    fireEvent.click(screen.getByRole("button", { name: "Criar partida e abrir lista" }));
+    await waitFor(() => expect(h.api.createMatch).toHaveBeenCalledTimes(1));
+    const payload = h.api.createMatch.mock.calls[0][0];
+    expect(payload).toEqual(expect.objectContaining({ groupId: "g1", openRegistrations: true }));
+    expect(payload).not.toHaveProperty("playerLimit");
+    expect(payload).not.toHaveProperty("goalkeeperLimit");
+  });
+
+  it("admin: criar partida envia playerLimit e goalkeeperLimit quando preenchidos", async () => {
+    setup({ admin: true, detail: baseDetail });
+    h.api.upcomingMatch.mockResolvedValue(null);
+    h.api.listMatches.mockResolvedValue([]);
+    render(<PartidaPage />);
+    await screen.findByText("Nenhuma partida aberta no momento.");
+
+    fireEvent.change(screen.getByLabelText("Limite"), { target: { value: "15" } });
+    fireEvent.change(screen.getByLabelText("Limite de goleiros"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Criar partida e abrir lista" }));
+    await waitFor(() => expect(h.api.createMatch).toHaveBeenCalledTimes(1));
+    expect(h.api.createMatch).toHaveBeenCalledWith(expect.objectContaining({ playerLimit: 15, goalkeeperLimit: 5 }));
   });
 });

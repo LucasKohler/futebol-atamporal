@@ -14,6 +14,8 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(",");
 
+const sheetStack: symbol[] = [];
+
 function getFocusable(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
     (el) => !el.hasAttribute("disabled") && el.getAttribute("aria-hidden") !== "true",
@@ -70,15 +72,19 @@ export function Sheet({
     };
   }, [open, mounted]);
 
-  // Foco inicial ao abrir + Escape + focus trap.
+  // Foco inicial ao abrir + Escape + focus trap; só a folha do topo responde.
   useEffect(() => {
     if (!open || !mounted) return;
+    const token = Symbol("sheet");
+    sheetStack.push(token);
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const panel = panelRef.current;
     if (panel && !panel.contains(document.activeElement)) {
       panel.focus();
     }
 
     const onKey = (event: KeyboardEvent) => {
+      if (sheetStack[sheetStack.length - 1] !== token) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onCloseRef.current();
@@ -110,7 +116,12 @@ export function Sheet({
     };
 
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      const index = sheetStack.lastIndexOf(token);
+      if (index !== -1) sheetStack.splice(index, 1);
+      if (previousFocus && previousFocus.isConnected) previousFocus.focus();
+    };
   }, [open, mounted]);
 
   if (!open || !mounted) return null;

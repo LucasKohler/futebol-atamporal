@@ -1340,7 +1340,7 @@ export const api = {
     title?: string;
     startsAt: string;
     location: string;
-    playerLimit: number;
+    playerLimit?: number | null;
     goalkeeperLimit?: number | null;
     openRegistrations: boolean;
   }) {
