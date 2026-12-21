@@ -328,6 +328,74 @@ describe("Notificações do admin", () => {
     fireEvent.click(within(broadcast).getByRole("button", { name: "Enviar comunicado" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Confirmar o envio?" });
     expect(within(dialog).getByText("Com pagamento pendente")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Enviar comunicado" }));
+
+    await waitFor(() =>
+      expect(apiMock.adminBroadcast).toHaveBeenCalledWith(
+        "group-1",
+        {
+          audience: "PaymentPending",
+          title: "Mensalidade em aberto",
+          body: "Acerta a mensalidade pelo app.",
+          actionUrl: "/partida",
+        },
+        expect.any(String),
+      ),
+    );
+  });
+
+  it("re-selecionar o mesmo público ou destino preserva a prévia e a chave do comunicado", async () => {
+    render(<AdminNotificacoesPage />);
+    const broadcast = await screen.findByRole("region", { name: "Comunicado personalizado" });
+
+    fireEvent.change(within(broadcast).getByLabelText("Título"), { target: { value: "Jogo confirmado" } });
+    fireEvent.change(within(broadcast).getByLabelText("Mensagem"), { target: { value: "Leve camisa branca." } });
+    fireEvent.click(within(broadcast).getByRole("button", { name: "Pré-visualizar alcance" }));
+    expect(await within(broadcast).findByText(/pessoa\(s\) recebem no app/)).toBeTruthy();
+    expect(apiMock.adminNotificationPreview).toHaveBeenCalledTimes(1);
+
+    chooseOption(broadcast, "Para quem", "Todos os membros ativos");
+    chooseOption(broadcast, "Ao tocar, abrir", "Partida");
+    expect(within(broadcast).getByText(/pessoa\(s\) recebem no app/)).toBeTruthy();
+    expect(within(broadcast).getByRole("button", { name: "Enviar comunicado" })).toBeTruthy();
+    expect(within(broadcast).queryByRole("button", { name: "Pré-visualizar alcance" })).toBeNull();
+    expect(apiMock.adminNotificationPreview).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(broadcast).getByRole("button", { name: "Enviar comunicado" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Confirmar o envio?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Enviar comunicado" }));
+    await waitFor(() =>
+      expect(apiMock.adminBroadcast).toHaveBeenCalledWith(
+        "group-1",
+        expect.objectContaining({ audience: "AllMembers", actionUrl: "/partida" }),
+        expect.any(String),
+      ),
+    );
+  });
+
+  it("re-selecionar o mesmo público no lembrete preserva a prévia e envia com a chave", async () => {
+    render(<AdminNotificacoesPage />);
+    const presence = await screen.findByRole("article", { name: "Lembrete de presença" });
+
+    fireEvent.click(within(presence).getByRole("button", { name: "Ver alcance" }));
+    expect(await within(presence).findByText(/pessoa\(s\) recebem no app/)).toBeTruthy();
+    expect(apiMock.adminNotificationPreview).toHaveBeenCalledTimes(1);
+
+    chooseOption(presence, "Para quem", "Quem ainda não respondeu");
+    expect(within(presence).getByText(/pessoa\(s\) recebem no app/)).toBeTruthy();
+    expect(within(presence).getByRole("button", { name: "Enviar para 9" })).toBeTruthy();
+    expect(apiMock.adminNotificationPreview).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(presence).getByRole("button", { name: "Enviar para 9" }));
+    const dialog = await screen.findByRole("alertdialog", { name: 'Enviar "Lembrete de presença"?' });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Enviar agora" }));
+    await waitFor(() =>
+      expect(apiMock.adminQuickReminder).toHaveBeenCalledWith(
+        "group-1",
+        { kind: "RegistrationReminder", audience: "NotResponded" },
+        expect.any(String),
+      ),
+    );
   });
 
   it("permite escolher o destino do comunicado no seletor customizado e envia a ação escolhida", async () => {

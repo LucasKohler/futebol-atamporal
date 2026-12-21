@@ -339,7 +339,9 @@ function QuickReminder({
           label="Para quem"
           value={audience}
           onChange={(e) => {
-            setAudience(e.target.value as "NotResponded" | "AllMembers");
+            const next = e.target.value as "NotResponded" | "AllMembers";
+            if (next === audience) return;
+            setAudience(next);
             setPreview(null);
             setKey(null);
           }}
@@ -469,7 +471,9 @@ function Broadcast({
             label="Para quem"
             value={audience}
             onChange={(e) => {
-              setAudience(e.target.value as BroadcastAudience);
+              const next = e.target.value as BroadcastAudience;
+              if (next === audience) return;
+              setAudience(next);
               changed();
             }}
           >
@@ -542,7 +546,9 @@ function Broadcast({
             label="Ao tocar, abrir"
             value={actionUrl}
             onChange={(e) => {
-              setActionUrl(e.target.value as NotificationActionUrl);
+              const next = e.target.value as NotificationActionUrl;
+              if (next === actionUrl) return;
+              setActionUrl(next);
               changed();
             }}
           >

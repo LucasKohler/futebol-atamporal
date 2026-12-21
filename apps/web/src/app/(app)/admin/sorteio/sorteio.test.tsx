@@ -545,6 +545,35 @@ describe("Sorteio 3 cores", () => {
     expect(await screen.findByText("Escalação atualizada. Revise o equilíbrio antes de confirmar.")).toBeTruthy();
   });
 
+  it("remove uma alocação existente escolhendo Sem time e bloqueia salvar", async () => {
+    const detail = confirmedFromDraw();
+    api.upcomingMatch.mockResolvedValue(detail);
+    api.getMatch.mockResolvedValue(detail);
+    render(<SorteioPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Editar escalação" }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Editar escalação" })).toBeTruthy();
+
+    chooseOption("Time de Ana", "Sem time");
+    expect(screen.getByRole("combobox", { name: "Time de Ana" }).textContent).toContain("Sem time");
+
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Aloque todos os jogadores confirmados/);
+    expect(api.updateDrawRoster).not.toHaveBeenCalled();
+  });
+
+  it("re-selecionar a cor já ativa do time não chama updateDrawColors", async () => {
+    api.getDraw.mockResolvedValue(makeDraw({ teams: teams(["Vermelho", null, null]) }));
+    render(<SorteioPage />);
+
+    expect(await screen.findByRole("combobox", { name: "Cor do Time 1" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Cor do Time 1" }).textContent).toContain("Vermelho");
+
+    chooseOption("Cor do Time 1", "Vermelho");
+    expect(screen.getByRole("combobox", { name: "Cor do Time 1" }).textContent).toContain("Vermelho");
+    expect(api.updateDrawColors).not.toHaveBeenCalled();
+  });
+
   it("atribui cor ao time, impede repetir a mesma cor em outro time e permite trocar", async () => {
     let current = makeDraw();
     api.getDraw.mockImplementation(() => Promise.resolve(current));

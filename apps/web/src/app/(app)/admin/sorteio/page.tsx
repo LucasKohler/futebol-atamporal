@@ -397,6 +397,7 @@ export default function SorteioPage() {
 
   function changeTeamColor(team: DrawTeam, color: string | null) {
     if (!activeDraw || !match || busy || !canEditColors) return;
+    if ((team.color ?? null) === color) return;
     if (color) {
       const usedBy = activeDraw.teams.find((other) => other.id !== team.id && other.color === color);
       if (usedBy) {
