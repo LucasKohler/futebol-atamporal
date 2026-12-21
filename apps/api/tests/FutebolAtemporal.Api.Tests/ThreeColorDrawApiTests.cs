@@ -320,6 +320,81 @@ public class ThreeColorDrawApiTests : IClassFixture<WebApplicationFactory<Progra
     }
 
     [Fact]
+    public async Task Roster_update_after_slot_change_clears_roster_changed_and_allows_confirmation()
+    {
+        var s = await ScenarioAsync("14");
+        var draw = await DrawAsync(s, "slot-fix");
+        var drawId = draw.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await s.Admin.PostAsync($"/api/matches/{s.MatchId}/draw/{drawId}/confirm", null)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/transition", new { status = "RegistrationClosed" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/transition", new { status = "RegistrationOpen" })).StatusCode);
+        var switched = await Json(await s.Players["G1"].Client.PostAsJsonAsync($"/api/matches/{s.MatchId}/join", new { slot = "Line", switchSlot = true }));
+        Assert.Equal("Confirmed", switched.GetProperty("myStatus").GetString());
+        Assert.Equal("Line", switched.GetProperty("mySlot").GetString());
+
+        var current = await Json(await s.Admin.GetAsync($"/api/matches/{s.MatchId}/draw"));
+        Assert.True(current.GetProperty("rosterChanged").GetBoolean());
+
+        var teams = Teams(current);
+        var roster = RosterBody(teams.Select(t => (
+            t.GetProperty("id").GetGuid(),
+            MembersOf(t).Select(m => (m.Id, m.Id == s.Players["G1"].ProfileId ? "Line" : m.Role)).ToList())));
+        var fixedRes = await s.Admin.PutAsJsonAsync($"/api/matches/{s.MatchId}/draws/{drawId}/roster", roster);
+        Assert.Equal(HttpStatusCode.OK, fixedRes.StatusCode);
+        var fixedDraw = await Json(fixedRes);
+        Assert.False(fixedDraw.GetProperty("rosterChanged").GetBoolean());
+        Assert.True(fixedDraw.GetProperty("canConfirm").GetBoolean());
+
+        var confirmed = await s.Admin.PostAsync($"/api/matches/{s.MatchId}/draw/{drawId}/confirm", null);
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+        Assert.Equal("Confirmed", (await Json(confirmed)).GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task Pre_deploy_draw_without_roster_snapshot_detects_line_to_goalkeeper_slot_change()
+    {
+        var s = await ScenarioAsync("15");
+        var rating = await s.Admin.PutAsJsonAsync($"/api/groups/{s.GroupId}/players/{s.Players["L1"].ProfileId}/ratings",
+            new { lineRating = 4m, canPlayGoalkeeper = true, goalkeeperRating = 6m });
+        Assert.Equal(HttpStatusCode.OK, rating.StatusCode);
+        var draw = await DrawAsync(s, "legado-sem-roster");
+        var drawId = draw.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await s.Admin.PostAsync($"/api/matches/{s.MatchId}/draw/{drawId}/confirm", null)).StatusCode);
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var entries = await db.AuditEntries
+                .Where(a => a.EntityId == drawId && (a.Action == "draw.created" || a.Action == "draw.manual"))
+                .ToListAsync();
+            Assert.NotEmpty(entries);
+            foreach (var entry in entries)
+            {
+                var node = System.Text.Json.Nodes.JsonNode.Parse(entry.PayloadJson)!.AsObject();
+                node.Remove("roster");
+                entry.PayloadJson = node.ToJsonString();
+            }
+            await db.SaveChangesAsync();
+        }
+
+        var before = await Json(await s.Admin.GetAsync($"/api/matches/{s.MatchId}/draw"));
+        Assert.False(before.GetProperty("rosterChanged").GetBoolean());
+
+        Assert.Equal(HttpStatusCode.OK, (await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/transition", new { status = "RegistrationClosed" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await s.Admin.PostAsJsonAsync($"/api/matches/{s.MatchId}/transition", new { status = "RegistrationOpen" })).StatusCode);
+        var switched = await Json(await s.Players["L1"].Client.PostAsJsonAsync($"/api/matches/{s.MatchId}/join", new { slot = "Goalkeeper", switchSlot = true }));
+        Assert.Equal("Confirmed", switched.GetProperty("myStatus").GetString());
+        Assert.Equal("Goalkeeper", switched.GetProperty("mySlot").GetString());
+
+        var current = await Json(await s.Admin.GetAsync($"/api/matches/{s.MatchId}/draw"));
+        Assert.True(current.GetProperty("rosterChanged").GetBoolean());
+        Assert.False(current.GetProperty("canConfirm").GetBoolean());
+        var confirm = await s.Admin.PostAsync($"/api/matches/{s.MatchId}/draw/{drawId}/confirm", null);
+        Assert.Equal(HttpStatusCode.BadRequest, confirm.StatusCode);
+    }
+
+    [Fact]
     public async Task Started_match_freezes_lineup_leave_remove_and_limit_are_refused()
     {
         // Regressão do QA (corte 2): sorteio confirmado + InProgress + desistência rebaixava o sorteio e travava a rodada.

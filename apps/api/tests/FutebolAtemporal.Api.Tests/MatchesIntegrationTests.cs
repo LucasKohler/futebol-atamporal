@@ -499,6 +499,81 @@ public class MatchesIntegrationTests : IClassFixture<WebApplicationFactory<Progr
     }
 
     [Fact]
+    public async Task Revoking_goalkeeper_aptitude_bumps_version_of_open_future_match_without_goalkeeper_registration()
+    {
+        var (admin, groupId, _) = await AdminAsync();
+        var match = await CreateMatchAsync(admin, groupId, "Gol sem inscricao", Casual.AddHours(6), playerLimit: 4, goalkeeperLimit: 1);
+        var matchId = match.GetProperty("id").GetGuid();
+        var (gk, gkId) = await RegisterAsync("11988881201", "Goleiro Removido");
+        await RateAsync(admin, groupId, gkId, true, 7m);
+        var before = await ReadAsync(await admin.GetAsync($"/api/matches/{matchId}"));
+        Assert.Empty(Ids(before, "goalkeeperConfirmed"));
+
+        await RateAsync(admin, groupId, gkId, false, null);
+
+        var after = await ReadAsync(await admin.GetAsync($"/api/matches/{matchId}"));
+        Assert.Equal(Version(before) + 1, Version(after));
+    }
+
+    [Fact]
+    public async Task Revoking_goalkeeper_aptitude_with_auto_promote_off_leaves_goalkeeper_spot_open()
+    {
+        var (admin, groupId, _) = await AdminAsync();
+        await ReadAsync(await admin.PutAsJsonAsync($"/api/groups/{groupId}/registration-schedule", new
+        {
+            enabled = false, matchDay = 4, matchTime = "20:00", location = "Arena Pombal", title = "Pelada de quinta", playerLimit = 14,
+            monthlyOpenDay = 2, monthlyOpenTime = "12:00", casualOpenDay = 3, casualOpenTime = "12:00", autoPromoteWaitlist = false,
+            cancellationFineEnabled = false, cancellationFineDeadline = "17:00", cancellationFineAmount = 15m
+        }));
+        var match = await CreateMatchAsync(admin, groupId, "Gol sem auto", Casual.AddHours(6), playerLimit: 4, goalkeeperLimit: 1);
+        var matchId = match.GetProperty("id").GetGuid();
+        var (g1, g1Id) = await RegisterAsync("11988881211", "Goleiro 1");
+        var (g2, g2Id) = await RegisterAsync("11988881212", "Goleiro 2");
+        var (g3, g3Id) = await RegisterAsync("11988881213", "Goleiro 3");
+        foreach (var id in new[] { g1Id, g2Id, g3Id }) await RateAsync(admin, groupId, id, true, 7m);
+        await ReadAsync(await JoinAsync(g1, matchId, "Goalkeeper"));
+        await ReadAsync(await JoinAsync(g2, matchId, "Goalkeeper"));
+        await ReadAsync(await JoinAsync(g3, matchId, "Goalkeeper"));
+
+        await RateAsync(admin, groupId, g1Id, false, null);
+
+        var after = await ReadAsync(await admin.GetAsync($"/api/matches/{matchId}"));
+        Assert.Empty(Ids(after, "goalkeeperConfirmed"));
+        Assert.Equal([g2Id, g3Id], Ids(after, "goalkeeperWaitlist"));
+        Assert.Equal(1, after.GetProperty("match").GetProperty("goalkeeperSpotsRemaining").GetInt32());
+        Assert.Equal(1, after.GetProperty("goalkeeperWaitlist")[0].GetProperty("waitlistPosition").GetInt32());
+        Assert.Equal(2, after.GetProperty("goalkeeperWaitlist")[1].GetProperty("waitlistPosition").GetInt32());
+    }
+
+    [Fact]
+    public async Task Revoking_goalkeeper_aptitude_with_auto_promote_promotes_and_notifies_next_goalkeeper()
+    {
+        var (admin, groupId, _) = await AdminAsync();
+        var match = await CreateMatchAsync(admin, groupId, "Gol auto", Casual.AddHours(6), playerLimit: 4, goalkeeperLimit: 1);
+        var matchId = match.GetProperty("id").GetGuid();
+        var (g1, g1Id) = await RegisterAsync("11988881221", "Goleiro 1");
+        var (g2, g2Id) = await RegisterAsync("11988881222", "Goleiro 2");
+        var (g3, g3Id) = await RegisterAsync("11988881223", "Goleiro 3");
+        foreach (var id in new[] { g1Id, g2Id, g3Id }) await RateAsync(admin, groupId, id, true, 7m);
+        await ReadAsync(await JoinAsync(g1, matchId, "Goalkeeper"));
+        await ReadAsync(await JoinAsync(g2, matchId, "Goalkeeper"));
+        await ReadAsync(await JoinAsync(g3, matchId, "Goalkeeper"));
+
+        await RateAsync(admin, groupId, g1Id, false, null);
+
+        var after = await ReadAsync(await admin.GetAsync($"/api/matches/{matchId}"));
+        Assert.Equal([g2Id], Ids(after, "goalkeeperConfirmed"));
+        Assert.Equal([g3Id], Ids(after, "goalkeeperWaitlist"));
+
+        var notifications = await ReadAsync(await g2.GetAsync($"/api/notifications/me?groupId={groupId}"));
+        Assert.Contains(notifications.GetProperty("items").EnumerateArray(),
+            n => n.GetProperty("category").GetString() == "WaitlistPromoted" && n.GetProperty("matchId").GetGuid() == matchId);
+        var g3Notifications = await ReadAsync(await g3.GetAsync($"/api/notifications/me?groupId={groupId}"));
+        Assert.DoesNotContain(g3Notifications.GetProperty("items").EnumerateArray(),
+            n => n.GetProperty("category").GetString() == "WaitlistPromoted" && n.GetProperty("matchId").GetGuid() == matchId);
+    }
+
+    [Fact]
     public async Task Admin_remove_persists_removed_status_without_withdrawn_at()
     {
         var (admin, groupId, _) = await AdminAsync();

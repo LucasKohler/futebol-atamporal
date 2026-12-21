@@ -308,6 +308,9 @@ public sealed class DrawService : IDrawService
                     role = m.Role.ToString()
                 }).ToList()
             }).ToList(),
+            roster = validated.SelectMany(t => t.Members)
+                .Select(m => new { playerProfileId = m.Candidate.PlayerProfileId, slot = m.Role.ToString() })
+                .ToArray(),
             invalidatedConfirmation = wasConfirmed
         });
 
@@ -665,7 +668,7 @@ public sealed class DrawService : IDrawService
                     m.CanPlayGoalkeeperSnapshot, m.GoalkeeperRatingSnapshot)).ToList())).ToList();
         var balance = ThreeColorDraw.Evaluate(colorTeams);
 
-        var drawSlots = await DrawRosterGuard.LoadRosterSlotsAsync(_db, draw.Id, ct);
+        var drawSlots = await DrawRosterGuard.ResolveRosterSlotsAsync(_db, draw, ct);
         var (rosterChanged, changes) = DrawRosterGuard.Compare(memberIds, confirmed, drawSlots, Name);
         var warnings = legacy ? ["Sorteio antigo (Time A/B): cores e goleiros indisponíveis."] : balance.Warnings.ToList();
         var blockers = legacy ? [] : balance.Blockers.ToList();
@@ -756,13 +759,27 @@ public static class DrawRosterGuard
         return (changes.Count > 0, changes);
     }
 
-    /// <summary>Extrai o retrato de vagas (jogador, slot) gravado na auditoria de criação do sorteio.</summary>
+    /// <summary>
+    /// Extrai o retrato de vagas (jogador, slot) gravado na auditoria de criação/edição do sorteio.
+    /// Sorteios anteriores ao retrato caem nas funções do próprio sorteio.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<Guid, TeamRole>> ResolveRosterSlotsAsync(
+        AppDbContext db, TeamDraw draw, CancellationToken ct)
+    {
+        var snapshot = await LoadRosterSlotsAsync(db, draw.Id, ct);
+        if (snapshot is not null) return snapshot;
+        return draw.Teams.SelectMany(t => t.Members)
+            .GroupBy(m => m.PlayerProfileId)
+            .ToDictionary(g => g.Key, g => g.First().Role);
+    }
+
+    /// <summary>Extrai o retrato de vagas (jogador, slot) gravado na auditoria de criação/edição do sorteio.</summary>
     public static async Task<IReadOnlyDictionary<Guid, TeamRole>?> LoadRosterSlotsAsync(
         AppDbContext db, Guid drawId, CancellationToken ct)
     {
         var entries = await db.AuditEntries.AsNoTracking()
             .Where(a => a.EntityType == nameof(TeamDraw) && a.EntityId == drawId
-                && (a.Action == "draw.created" || a.Action == "draw.manual"))
+                && (a.Action == "draw.created" || a.Action == "draw.manual" || a.Action == "draw.roster"))
             .ToListAsync(ct);
         foreach (var entry in entries.OrderByDescending(e => e.CreatedAt))
         {
@@ -827,7 +844,7 @@ public static class DrawRosterGuard
             changed = Compare(memberIds, confirmedIds, _ => "").Changed;
         else
         {
-            var drawSlots = await LoadRosterSlotsAsync(db, draw.Id, ct);
+            var drawSlots = await ResolveRosterSlotsAsync(db, draw, ct);
             changed = Compare(memberIds, confirmedWithSlots, drawSlots, _ => "").Changed;
         }
         if (!changed) return;
