@@ -34,7 +34,7 @@ function textOf(node: ReactNode): string {
 
 function collectOptions(children: ReactNode): CustomSelectOption[] {
   const result: CustomSelectOption[] = [];
-  const visit = (node: ReactNode, group: { name: string } | null) => {
+  const visit = (node: ReactNode, group: { name: string; disabled?: boolean } | null) => {
     if (node === null || node === undefined || typeof node === "boolean") return;
     if (Array.isArray(node)) {
       node.forEach((child) => visit(child, group));
@@ -47,14 +47,17 @@ function collectOptions(children: ReactNode): CustomSelectOption[] {
       result.push({
         id: value,
         label,
-        disabled: Boolean(node.props.disabled),
-        group,
+        disabled: Boolean(node.props.disabled) || Boolean(group?.disabled),
+        group: group ? { name: group.name } : null,
       });
       return;
     }
     if (node.type === "optgroup") {
       const groupName = String(node.props.label ?? "");
-      visit(node.props.children, groupName ? { name: groupName } : group);
+      const groupDisabled = Boolean(group?.disabled) || Boolean(node.props.disabled);
+      if (groupName) visit(node.props.children, { name: groupName, disabled: groupDisabled });
+      else if (group) visit(node.props.children, { ...group, disabled: groupDisabled });
+      else visit(node.props.children, null);
       return;
     }
     visit(node.props.children, group);
@@ -89,17 +92,33 @@ export function Select(props: Props) {
   };
 
   return (
-    <CustomSelect
-      mode="single"
-      id={controlId}
-      label={label}
-      ariaLabel={props["aria-label"]}
-      placeholder=""
-      value={value}
-      onChange={handleChange}
-      options={options}
-      disabled={props.disabled}
-      triggerClassName={className}
-    />
+    <>
+      {props.name || props.required ? (
+        <input
+          type="text"
+          name={props.name}
+          value={value}
+          required={props.required}
+          disabled={props.disabled}
+          form={props.form}
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={() => {}}
+          className="sr-only"
+        />
+      ) : null}
+      <CustomSelect
+        mode="single"
+        id={controlId}
+        label={label}
+        ariaLabel={props["aria-label"]}
+        placeholder=""
+        value={value}
+        onChange={handleChange}
+        options={options}
+        disabled={props.disabled}
+        triggerClassName={className}
+      />
+    </>
   );
 }

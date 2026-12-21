@@ -107,7 +107,7 @@ function OptionTeam({ option, size = 10 }: { option: CustomSelectOption; size?: 
   );
 }
 
-type Section = { key: string; groupKey: string; group: CustomSelectGroup | null; options: CustomSelectOption[] };
+type Section = { key: string; group: CustomSelectGroup | null; options: CustomSelectOption[] };
 
 /**
  * Seletor customizado em folha inferior (sobre `Sheet`): escolha única ou múltipla, com busca e
@@ -145,6 +145,8 @@ export function CustomSelect(props: CustomSelectProps) {
   const [draft, setDraft] = useState<string[]>(props.mode === "multi" ? props.value : []);
 
   const maxSelections = props.mode === "multi" ? props.maxSelections : undefined;
+  const draftIds = new Set(options.map((option) => option.id));
+  const validDraft = props.mode === "multi" ? draft.filter((id) => draftIds.has(id)) : [];
 
   useEffect(() => {
     if (disabled) setOpen(false);
@@ -191,9 +193,10 @@ export function CustomSelect(props: CustomSelectProps) {
       return;
     }
     setDraft((previous) => {
-      if (previous.includes(option.id)) return previous.filter((value) => value !== option.id);
-      if (maxSelections !== undefined && previous.length >= maxSelections) return previous;
-      return [...previous, option.id];
+      const valid = previous.filter((value) => draftIds.has(value));
+      if (valid.includes(option.id)) return valid.filter((value) => value !== option.id);
+      if (maxSelections !== undefined && valid.length >= maxSelections) return valid;
+      return [...valid, option.id];
     });
   };
 
@@ -204,7 +207,7 @@ export function CustomSelect(props: CustomSelectProps) {
 
   const confirmMulti = () => {
     if (props.mode !== "multi") return;
-    props.onChange(draft);
+    props.onChange(validDraft);
     close(true);
   };
 
@@ -219,17 +222,23 @@ export function CustomSelect(props: CustomSelectProps) {
     });
   }, [options, normalizedQuery]);
 
-  const sections: Section[] = [];
-  for (const option of filteredOptions) {
-    const group = option.group ?? null;
-    const groupKey = group ? `group:${group.name}:${group.color ?? ""}` : "none";
-    const last = sections[sections.length - 1];
-    if (last && last.groupKey === groupKey) last.options.push(option);
-    else sections.push({ key: `${groupKey}:${sections.length}`, groupKey, group, options: [option] });
-  }
+  const sections = useMemo(() => {
+    const grouped = new Map<string, Section>();
+    for (const option of filteredOptions) {
+      const group = option.group ?? null;
+      const groupKey = group ? `group:${group.name}:${group.color ?? ""}` : "none";
+      let section = grouped.get(groupKey);
+      if (!section) {
+        section = { key: groupKey, group, options: [] };
+        grouped.set(groupKey, section);
+      }
+      section.options.push(option);
+    }
+    return [...grouped.values()];
+  }, [filteredOptions]);
 
   const showClear = Boolean(emptyLabel) && normalizedQuery.length === 0;
-  const clearSelected = props.mode === "single" ? !selectedSingle : draft.length === 0;
+  const clearSelected = props.mode === "single" ? !selectedSingle : validDraft.length === 0;
 
   const optionClass = (selected: boolean, blocked: boolean) =>
     [
@@ -242,8 +251,8 @@ export function CustomSelect(props: CustomSelectProps) {
       .join(" ");
 
   const renderOption = (option: CustomSelectOption) => {
-    const selected = props.mode === "single" ? props.value === option.id : draft.includes(option.id);
-    const atLimit = props.mode === "multi" && maxSelections !== undefined && draft.length >= maxSelections;
+    const selected = props.mode === "single" ? props.value === option.id : validDraft.includes(option.id);
+    const atLimit = props.mode === "multi" && maxSelections !== undefined && validDraft.length >= maxSelections;
     const blocked = Boolean(option.disabled) || (!selected && atLimit);
     return (
       <div
@@ -375,13 +384,13 @@ export function CustomSelect(props: CustomSelectProps) {
         data-count-badge
         className="shrink-0 rounded-full border border-line-subtle bg-raised px-2 py-0.5 text-label tabular-nums text-fg-brand"
       >
-        {draft.length}/{maxSelections}
+        {validDraft.length}/{maxSelections}
       </span>
     ) : undefined;
   const footer =
     props.mode === "multi" ? (
       <Button variant="primary" fullWidth onClick={confirmMulti}>
-        Confirmar ({draft.length})
+        Confirmar ({validDraft.length})
       </Button>
     ) : undefined;
 
@@ -398,7 +407,15 @@ export function CustomSelect(props: CustomSelectProps) {
   return (
     <div className={["flex flex-col gap-1", className ?? ""].filter(Boolean).join(" ")}>
       {label ? (
-        <label id={labelId} htmlFor={triggerId} className="text-label uppercase tracking-wider text-fg-secondary">
+        <label
+          id={labelId}
+          htmlFor={triggerId}
+          onClick={(event) => {
+            event.preventDefault();
+            if (!disabled) triggerRef.current?.focus();
+          }}
+          className="text-label uppercase tracking-wider text-fg-secondary"
+        >
           {label}
         </label>
       ) : null}

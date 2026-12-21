@@ -369,6 +369,56 @@ describe("Select e TimeField", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("Select com name e required participa de FormData e da validação nativa sem select", () => {
+    const { container } = render(
+      <form>
+        <Select label="Dia" name="dia" required defaultValue="" onChange={() => {}}>
+          <option value="">Escolha</option>
+          <option value="1">Terça-feira</option>
+        </Select>
+      </form>,
+    );
+    expect(container.querySelector("select")).toBeNull();
+    const form = container.querySelector("form")!;
+    const input = container.querySelector('input[name="dia"]') as HTMLInputElement;
+    expect(input).toBeTruthy();
+    expect(input.required).toBe(true);
+    expect(input.value).toBe("");
+    expect(form.checkValidity()).toBe(false);
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Dia" }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Terça-feira" }));
+
+    expect(input.value).toBe("1");
+    expect(form.checkValidity()).toBe(true);
+    expect(new FormData(form).get("dia")).toBe("1");
+  });
+
+  it("Select propaga disabled do optgroup para todas as opções filhas", () => {
+    const onChange = vi.fn();
+    render(
+      <Select label="Dia" defaultValue="1" onChange={onChange}>
+        <optgroup label="Semana" disabled>
+          <option value="1">Terça-feira</option>
+          <option value="2">Quarta-feira</option>
+        </optgroup>
+        <optgroup label="Fim de semana">
+          <option value="6">Sábado</option>
+        </optgroup>
+      </Select>,
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "Dia" }));
+    const listbox = screen.getByRole("listbox");
+    const terca = within(listbox).getByRole("option", { name: "Terça-feira" });
+    const quarta = within(listbox).getByRole("option", { name: "Quarta-feira" });
+    expect(terca.getAttribute("aria-disabled")).toBe("true");
+    expect(quarta.getAttribute("aria-disabled")).toBe("true");
+    expect(within(listbox).getByRole("option", { name: "Sábado" }).getAttribute("aria-disabled")).toBeNull();
+
+    fireEvent.click(quarta);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("TimeField usa input type=time, relógio do tema e indicador nativo transparente", () => {
     render(<TimeField label="Horário" value="12:00" onChange={() => {}} />);
     const input = screen.getByLabelText("Horário") as HTMLInputElement;

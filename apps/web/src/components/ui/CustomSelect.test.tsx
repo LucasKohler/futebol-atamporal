@@ -146,6 +146,33 @@ describe("CustomSelect modo single", () => {
     expect(screen.queryByText("(Verde)")).toBeNull();
   });
 
+  it("clicar no rótulo do campo foca o gatilho", () => {
+    render(<SingleHarness />);
+    const trigger = screen.getByRole("combobox", { name: "Prêmio" });
+    const label = screen.getByText("Prêmio", { selector: "label" });
+    expect(document.activeElement).not.toBe(trigger);
+    fireEvent.click(label);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("agrupa opções não adjacentes do mesmo time em um único grupo preservando a ordem de primeira aparição", () => {
+    const interleaved: CustomSelectOption[] = [OPTIONS[0], OPTIONS[3], OPTIONS[1], OPTIONS[2]];
+    render(<CustomSelect mode="single" label="Prêmio" title="Prêmio" options={interleaved} value="" onChange={() => {}} />);
+    fireEvent.click(screen.getByRole("combobox", { name: "Prêmio" }));
+    const listbox = screen.getByRole("listbox");
+    const groups = within(listbox).getAllByRole("group");
+
+    expect(groups).toHaveLength(3);
+    expect(groups.map((group) => within(group).getAllByRole("option").map((option) => option.getAttribute("data-option-id")))).toEqual([
+      ["ana", "duda"],
+      ["caio"],
+      ["beto"],
+    ]);
+    expect(within(groups[0]).getByText("Time Verde")).toBeTruthy();
+    expect(within(groups[1]).getByText("Time Preto")).toBeTruthy();
+    expect(within(groups[2]).getByText("Time Vermelho")).toBeTruthy();
+  });
+
   it("gatilho preenchido sem foto usa iniciais e mostra ícone opcional de goleiro", () => {
     render(<SingleHarness initial="beto" />);
 
@@ -311,6 +338,40 @@ describe("CustomSelect modo multi", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("remove do rascunho IDs que saíram de options: não contam no limite e não vão no Confirmar", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <CustomSelect mode="multi" label="Melhores" title="Melhores" options={OPTIONS} maxSelections={2} value={[]} onChange={onChange} />,
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "Melhores" }));
+    const dialog = screen.getByRole("dialog", { name: "Melhores" });
+    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: /Ana Paula/ }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: /Beto Silva/ }));
+    expect(within(dialog).getByText("2/2")).toBeTruthy();
+
+    rerender(
+      <CustomSelect
+        mode="multi"
+        label="Melhores"
+        title="Melhores"
+        options={OPTIONS.filter((option) => option.id !== "beto")}
+        maxSelections={2}
+        value={[]}
+        onChange={onChange}
+      />,
+    );
+
+    expect(within(screen.getByRole("dialog")).getByText("1/2")).toBeTruthy();
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirmar (1)" })).toBeTruthy();
+    const caio = within(screen.getByRole("listbox")).getByRole("option", { name: /Caio/ });
+    expect(caio.getAttribute("aria-disabled")).toBeNull();
+    fireEvent.click(caio);
+    expect(within(screen.getByRole("dialog")).getByText("2/2")).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirmar (2)" }));
+
+    expect(onChange).toHaveBeenCalledWith(["ana", "caio"]);
   });
 
   it("chips no gatilho do multi têm botão remover acessível que atualiza sem abrir a folha", () => {

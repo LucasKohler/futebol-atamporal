@@ -96,12 +96,14 @@ export function Sheet({
       const first = items[0];
       const last = items[items.length - 1];
       const active = document.activeElement;
+      const inside = active !== null && currentPanel.contains(active);
+      const onTabbable = active !== null && items.includes(active as HTMLElement);
       if (event.shiftKey) {
-        if (active === first || !currentPanel.contains(active)) {
+        if (!inside || !onTabbable || active === first) {
           event.preventDefault();
           last.focus();
         }
-      } else if (active === last || !currentPanel.contains(active)) {
+      } else if (!inside || !onTabbable || active === last) {
         event.preventDefault();
         first.focus();
       }
