@@ -69,9 +69,15 @@ public class MatchDayFeeLifecycleApiTests : IClassFixture<WebApplicationFactory<
             var c = host.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
             var reg = await c.PostAsJsonAsync("/api/auth/register", new { phone = $"1197{prefix}{i:D5}", displayName = name, password = TestAuth.Password });
             var id = (await Json(reg)).GetProperty("playerProfileId").GetGuid();
-            await c.PostAsync($"/api/matches/{matchId}/join", null);
             if (name.StartsWith('G'))
-                await admin.PutAsJsonAsync($"/api/groups/{groupId}/players/{id}/ratings", new { lineRating = 4m, canPlayGoalkeeper = true, goalkeeperRating = 7m });
+            {
+                Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync($"/api/groups/{groupId}/players/{id}/ratings", new { lineRating = 4m, canPlayGoalkeeper = true, goalkeeperRating = 7m })).StatusCode);
+                Assert.Equal(HttpStatusCode.OK, (await c.PostAsJsonAsync($"/api/matches/{matchId}/join", new { slot = "Goalkeeper" })).StatusCode);
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.OK, (await c.PostAsync($"/api/matches/{matchId}/join", null)).StatusCode);
+            }
             players[id] = c;
         }
 

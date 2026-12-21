@@ -10,7 +10,8 @@ public sealed record DrawCandidate(
     string DisplayName,
     decimal LineRating,
     bool CanPlayGoalkeeper,
-    decimal? GoalkeeperRating);
+    decimal? GoalkeeperRating,
+    TeamRole RegisteredSlot = TeamRole.Line);
 
 public sealed record ColorTeamMember(
     Guid PlayerProfileId,
@@ -53,7 +54,8 @@ public sealed record ThreeColorDrawResult(
 
 /// <summary>
 /// Sorteio de Laranja, Preto e Verde (SO-2/SO-3).
-/// 1) Até um goleiro titular por time, escolhido entre os aptos; excedentes jogam na linha com a nota de linha.
+/// 1) Até um goleiro titular por time, escolhido exclusivamente entre os inscritos no slot de goleiro
+///    (sem fallback para aptos da linha); excedentes jogam na linha com a nota de linha.
 /// 2) Tamanhos: total por time difere em até 1; goleiros vão para os times maiores, então a linha também difere em até 1.
 /// 3) Gera candidatas distintas (busca local a partir de embaralhamentos com a semente).
 /// 4) Filtra primeiro pela faixa de equilíbrio da LINHA (amplitude das médias), depois pela faixa dos GOLEIROS.
@@ -124,10 +126,10 @@ public static class ThreeColorDraw
         var n = roster.Count;
         var sizes = Enumerable.Range(0, 3).Select(i => n / 3 + (i < n % 3 ? 1 : 0)).ToArray();
 
-        var apt = roster.Where(p => p.CanPlayGoalkeeper).ToList();
-        // Linha primeiro: só reserva goleiro se sobrarem ao menos 3 jogadores de linha.
-        var keeperSlots = Math.Min(Math.Min(apt.Count, 3), Math.Max(0, n - 3));
-        var keeperSets = KeeperSets(apt, keeperSlots, rng);
+        // Só quem se inscreveu no slot de goleiro disputa as vagas de gol; a lista de linha não é fallback.
+        var keeperPool = roster.Where(p => p.RegisteredSlot == TeamRole.Goalkeeper && p.CanPlayGoalkeeper).ToList();
+        var keeperSlots = Math.Min(keeperPool.Count, Math.Min(3, Math.Max(0, n - 3)));
+        var keeperSets = KeeperSets(keeperPool, keeperSlots, rng);
         var perSet = Math.Max(30, SearchBudget / keeperSets.Count);
 
         var seen = new HashSet<string>();
@@ -219,7 +221,7 @@ public static class ThreeColorDraw
         foreach (var m in metrics)
         {
             if (m.LineCount == 0) blockers.Add($"{m.Color} está sem jogador de linha.");
-            if (m.Goalkeeper is null) warnings.Add($"{m.Color} sem goleiro apto: definir rodízio ou substituto.");
+            if (m.Goalkeeper is null) warnings.Add($"{m.Color} sem goleiro apto");
             else if (m.Goalkeeper.GoalkeeperRating is null) warnings.Add($"Goleiro do {m.Color} ({m.Goalkeeper.DisplayName}) está sem nota de goleiro.");
         }
         if (metrics.Sum(m => m.LineCount) < 3) blockers.Add("Menos de três jogadores de linha para os três times.");

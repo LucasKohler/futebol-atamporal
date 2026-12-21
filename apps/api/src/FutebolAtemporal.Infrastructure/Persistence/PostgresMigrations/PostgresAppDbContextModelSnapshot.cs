@@ -211,6 +211,9 @@ namespace FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("GoalkeeperLimit")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("GroupId")
                         .HasColumnType("uuid");
 
@@ -380,6 +383,11 @@ namespace FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("PriorityClass")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Slot")
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
@@ -987,6 +995,11 @@ namespace FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations
                     b.Property<string>("PhotoUrl")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<string>("PrimaryRole")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<decimal>("SkillRating")
                         .HasPrecision(4, 2)
