@@ -22,13 +22,13 @@
   - VALIDADOR: `npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test; npm --prefix apps/web run build`
   - REF: `openspec/changes/goleiros-lista-e-seletores/prototipos/seletores/board-seletores.html`; `specs/ui-design-system/spec.md`; `docs/DESIGN.md`
 
-- [ ] 2.2 [worker] Migrar os seletores do dia de jogo (`GameEditor.tsx` — `"Autor do gol"` agrupado por time e times do jogo; `CloseDayTab.tsx` — `"Melhores da partida"` até 3 e `"Melhores goleiros"` até 2; `DayCheckTab.tsx` e `LiveTab.tsx`) para o novo seletor customizado em folha inferior fiel às Telas 1, 2 e 3 do board, verificando com testes Vitest.
+- [x] 2.2 [worker] Migrar os seletores do dia de jogo (`GameEditor.tsx` — `"Autor do gol"` agrupado por time e times do jogo; `CloseDayTab.tsx` — `"Melhores da partida"` até 3 e `"Melhores goleiros"` até 2; `DayCheckTab.tsx` e `LiveTab.tsx`) para o novo seletor customizado em folha inferior fiel às Telas 1, 2 e 3 do board, verificando com testes Vitest.
   - ALVOS: `apps/web/src/components/admin/live/GameEditor.tsx`, `apps/web/src/components/admin/live/CloseDayTab.tsx`, `apps/web/src/components/admin/live/DayCheckTab.tsx`, `apps/web/src/components/admin/live/LiveTab.tsx`, `apps/web/src/components/admin/live/DayCheckTab.test.tsx`, `apps/web/src/components/admin/live/CloseDayTab.test.tsx`, `apps/web/src/components/admin/live/LiveTab.test.tsx`
   - DEPENDE DE: 2.1
   - VALIDADOR: `npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test; npm --prefix apps/web run build`
   - REF: `openspec/changes/goleiros-lista-e-seletores/prototipos/seletores/board-seletores.html`; `specs/matchday-admin-ui/spec.md`
 
-- [ ] 2.3 [worker] Migrar os demais `<select>` nativos das páginas administrativas (`admin/notificacoes/page.tsx`, `admin/registro/page.tsx` e `admin/sorteio/page.tsx`) para o componente customizado único, verificando com testes Vitest.
+- [x] 2.3 [worker] Migrar os demais `<select>` nativos das páginas administrativas (`admin/notificacoes/page.tsx`, `admin/registro/page.tsx` e `admin/sorteio/page.tsx`) para o componente customizado único, verificando com testes Vitest.
   - ALVOS: `apps/web/src/app/(app)/admin/notificacoes/page.tsx`, `apps/web/src/app/(app)/admin/notificacoes/notificacoes.test.tsx`, `apps/web/src/app/(app)/admin/registro/page.tsx`, `apps/web/src/app/(app)/admin/registro/registro.test.tsx`, `apps/web/src/app/(app)/admin/sorteio/page.tsx`, `apps/web/src/app/(app)/admin/sorteio/sorteio.test.tsx`
   - DEPENDE DE: 2.1
   - VALIDADOR: `npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test; npm --prefix apps/web run build`
@@ -36,7 +36,7 @@
 
 ## 3. Frontend — Elenco & Notas e Telas de Partida (Lista e Fila de Goleiros)
 
-- [ ] 3.1 [worker] Atualizar tipos e cliente HTTP web (`api.ts` e `ratings.ts`) para `primaryRole`, `goalkeeperLimit`, `goalkeeperConfirmed`, `goalkeeperWaitlist`, `mySlot`, `canPlayGoalkeeper` e parâmetro `slot` nas chamadas de inscrição e exceção, verificando com testes Vitest.
+- [x] 3.1 [worker] Atualizar tipos e cliente HTTP web (`api.ts` e `ratings.ts`) para `primaryRole`, `goalkeeperLimit`, `goalkeeperConfirmed`, `goalkeeperWaitlist`, `mySlot`, `canPlayGoalkeeper` e parâmetro `slot` nas chamadas de inscrição e exceção, verificando com testes Vitest.
   - ALVOS: `apps/web/src/lib/api.ts`, `apps/web/src/lib/api.test.ts`, `apps/web/src/lib/ratings.ts`, `apps/web/src/lib/ratings.test.ts`
   - DEPENDE DE: 1.2
   - VALIDADOR: `npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test`

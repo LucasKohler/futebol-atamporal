@@ -348,3 +348,9 @@
 2026-12-21 | 1.2-r2-5-achados | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | pi ctx_f9135d0b577f | agy
 2026-12-21 | 2.3 | aceita | ok (npm --prefix apps/web run lint && typecheck && test notificacoes+registro+sorteio) | - | 1 | pi ctx_2448fbe47811 | agy
 2026-12-21 | 2.2 | aceita | ok (npm --prefix apps/web run lint && typecheck && test DayCheckTab+CloseDayTab+LiveTab) | - | 1 | pi ctx_d5dc6929f87e | agy
+2026-12-21 | revisão apps/web 2.2 R1: 3 achados, 0 corrigidos, 3 justificados | revisão | ok (npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test; npm --prefix apps/web run build) | - | 1 | codex ctx_2ee4d074ba76 | agy
+2026-12-21 | revisão apps/web 2.3 R1: 4 achados, 4 corrigidos, 0 justificados | revisão | ok (npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test; npm --prefix apps/web run build) | - | 1 | codex ctx_c8d5d33f1cd4 | agy
+2026-12-21 | 3.1 | aceita | ok (npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test) | - | 1 | pi ctx_4e6b4dacf1e7 | agy
+2026-12-21 | revisão apps/web 2.3 R2: 1 achado, 0 corrigidos, 1 justificado | revisão | ok (npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test; npm --prefix apps/web run build) | - | 2 | codex ctx_f1e81bb8280a | agy
+2026-12-21 | revisão apps/web 3.1 R1: 4 achados, 4 corrigidos, 0 justificados | revisão | ok (npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test) | - | 1 | codex ctx_7df6649cca54 | agy
+2026-12-21 | revisão apps/web 3.1 R2: 0 achados, 0 corrigidos, 0 justificados | revisão | ok (npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test) | - | 2 | codex ctx_586dd5df7cd0 | agy
