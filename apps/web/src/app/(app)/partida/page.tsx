@@ -1253,7 +1253,7 @@ function AdminMatchView({
       ) : null}
       {notice ? <p role="status" className="text-body text-fg-secondary">{notice}</p> : null}
 
-      <div id={linePanelId} role="tabpanel" aria-labelledby={lineTabId} hidden={tab !== "Linha"} className="flex flex-col gap-4">
+      <div id={linePanelId} role="tabpanel" aria-labelledby={lineTabId} hidden={tab !== "Linha"} className={tab === "Linha" ? "flex flex-col gap-4" : "hidden"}>
         {draw === null ? confirmedSection : confirmedListHidden ? null : (
           <details className="group">
             <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-label text-fg">
@@ -1304,7 +1304,7 @@ function AdminMatchView({
         </section>
       </div>
 
-      <div id={gkPanelId} role="tabpanel" aria-labelledby={gkTabId} hidden={tab !== "Goleiros"} className="flex flex-col gap-4">
+      <div id={gkPanelId} role="tabpanel" aria-labelledby={gkTabId} hidden={tab !== "Goleiros"} className={tab === "Goleiros" ? "flex flex-col gap-4" : "hidden"}>
         {missingGoalkeepers > 0 ? (
           <div role="note" className="rounded-card border border-warning/30 bg-warning-bg p-3 flex items-start gap-2">
             <Icon name="warning" size={18} className="mt-0.5 shrink-0 text-warning" />
@@ -1481,8 +1481,8 @@ function AdminMatchView({
 function CreateMatchForm({ groupId, onCreated }: { groupId: string; onCreated: (match: MatchSummary) => void }) {
   const [location, setLocation] = useState("Arena Central");
   const [openRegistrations, setOpenRegistrations] = useState(true);
-  const [limit, setLimit] = useState(14);
-  const [goalkeeperLimit, setGoalkeeperLimit] = useState(4);
+  const [limit, setLimit] = useState(21);
+  const [goalkeeperLimit, setGoalkeeperLimit] = useState("");
   const [when, setWhen] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7));
@@ -1500,13 +1500,21 @@ function CreateMatchForm({ groupId, onCreated }: { groupId: string; onCreated: (
         setBusy(true);
         setFormError(null);
         try {
+          const trimmedGoalkeeperLimit = goalkeeperLimit.trim();
+          const parsedGoalkeeperLimit = trimmedGoalkeeperLimit === "" ? undefined : Number(trimmedGoalkeeperLimit);
+          const validGoalkeeperLimit = parsedGoalkeeperLimit !== undefined
+            && Number.isInteger(parsedGoalkeeperLimit)
+            && parsedGoalkeeperLimit >= 1
+            && parsedGoalkeeperLimit <= 20
+            ? parsedGoalkeeperLimit
+            : undefined;
           const created = await api.createMatch({
             groupId,
             title: "Pelada semanal",
             startsAt: new Date(when).toISOString(),
             location,
             playerLimit: limit,
-            goalkeeperLimit,
+            ...(validGoalkeeperLimit !== undefined ? { goalkeeperLimit: validGoalkeeperLimit } : {}),
             openRegistrations,
           });
           onCreated(created);
@@ -1531,7 +1539,7 @@ function CreateMatchForm({ groupId, onCreated }: { groupId: string; onCreated: (
       </label>
       <label className="text-label text-fg-secondary">
         Limite de goleiros
-        <input type="number" min={1} max={20} className={`mt-1 w-full ${inputClass}`} value={goalkeeperLimit} onChange={(e) => setGoalkeeperLimit(Number(e.target.value))} />
+        <input type="number" min={1} max={20} placeholder="Padrao do grupo (4)" className={`mt-1 w-full ${inputClass}`} value={goalkeeperLimit} onChange={(e) => setGoalkeeperLimit(e.target.value)} />
       </label>
       <label className="flex items-center gap-2 text-label text-fg-secondary">
         <input type="checkbox" checked={openRegistrations} onChange={(e) => setOpenRegistrations(e.target.checked)} /> Abrir a lista imediatamente

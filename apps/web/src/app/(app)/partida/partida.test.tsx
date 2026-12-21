@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Draw, LiveDay, MatchDetail, MatchSummary, RegistrationPlayer } from "@/lib/api";
 import PartidaPage from "./page";
 
@@ -62,16 +62,6 @@ vi.mock("@/lib/api", () => ({
   ApiError: class ApiError extends Error {},
   api: h.api,
 }));
-
-beforeAll(() => {
-  // jsdom não implementa o modal nativo do <dialog>.
-  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
-    this.setAttribute("open", "");
-  };
-  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
-    this.removeAttribute("open");
-  };
-});
 
 const user = {
   id: "u1",
@@ -1141,12 +1131,24 @@ describe("Partida do jogador", () => {
     expect(lineTab.getAttribute("aria-selected")).toBe("true");
     expect(gkTab.getAttribute("aria-selected")).toBe("false");
     expect(screen.getByRole("tabpanel", { name: "Linha 12/14 · fila 2" })).toBeTruthy();
+    const linePanel = document.getElementById(lineTab.getAttribute("aria-controls")!)!;
+    const gkPanel = document.getElementById(gkTab.getAttribute("aria-controls")!)!;
+    expect(linePanel.className).toContain("flex");
+    expect(linePanel.className).not.toContain("hidden");
+    expect(gkPanel.className).toContain("hidden");
+    expect(gkPanel.className).not.toContain("flex");
+    expect(gkPanel.hasAttribute("hidden")).toBe(true);
 
     fireEvent.click(gkTab);
     expect(gkTab.getAttribute("aria-selected")).toBe("true");
     expect(lineTab.getAttribute("aria-selected")).toBe("false");
     expect(screen.getByRole("tabpanel", { name: "Goleiros 2/3 · fila 1" })).toBeTruthy();
     expect(screen.queryByRole("tabpanel", { name: "Linha 12/14 · fila 2" })).toBeNull();
+    expect(gkPanel.className).toContain("flex");
+    expect(gkPanel.className).not.toContain("hidden");
+    expect(linePanel.className).toContain("hidden");
+    expect(linePanel.className).not.toContain("flex");
+    expect(linePanel.hasAttribute("hidden")).toBe(true);
   });
 
   it("admin: aba Goleiros mostra aviso âmbar, listas e Inscrever goleiro filtrado a aptos com slot Goalkeeper", async () => {
@@ -1169,15 +1171,16 @@ describe("Partida do jogador", () => {
     expect(screen.getByText("ZÉ DA LUVA")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Inscrever goleiro" }));
-    expect(await screen.findByText("Inscrever goleiro por exceção")).toBeTruthy();
+    const dialog = await screen.findByRole("dialog", { name: "Inscrever goleiro por exceção" });
+    expect(document.querySelector("dialog")).toBeNull();
     expect(document.querySelector("select")).toBeNull();
 
-    fireEvent.click(screen.getByRole("combobox", { name: "Membro do grupo" }));
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Membro do grupo" }));
     const listbox = screen.getByRole("listbox", { name: "Membro do grupo" });
     expect(within(listbox).queryByRole("option", { name: "Caio" })).toBeNull();
     fireEvent.click(within(listbox).getByRole("option", { name: "Goleiro Novo" }));
-    fireEvent.change(screen.getByLabelText(/Motivo/), { target: { value: "Goleiro confirmado de última hora" } });
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+    fireEvent.change(within(dialog).getByLabelText(/Motivo/), { target: { value: "Goleiro confirmado de última hora" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar" }));
 
     await waitFor(() => expect(h.api.adminEnroll).toHaveBeenCalledTimes(1));
     expect(h.api.adminEnroll).toHaveBeenCalledWith("m1", {
@@ -1223,16 +1226,33 @@ describe("Partida do jogador", () => {
     await waitFor(() => expect(h.api.removeRegistration).toHaveBeenCalledWith("m1", "p5"));
   });
 
-  it("admin: criar partida usa limite padrão de 4 goleiros", async () => {
+  it("admin: criar partida usa 21 de linha e não envia limite de goleiros vazio", async () => {
     setup({ admin: true, detail: baseDetail });
     h.api.upcomingMatch.mockResolvedValue(null);
     h.api.listMatches.mockResolvedValue([]);
     render(<PartidaPage />);
     await screen.findByText("Nenhuma partida aberta no momento.");
 
-    expect((screen.getByLabelText("Limite de goleiros") as HTMLInputElement).value).toBe("4");
+    expect((screen.getByLabelText("Limite") as HTMLInputElement).value).toBe("21");
+    const gkLimit = screen.getByLabelText("Limite de goleiros") as HTMLInputElement;
+    expect(gkLimit.value).toBe("");
+    expect(gkLimit.placeholder).toBe("Padrao do grupo (4)");
     fireEvent.click(screen.getByRole("button", { name: "Criar partida e abrir lista" }));
     await waitFor(() => expect(h.api.createMatch).toHaveBeenCalledTimes(1));
-    expect(h.api.createMatch).toHaveBeenCalledWith(expect.objectContaining({ goalkeeperLimit: 4 }));
+    expect(h.api.createMatch).toHaveBeenCalledWith(expect.objectContaining({ playerLimit: 21 }));
+    expect(h.api.createMatch.mock.calls[0][0]).not.toHaveProperty("goalkeeperLimit");
+  });
+
+  it("admin: criar partida envia goalkeeperLimit quando preenchido", async () => {
+    setup({ admin: true, detail: baseDetail });
+    h.api.upcomingMatch.mockResolvedValue(null);
+    h.api.listMatches.mockResolvedValue([]);
+    render(<PartidaPage />);
+    await screen.findByText("Nenhuma partida aberta no momento.");
+
+    fireEvent.change(screen.getByLabelText("Limite de goleiros"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Criar partida e abrir lista" }));
+    await waitFor(() => expect(h.api.createMatch).toHaveBeenCalledTimes(1));
+    expect(h.api.createMatch).toHaveBeenCalledWith(expect.objectContaining({ playerLimit: 21, goalkeeperLimit: 5 }));
   });
 });

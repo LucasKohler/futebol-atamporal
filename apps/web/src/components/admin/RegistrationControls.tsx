@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { asList } from "@/components/admin/collections";
+import { Sheet } from "@/components/Sheet";
 import { Button, CustomSelect, Skeleton, SkeletonScreen } from "@/components/ui";
 import { api, ApiError, type GroupPlayer, type MatchDetail, type PlayerRole, type WaitlistAuditEvent, type WaitlistPlacement } from "@/lib/api";
 import { formatRegistrationTime, windowInputValue, windowInstant } from "@/lib/registrationWindows";
@@ -29,20 +30,8 @@ export function RegistrationReasonDialog({ title, children, onCancel, onSubmit }
   onCancel: () => void;
   onSubmit: (reason: string, data: FormData) => Promise<void>;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    const element = dialog.current;
-    const trigger = document.activeElement;
-    element?.showModal();
-    return () => {
-      element?.close();
-      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
-    };
-  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -65,17 +54,8 @@ export function RegistrationReasonDialog({ title, children, onCancel, onSubmit }
   }
 
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby={titleId}
-      className="m-auto max-h-[90dvh] w-[min(92vw,32rem)] overflow-auto rounded-card border border-line-subtle bg-card p-lg text-fg shadow-elevation-3 backdrop:bg-scrim"
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!busy) onCancel();
-      }}
-    >
-      <h2 id={titleId} className="text-title text-fg">{title}</h2>
-      <form onSubmit={submit} className="mt-md flex flex-col gap-md">
+    <Sheet open title={title} onClose={() => { if (!busy) onCancel(); }}>
+      <form onSubmit={submit} className="flex flex-col gap-md">
         {children}
         <label className="flex flex-col gap-1 text-label text-fg-secondary">
           Motivo (5 a 300 caracteres)
@@ -87,7 +67,7 @@ export function RegistrationReasonDialog({ title, children, onCancel, onSubmit }
           <button type="button" className={secondaryButton} onClick={onCancel} disabled={busy}>Cancelar</button>
         </div>
       </form>
-    </dialog>
+    </Sheet>
   );
 }
 
@@ -211,6 +191,9 @@ export function RegistrationControls({ detail: rawDetail, ownId, locked, onChang
     if (!draft) return;
     const base = { reason, expectedVersion: draft.version };
     const playerProfileId = String(data.get("player") ?? "");
+    if ((action === "move" || action === "status" || action === "enroll") && !playerProfileId) {
+      throw new Error("Selecione um jogador.");
+    }
     const pos = data.get("position");
     const position = pos ? Number(pos) : undefined;
     const demotePlayerProfileId = String(data.get("demote") || "") || undefined;
@@ -266,8 +249,9 @@ export function RegistrationControls({ detail: rawDetail, ownId, locked, onChang
     if (limitsBusy) return;
     setLimitsBusy(true);
     setError("");
+    setNotice("");
     try {
-      const summary = await api.updateMatch(match.id, {
+      await api.updateMatch(match.id, {
         title: match.title ?? null,
         startsAt: match.startsAt,
         location: match.location,
@@ -275,8 +259,13 @@ export function RegistrationControls({ detail: rawDetail, ownId, locked, onChang
         goalkeeperLimit,
         notes: match.notes ?? null,
       });
-      const refreshed = await api.getMatch(match.id).catch(() => null);
-      onChanged(refreshed ?? { ...detail, match: { ...match, ...summary } });
+      let refreshed: MatchDetail;
+      try {
+        refreshed = await api.getMatch(match.id);
+      } catch {
+        throw new Error("Limites salvos, mas não foi possível recarregar a partida. Recarregue a página para ver os dados atualizados.");
+      }
+      onChanged(refreshed);
       setNotice("Limites da partida salvos.");
     } catch (error) {
       setError(error instanceof Error ? error.message : "Não foi possível salvar os limites.");

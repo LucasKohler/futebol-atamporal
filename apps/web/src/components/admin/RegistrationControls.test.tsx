@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MatchDetail } from "@/lib/api";
 import PartidaPage from "@/app/(app)/partida/page";
 import { RegistrationControls } from "./RegistrationControls";
@@ -57,16 +57,6 @@ vi.mock("@/lib/api", () => ({
   ApiError: class ApiError extends Error {},
   api: h.api,
 }));
-
-beforeAll(() => {
-  // jsdom não implementa o modal nativo do <dialog>.
-  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
-    this.setAttribute("open", "");
-  };
-  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
-    this.removeAttribute("open");
-  };
-});
 
 beforeEach(() => {
   window.history.replaceState({}, "", "/partida");
@@ -342,9 +332,10 @@ describe("Inscrever exceção", () => {
     render(<RegistrationControls detail={detail} locked={false} onChanged={onChanged} enrollOnly />);
 
     fireEvent.click(screen.getByRole("button", { name: "+ Inscrever exceção" }));
-    expect(await screen.findByText("Inscrever outro membro por exceção")).toBeTruthy();
+    const dialog = await screen.findByRole("dialog", { name: "Inscrever outro membro por exceção" });
+    expect(document.querySelector("dialog")).toBeNull();
 
-    fireEvent.click(screen.getByRole("combobox", { name: "Membro do grupo" }));
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Membro do grupo" }));
     fireEvent.click(screen.getByRole("option", { name: "Caio" }));
     fireEvent.click(screen.getByRole("combobox", { name: "Colocação" }));
     fireEvent.click(screen.getByRole("option", { name: "Confirmado" }));
@@ -413,5 +404,67 @@ describe("Limites da partida e seletores customizados", () => {
     render(<RegistrationControls detail={detail} locked={false} onChanged={vi.fn()} />);
 
     expect((screen.getByLabelText("Limite de goleiros") as HTMLInputElement).value).toBe("4");
+  });
+
+  it("orienta recarregar a página se o getMatch falhar depois de salvar os limites", async () => {
+    setup();
+    const onChanged = vi.fn();
+    render(<RegistrationControls detail={{ ...detail, match: { ...detail.match, goalkeeperLimit: 3 } }} locked={false} onChanged={onChanged} />);
+    h.api.getMatch.mockRejectedValueOnce(new Error("Falha ao recarregar"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Salvar limites" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Recarregue a página");
+    expect(onChanged).not.toHaveBeenCalled();
+    expect(h.api.updateMatch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Validação de jogador selecionado", () => {
+  it("não inscreve por exceção sem selecionar jogador", async () => {
+    setup();
+    const onChanged = vi.fn();
+    render(<RegistrationControls detail={detail} locked={false} onChanged={onChanged} enrollOnly />);
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Inscrever exceção" }));
+    const dialog = await screen.findByRole("dialog", { name: "Inscrever outro membro por exceção" });
+    fireEvent.change(within(dialog).getByLabelText(/Motivo/), { target: { value: "Motivo válido para teste" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar" }));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toContain("Selecione um jogador.");
+    expect(h.api.adminEnroll).not.toHaveBeenCalled();
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it("não altera a situação sem selecionar jogador", async () => {
+    setup();
+    const onChanged = vi.fn();
+    render(<RegistrationControls detail={detail} locked={false} onChanged={onChanged} actions={["status"]} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mover entre lista e fila" }));
+    const dialog = await screen.findByRole("dialog", { name: "Mover entre lista e fila" });
+    fireEvent.change(within(dialog).getByLabelText(/Motivo/), { target: { value: "Motivo válido para teste" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar" }));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toContain("Selecione um jogador.");
+    expect(h.api.adjustRegistrationStatus).not.toHaveBeenCalled();
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it("não reordena a fila sem selecionar jogador", async () => {
+    setup();
+    const onChanged = vi.fn();
+    render(<RegistrationControls detail={detail} locked={false} onChanged={onChanged} actions={["move"]} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reordenar fila" }));
+    const dialog = await screen.findByRole("dialog", { name: "Reordenar fila" });
+    fireEvent.change(within(dialog).getByLabelText("Nova posição"), { target: { value: "1" } });
+    fireEvent.change(within(dialog).getByLabelText(/Motivo/), { target: { value: "Motivo válido para teste" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar" }));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toContain("Selecione um jogador.");
+    expect(h.api.moveWaitlist).not.toHaveBeenCalled();
+    expect(onChanged).not.toHaveBeenCalled();
   });
 });
