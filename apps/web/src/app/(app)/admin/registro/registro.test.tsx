@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -86,12 +86,41 @@ afterEach(() => {
 
 describe("Súmula / registro do dia", () => {
   it("mostra o estado vazio quando a API devolve a lista de partidas nula", async () => {
-    render(<RegistroPage />);
+    const { container } = render(<RegistroPage />);
 
     expect(await screen.findByText("Nenhum dia de pelada com sorteio confirmado ainda.")).toBeTruthy();
-    expect(screen.getByText("Nenhum dia com sorteio")).toBeTruthy();
+    const day = screen.getByRole("combobox", { name: "Dia da pelada" });
+    expect(day.textContent).toContain("Nenhum dia com sorteio");
+    expect(container.querySelector("select")).toBeNull();
     expect(screen.queryByText(/list\.filter is not a function/)).toBeNull();
     expect(screen.queryByText(/Application error/)).toBeNull();
+  });
+
+  it("seleciona outro dia de pelada no seletor customizado em folha", async () => {
+    apiMock.listMatches.mockResolvedValue([
+      { id: "m1", title: "Pelada A", status: "InProgress", startsAt: "2026-12-05T18:00:00Z" },
+      { id: "m2", title: "Pelada B", status: "Completed", startsAt: "2026-12-12T18:00:00Z" },
+    ]);
+    apiMock.getLive.mockImplementation((id: string) => Promise.resolve({ ...LIVE_DAY, matchId: id }));
+    apiMock.getRound.mockResolvedValue(null);
+    const { container } = render(<RegistroPage />);
+
+    const day = await screen.findByRole("combobox", { name: "Dia da pelada" });
+    await waitFor(() => expect(day.textContent).toContain("05/12/2026 · Pelada A · InProgress"));
+    expect(container.querySelector("select")).toBeNull();
+
+    fireEvent.click(day);
+    const listbox = screen.getByRole("listbox", { name: "Dia da pelada" });
+    expect(
+      within(listbox).getByRole("option", { name: "05/12/2026 · Pelada A · InProgress" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    fireEvent.click(within(listbox).getByRole("option", { name: "12/12/2026 · Pelada B · Completed" }));
+
+    await waitFor(() => expect(apiMock.getLive).toHaveBeenCalledWith("m2"));
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Dia da pelada" }).textContent).toContain(
+      "12/12/2026 · Pelada B · Completed",
+    );
   });
 
   it("moldura da etapa, selo Fora e segmentado Ao vivo / Checagem / Fim", async () => {
