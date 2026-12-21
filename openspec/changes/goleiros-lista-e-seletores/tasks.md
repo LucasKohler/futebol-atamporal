@@ -2,13 +2,13 @@
 
 ## 1. Backend — Domínio, Persistência e API de Goleiros
 
-- [ ] 1.1 [worker] Atualizar domínio e migrations (SQLite e PostgreSQL) para função principal de goleiro, limites configuráveis (`PlayerLimit` padrão 21, `GoalkeeperLimit` padrão 4), slot de inscrição (`Line` | `Goalkeeper`), `WaitlistLogic` isolado por slot e `ThreeColorDraw` usando exclusivamente confirmados da lista de goleiros (sem fallback da linha), verificando com testes unitários xUnit.
+- [x] 1.1 [worker] Atualizar domínio e migrations (SQLite e PostgreSQL) para função principal de goleiro, limites configuráveis (`PlayerLimit` padrão 21, `GoalkeeperLimit` padrão 4), slot de inscrição (`Line` | `Goalkeeper`), `WaitlistLogic` isolado por slot e `ThreeColorDraw` usando exclusivamente confirmados da lista de goleiros (sem fallback da linha), verificando com testes unitários xUnit.
   - ALVOS: `apps/api/src/FutebolAtemporal.Domain/Entities/CoreEntities.cs`, `apps/api/src/FutebolAtemporal.Domain/Services/DomainPolicies.cs`, `apps/api/src/FutebolAtemporal.Domain/Services/ThreeColorDraw.cs`, `apps/api/src/FutebolAtemporal.Infrastructure/Persistence/AppDbContext.cs`, `apps/api/src/FutebolAtemporal.Infrastructure/Persistence/Migrations/`, `apps/api/src/FutebolAtemporal.Infrastructure/Persistence/PostgresMigrations/`, `apps/api/tests/FutebolAtemporal.Tests/ThreeColorDrawTests.cs`, `apps/api/tests/FutebolAtemporal.Tests/WaitlistLogicTests.cs`
   - DEPENDE DE: nenhuma
   - VALIDADOR: `dotnet test apps/api/FutebolAtemporal.slnx`
   - REF: `design.md` (Decisões 1, 2 e 3); `specs/match-registration-ui/spec.md`; `specs/matchday-admin-ui/spec.md`
 
-- [ ] 1.2 [worker] Expor lista e fila de goleiros separadas, regra de uma lista por vez, janela de mensalistas em ambos os slots, inscrição/exceção de goleiro e `PrimaryRole` nos contratos, serviços e endpoints da API, verificando com testes de integração xUnit.
+- [x] 1.2 [worker] Expor lista e fila de goleiros separadas, regra de uma lista por vez, janela de mensalistas em ambos os slots, inscrição/exceção de goleiro e `PrimaryRole` nos contratos, serviços e endpoints da API, verificando com testes de integração xUnit.
   - ALVOS: `apps/api/src/FutebolAtemporal.Application/Matches/MatchContracts.cs`, `apps/api/src/FutebolAtemporal.Api/Controllers/MatchesController.cs`, `apps/api/src/FutebolAtemporal.Infrastructure/Services/MatchService.cs`, `apps/api/src/FutebolAtemporal.Infrastructure/Services/RegistrationService.cs`, `apps/api/src/FutebolAtemporal.Infrastructure/Services/DrawService.cs`, `apps/api/src/FutebolAtemporal.Infrastructure/Services/GroupQueryService.cs`, `apps/api/tests/FutebolAtemporal.Tests/MatchesIntegrationTests.cs`
   - DEPENDE DE: 1.1
   - VALIDADOR: `dotnet test apps/api/FutebolAtemporal.slnx`
@@ -16,7 +16,7 @@
 
 ## 2. Design System — Seletores Customizados em Folha Inferior
 
-- [ ] 2.1 [worker] Implementar o componente reutilizável de seletor customizado em folha inferior (`CustomSelect` / evolução de `PlayerSelect` e `Select.tsx`, com escolha única, busca, agrupamento opcional, multi-select com limite, contador `n/max`, chips removíveis, botão `"Confirmar (n)"`, estados vazio/preenchido/foco/sem resultado e acessibilidade `combobox`/`listbox`, teclado e alvo ≥ 44 px) e gerar os ícones Material Symbols necessários, fiel a `prototipos/seletores/board-seletores.html`, verificando com testes Vitest (incluindo regressão de `Select.tsx` nas telas que já o consomem).
+- [x] 2.1 [worker] Implementar o componente reutilizável de seletor customizado em folha inferior (`CustomSelect` / evolução de `PlayerSelect` e `Select.tsx`, com escolha única, busca, agrupamento opcional, multi-select com limite, contador `n/max`, chips removíveis, botão `"Confirmar (n)"`, estados vazio/preenchido/foco/sem resultado e acessibilidade `combobox`/`listbox`, teclado e alvo ≥ 44 px) e gerar os ícones Material Symbols necessários, fiel a `prototipos/seletores/board-seletores.html`, verificando com testes Vitest (incluindo regressão de `Select.tsx` nas telas que já o consomem).
   - ALVOS: `apps/web/src/components/ui/CustomSelect.tsx`, `apps/web/src/components/ui/CustomSelect.test.tsx`, `apps/web/src/components/ui/PlayerSelect.tsx`, `apps/web/src/components/ui/PlayerSelect.test.tsx`, `apps/web/src/components/ui/Select.tsx`, `apps/web/src/components/ui/ui.test.tsx`, `apps/web/scripts/gen-icons.mjs`, `apps/web/src/components/icons/Icon.tsx`, `apps/web/src/components/icons/iconPaths.ts`
   - DEPENDE DE: nenhuma
   - VALIDADOR: `npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test; npm --prefix apps/web run build`

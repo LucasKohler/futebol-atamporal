@@ -344,3 +344,7 @@
 2026-12-21 | 1.2-r1-correcao | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | pi ctx_7d3a62d2f278 | agy
 2026-12-21 | 1.2-r1-ci-fix | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx --filter WaitlistWindowsApiTests) | - | 1 | pi ctx_a56f745f1050 | agy
 2026-12-21 | revisão apps/api R2: 5 achados, 0 corrigidos, 0 justificados | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 2 | codex ctx_81e2d811067a | agy
+2026-12-21 | 2.1-r2-select-fix | aceita | ok (npm --prefix apps/web run lint && typecheck && test ui+CustomSelect) | - | 1 | pi ctx_26484693ad2b | agy
+2026-12-21 | 1.2-r2-5-achados | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | pi ctx_f9135d0b577f | agy
+2026-12-21 | 2.3 | aceita | ok (npm --prefix apps/web run lint && typecheck && test notificacoes+registro+sorteio) | - | 1 | pi ctx_2448fbe47811 | agy
+2026-12-21 | 2.2 | aceita | ok (npm --prefix apps/web run lint && typecheck && test DayCheckTab+CloseDayTab+LiveTab) | - | 1 | pi ctx_d5dc6929f87e | agy
