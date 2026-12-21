@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Draw, LiveDay, MatchDetail, MatchSummary } from "@/lib/api";
+import type { Draw, LiveDay, MatchDetail, MatchSummary, RegistrationPlayer } from "@/lib/api";
 import PartidaPage from "./page";
 
 const h = vi.hoisted(() => ({
@@ -93,6 +93,35 @@ const baseDetail: MatchDetail = {
   version: 1,
   groupTimeZoneId: "America/Sao_Paulo",
   leaveFineAmount: null,
+};
+
+const goalkeeperConfirmed: RegistrationPlayer[] = [
+  { registrationId: "g1", playerProfileId: "p4", displayName: "LABUBÔNICO", status: "Confirmed", priorityClass: "Casual", waitlistPosition: null, skillRating: null, canPlayGoalkeeper: true, primaryRole: "Goalkeeper", slot: "Goalkeeper" },
+  { registrationId: "g2", playerProfileId: "p5", displayName: "CARECA", status: "Confirmed", priorityClass: "Monthly", waitlistPosition: null, skillRating: null, canPlayGoalkeeper: true, primaryRole: "Line", slot: "Goalkeeper" },
+];
+
+const goalkeeperWaitlist: RegistrationPlayer[] = [
+  { registrationId: "g3", playerProfileId: "p6", displayName: "ZÉ DA LUVA", status: "Waitlisted", priorityClass: "Casual", waitlistPosition: 1, skillRating: null, canPlayGoalkeeper: true, primaryRole: "Line", slot: "Goalkeeper" },
+];
+
+const gkLineDetail: MatchDetail = {
+  ...baseDetail,
+  canPlayGoalkeeper: true,
+  primaryRole: "Line",
+  mySlot: "Line",
+  confirmed: [
+    { ...baseDetail.confirmed[0], priorityClass: "Casual" },
+    baseDetail.confirmed[1],
+  ],
+  goalkeeperConfirmed,
+  goalkeeperWaitlist,
+  match: {
+    ...baseDetail.match,
+    goalkeeperLimit: 3,
+    goalkeeperConfirmedCount: 2,
+    goalkeeperWaitlistCount: 1,
+    goalkeeperSpotsRemaining: 1,
+  },
 };
 
 const draw: Draw = {
@@ -446,8 +475,9 @@ describe("Partida do jogador", () => {
     h.api.getDraw.mockImplementation((matchId: string) => (matchId === "m1" ? pendingDrawA : Promise.resolve(drawB)));
     render(<PartidaPage />);
 
-    const select = await screen.findByLabelText("Partida para administrar");
-    fireEvent.change(select, { target: { value: "m2" } });
+    const select = await screen.findByRole("combobox", { name: "Partida para administrar" });
+    fireEvent.click(select);
+    fireEvent.click(within(screen.getByRole("listbox", { name: "Partida para administrar" })).getByRole("option", { name: /Partida B/ }));
 
     expect(await screen.findByText("Partida B")).toBeTruthy();
     expect(await screen.findByRole("heading", { name: "Vermelho" })).toBeTruthy();
@@ -675,11 +705,14 @@ describe("Partida do jogador", () => {
     await act(async () => {
       resolveG2Retry([g2Match]);
     });
-    expect(await screen.findByText(/Partida do outro grupo/)).toBeTruthy();
+    const selector = await screen.findByRole("combobox", { name: "Partida para administrar" });
+    expect(selector).toBeTruthy();
     expect(screen.queryByText(/Pelada de Hoje/)).toBeNull();
     expect(screen.queryByText("Erro do grupo novo.")).toBeNull();
     expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
     expect(h.api.createMatch).not.toHaveBeenCalled();
+    fireEvent.click(selector);
+    expect(screen.getByRole("option", { name: /Partida do outro grupo/ })).toBeTruthy();
   });
 
   it("admin sem próxima partida e histórico vazio: vazio legítimo sem alerta nem Tentar de novo", async () => {
@@ -694,5 +727,173 @@ describe("Partida do jogador", () => {
     expect(screen.getByRole("button", { name: "Criar partida e abrir lista" })).toBeTruthy();
     expect(h.api.listMatches).toHaveBeenCalledTimes(1);
     expect(h.api.upcomingMatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("04s-G: jogador apto na lista de linha vê status, CTA de goleiros, aviso e as duas listas", async () => {
+    setup({ detail: gkLineDetail });
+    await renderPage();
+
+    expect(screen.getByText("Você está na lista de linha · Avulso")).toBeTruthy();
+    expect(screen.getByText("Você é apto para o gol: fica em uma lista por vez.")).toBeTruthy();
+    const gkButton = screen.getByRole("button", { name: "Entrar na lista de goleiros" });
+    expect((gkButton as HTMLButtonElement).disabled).toBe(false);
+    expect(gkButton.querySelector('[data-icon="sports_handball"]')).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sair da lista" }).getAttribute("data-variant")).toBe("ghost");
+
+    const line = screen.getByRole("region", { name: "Lista de linha" });
+    expect(within(line).getByRole("heading", { name: "LISTA DE LINHA" })).toBeTruthy();
+    expect(within(line).getByText("18/18 vagas · fila 1")).toBeTruthy();
+    expect(within(line).getByRole("heading", { name: "Confirmados (2)" })).toBeTruthy();
+    expect(within(line).getByRole("heading", { name: "Fila de espera (1)" })).toBeTruthy();
+
+    const goalkeepers = screen.getByRole("region", { name: "Lista de goleiros" });
+    expect(within(goalkeepers).getByRole("heading", { name: "LISTA DE GOLEIROS" })).toBeTruthy();
+    expect(within(goalkeepers).getByText("2/3 vagas · fila 1")).toBeTruthy();
+    expect(
+      within(goalkeepers).getByText("Uma vaga de goleiro por time (Time 1, 2 e 3). Só entra quem está apto para o gol."),
+    ).toBeTruthy();
+    expect(within(goalkeepers).getByRole("heading", { name: "Goleiros confirmados (2)" })).toBeTruthy();
+    expect(within(goalkeepers).getByRole("heading", { name: "Fila de goleiros (1)" })).toBeTruthy();
+
+    const rows = within(goalkeepers).getAllByRole("listitem");
+    expect(rows[0].textContent).toContain("1.");
+    expect(rows[0].textContent).toContain("LABUBÔNICO");
+    expect(rows[0].textContent).toContain("Goleiro principal");
+    expect(rows[1].textContent).toContain("2.");
+    expect(rows[1].textContent).toContain("CARECA");
+    expect(rows[1].textContent).toContain("Apto para o gol");
+    expect(rows[2].textContent).toContain("1");
+    expect(rows[2].textContent).toContain("ZÉ DA LUVA");
+    expect(rows[2].textContent).toContain("Apto para o gol");
+
+    expect(line.compareDocumentPosition(goalkeepers) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("04s-G: jogador apto na linha entra na lista de goleiros trocando de lista", async () => {
+    const switched: MatchDetail = {
+      ...gkLineDetail,
+      mySlot: "Goalkeeper",
+      confirmed: gkLineDetail.confirmed.filter((p) => p.playerProfileId !== "p1"),
+      goalkeeperConfirmed: [
+        ...goalkeeperConfirmed,
+        { ...gkLineDetail.confirmed[0], primaryRole: "Line", slot: "Goalkeeper", status: "Confirmed" },
+      ],
+      match: { ...gkLineDetail.match, goalkeeperConfirmedCount: 3, goalkeeperSpotsRemaining: 0 },
+    };
+    setup({ detail: gkLineDetail });
+    h.api.joinMatch.mockResolvedValue(switched);
+    await renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Entrar na lista de goleiros" }));
+
+    await waitFor(() => expect(h.api.joinMatch).toHaveBeenCalledWith("m1", { slot: "Goalkeeper", switchSlot: true }));
+    expect(await screen.findByText("Você está na lista de goleiros · Avulso")).toBeTruthy();
+    expect((await screen.findAllByText("Inscrição registrada na lista de goleiros.")).length).toBeGreaterThan(0);
+  });
+
+  it("04s-H: jogador sem aptidão vê botão de goleiros bloqueado com cadeado e aviso âmbar", async () => {
+    const noGkDetail: MatchDetail = {
+      ...baseDetail,
+      myStatus: null,
+      mySlot: null,
+      myWaitlistPosition: null,
+      canPlayGoalkeeper: false,
+      primaryRole: "Line",
+      confirmed: baseDetail.confirmed.filter((p) => p.playerProfileId !== "p1"),
+      waitlist: [],
+      goalkeeperConfirmed,
+      goalkeeperWaitlist,
+      match: {
+        ...baseDetail.match,
+        confirmedCount: 12,
+        playerLimit: 14,
+        waitlistCount: 2,
+        goalkeeperLimit: 3,
+        goalkeeperConfirmedCount: 2,
+        goalkeeperWaitlistCount: 1,
+        goalkeeperSpotsRemaining: 1,
+      },
+    };
+    setup({ detail: noGkDetail });
+    await renderPage();
+
+    expect(screen.getByText("Fora da lista")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Entrar na lista" })).toBeTruthy();
+    const gkButton = screen.getByRole("button", { name: "Entrar na lista de goleiros" }) as HTMLButtonElement;
+    expect(gkButton.disabled).toBe(true);
+    expect(gkButton.querySelector('[data-icon="lock"]')).toBeTruthy();
+
+    const note = screen.getByRole("note");
+    expect(note.className).toContain("bg-warning-bg");
+    const noteText = within(note).getByText(
+      "Você não está marcado como apto para o gol. Só o admin muda isso em Elenco & Notas. Fale com ele se quiser jogar no gol.",
+    );
+    expect(noteText.className).toContain("text-warning");
+
+    const goalkeepers = screen.getByRole("region", { name: "Lista de goleiros" });
+    expect(within(goalkeepers).getByRole("heading", { name: "Goleiros confirmados (2)" })).toBeTruthy();
+    expect(within(goalkeepers).getByRole("heading", { name: "Fila de goleiros (1)" })).toBeTruthy();
+    expect(within(goalkeepers).getByText("LABUBÔNICO")).toBeTruthy();
+    expect(within(goalkeepers).getByText("ZÉ DA LUVA")).toBeTruthy();
+
+    fireEvent.click(gkButton);
+    expect(h.api.joinMatch).not.toHaveBeenCalled();
+  });
+
+  it("jogador com função principal goleiro fora das listas entra na lista de linha normalmente", async () => {
+    const outsideDetail: MatchDetail = {
+      ...baseDetail,
+      myStatus: null,
+      mySlot: null,
+      myWaitlistPosition: null,
+      canPlayGoalkeeper: true,
+      primaryRole: "Goalkeeper",
+      confirmed: baseDetail.confirmed.filter((p) => p.playerProfileId !== "p1"),
+      waitlist: [],
+      goalkeeperConfirmed,
+      goalkeeperWaitlist,
+      match: {
+        ...baseDetail.match,
+        confirmedCount: 12,
+        playerLimit: 14,
+        waitlistCount: 2,
+        goalkeeperLimit: 3,
+        goalkeeperConfirmedCount: 2,
+        goalkeeperWaitlistCount: 1,
+        goalkeeperSpotsRemaining: 1,
+      },
+    };
+    setup({ detail: outsideDetail });
+    await renderPage();
+
+    const lineButton = screen.getByRole("button", { name: "Entrar na lista" });
+    expect((lineButton as HTMLButtonElement).disabled).toBe(false);
+    const gkButton = screen.getByRole("button", { name: "Entrar na lista de goleiros" }) as HTMLButtonElement;
+    expect(gkButton.disabled).toBe(false);
+
+    fireEvent.click(lineButton);
+    await waitFor(() => expect(h.api.joinMatch).toHaveBeenCalledWith("m1"));
+    expect((await screen.findAllByText("Inscrição registrada.")).length).toBeGreaterThan(0);
+  });
+
+  it("admin: seletor de partida usa CustomSelect em folha, sem select nativo", async () => {
+    setup({ admin: true });
+    h.api.listMatches.mockResolvedValue([
+      baseDetail.match,
+      { ...baseDetail.match, id: "m2", title: "Partida B" },
+    ]);
+    const { container } = render(<PartidaPage />);
+    await screen.findByText("Pelada de Hoje");
+
+    expect(container.querySelector("select")).toBeNull();
+    const trigger = screen.getByRole("combobox", { name: "Partida para administrar" });
+    expect(trigger.getAttribute("aria-haspopup")).toBe("listbox");
+    expect(trigger.textContent).toContain("Próxima partida");
+
+    fireEvent.click(trigger);
+    const listbox = screen.getByRole("listbox", { name: "Partida para administrar" });
+    expect(within(listbox).getByRole("option", { name: /Partida B/ })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 });
