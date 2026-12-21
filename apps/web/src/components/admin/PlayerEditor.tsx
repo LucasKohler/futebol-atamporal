@@ -57,12 +57,11 @@ export function PlayerEditor({
     roleChanged;
 
   async function save() {
-    const submittedRole = role;
     const ratings = validateRatings({
       lineRating: line,
       canPlayGoalkeeper: canGk,
       goalkeeperRating: gk,
-      ...(roleChanged || !canGk ? { primaryRole: role } : {}),
+      ...(roleChanged || (canGk !== player.canPlayGoalkeeper && !canGk) ? { primaryRole: role } : {}),
     });
     if (!ratings.ok) {
       setStatus({ error: true, text: ratings.error });
@@ -78,10 +77,6 @@ export function PlayerEditor({
       let updated = player;
       if (nickChanged) updated = await api.setNickname(groupId, id, nick.trim() || null);
       if (ratingsChanged) updated = await api.setRatings(groupId, id, ratings.value);
-      if (updated.primaryRole) {
-        const responseRole = updated.primaryRole;
-        setRole((current) => (current === submittedRole ? responseRole : current));
-      }
       onPlayerSaved(updated);
       setStatus({
         error: false,
