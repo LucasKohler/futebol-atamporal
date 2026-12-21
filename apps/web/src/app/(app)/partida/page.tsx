@@ -25,6 +25,7 @@ import {
   Overline,
   RoleBadge,
   ScreenTitle,
+  Select,
   Skeleton,
   SkeletonScreen,
   StatCard,
@@ -36,9 +37,6 @@ import { formatRating } from "@/lib/ratings";
 import { deriveRoundStep, MIN_PLAYERS_TO_DRAW } from "@/lib/roundStep";
 import { isLineupFrozen } from "@/lib/teams";
 import { matchStatusLabel, useSession } from "@/lib/useSession";
-
-/** A partir desse total de inscritos, o admin ganha busca na lista. */
-const SEARCH_THRESHOLD = 8;
 
 /** O motivo fica no histórico do grupo; a API exige 5 a 300 caracteres. */
 const ADMIN_MOVE_REASON = "Movido para a fila pelo admin na lista da partida.";
@@ -140,6 +138,7 @@ export default function PartidaPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
+  const [switchFineOpen, setSwitchFineOpen] = useState<"Line" | "Goalkeeper" | null>(null);
   /** Cada toque remonta o ícone e reinicia a animação de girar uma vez. */
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -308,28 +307,74 @@ export default function PartidaPage() {
   const zone = detail?.groupTimeZoneId ?? group?.timeZoneId ?? "UTC";
   const windowNotice = windows ? registrationWindowMessage(windows, zone) : null;
   const fine = detail?.leaveFineAmount;
+  const mySlot = detail?.mySlot ?? (detail?.myStatus === "Confirmed" || detail?.myStatus === "Waitlisted" ? "Line" : null);
+  const canPlayGoalkeeper = detail?.canPlayGoalkeeper ?? false;
+  const goalkeeperConfirmed = asList(detail?.goalkeeperConfirmed);
+  const goalkeeperWaitlist = asList(detail?.goalkeeperWaitlist);
+  const goalkeeperConfirmedCount = goalkeeperConfirmed.length || match?.goalkeeperConfirmedCount || 0;
+  const goalkeeperWaitlistCount = goalkeeperWaitlist.length || match?.goalkeeperWaitlistCount || 0;
+  const goalkeeperLimit = match?.goalkeeperLimit ?? 4;
+  const canJoinNow = windows?.canJoinNow ?? (match?.status === "RegistrationOpen");
   /** Vínculo do jogador na pelada (selo de papel do resumo). */
   const myEntry = detail
-    ? [...asList(detail.confirmed), ...asList(detail.waitlist)].find((p) => p.playerProfileId === user?.playerProfileId)
+    ? [
+        ...asList(detail.confirmed),
+        ...asList(detail.waitlist),
+        ...goalkeeperConfirmed,
+        ...goalkeeperWaitlist,
+      ].find((p) => p.playerProfileId === user?.playerProfileId)
     : undefined;
   const myBond = myEntry?.priorityClass === "Monthly" ? "Mensalista" : myEntry?.priorityClass === "Casual" ? "Avulso" : null;
+
+  const isSwitchTargetFull = (slot: "Line" | "Goalkeeper") => {
+    if (slot === "Goalkeeper") {
+      const confirmed = Math.max(goalkeeperConfirmedCount, match?.goalkeeperConfirmedCount ?? 0);
+      const waitlist = Math.max(goalkeeperWaitlistCount, match?.goalkeeperWaitlistCount ?? 0);
+      return confirmed >= goalkeeperLimit || waitlist > 0;
+    }
+    const confirmed = Math.max(asList(detail?.confirmed).length, match?.confirmedCount ?? 0);
+    const waitlist = Math.max(asList(detail?.waitlist).length, match?.waitlistCount ?? 0);
+    return confirmed >= (match?.playerLimit ?? 0) || waitlist > 0;
+  };
+  const runSlotSwitch = (slot: "Line" | "Goalkeeper") => {
+    if (!match) return;
+    void run(
+      () => api.joinMatch(match.id, { slot, switchSlot: true }),
+      slot === "Goalkeeper" ? "Inscrição registrada na lista de goleiros." : "Inscrição registrada.",
+    );
+  };
+  const requestSlotSwitch = (slot: "Line" | "Goalkeeper") => {
+    if (detail?.myStatus === "Confirmed" && typeof fine === "number" && fine > 0 && isSwitchTargetFull(slot)) {
+      setSwitchFineOpen(slot);
+      return;
+    }
+    runSlotSwitch(slot);
+  };
 
   return (
     <div className="flex flex-col gap-5">
         {!isAdmin || !detail ? <ScreenTitle overline="LISTA DA PARTIDA" title="PRÓXIMA PELADA" /> : null}
 
-        {isAdmin && matchChoices.length > 0 ? <label className="flex flex-col gap-1 text-label text-fg-secondary">
-          Partida para administrar
-          <select className={inputClass} value={chosenMatchId} disabled={busy} onChange={(event) => {
+        {isAdmin && matchChoices.length > 0 ? <Select
+          label="Partida para administrar"
+          value={chosenMatchId}
+          disabled={busy}
+          onChange={(event) => {
+            const next = event.target.value;
+            if (next === chosenMatchId) return;
             setLoaded(false);
             setEarlyJoin(false);
-            setChosenMatchId(event.target.value);
+            setChosenMatchId(next);
             setQuery("");
-          }}>
-            <option value="">Próxima partida</option>
-            {matchChoices.map((m) => <option key={m.id} value={m.id}>{formatWhen(m.startsAt, zone)} · {m.title || "Partida"}</option>)}
-          </select>
-        </label> : null}
+          }}
+        >
+          <option value="">Próxima partida</option>
+          {matchChoices.map((m) => (
+            <option key={m.id} value={m.id}>
+              {formatWhen(m.startsAt, zone)} · {m.title || "Partida"}
+            </option>
+          ))}
+        </Select> : null}
         {isAdmin && detail ? <AdminRoundBar match={detail.match} draw={activeRawDraw} /> : null}
 
         <div aria-live="polite" role="status" className="sr-only">
@@ -471,18 +516,19 @@ export default function PartidaPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2" aria-label="Resumo da partida">
-                <StatusBadge tone="info">
-                  {match.confirmedCount}/{match.playerLimit} vagas · fila {match.waitlistCount}
-                </StatusBadge>
                 <StatusBadge tone={statusTone(match.status)}>{matchStatusLabel(match.status)}</StatusBadge>
                 {detail.myStatus === "Confirmed" ? (
-                  <StatusBadge tone="success">
-                    <Icon name="check_circle" size={14} />
-                    Confirmado
+                  <StatusBadge tone={mySlot === "Goalkeeper" ? "brand" : "success"}>
+                    <Icon name={mySlot === "Goalkeeper" ? "sports_handball" : "check_circle"} size={14} />
+                    {mySlot === "Goalkeeper"
+                      ? `Você está na lista de goleiros · ${myBond ?? "Avulso"}`
+                      : `Você está na lista de linha · ${myBond ?? "Avulso"}`}
                   </StatusBadge>
                 ) : detail.myStatus === "Waitlisted" ? (
                   <StatusBadge tone="warning">
-                    Na fila{detail.myWaitlistPosition ? ` · ${detail.myWaitlistPosition}º` : ""}
+                    {mySlot === "Goalkeeper"
+                      ? `Na fila de goleiros${detail.myWaitlistPosition ? ` · ${detail.myWaitlistPosition}º` : ""}`
+                      : `Na fila${detail.myWaitlistPosition ? ` · ${detail.myWaitlistPosition}º` : ""}`}
                   </StatusBadge>
                 ) : (
                   <StatusBadge tone="info">Fora da lista</StatusBadge>
@@ -498,13 +544,35 @@ export default function PartidaPage() {
                 {canJoin ? (
                   <Button
                     fullWidth
-                    disabled={busy || !(windows?.canJoinNow ?? (match.status === "RegistrationOpen"))}
+                    disabled={busy || !canJoinNow}
                     onClick={() => {
                       if (windows?.isAdminEarlyBypass) setEarlyJoin(true);
                       else void run(() => api.joinMatch(match.id), "Inscrição registrada.");
                     }}
                   >
                     {windows?.isAdminEarlyBypass ? "Entrar antes na fila" : "Entrar na lista"}
+                  </Button>
+                ) : null}
+                {!canJoin && !frozen && mySlot === "Line" && canPlayGoalkeeper ? (
+                  <Button
+                    fullWidth
+                    disabled={busy || !canJoinNow}
+                    onClick={() => requestSlotSwitch("Goalkeeper")}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Icon name="sports_handball" size={18} />
+                      Entrar na lista de goleiros
+                    </span>
+                  </Button>
+                ) : null}
+                {!canJoin && !frozen && mySlot === "Goalkeeper" ? (
+                  <Button
+                    variant="secondary"
+                    fullWidth
+                    disabled={busy || !canJoinNow}
+                    onClick={() => requestSlotSwitch("Line")}
+                  >
+                    Entrar na lista
                   </Button>
                 ) : null}
                 <Button variant="secondary" fullWidth disabled={busy} onClick={() => {
@@ -534,12 +602,20 @@ export default function PartidaPage() {
                 ) : null}
               </div>
 
+              {canPlayGoalkeeper && mySlot === "Line" ? (
+                <p className="text-caption text-fg-muted text-pretty">
+                  Você é apto para o gol: fica em uma lista por vez.
+                </p>
+              ) : null}
+
               {windows?.isConfigured && windows.monthlyOpensAt && windows.casualOpensAt ? (
                 <p className="text-caption text-fg-muted">
                   Mensalistas: {formatRegistrationTime(windows.monthlyOpensAt, zone)} · Geral: {formatRegistrationTime(windows.casualOpensAt, zone)} ({zone})
                 </p>
               ) : null}
-              {canJoin && windowNotice ? <p className="text-body text-fg-secondary" role="status">{windowNotice}</p> : null}
+              {(canJoin || (!frozen && ((mySlot === "Line" && canPlayGoalkeeper) || mySlot === "Goalkeeper"))) && windowNotice ? (
+                <p className="text-body text-fg-secondary" role="status">{windowNotice}</p>
+              ) : null}
               {msg ? (
                 <p role="alert" className="rounded-control bg-danger-bg p-3 text-body text-danger">
                   {msg}
@@ -548,35 +624,9 @@ export default function PartidaPage() {
               {notice ? <p className="text-label text-fg-muted">{notice}</p> : null}
             </Card>
 
-            {isAdmin && detail.confirmed.length + detail.waitlist.length >= SEARCH_THRESHOLD ? (
-              <AdminSearch
-                label="Buscar na lista e na fila"
-                placeholder="Nome ou apelido"
-                value={query}
-                onChange={setQuery}
-                resultCount={filterRegistrations([...detail.confirmed, ...detail.waitlist], query).length}
-              />
-            ) : null}
-
             {activeDraw ? <ConfirmedTeams draw={activeDraw} /> : null}
 
             {["Drawn", "InProgress", "AwaitingClose"].includes(match.status) ? <PublicLiveDay matchId={match.id} matchStatus={match.status} /> : null}
-
-            {activeDraw === null ? (
-              <PlayerList
-                title="Confirmados"
-                players={isAdmin ? filterRegistrations(detail.confirmed, query) : detail.confirmed}
-                positionOf={(p) => detail.confirmed.findIndex((x) => x.registrationId === p.registrationId) + 1}
-                isAdmin={isAdmin}
-                canRemove={isAdmin && !frozen}
-                busy={busy}
-                meId={user?.playerProfileId ?? undefined}
-                onRemove={(p) =>
-                  run(() => api.removeRegistration(match.id, p.playerProfileId), `${playerDisplayName(p.displayName)} removido da lista.`)
-                }
-                emptyTitle="Ninguém confirmado ainda."
-              />
-            ) : null}
 
             {detail.myStatus === "Confirmed" ? (
               <Card
@@ -592,23 +642,83 @@ export default function PartidaPage() {
               </Card>
             ) : null}
 
-            <PlayerList
-              title="Fila de espera"
-              players={isAdmin ? filterRegistrations(detail.waitlist, query) : detail.waitlist}
-              isAdmin={isAdmin}
-              canRemove={isAdmin && !frozen}
+            <section aria-label="Lista de linha" className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-overline uppercase tracking-wider text-fg-brand">LISTA DE LINHA</h2>
+                <StatusBadge tone="info" className="border border-line-subtle tabular-nums">
+                  {match.confirmedCount}/{match.playerLimit} vagas · fila {match.waitlistCount}
+                </StatusBadge>
+              </div>
+
+              {activeDraw === null ? (
+                <PlayerList
+                  title="Confirmados"
+                  players={detail.confirmed}
+                  positionOf={(p) => detail.confirmed.findIndex((x) => x.registrationId === p.registrationId) + 1}
+                  isAdmin={false}
+                  canRemove={false}
+                  busy={busy}
+                  meId={user?.playerProfileId ?? undefined}
+                  onRemove={() => undefined}
+                  emptyTitle="Ninguém confirmado ainda."
+                />
+              ) : null}
+
+              <PlayerList
+                title="Fila de espera"
+                players={detail.waitlist}
+                isAdmin={false}
+                canRemove={false}
+                busy={busy}
+                meId={user?.playerProfileId ?? undefined}
+                onRemove={() => undefined}
+                emptyTitle="Fila vazia"
+                waitlist
+              />
+            </section>
+
+            <GoalkeeperSection
+              confirmed={goalkeeperConfirmed}
+              waitlist={goalkeeperWaitlist}
+              confirmedCount={goalkeeperConfirmedCount}
+              waitlistCount={goalkeeperWaitlistCount}
+              limit={goalkeeperLimit}
+              canPlayGoalkeeper={canPlayGoalkeeper}
+              canJoin={canJoin}
+              canJoinNow={canJoinNow}
               busy={busy}
+              frozen={frozen}
               meId={user?.playerProfileId ?? undefined}
-              onRemove={(p) =>
-                run(() => api.removeRegistration(match.id, p.playerProfileId), `${playerDisplayName(p.displayName)} removido da fila.`)
-              }
-              emptyTitle="Fila vazia"
-              waitlist
+              onJoin={() => void run(
+                () => api.joinMatch(match.id, { slot: "Goalkeeper" }),
+                "Inscrição registrada na lista de goleiros.",
+              )}
             />
 
-            {isAdmin ? <RegistrationControls key={match.id} detail={detail} ownId={user?.playerProfileId}
-              locked={frozen || match.status === "Cancelled" || match.status === "Completed"}
-              onChanged={(updated) => { setDetail(withRegistrationLists(updated)); void loadDraw(updated.match.id); }} /> : null}
+            <ConfirmDialog
+              open={switchFineOpen !== null}
+              tone="danger"
+              title="Trocar de lista?"
+              confirmLabel="Confirmar troca"
+              cancelLabel="Manter minha vaga"
+              busy={busy}
+              onCancel={() => setSwitchFineOpen(null)}
+              onConfirm={() => {
+                const slot = switchFineOpen;
+                setSwitchFineOpen(null);
+                if (slot) runSlotSwitch(slot);
+              }}
+            >
+              <p>
+                Ao trocar para {switchFineOpen === "Goalkeeper" ? "a lista de goleiros" : "a lista de linha"}, sua vaga atual será liberada e você vai para o fim da fila se a lista estiver cheia.
+              </p>
+              <p className="mt-2">
+                {typeof fine === "number"
+                  ? `Trocar agora gera multa de ${formatMoney(fine)}`
+                  : "Cancelamentos dentro do prazo não geram multa."}
+              </p>
+            </ConfirmDialog>
+
             {earlyJoin ? <RegistrationReasonDialog title="Entrar antes na fila de espera" onCancel={() => setEarlyJoin(false)}
               onSubmit={async (reason) => {
                 const joined = await api.joinMatch(match.id, reason);
@@ -738,6 +848,151 @@ function PlayerList({
         </>
       )}
     </section>
+  );
+}
+
+/** Card separado da lista de linha (04s-G/04s-H): goleiros confirmados, fila própria e entrada restrita a aptos. */
+function GoalkeeperSection({
+  confirmed,
+  waitlist,
+  confirmedCount,
+  waitlistCount,
+  limit,
+  canPlayGoalkeeper,
+  canJoin,
+  canJoinNow,
+  busy,
+  frozen,
+  meId,
+  onJoin,
+}: {
+  confirmed: RegistrationPlayer[];
+  waitlist: RegistrationPlayer[];
+  confirmedCount: number;
+  waitlistCount: number;
+  limit: number;
+  canPlayGoalkeeper: boolean;
+  canJoin: boolean;
+  canJoinNow: boolean;
+  busy: boolean;
+  frozen: boolean;
+  meId?: string;
+  onJoin: () => void;
+}) {
+  const canRequest = canPlayGoalkeeper && canJoin && !frozen;
+  return (
+    <section aria-label="Lista de goleiros" className="flex flex-col gap-3 rounded-card border border-action/40 bg-card p-4">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Icon name="sports_handball" size={20} className="text-fg-brand" />
+          <h2 className="text-overline uppercase tracking-wider text-fg-brand">LISTA DE GOLEIROS</h2>
+        </div>
+        <StatusBadge tone="brand" className="border border-action/30 tabular-nums">
+          {confirmedCount}/{limit} vagas · fila {waitlistCount}
+        </StatusBadge>
+      </div>
+
+      <p className="text-caption text-fg-muted text-pretty">
+        Uma vaga de goleiro por time (Time 1, 2 e 3). Só entra quem está apto para o gol.
+      </p>
+
+      <div className="flex flex-col gap-2">
+        <h3 className="text-subtitle text-fg">Goleiros confirmados ({confirmedCount})</h3>
+        {confirmed.length === 0 ? (
+          <p className="rounded-control border border-line-subtle bg-subtle px-3 py-3 text-caption text-fg-muted">
+            Nenhum goleiro confirmado ainda.
+          </p>
+        ) : (
+          <ol className="overflow-hidden rounded-control border border-line-subtle bg-subtle">
+            {confirmed.map((p, index) => (
+              <GoalkeeperRow key={p.registrationId} player={p} position={`${index + 1}.`} meId={meId} />
+            ))}
+          </ol>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <h3 className="text-subtitle text-fg">Fila de goleiros ({waitlistCount})</h3>
+        {waitlist.length === 0 ? (
+          <p className="rounded-control border border-line-subtle bg-subtle px-3 py-3 text-caption text-fg-muted">
+            Fila de goleiros vazia.
+          </p>
+        ) : (
+          <ol className="overflow-hidden rounded-control border border-line-subtle bg-subtle">
+            {waitlist.map((p, index) => (
+              <GoalkeeperRow
+                key={p.registrationId}
+                player={p}
+                position={`${p.waitlistPosition ?? index + 1}`}
+                waitlist
+                meId={meId}
+              />
+            ))}
+          </ol>
+        )}
+      </div>
+
+      {!canPlayGoalkeeper ? (
+        <div className="flex flex-col gap-2 pt-1">
+          <button
+            type="button"
+            disabled
+            aria-disabled="true"
+            className="inline-flex min-h-touch w-full cursor-not-allowed items-center justify-center gap-2 rounded-full border border-line-subtle bg-raised px-4 py-2 text-button text-fg-placeholder"
+          >
+            <Icon name="lock" size={18} />
+            <span>Entrar na lista de goleiros</span>
+          </button>
+          <div role="note" className="flex items-start gap-2 rounded-control border border-warning/30 bg-warning-bg p-3">
+            <Icon name="info" size={18} className="mt-0.5 shrink-0 text-warning" />
+            <p className="text-caption text-warning text-pretty">
+              Você não está marcado como apto para o gol. Só o admin muda isso em Elenco &amp; Notas. Fale com ele se quiser jogar no gol.
+            </p>
+          </div>
+        </div>
+      ) : canRequest ? (
+        <div className="pt-1">
+          <Button variant="secondary" fullWidth icon="sports_handball" disabled={busy || !canJoinNow} onClick={onJoin}>
+            Entrar na lista de goleiros
+          </Button>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function GoalkeeperRow({
+  player,
+  position,
+  waitlist = false,
+  meId,
+}: {
+  player: RegistrationPlayer;
+  position: string;
+  waitlist?: boolean;
+  meId?: string;
+}) {
+  const name = playerDisplayName(player.displayName);
+  const primary = player.primaryRole === "Goalkeeper";
+  return (
+    <li className="flex items-center justify-between gap-2 border-b border-line-subtle/60 px-3 py-3 last:border-0">
+      <div className={`flex min-w-0 items-center ${waitlist ? "gap-2" : "gap-3"}`}>
+        <span className={`shrink-0 text-label tabular-nums ${waitlist ? "text-fg-brand" : "w-5 text-fg-muted"}`}>
+          {position}
+        </span>
+        {waitlist ? <span aria-hidden="true" className="text-label text-fg-muted">·</span> : null}
+        <span className="min-w-0 break-words text-body-strong text-fg">
+          {name}
+          {player.playerProfileId === meId ? <span className="ml-2 text-caption text-fg-brand">(Você)</span> : null}
+        </span>
+      </div>
+      <StatusBadge
+        tone={primary ? "brand" : "success"}
+        className={`shrink-0 ${primary ? "border border-action/40" : "border border-success/30"}`}
+      >
+        {primary ? "Goleiro principal" : "Apto para o gol"}
+      </StatusBadge>
+    </li>
   );
 }
 
