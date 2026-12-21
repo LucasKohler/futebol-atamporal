@@ -42,13 +42,13 @@
   - VALIDADOR: `npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test`
   - REF: `design.md` (Decisão 2)
 
-- [ ] 3.2 [worker] Atualizar Elenco & Notas (`09-G`) com controle `"Função principal: Linha | Goleiro"` dentro de `"NOTAS (0 A 10)"`, acoplamento com `"Apto para o gol"` (permitindo jogar na linha) e selos `"Goleiro"` e `"Apto p/ gol"` nos cards fechados, fiel a `prototipos/novas/09-G-elenco-notas-funcao-principal.html`, verificando com testes Vitest.
+- [x] 3.2 [worker] Atualizar Elenco & Notas (`09-G`) com controle `"Função principal: Linha | Goleiro"` dentro de `"NOTAS (0 A 10)"`, acoplamento com `"Apto para o gol"` (permitindo jogar na linha) e selos `"Goleiro"` e `"Apto p/ gol"` nos cards fechados, fiel a `prototipos/novas/09-G-elenco-notas-funcao-principal.html`, verificando com testes Vitest.
   - ALVOS: `apps/web/src/app/(app)/admin/elenco/page.tsx`, `apps/web/src/components/admin/PlayerEditor.tsx`, `apps/web/src/app/(app)/admin/elenco/elenco.test.tsx`
   - DEPENDE DE: 3.1
   - VALIDADOR: `npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test; npm --prefix apps/web run build`
   - REF: `openspec/changes/goleiros-lista-e-seletores/prototipos/novas/09-G-elenco-notas-funcao-principal.html`; `specs/admin-hub-ui/spec.md`
 
-- [ ] 3.3 [worker] Implementar a visão do jogador na Partida (`04s-G` e `04s-H`) com seção `LISTA DE GOLEIROS`, `Goleiros confirmados`, `Fila de goleiros`, estado bloqueado com aviso âmbar para quem não é apto e migração do seletor de partida para `CustomSelect`, fiel aos HTMLs dos protótipos, verificando com testes Vitest.
+- [x] 3.3 [worker] Implementar a visão do jogador na Partida (`04s-G` e `04s-H`) com seção `LISTA DE GOLEIROS`, `Goleiros confirmados`, `Fila de goleiros`, estado bloqueado com aviso âmbar para quem não é apto e migração do seletor de partida para `CustomSelect`, fiel aos HTMLs dos protótipos, verificando com testes Vitest.
   - ALVOS: `apps/web/src/app/(app)/partida/page.tsx`, `apps/web/src/app/(app)/partida/partida.test.tsx`
   - DEPENDE DE: 2.1, 3.1
   - VALIDADOR: `npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test; npm --prefix apps/web run build`

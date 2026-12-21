@@ -362,3 +362,11 @@
 2026-12-21 | revisão web 3.2 R2: 2 achados, 0 corrigidos, 0 justificados (portão DECISÃO) | revisão | ok (lint, typecheck, 1044 Vitest, build) | - | 2 | codex ctx_0f3f74a0714e | agy
 2026-12-21 | 3.3 Correção R1 PR #59 | aceita | ok (lint, typecheck, 1046 Vitest, build) | - | 1 | pi ctx_dd5c2f91dc83 | agy
 2026-12-21 | revisão web 3.3 R2: 1 achado, 0 corrigidos, 0 justificados (portão DECISÃO) | revisão | ok (lint, typecheck, 1046 Vitest, build) | - | 2 | codex ctx_f892ad60b5e2 | agy
+2026-12-21 | 3.2 Correção R2 PR #58 | assumida | ok (lint, typecheck, 1044 Vitest, build) | correção pequena | 1 | - | agy
+2026-12-21 | 3.3 Correção R2 PR #59 | assumida | ok (lint, typecheck, 1047 Vitest, build) | correção pequena | 1 | - | agy
+2026-12-21 | revisão web 3.2 R3: 1 achado, 0 corrigidos, 1 justificado | revisão | ok (lint, typecheck, 1044 Vitest, build) | - | 3 | codex ctx_46b77a359c9f | agy
+2026-12-21 | revisão web 3.3 R3: 1 achado baixo, 0 corrigidos, 0 justificados | revisão | ok (lint, typecheck, 1047 Vitest, build) | - | 3 | codex ctx_c6a6b2fa5e3f | agy
+2026-12-21 | 3.4 Partida admin abas Linha/Goleiros (04a-G) | aceita | ok (lint, typecheck, 1062 Vitest, build) | - | 1 | pi ctx_a416d107e57a | agy
+2026-12-21 | revisão web 3.4 R1: 6 achados, 5 em correção, 1 justificado | revisão | ok (lint, typecheck, 1062 Vitest, build) | - | 1 | codex ctx_2947256dafcd | agy
+2026-12-21 | 3.4 Correção R1 PR #60 | aceita | ok (lint, typecheck, 1067 Vitest, build) | - | 1 | pi ctx_1ae9fc34b70a | agy
+2026-12-21 | revisão web 3.4 R2: 3 achados, 0 corrigidos, 0 justificados (portão DECISÃO) | revisão | ok (lint, typecheck, 1067 Vitest, build) | - | 2 | codex ctx_b5bdb7f3a21d | agy
