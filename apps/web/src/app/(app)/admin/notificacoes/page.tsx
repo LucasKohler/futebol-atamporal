@@ -5,7 +5,7 @@ import { asList } from "@/components/admin/collections";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { inputClass } from "@/components/admin/ui";
 import { Icon, type IconName } from "@/components/icons/Icon";
-import { Button, Card, ConfirmDialog, EmptyState, SkeletonRows, StatCard, StatusBadge } from "@/components/ui";
+import { Button, Card, ConfirmDialog, EmptyState, Select, SkeletonRows, StatCard, StatusBadge } from "@/components/ui";
 import {
   api,
   ApiError,
@@ -335,21 +335,18 @@ function QuickReminder({
       <p className="text-body text-fg-muted">{text}</p>
 
       {kind === "RegistrationReminder" ? (
-        <label className="flex flex-col gap-1 text-label text-fg-secondary">
-          Para quem
-          <select
-            className={inputClass}
-            value={audience}
-            onChange={(e) => {
-              setAudience(e.target.value as "NotResponded" | "AllMembers");
-              setPreview(null);
-              setKey(null);
-            }}
-          >
-            <option value="NotResponded">Quem ainda não respondeu</option>
-            <option value="AllMembers">Todos os membros ativos</option>
-          </select>
-        </label>
+        <Select
+          label="Para quem"
+          value={audience}
+          onChange={(e) => {
+            setAudience(e.target.value as "NotResponded" | "AllMembers");
+            setPreview(null);
+            setKey(null);
+          }}
+        >
+          <option value="NotResponded">Quem ainda não respondeu</option>
+          <option value="AllMembers">Todos os membros ativos</option>
+        </Select>
       ) : null}
 
       {preview ? (
@@ -467,12 +464,9 @@ function Broadcast({
         }}
       >
         <div className="flex flex-col gap-1">
-          <label htmlFor="comunicado-publico" className="text-label text-fg-secondary">
-            Para quem
-          </label>
-          <select
+          <Select
             id="comunicado-publico"
-            className={inputClass}
+            label="Para quem"
             value={audience}
             onChange={(e) => {
               setAudience(e.target.value as BroadcastAudience);
@@ -484,7 +478,7 @@ function Broadcast({
                 {a.label}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div className="flex flex-col gap-1">
@@ -543,12 +537,9 @@ function Broadcast({
         </div>
 
         <div className="flex flex-col gap-1 sm:max-w-xs">
-          <label htmlFor="comunicado-destino" className="text-label text-fg-secondary">
-            Ao tocar, abrir
-          </label>
-          <select
+          <Select
             id="comunicado-destino"
-            className={inputClass}
+            label="Ao tocar, abrir"
             value={actionUrl}
             onChange={(e) => {
               setActionUrl(e.target.value as NotificationActionUrl);
@@ -560,7 +551,7 @@ function Broadcast({
                 {a.label}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         {issues.length > 0 && (title || body) ? (

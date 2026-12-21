@@ -158,6 +158,11 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+function chooseOption(name: string, optionName: string) {
+  fireEvent.click(screen.getByRole("combobox", { name }));
+  fireEvent.click(within(screen.getByRole("listbox", { name })).getByRole("option", { name: optionName }));
+}
+
 function confirmedFromDraw(draw = makeDraw()) {
   const members = draw.teams.flatMap((team) => team.members);
   const base = makeMatch("RegistrationClosed", members.length);
@@ -427,10 +432,45 @@ describe("Sorteio 3 cores", () => {
 
     for (const name of ["Time 1", "Time 2", "Time 3"]) {
       const card = await screen.findByRole("article", { name });
-      const color = within(card).getByRole("combobox", { name: `Cor do ${name}` }) as HTMLSelectElement;
-      expect(color.value).toBe("");
-      expect(Array.from(color.options).map((option) => option.textContent)).toEqual(["Sem cor", ...COLORS]);
+      const color = within(card).getByRole("combobox", { name: `Cor do ${name}` });
+      expect(color.textContent).toContain("Sem cor");
+      fireEvent.click(color);
+      const listbox = screen.getByRole("listbox", { name: `Cor do ${name}` });
+      expect(within(listbox).getAllByRole("option").map((option) => option.textContent)).toEqual(["Sem cor", ...COLORS]);
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("listbox")).toBeNull();
     }
+  });
+
+  it("não usa select nativo e abre a folha de cor do time pelo seletor customizado", async () => {
+    const { container } = render(<SorteioPage />);
+    await screen.findByRole("heading", { name: "Equilíbrio da linha" });
+    expect(container.querySelector("select")).toBeNull();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Cor do Time 1" }));
+    const listbox = screen.getByRole("listbox", { name: "Cor do Time 1" });
+    expect(within(listbox).getByRole("option", { name: "Vermelho" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("editor manual usa seletor customizado em folha para o time de cada jogador", async () => {
+    api.upcomingMatch.mockResolvedValue(makeMatch("RegistrationClosed", 3));
+    api.getMatch.mockResolvedValue(makeMatch("RegistrationClosed", 3));
+    api.getDraw.mockResolvedValue(null);
+    const { container } = render(<SorteioPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Montar times manualmente" }));
+    await screen.findByRole("heading", { level: 2, name: "Montar times manualmente" });
+    expect(container.querySelector("select")).toBeNull();
+
+    const player = screen.getByRole("combobox", { name: "Time de Jogador 1" });
+    expect(player.textContent).toContain("Sem time");
+    fireEvent.click(player);
+    const listbox = screen.getByRole("listbox", { name: "Time de Jogador 1" });
+    expect(within(listbox).getAllByRole("option").map((option) => option.textContent)).toEqual(["Sem time", "Time 1", "Time 2", "Time 3"]);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 
   it("monta times manualmente, valida a alocação e salva via createManualDraw", async () => {
@@ -446,9 +486,16 @@ describe("Sorteio 3 cores", () => {
     expect((await screen.findByRole("alert")).textContent).toMatch(/Aloque todos os jogadores confirmados/);
     expect(api.createManualDraw).not.toHaveBeenCalled();
 
-    const allocation: Record<string, string> = { "Jogador 1": "0", "Jogador 2": "0", "Jogador 3": "1", "Jogador 4": "1", "Jogador 5": "2", "Jogador 6": "2" };
+    const allocation: Record<string, string> = {
+      "Jogador 1": "Time 1",
+      "Jogador 2": "Time 1",
+      "Jogador 3": "Time 2",
+      "Jogador 4": "Time 2",
+      "Jogador 5": "Time 3",
+      "Jogador 6": "Time 3",
+    };
     for (const [name, team] of Object.entries(allocation)) {
-      fireEvent.change(screen.getByRole("combobox", { name: `Time de ${name}` }), { target: { value: team } });
+      chooseOption(`Time de ${name}`, team);
     }
     for (const name of ["Jogador 1", "Jogador 3", "Jogador 5"]) {
       fireEvent.click(screen.getByRole("checkbox", { name: `${name} como goleiro` }));
@@ -479,7 +526,7 @@ describe("Sorteio 3 cores", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Editar escalação" }));
     expect(await screen.findByRole("heading", { level: 2, name: "Editar escalação" })).toBeTruthy();
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Time de Ana" }), { target: { value: "1" } });
+    chooseOption("Time de Ana", "Time 2");
     fireEvent.click(screen.getByRole("checkbox", { name: "Ana como goleiro" }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
@@ -507,22 +554,25 @@ describe("Sorteio 3 cores", () => {
     });
     render(<SorteioPage />);
 
-    const time1 = (await screen.findByRole("combobox", { name: "Cor do Time 1" })) as HTMLSelectElement;
-    fireEvent.change(time1, { target: { value: "Vermelho" } });
+    expect(await screen.findByRole("combobox", { name: "Cor do Time 1" })).toBeTruthy();
+    chooseOption("Cor do Time 1", "Vermelho");
 
     await waitFor(() => expect(api.updateDrawColors).toHaveBeenCalledWith("m1", "d1", { teams: [{ teamId: "t1", color: "Vermelho" }] }));
-    await waitFor(() => expect((screen.getByRole("combobox", { name: "Cor do Time 1" }) as HTMLSelectElement).value).toBe("Vermelho"));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Cor do Time 1" }).textContent).toContain("Vermelho"));
     expect(await screen.findByText("Cor Vermelho aplicada ao Time 1.")).toBeTruthy();
 
-    const time2 = screen.getByRole("combobox", { name: "Cor do Time 2" }) as HTMLSelectElement;
-    expect((within(time2).getByRole("option", { name: "Vermelho" }) as HTMLOptionElement).disabled).toBe(true);
-    fireEvent.change(time2, { target: { value: "Vermelho" } });
-    expect((await screen.findByRole("alert")).textContent).toMatch(/Vermelho já está no Time 1/);
+    fireEvent.click(screen.getByRole("combobox", { name: "Cor do Time 2" }));
+    const listbox = screen.getByRole("listbox", { name: "Cor do Time 2" });
+    const repeated = within(listbox).getByRole("option", { name: "Vermelho" });
+    expect(repeated.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(repeated);
     expect(api.updateDrawColors).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("alert")).toBeNull();
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Cor do Time 1" }), { target: { value: "Verde" } });
+    chooseOption("Cor do Time 1", "Verde");
     await waitFor(() => expect(api.updateDrawColors).toHaveBeenLastCalledWith("m1", "d1", { teams: [{ teamId: "t1", color: "Verde" }] }));
-    await waitFor(() => expect((screen.getByRole("combobox", { name: "Cor do Time 1" }) as HTMLSelectElement).value).toBe("Verde"));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Cor do Time 1" }).textContent).toContain("Verde"));
   });
 
   it("permite trocar cor em partida InProgress mesmo com o elenco travado", async () => {
@@ -532,12 +582,12 @@ describe("Sorteio 3 cores", () => {
     api.updateDrawColors.mockResolvedValue(makeDraw({ status: "Confirmed", isLocked: true, teams: teams(["Verde", null, null]) }));
     render(<SorteioPage />);
 
-    const color = (await screen.findByRole("combobox", { name: "Cor do Time 1" })) as HTMLSelectElement;
-    expect(color.disabled).toBe(false);
+    const color = await screen.findByRole("combobox", { name: "Cor do Time 1" });
+    expect(color.getAttribute("aria-disabled")).toBeNull();
     expect((screen.getByRole("button", { name: "Ana, linha do Time 1" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Aplicar cores padrão" }) as HTMLButtonElement).disabled).toBe(false);
 
-    fireEvent.change(color, { target: { value: "Verde" } });
+    chooseOption("Cor do Time 1", "Verde");
     await waitFor(() => expect(api.updateDrawColors).toHaveBeenCalledWith("m1", "d1", { teams: [{ teamId: "t1", color: "Verde" }] }));
   });
 
@@ -546,8 +596,11 @@ describe("Sorteio 3 cores", () => {
     api.getDraw.mockResolvedValue(makeDraw({ status: "Confirmed", isLocked: true }));
     render(<SorteioPage />);
 
-    const color = (await screen.findByRole("combobox", { name: "Cor do Time 1" })) as HTMLSelectElement;
-    expect(color.disabled).toBe(true);
+    const color = await screen.findByRole("combobox", { name: "Cor do Time 1" });
+    expect(color.getAttribute("aria-disabled")).toBe("true");
+    expect(color.getAttribute("tabindex")).toBe("-1");
+    fireEvent.click(color);
+    expect(screen.queryByRole("listbox")).toBeNull();
     expect((screen.getByRole("button", { name: "Aplicar cores padrão" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -636,14 +689,14 @@ describe("Sorteio 3 cores", () => {
     await screen.findByRole("heading", { level: 2, name: "Editar escalação" });
 
     expect(screen.queryByRole("combobox", { name: "Time de Ana" })).toBeNull();
-    const novo = screen.getByRole("combobox", { name: "Time de Novo Jogador" }) as HTMLSelectElement;
-    expect(novo.value).toBe("");
+    const novo = screen.getByRole("combobox", { name: "Time de Novo Jogador" });
+    expect(novo.textContent).toContain("Sem time");
 
     fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/Aloque todos os jogadores confirmados/);
     expect(api.updateDrawRoster).not.toHaveBeenCalled();
 
-    fireEvent.change(novo, { target: { value: "1" } });
+    chooseOption("Time de Novo Jogador", "Time 2");
     fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
     await waitFor(() => expect(api.updateDrawRoster).toHaveBeenCalledTimes(1));
@@ -665,16 +718,16 @@ describe("Sorteio 3 cores", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Montar times manualmente" }));
     await screen.findByRole("heading", { level: 2, name: "Montar times manualmente" });
-    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 1" }), { target: { value: "0" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 2" }), { target: { value: "1" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 3" }), { target: { value: "2" } });
+    chooseOption("Time de Jogador 1", "Time 1");
+    chooseOption("Time de Jogador 2", "Time 2");
+    chooseOption("Time de Jogador 3", "Time 3");
     fireEvent.click(screen.getByRole("button", { name: "Salvar times" }));
 
     await waitFor(() => expect(api.createManualDraw).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByRole("heading", { level: 2, name: "Montar times manualmente" })).toBeNull());
     expect(await screen.findByText("Times montados manualmente. Revise o equilíbrio antes de confirmar.")).toBeTruthy();
     expect(screen.getByText("Semente do sorteio (manual)")).toBeTruthy();
-    expect((screen.getByRole("combobox", { name: "Cor do Time 1" }) as HTMLSelectElement).value).toBe("Vermelho");
+    expect(screen.getByRole("combobox", { name: "Cor do Time 1" }).textContent).toContain("Vermelho");
 
     await act(async () => {
       read.reject(new Error("Falha de leitura"));
@@ -771,13 +824,13 @@ describe("Sorteio 3 cores", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Montar times manualmente" }));
     await screen.findByRole("heading", { level: 2, name: "Montar times manualmente" });
-    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 1" }), { target: { value: "0" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 2" }), { target: { value: "1" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 3" }), { target: { value: "2" } });
+    chooseOption("Time de Jogador 1", "Time 1");
+    chooseOption("Time de Jogador 2", "Time 2");
+    chooseOption("Time de Jogador 3", "Time 3");
     fireEvent.click(screen.getByRole("button", { name: "Salvar times" }));
 
     await waitFor(() => expect(api.createManualDraw).toHaveBeenCalledTimes(1));
-    expect((screen.getByRole("combobox", { name: "Time de Jogador 1" }) as HTMLSelectElement).disabled).toBe(true);
+    expect(screen.getByRole("combobox", { name: "Time de Jogador 1" }).getAttribute("aria-disabled")).toBe("true");
     expect((screen.getByRole("checkbox", { name: "Jogador 1 como goleiro" }) as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Cancelar" }) as HTMLButtonElement).disabled).toBe(true);
 
@@ -823,8 +876,8 @@ describe("Sorteio 3 cores", () => {
     api.updateDrawColors.mockResolvedValue(legacy);
     render(<SorteioPage />);
 
-    const color = (await screen.findByRole("combobox", { name: "Cor do Vermelho" })) as HTMLSelectElement;
-    fireEvent.change(color, { target: { value: "" } });
+    expect(await screen.findByRole("combobox", { name: "Cor do Vermelho" })).toBeTruthy();
+    chooseOption("Cor do Vermelho", "Sem cor");
 
     await waitFor(() => expect(api.updateDrawColors).toHaveBeenCalledWith("m1", "d1", { teams: [{ teamId: "t1", color: null }] }));
     expect(await screen.findByText("O Vermelho mantém a cor Laranja pelo nome legado.")).toBeTruthy();
@@ -866,19 +919,19 @@ describe("Sorteio 3 cores", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Editar escalação" }));
     await screen.findByRole("heading", { level: 2, name: "Editar escalação" });
-    fireEvent.change(screen.getByRole("combobox", { name: "Time de Ana" }), { target: { value: "1" } });
+    chooseOption("Time de Ana", "Time 2");
     fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
     expect(await screen.findByText("Falha ao salvar")).toBeTruthy();
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Time de Novo Jogador" })).toBeTruthy());
     expect(await screen.findByRole("heading", { level: 2, name: "Editar escalação" })).toBeTruthy();
     expect(screen.queryByRole("combobox", { name: "Time de Bruno" })).toBeNull();
-    expect((screen.getByRole("combobox", { name: "Time de Ana" }) as HTMLSelectElement).value).toBe("1");
-    const novo = screen.getByRole("combobox", { name: "Time de Novo Jogador" }) as HTMLSelectElement;
-    expect(novo.value).toBe("");
+    expect(screen.getByRole("combobox", { name: "Time de Ana" }).textContent).toContain("Time 2");
+    const novo = screen.getByRole("combobox", { name: "Time de Novo Jogador" });
+    expect(novo.textContent).toContain("Sem time");
 
     await waitFor(() => expect((screen.getByRole("button", { name: "Salvar alterações" }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.change(novo, { target: { value: "0" } });
+    chooseOption("Time de Novo Jogador", "Time 1");
     fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
     await waitFor(() => expect(api.updateDrawRoster).toHaveBeenCalledTimes(2));
@@ -990,8 +1043,8 @@ describe("Sorteio 3 cores", () => {
     api.updateDrawColors.mockResolvedValue(makeDraw({ teams: teams([null, null, null]) }));
     render(<SorteioPage />);
 
-    const color = (await screen.findByRole("combobox", { name: "Cor do Time 1" })) as HTMLSelectElement;
-    fireEvent.change(color, { target: { value: "" } });
+    expect(await screen.findByRole("combobox", { name: "Cor do Time 1" })).toBeTruthy();
+    chooseOption("Cor do Time 1", "Sem cor");
 
     await waitFor(() => expect(api.updateDrawColors).toHaveBeenCalledWith("m1", "d1", { teams: [{ teamId: "t1", color: null }] }));
     expect(await screen.findByText("Cor removida do Time 1.")).toBeTruthy();
@@ -1054,7 +1107,7 @@ describe("Sorteio 3 cores", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Editar escalação" }));
     await screen.findByRole("heading", { level: 2, name: "Editar escalação" });
-    fireEvent.change(screen.getByRole("combobox", { name: "Time de Ana" }), { target: { value: "1" } });
+    chooseOption("Time de Ana", "Time 2");
     fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
     expect(await screen.findByText("Falha ao salvar")).toBeTruthy();
@@ -1062,8 +1115,8 @@ describe("Sorteio 3 cores", () => {
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Time de Novo Jogador" })).toBeTruthy());
     expect(await screen.findByRole("heading", { level: 2, name: "Editar escalação" })).toBeTruthy();
     expect(screen.queryByRole("combobox", { name: "Time de Bruno" })).toBeNull();
-    expect((screen.getByRole("combobox", { name: "Time de Ana" }) as HTMLSelectElement).value).toBe("1");
-    expect((screen.getByRole("combobox", { name: "Time de Novo Jogador" }) as HTMLSelectElement).value).toBe("");
+    expect(screen.getByRole("combobox", { name: "Time de Ana" }).textContent).toContain("Time 2");
+    expect(screen.getByRole("combobox", { name: "Time de Novo Jogador" }).textContent).toContain("Sem time");
   });
 
   it("fecha o editor manual ao trocar de partida em um reload mesmo com os mesmos confirmados", async () => {
@@ -1075,7 +1128,7 @@ describe("Sorteio 3 cores", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Montar times manualmente" }));
     await screen.findByRole("heading", { level: 2, name: "Montar times manualmente" });
-    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 1" }), { target: { value: "0" } });
+    chooseOption("Time de Jogador 1", "Time 1");
 
     sessionState.group = { id: "g1", timeZoneId: "America/Sao_Paulo" };
     rerender(<SorteioPage />);
@@ -1187,9 +1240,9 @@ describe("Sorteio 3 cores", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Montar times manualmente" }));
     await screen.findByRole("heading", { level: 2, name: "Montar times manualmente" });
-    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 1" }), { target: { value: "0" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 2" }), { target: { value: "1" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 3" }), { target: { value: "2" } });
+    chooseOption("Time de Jogador 1", "Time 1");
+    chooseOption("Time de Jogador 2", "Time 2");
+    chooseOption("Time de Jogador 3", "Time 3");
 
     sessionState.group = { id: "g1", timeZoneId: "America/Sao_Paulo" };
     rerender(<SorteioPage />);
@@ -1217,9 +1270,9 @@ describe("Sorteio 3 cores", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Montar times manualmente" }));
     await screen.findByRole("heading", { level: 2, name: "Montar times manualmente" });
-    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 1" }), { target: { value: "0" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 2" }), { target: { value: "1" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Time de Jogador 3" }), { target: { value: "2" } });
+    chooseOption("Time de Jogador 1", "Time 1");
+    chooseOption("Time de Jogador 2", "Time 2");
+    chooseOption("Time de Jogador 3", "Time 3");
 
     sessionState.group = { id: "g1", timeZoneId: "America/Sao_Paulo" };
     rerender(<SorteioPage />);
