@@ -329,9 +329,12 @@ export default function PartidaPage() {
   const isSwitchTargetFull = (slot: "Line" | "Goalkeeper") => {
     if (slot === "Goalkeeper") {
       const confirmed = Math.max(goalkeeperConfirmedCount, match?.goalkeeperConfirmedCount ?? 0);
-      return confirmed >= goalkeeperLimit;
+      const waitlist = Math.max(goalkeeperWaitlistCount, match?.goalkeeperWaitlistCount ?? 0);
+      return confirmed >= goalkeeperLimit || waitlist > 0;
     }
-    return (match?.confirmedCount ?? 0) >= (match?.playerLimit ?? 0);
+    const confirmed = Math.max(asList(detail?.confirmed).length, match?.confirmedCount ?? 0);
+    const waitlist = Math.max(asList(detail?.waitlist).length, match?.waitlistCount ?? 0);
+    return confirmed >= (match?.playerLimit ?? 0) || waitlist > 0;
   };
   const runSlotSwitch = (slot: "Line" | "Goalkeeper") => {
     if (!match) return;

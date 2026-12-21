@@ -164,6 +164,11 @@ const gkToFullLineFineDetail: MatchDetail = {
 const freeGoalkeeperFineDetail: MatchDetail = {
   ...gkLineDetail,
   leaveFineAmount: 15,
+  goalkeeperWaitlist: [],
+  match: {
+    ...gkLineDetail.match,
+    goalkeeperWaitlistCount: 0,
+  },
 };
 
 const gkWindowNoticeDetail: MatchDetail = {
@@ -992,6 +997,19 @@ describe("Partida do jogador", () => {
     fireEvent.click(screen.getByRole("button", { name: "Entrar na lista de goleiros" }));
     await waitFor(() => expect(h.api.joinMatch).toHaveBeenCalledWith("m1", { slot: "Goalkeeper", switchSlot: true }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("troca para lista com vaga livre mas fila pendente com multa pede confirmação", async () => {
+    setup({ detail: { ...gkLineDetail, leaveFineAmount: 15 } });
+    await renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Entrar na lista de goleiros" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Trocar de lista?" });
+    expect(within(dialog).getByText(/Trocar agora gera multa de R\$ 15,00/)).toBeTruthy();
+    expect(h.api.joinMatch).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar troca" }));
+    await waitFor(() => expect(h.api.joinMatch).toHaveBeenCalledWith("m1", { slot: "Goalkeeper", switchSlot: true }));
   });
 
   it("jogador confirmado como goleiro vê o aviso da janela com o botão Entrar na lista desabilitado", async () => {
