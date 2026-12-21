@@ -5,12 +5,24 @@ describe("validateRatings", () => {
   it("accepts zero and keeps an empty goalkeeper rating as null", () => {
     expect(validateRatings({ lineRating: "0", canPlayGoalkeeper: true, goalkeeperRating: "" })).toEqual({
       ok: true,
-      value: { lineRating: 0, canPlayGoalkeeper: true, goalkeeperRating: null },
+      value: { lineRating: 0, canPlayGoalkeeper: true, goalkeeperRating: null, primaryRole: "Line" },
     });
     expect(validateRatings({ lineRating: "7,5", canPlayGoalkeeper: true, goalkeeperRating: "0" })).toEqual({
       ok: true,
-      value: { lineRating: 7.5, canPlayGoalkeeper: true, goalkeeperRating: 0 },
+      value: { lineRating: 7.5, canPlayGoalkeeper: true, goalkeeperRating: 0, primaryRole: "Line" },
     });
+  });
+
+  it("keeps Goalkeeper as primary role when the player is apt to play goalkeeper", () => {
+    expect(validateRatings({ lineRating: "6", canPlayGoalkeeper: true, goalkeeperRating: "", primaryRole: "Goalkeeper" })).toEqual({
+      ok: true,
+      value: { lineRating: 6, canPlayGoalkeeper: true, goalkeeperRating: null, primaryRole: "Goalkeeper" },
+    });
+  });
+
+  it("requires goalkeeper aptitude to set Goalkeeper as primary role", () => {
+    const result = validateRatings({ lineRating: "6", canPlayGoalkeeper: false, goalkeeperRating: "", primaryRole: "Goalkeeper" });
+    expect(result).toEqual({ ok: false, error: expect.stringContaining("Apto para o gol") });
   });
 
   it.each(["-1", "10.01", "11", "abc", "5.555"])("rejects line rating %s", (value) => {
