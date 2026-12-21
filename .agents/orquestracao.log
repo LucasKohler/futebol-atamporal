@@ -370,3 +370,5 @@
 2026-12-21 | revisão web 3.4 R1: 6 achados, 5 em correção, 1 justificado | revisão | ok (lint, typecheck, 1062 Vitest, build) | - | 1 | codex ctx_2947256dafcd | agy
 2026-12-21 | 3.4 Correção R1 PR #60 | aceita | ok (lint, typecheck, 1067 Vitest, build) | - | 1 | pi ctx_1ae9fc34b70a | agy
 2026-12-21 | revisão web 3.4 R2: 3 achados, 0 corrigidos, 0 justificados (portão DECISÃO) | revisão | ok (lint, typecheck, 1067 Vitest, build) | - | 2 | codex ctx_b5bdb7f3a21d | agy
+2026-12-21 | 3.4 Correção R2 PR #60 | aceita | ok (lint, typecheck, 1070 Vitest, build) | - | 1 | pi ctx_947ca13fd73a | agy
+2026-12-21 | revisão web 3.4 R3: 1 achado, 0 corrigidos, 1 justificado | revisão | ok (lint, typecheck, 1070 Vitest, build) | - | 3 | codex ctx_f9daa2ea416a | agy

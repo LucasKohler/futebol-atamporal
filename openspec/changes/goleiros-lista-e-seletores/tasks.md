@@ -54,7 +54,7 @@
   - VALIDADOR: `npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test; npm --prefix apps/web run build`
   - REF: `openspec/changes/goleiros-lista-e-seletores/prototipos/novas/04s-G-partida-jogador-lista-goleiros.html`; `openspec/changes/goleiros-lista-e-seletores/prototipos/novas/04s-H-jogador-sem-aptidao-gol.html`; `specs/match-registration-ui/spec.md`
 
-- [ ] 3.4 [worker] Implementar a visão do admin na Partida (`04a-G`) com abas `Linha` e `Goleiros`, contadores reais no topo, aviso âmbar de goleiros faltantes, configuração de `GoalkeeperLimit` e `"Inscrever goleiro"` (filtrado a aptos) com os `<select>` de `RegistrationControls.tsx` migrados para `CustomSelect`, fiel a `prototipos/novas/04a-G-partida-admin-lista-goleiros.html`, verificando com testes Vitest.
+- [x] 3.4 [worker] Implementar a visão do admin na Partida (`04a-G`) com abas `Linha` e `Goleiros`, contadores reais no topo, aviso âmbar de goleiros faltantes, configuração de `GoalkeeperLimit` e `"Inscrever goleiro"` (filtrado a aptos) com os `<select>` de `RegistrationControls.tsx` migrados para `CustomSelect`, fiel a `prototipos/novas/04a-G-partida-admin-lista-goleiros.html`, verificando com testes Vitest.
   - ALVOS: `apps/web/src/app/(app)/partida/page.tsx`, `apps/web/src/components/admin/RegistrationControls.tsx`, `apps/web/src/components/admin/RegistrationControls.test.tsx`, `apps/web/src/app/(app)/partida/partida.test.tsx`
   - DEPENDE DE: 3.3
   - VALIDADOR: `npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test; npm --prefix apps/web run build`
