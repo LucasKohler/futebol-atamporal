@@ -681,6 +681,18 @@ public sealed class PixPaymentService : IPixPaymentService
         settings.DefaultMonthlyFee = request.DefaultMonthlyFee;
         settings.DefaultMatchDayFee = request.DefaultMatchDayFee;
         settings.PixExpirationMinutes = request.PixExpirationMinutes;
+        if (request.DefaultPlayerLimit is { } playerLimit)
+        {
+            if (playerLimit < 2)
+                throw new DomainException("Limite de jogadores deve ser pelo menos 2.");
+            settings.DefaultPlayerLimit = playerLimit;
+        }
+        if (request.DefaultGoalkeeperLimit is { } goalkeeperLimit)
+        {
+            if (goalkeeperLimit < 1)
+                throw new DomainException("Limite de goleiros deve ser pelo menos 1.");
+            settings.DefaultGoalkeeperLimit = goalkeeperLimit;
+        }
         group.SettingsJson = settings.ToJson();
 
         _db.AuditEntries.Add(new AuditEntry
@@ -1169,7 +1181,8 @@ public sealed class PixPaymentService : IPixPaymentService
     private GatewayStatusDto BuildGatewayStatus(GroupSettings settings)
         => new(_mp.Mode, _mp.IsConfigured, _mp.IsSimulated, _options.HasWebhookSecret,
             settings.DefaultMonthlyFee, settings.DefaultMatchDayFee,
-            PixChargePolicy.ClampExpirationMinutes(settings.PixExpirationMinutes), WebhookPath);
+            PixChargePolicy.ClampExpirationMinutes(settings.PixExpirationMinutes), WebhookPath,
+            settings.DefaultPlayerLimit, settings.DefaultGoalkeeperLimit);
 
     private static PixChargeStatus EffectiveStatus(PixCharge c, DateTimeOffset now)
         => PixChargePolicy.IsExpired(c, now) ? PixChargeStatus.Expired : c.Status;

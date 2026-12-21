@@ -30,8 +30,10 @@ public sealed class GroupQueryService : IGroupQueryService
         var group = await _db.FootballGroups.AsNoTracking().FirstOrDefaultAsync(g => g.Id == membership.GroupId, ct);
         if (group is null)
             return null;
+        var settings = GroupSettings.Parse(group.SettingsJson);
 
-        return new GroupDto(group.Id, group.Name, group.Slug, group.TimeZoneId, membership.Role.ToString());
+        return new GroupDto(group.Id, group.Name, group.Slug, group.TimeZoneId, membership.Role.ToString(),
+            settings.DefaultPlayerLimit, settings.DefaultGoalkeeperLimit);
     }
 
     public async Task<GroupDto?> GetByIdAsync(Guid groupId, Guid userId, CancellationToken ct = default)
@@ -44,8 +46,10 @@ public sealed class GroupQueryService : IGroupQueryService
         var group = await _db.FootballGroups.AsNoTracking().FirstOrDefaultAsync(g => g.Id == groupId, ct);
         if (group is null)
             return null;
+        var settings = GroupSettings.Parse(group.SettingsJson);
 
-        return new GroupDto(group.Id, group.Name, group.Slug, group.TimeZoneId, membership.Role.ToString());
+        return new GroupDto(group.Id, group.Name, group.Slug, group.TimeZoneId, membership.Role.ToString(),
+            settings.DefaultPlayerLimit, settings.DefaultGoalkeeperLimit);
     }
 
     public async Task<IReadOnlyList<GroupPlayerDto>> ListPlayersAsync(Guid userId, Guid groupId, CancellationToken ct = default)
@@ -67,7 +71,7 @@ public sealed class GroupQueryService : IGroupQueryService
             select new
             {
                 p.Id, u.DisplayName, u.Nickname, Phone = u.UserName ?? p.Phone ?? string.Empty,
-                p.SkillRating, p.CanPlayGoalkeeper, p.GoalkeeperRating
+                p.SkillRating, p.CanPlayGoalkeeper, p.GoalkeeperRating, p.PrimaryRole
             }
         ).ToListAsync(ct);
 
@@ -80,7 +84,8 @@ public sealed class GroupQueryService : IGroupQueryService
             monthlySet.Contains(r.Id),
             r.SkillRating,
             r.CanPlayGoalkeeper,
-            r.GoalkeeperRating)).ToList();
+            r.GoalkeeperRating,
+            r.PrimaryRole.ToString())).ToList();
     }
 
     public async Task<GroupPlayerDto> SetNicknameAsync(Guid userId, Guid groupId, Guid playerProfileId, string? nickname, CancellationToken ct = default)
@@ -99,9 +104,17 @@ public sealed class GroupQueryService : IGroupQueryService
     public async Task<GroupPlayerDto> SetRatingsAsync(Guid userId, Guid groupId, Guid playerProfileId, SetRatingsRequest request, CancellationToken ct = default)
     {
         var (profile, user) = await RequireGroupPlayerForAdminAsync(userId, groupId, playerProfileId, ct);
-        PlayerRatings.Apply(profile, request.LineRating, request.CanPlayGoalkeeper, request.GoalkeeperRating);
+        TeamRole? primaryRole = request.PrimaryRole is null ? null : ParsePrimaryRole(request.PrimaryRole);
+        PlayerRatings.Apply(profile, request.LineRating, request.CanPlayGoalkeeper, request.GoalkeeperRating, primaryRole);
         await _db.SaveChangesAsync(ct);
         return await ToPlayerDtoAsync(groupId, profile, user, ct);
+    }
+
+    private static TeamRole ParsePrimaryRole(string value)
+    {
+        if (Enum.TryParse<TeamRole>(value.Trim(), ignoreCase: true, out var role) && Enum.IsDefined(role))
+            return role;
+        throw new DomainException("Função principal inválida.", "invalid_primary_role");
     }
 
     private async Task<(PlayerProfile Profile, ApplicationUser User)> RequireGroupPlayerForAdminAsync(
@@ -136,6 +149,7 @@ public sealed class GroupQueryService : IGroupQueryService
             isMonthly,
             profile.SkillRating,
             profile.CanPlayGoalkeeper,
-            profile.GoalkeeperRating);
+            profile.GoalkeeperRating,
+            profile.PrimaryRole.ToString());
     }
 }

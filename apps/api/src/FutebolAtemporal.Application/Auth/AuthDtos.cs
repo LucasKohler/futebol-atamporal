@@ -23,7 +23,8 @@ public sealed record UserDto(
     string? Nickname,
     string DisplayName,
     Guid? PlayerProfileId,
-    IReadOnlyList<MembershipDto> Memberships);
+    IReadOnlyList<MembershipDto> Memberships,
+    string? PrimaryRole = null);
 
 public sealed record MembershipDto(
     Guid GroupId,
@@ -41,7 +42,8 @@ public sealed record GroupPlayerDto(
     bool IsMonthlyMember,
     decimal LineRating,
     bool CanPlayGoalkeeper,
-    decimal? GoalkeeperRating);
+    decimal? GoalkeeperRating,
+    string PrimaryRole = "Line");
 
 public sealed record SetNicknameRequest(string? Nickname);
 
@@ -49,4 +51,5 @@ public sealed record SetNicknameRequest(string? Nickname);
 /// Notas 0–10. GoalkeeperRating nulo = sem nota de goleiro (diferente de zero).
 /// Para desmarcar CanPlayGoalkeeper, envie também GoalkeeperRating = null; caso contrário a API recusa.
 /// </summary>
-public sealed record SetRatingsRequest(decimal LineRating, bool CanPlayGoalkeeper, decimal? GoalkeeperRating);
+public sealed record SetRatingsRequest(
+    decimal LineRating, bool CanPlayGoalkeeper, decimal? GoalkeeperRating, string? PrimaryRole = null);

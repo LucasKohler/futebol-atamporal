@@ -40,15 +40,18 @@ public sealed class DrawService : IDrawService
         if (seed is { Length: > MaxSeedLength })
             throw new DomainException($"A semente deve ter no máximo {MaxSeedLength} caracteres.");
 
-        var confirmed = await _db.MatchRegistrations
+        var confirmedRegistrations = await _db.MatchRegistrations
             .Where(r => r.MatchId == matchId && r.Status == RegistrationStatus.Confirmed)
-            .Select(r => r.PlayerProfileId)
+            .Select(r => new { r.PlayerProfileId, r.Slot })
             .ToListAsync(ct);
+        var confirmed = confirmedRegistrations.Select(r => r.PlayerProfileId).ToList();
+        var slots = confirmedRegistrations.ToDictionary(r => r.PlayerProfileId, r => r.Slot);
 
         var profiles = await _db.PlayerProfiles.Where(p => confirmed.Contains(p.Id)).ToListAsync(ct);
         var names = await AccessHelper.DisplayNamesForProfilesAsync(_db, confirmed, ct);
         var candidates = profiles.Select(p => new DrawCandidate(
-            p.Id, names.GetValueOrDefault(p.Id, "Jogador"), p.SkillRating, p.CanPlayGoalkeeper, p.GoalkeeperRating)).ToList();
+            p.Id, names.GetValueOrDefault(p.Id, "Jogador"), p.SkillRating, p.CanPlayGoalkeeper, p.GoalkeeperRating,
+            slots.GetValueOrDefault(p.Id, TeamRole.Line))).ToList();
 
         var result = ThreeColorDraw.Draw(candidates, seed, ThreeColorDraw.TeamNames);
 

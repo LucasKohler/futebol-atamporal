@@ -45,22 +45,26 @@ public class ThreeColorDrawApiTests : IClassFixture<WebApplicationFactory<Progra
 
         var players = new Dictionary<string, (HttpClient, Guid)>();
         var names = new[] { "G1", "G2", "G3", "L1", "L2", "L3", "L4", "L5" };
+        decimal[] gk = [9m, 8m, 7m];
         for (var i = 0; i < names.Length; i++)
         {
             var c = NewClient();
             var reg = await c.PostAsJsonAsync("/api/auth/register", new { phone = $"1198{prefix}{i:D5}", displayName = names[i], password = TestAuth.Password });
             Assert.Equal(HttpStatusCode.OK, reg.StatusCode);
             var id = (await reg.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("playerProfileId").GetGuid();
-            Assert.Equal(HttpStatusCode.OK, (await c.PostAsync($"/api/matches/{matchId}/join", null)).StatusCode);
+            if (names[i].StartsWith('G'))
+            {
+                var gkIndex = int.Parse(names[i][1..]) - 1;
+                var r = await admin.PutAsJsonAsync($"/api/groups/{groupId}/players/{id}/ratings",
+                    new { lineRating = 4m, canPlayGoalkeeper = true, goalkeeperRating = gk[gkIndex] });
+                Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+                Assert.Equal(HttpStatusCode.OK, (await c.PostAsJsonAsync($"/api/matches/{matchId}/join", new { slot = "Goalkeeper" })).StatusCode);
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.OK, (await c.PostAsync($"/api/matches/{matchId}/join", null)).StatusCode);
+            }
             players[names[i]] = (c, id);
-        }
-
-        decimal[] gk = [9m, 8m, 7m];
-        for (var i = 0; i < 3; i++)
-        {
-            var r = await admin.PutAsJsonAsync($"/api/groups/{groupId}/players/{players[$"G{i + 1}"].Item2}/ratings",
-                new { lineRating = 4m, canPlayGoalkeeper = true, goalkeeperRating = gk[i] });
-            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
         }
         return new Scenario(admin, groupId, matchId, adminProfileId, players);
     }
@@ -316,7 +320,8 @@ public class ThreeColorDrawApiTests : IClassFixture<WebApplicationFactory<Progra
         // Elenco e status preservados; jogador continua vendo a escalação confirmada.
         var match = await Json(await s.Admin.GetAsync($"/api/matches/{s.MatchId}"));
         Assert.Equal("InProgress", match.GetProperty("match").GetProperty("status").GetString());
-        Assert.Equal(9, match.GetProperty("match").GetProperty("confirmedCount").GetInt32());
+        Assert.Equal(6, match.GetProperty("match").GetProperty("confirmedCount").GetInt32());
+        Assert.Equal(3, match.GetProperty("match").GetProperty("goalkeeperConfirmedCount").GetInt32());
         var seen = await s.Players["L5"].Client.GetAsync($"/api/matches/{s.MatchId}/draw");
         Assert.Equal(HttpStatusCode.OK, seen.StatusCode);
         var kept = await Json(seen);
