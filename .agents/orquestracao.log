@@ -372,3 +372,7 @@
 2026-12-21 | revisão web 3.4 R2: 3 achados, 0 corrigidos, 0 justificados (portão DECISÃO) | revisão | ok (lint, typecheck, 1067 Vitest, build) | - | 2 | codex ctx_b5bdb7f3a21d | agy
 2026-12-21 | 3.4 Correção R2 PR #60 | aceita | ok (lint, typecheck, 1070 Vitest, build) | - | 1 | pi ctx_947ca13fd73a | agy
 2026-12-21 | revisão web 3.4 R3: 1 achado, 0 corrigidos, 1 justificado | revisão | ok (lint, typecheck, 1070 Vitest, build) | - | 3 | codex ctx_f9daa2ea416a | agy
+2026-12-21 | 4.1 Prova visual 390x844 e zero select nativo | aceita | ok (lint, typecheck, 1071 Vitest, build, 8/8 Playwright 390x844) | - | 1 | pi ctx_24179d7c8188 | agy
+2026-12-21 | revisão web 4.1 R1: 9 achados, 8 em correção, 1 justificado | revisão | ok (lint, typecheck, 1071 Vitest, build, 8/8 Playwright 390x844) | - | 1 | codex ctx_96c1dccf7c8a | agy
+2026-12-21 | 4.1 Correção R1 PR #61 | aceita | ok (lint, typecheck, 1072 Vitest, build, 8/8 Playwright 390x844) | - | 1 | pi ctx_3386f5b3ba0a | agy
+2026-12-21 | revisão web 4.1 R2: 3 achados, 0 corrigidos, 0 justificados (portão DECISÃO) | revisão | ok (lint, typecheck, 1072 Vitest, build, 8/8 Playwright 390x844) | - | 2 | codex ctx_b1179a318f0e | agy
