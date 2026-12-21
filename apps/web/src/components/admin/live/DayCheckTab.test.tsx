@@ -147,7 +147,7 @@ const COMPLETED_DAY = makeDay({
 });
 
 function chooseAuthor(index: number, optionName: RegExp) {
-  fireEvent.click(screen.getByRole("button", { name: (name) => name.startsWith(`Autor do gol ${index}:`) }));
+  fireEvent.click(screen.getByRole("combobox", { name: (name) => name.startsWith(`Autor do gol ${index}:`) }));
   fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: optionName }));
 }
 
@@ -260,7 +260,7 @@ describe("Checagem do dia", () => {
     render(<Harness initial={makeDay({ players: playersWithPhoto })} />);
 
     fireEvent.click(screen.getByRole("button", { name: /Editar partida 1/ }));
-    const trigger = screen.getByRole("button", { name: /^Autor do gol 1:/ });
+    const trigger = screen.getByRole("combobox", { name: /^Autor do gol 1:/ });
     expect(trigger.textContent).toContain("Gui");
     fireEvent.click(trigger);
 
@@ -279,7 +279,7 @@ describe("Checagem do dia", () => {
 
     fireEvent.click(teo);
     expect(screen.queryByRole("listbox")).toBeNull();
-    expect(screen.getByRole("button", { name: /^Autor do gol 1: Téo/ })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: /^Autor do gol 1: Téo/ })).toBeTruthy();
     expect(screen.getByText("Placar: Laranja 1 × 2 Preto")).toBeTruthy();
   });
 
@@ -287,10 +287,10 @@ describe("Checagem do dia", () => {
     render(<Harness initial={makeDay()} />);
 
     fireEvent.click(screen.getByRole("button", { name: /Editar partida 1/ }));
-    expect(screen.getByRole("button", { name: "Autor do gol 1: Gui (Laranja)" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Autor do gol 1: Gui (Laranja)" }));
+    expect(screen.getByRole("combobox", { name: "Autor do gol 1: Gui (Laranja)" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("combobox", { name: "Autor do gol 1: Gui (Laranja)" }));
     fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: /Téo/ }));
-    expect(screen.getByRole("button", { name: "Autor do gol 1: Téo (Preto)" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Autor do gol 1: Téo (Preto)" })).toBeTruthy();
     expect(screen.queryByText(/\((Laranja|Preto|Verde)\)/)).toBeNull();
   });
 
