@@ -354,3 +354,11 @@
 2026-12-21 | revisão apps/web 2.3 R2: 1 achado, 0 corrigidos, 1 justificado | revisão | ok (npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test; npm --prefix apps/web run build) | - | 2 | codex ctx_f1e81bb8280a | agy
 2026-12-21 | revisão apps/web 3.1 R1: 4 achados, 4 corrigidos, 0 justificados | revisão | ok (npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test) | - | 1 | codex ctx_7df6649cca54 | agy
 2026-12-21 | revisão apps/web 3.1 R2: 0 achados, 0 corrigidos, 0 justificados | revisão | ok (npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test) | - | 2 | codex ctx_586dd5df7cd0 | agy
+2026-12-21 | 3.2 Elenco e Notas (09-G) | aceita | ok (lint, typecheck, 1040 Vitest, build) | - | 1 | pi ctx_e89b96b8a2fa | agy
+2026-12-21 | 3.3 Partida jogador lista de goleiros (04s-G/H) | aceita | ok (lint, typecheck, 1041 Vitest, build) | - | 1 | pi ctx_f5c10162cf9e | agy
+2026-12-21 | revisão web 3.2 R1: 3 achados, 3 em correção, 0 justificados | revisão | ok (lint, typecheck, 1040 Vitest, build) | - | 1 | codex ctx_f0d3769e42c8 | agy
+2026-12-21 | 3.2 Correção R1 PR #58 | aceita | ok (lint, typecheck, 1044 Vitest, build) | - | 1 | pi ctx_450d3f77bef1 | agy
+2026-12-21 | revisão web 3.3 R1: 3 achados, 3 em correção, 0 justificados | revisão | ok (lint, typecheck, 1041 Vitest, build) | - | 1 | codex ctx_04c398651d85 | agy
+2026-12-21 | revisão web 3.2 R2: 2 achados, 0 corrigidos, 0 justificados (portão DECISÃO) | revisão | ok (lint, typecheck, 1044 Vitest, build) | - | 2 | codex ctx_0f3f74a0714e | agy
+2026-12-21 | 3.3 Correção R1 PR #59 | aceita | ok (lint, typecheck, 1046 Vitest, build) | - | 1 | pi ctx_dd5c2f91dc83 | agy
+2026-12-21 | revisão web 3.3 R2: 1 achado, 0 corrigidos, 0 justificados (portão DECISÃO) | revisão | ok (lint, typecheck, 1046 Vitest, build) | - | 2 | codex ctx_f892ad60b5e2 | agy
