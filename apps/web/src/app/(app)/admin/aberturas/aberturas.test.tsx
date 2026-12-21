@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/admin/aberturas", useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
@@ -267,7 +267,8 @@ describe("Aberturas da lista", () => {
     await screen.findByLabelText("Nome da pelada");
     expect(screen.getByText("Se ficar vazio, usamos Pelada de quinta.")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("Partida: dia da semana"), { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("combobox", { name: "Partida: dia da semana" }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Sábado" }));
     expect(screen.getByText("Se ficar vazio, usamos Pelada de sábado.")).toBeTruthy();
   });
 

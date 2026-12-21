@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   Button,
@@ -309,22 +310,63 @@ describe("Toast", () => {
 });
 
 describe("Select e TimeField", () => {
-  it("Select sem seta nativa: appearance-none, seta do tema e cores do input", () => {
-    render(
-      <Select label="Dia da semana" defaultValue="1" onChange={() => {}}>
+  it("Select usa CustomSelect em folha: valor inicial, opções e evento com target.value", () => {
+    const onChange = vi.fn();
+    const { container } = render(
+      <Select label="Dia da semana" defaultValue="1" onChange={onChange}>
         <option value="1">Terça-feira</option>
         <option value="2">Quarta-feira</option>
       </Select>,
     );
-    const select = screen.getByLabelText("Dia da semana") as HTMLSelectElement;
-    expect(select.tagName).toBe("SELECT");
-    expect(select.value).toBe("1");
-    for (const c of ["appearance-none", "rounded-control", "border-line-control", "bg-subtle", "pr-10"]) {
-      expect(select.className).toContain(c);
+    expect(container.querySelector("select")).toBeNull();
+    const combobox = screen.getByRole("combobox", { name: "Dia da semana" });
+    expect(combobox.id).toBeTruthy();
+    expect(combobox.textContent).toContain("Terça-feira");
+    for (const c of ["rounded-control", "border-line-control", "bg-subtle", "min-h-touch"]) {
+      expect(combobox.className).toContain(c);
     }
-    const icon = select.parentElement!.querySelector('[data-icon="expand_more"]');
-    expect(icon).not.toBeNull();
-    expect(icon!.getAttribute("class")).toContain("pointer-events-none");
+    expect(combobox.querySelector('[data-icon="expand_more"]')).not.toBeNull();
+
+    fireEvent.click(combobox);
+    const listbox = screen.getByRole("listbox");
+    expect(listbox.getAttribute("aria-multiselectable")).toBe("false");
+    fireEvent.click(within(listbox).getByRole("option", { name: "Quarta-feira" }));
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const event = onChange.mock.calls[0][0] as { target: { value: string } };
+    expect(event.target.value).toBe("2");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Dia da semana" }).textContent).toContain("Quarta-feira");
+  });
+
+  it("Select controlado atualiza o valor exibido e preserva id, aria-label e disabled", () => {
+    function Controlled() {
+      const [value, setValue] = useState("1");
+      return (
+        <Select id="dia" aria-label="Dia selecionado" label="Dia da semana" value={value} onChange={(event) => setValue(event.target.value)}>
+          <option value="1">Terça-feira</option>
+          <option value="2">Quarta-feira</option>
+        </Select>
+      );
+    }
+    const { rerender } = render(<Controlled />);
+    const combobox = screen.getByRole("combobox", { name: "Dia selecionado" });
+    expect(combobox.id).toBe("dia");
+    expect(combobox.textContent).toContain("Terça-feira");
+
+    fireEvent.click(combobox);
+    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Quarta-feira" }));
+    expect(screen.getByRole("combobox", { name: "Dia selecionado" }).textContent).toContain("Quarta-feira");
+
+    rerender(
+      <Select label="Dia da semana" disabled value="1" onChange={() => {}}>
+        <option value="1">Terça-feira</option>
+      </Select>,
+    );
+    const disabled = screen.getByRole("combobox", { name: "Dia da semana" });
+    expect(disabled.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(disabled);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("TimeField usa input type=time, relógio do tema e indicador nativo transparente", () => {
@@ -349,7 +391,7 @@ describe("Select e TimeField", () => {
       </div>,
     );
     expect(container.textContent).not.toMatch(/undefined|null/);
-    expect((screen.getByLabelText("Multa (R$)") as HTMLSelectElement).value).toBe("");
+    expect(screen.getByRole("combobox", { name: "Multa (R$)" }).textContent).toContain("0,00");
     expect((screen.getByLabelText("Horário-limite") as HTMLInputElement).value).toBe("");
   });
 });
