@@ -49,14 +49,21 @@ export function PlayerEditor({
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
 
   const nickChanged = (nick.trim() || null) !== (player.nickname ?? null);
+  const roleChanged = role !== (player.primaryRole ?? "Line");
   const ratingsChanged =
     line !== String(player.lineRating) ||
     canGk !== player.canPlayGoalkeeper ||
     gk !== (player.goalkeeperRating === null ? "" : String(player.goalkeeperRating)) ||
-    role !== (player.primaryRole ?? "Line");
+    roleChanged;
 
   async function save() {
-    const ratings = validateRatings({ lineRating: line, canPlayGoalkeeper: canGk, goalkeeperRating: gk, primaryRole: role });
+    const submittedRole = role;
+    const ratings = validateRatings({
+      lineRating: line,
+      canPlayGoalkeeper: canGk,
+      goalkeeperRating: gk,
+      ...(roleChanged || !canGk ? { primaryRole: role } : {}),
+    });
     if (!ratings.ok) {
       setStatus({ error: true, text: ratings.error });
       return;
@@ -71,7 +78,10 @@ export function PlayerEditor({
       let updated = player;
       if (nickChanged) updated = await api.setNickname(groupId, id, nick.trim() || null);
       if (ratingsChanged) updated = await api.setRatings(groupId, id, ratings.value);
-      if (updated.primaryRole) setRole(updated.primaryRole);
+      if (updated.primaryRole) {
+        const responseRole = updated.primaryRole;
+        setRole((current) => (current === submittedRole ? responseRole : current));
+      }
       onPlayerSaved(updated);
       setStatus({
         error: false,
