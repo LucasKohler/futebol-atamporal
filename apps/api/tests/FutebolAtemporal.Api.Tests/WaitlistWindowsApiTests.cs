@@ -288,10 +288,12 @@ public class WaitlistWindowsApiTests : IClassFixture<WebApplicationFactory<Progr
             new { lineRating = 5m, canPlayGoalkeeper = true, goalkeeperRating = 7m })).EnsureSuccessStatusCode();
 
         var first = await ReadAsync(await EnrollAsync(admin, route, lineId, "Waitlist", Version(detail), "Line"));
-        await ReadAsync(await EnrollAsync(admin, route, gkId, "Waitlist", Version(first), "Goalkeeper"));
+        _clock.Now = _clock.Now.AddSeconds(1);
+        var second = await ReadAsync(await EnrollAsync(admin, route, gkId, "Waitlist", Version(first), "Goalkeeper"));
 
         var events = await ReadAsync(await admin.GetAsync($"{route}/waitlist/audit"));
-        var afterWaitlist = events[0].GetProperty("after").GetProperty("waitlist").EnumerateArray().ToList();
+        var secondEvent = events.EnumerateArray().Single(e => e.GetProperty("version").GetInt32() == Version(second));
+        var afterWaitlist = secondEvent.GetProperty("after").GetProperty("waitlist").EnumerateArray().ToList();
         Assert.Equal(2, afterWaitlist.Count);
         Assert.Equal("Line", afterWaitlist.Single(e => e.GetProperty("playerProfileId").GetGuid() == lineId).GetProperty("slot").GetString());
         Assert.Equal("Goalkeeper", afterWaitlist.Single(e => e.GetProperty("playerProfileId").GetGuid() == gkId).GetProperty("slot").GetString());
