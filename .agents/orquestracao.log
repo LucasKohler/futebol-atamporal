@@ -335,3 +335,8 @@
 2026-12-19 | revisão apps/web R2: 2 achados, 0 corrigidos, 1 justificados | revisão | ok (npm --prefix apps/web run lint && typecheck && test && build) | - | 2 | codex ctx_0c5b4ec54b5e | agy
 2026-12-19 | cold-load-lento-primeiro-acesso 2 (correção R2) | aceita | ok (npm --prefix apps/web run lint && typecheck && test && build) | - | 1 | pi ctx_5be0d3a73b27 | agy
 2026-12-19 | revisão apps/web R3: 0 achados, 0 corrigidos, 0 justificados | revisão | ok (npm --prefix apps/web run lint && typecheck && test && build) | - | 3 | codex ctx_32ad1a728e43 | agy
+2026-12-21 | 1.1 | aceita | ok (dotnet test FutebolAtemporal.Domain.Tests) | - | 2 | pi ctx_03726569db81 | antigravity
+2026-12-21 | 2.1 | aceita | ok (npm --prefix apps/web run lint/typecheck/test/build) | - | 2 | pi ctx_b95a554790cc | antigravity
+2026-12-21 | 1.2 | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | pi ctx_f9889f53b2f3 | antigravity
+2026-12-21 | revisão apps/web R1: 6 achados, 6 corrigidos, 0 justificados | revisão | ok (npm --prefix apps/web run lint/typecheck/test/build) | - | 1 | codex ctx_cde9695314a7 | antigravity
+2026-12-21 | revisão apps/web R2: 2 achados, 0 corrigidos, 0 justificados | revisão | ok (npm --prefix apps/web run lint/typecheck/test/build) | - | 2 | codex ctx_cf4bf51341ce | antigravity
