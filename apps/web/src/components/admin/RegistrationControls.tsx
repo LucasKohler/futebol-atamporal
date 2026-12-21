@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { asList } from "@/components/admin/collections";
-import { Skeleton, SkeletonScreen } from "@/components/ui";
-import { api, ApiError, type GroupPlayer, type MatchDetail, type WaitlistAuditEvent, type WaitlistPlacement } from "@/lib/api";
+import { Button, CustomSelect, Skeleton, SkeletonScreen } from "@/components/ui";
+import { api, ApiError, type GroupPlayer, type MatchDetail, type PlayerRole, type WaitlistAuditEvent, type WaitlistPlacement } from "@/lib/api";
 import { formatRegistrationTime, windowInputValue, windowInstant } from "@/lib/registrationWindows";
 import { focusRing, inputClass, primaryButton, secondaryButton, textButton } from "./ui";
 
@@ -97,35 +97,45 @@ function PositionInput({ label, max, required = false }: { label: string; max: n
   </label>;
 }
 
-function PlayerSelect({ players, name = "player", label, onChange }: {
+function PlayerSelect({ players, name = "player", label, onChange, searchable = false }: {
   players: Pick<GroupPlayer, "playerProfileId" | "displayName">[];
   name?: string;
   label: string;
   onChange?: (id: string) => void;
+  searchable?: boolean;
 }) {
-  return <label className="flex flex-col gap-1 text-label text-fg-secondary">{label}
-    <select name={name} required className={inputClass} defaultValue="" onChange={(event) => onChange?.(event.target.value)}>
-      <option value="" disabled>Selecione</option>
-      {players.map((player) => <option key={player.playerProfileId} value={player.playerProfileId}>{player.displayName}</option>)}
-    </select>
-  </label>;
+  const [value, setValue] = useState("");
+  return <>
+    <CustomSelect
+      mode="single"
+      label={label}
+      value={value}
+      searchable={searchable}
+      searchPlaceholder="Buscar jogador"
+      options={players.map((player) => ({ id: player.playerProfileId, label: player.displayName }))}
+      onChange={(next) => { setValue(next); onChange?.(next); }}
+    />
+    <input type="hidden" name={name} value={value} />
+  </>;
 }
 
 /**
  * Ações administrativas da lista e da fila. No bloco completo ficam as transições de apoio e o histórico;
  * `enrollOnly` entrega só o gatilho "+ Inscrever exceção" para o cabeçalho dos confirmados.
  */
-export function RegistrationControls({ detail: rawDetail, ownId, locked, onChanged, actions = ["windows", "move", "status", "enroll"], enrollOnly = false, autoEnroll }: {
+export function RegistrationControls({ detail: rawDetail, ownId, locked, onChanged, actions = ["windows", "move", "status", "enroll"], enrollOnly = false, autoEnroll, slot = "Line" }: {
   detail: MatchDetail;
   ownId?: string | null;
   locked: boolean;
   onChanged: (detail: MatchDetail) => void;
   /** Ações exibidas no bloco completo (a inscrição por exceção pode ficar no cabeçalho). */
   actions?: RegistrationAction[];
-  /** Renderiza apenas o botão "+ Inscrever exceção" e o diálogo. */
+  /** Renderiza apenas o botão de inscrição por exceção e o diálogo. */
   enrollOnly?: boolean;
   /** Já abre a inscrição nesta colocação (ex.: link ?inscrever=fila). */
   autoEnroll?: WaitlistPlacement;
+  /** Lista da inscrição por exceção: linha (padrão) ou goleiros (filtra aptos e envia slot Goalkeeper). */
+  slot?: PlayerRole;
 }) {
   const detail = { ...rawDetail, confirmed: asList(rawDetail.confirmed), waitlist: asList(rawDetail.waitlist) };
   const [draft, setDraft] = useState<{ action: Action; version: number } | null>(null);
@@ -138,16 +148,33 @@ export function RegistrationControls({ detail: rawDetail, ownId, locked, onChang
   const [auditBusy, setAuditBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [playerLimit, setPlayerLimit] = useState(detail.match.playerLimit);
+  const [goalkeeperLimit, setGoalkeeperLimit] = useState(detail.match.goalkeeperLimit ?? 4);
+  const [limitsBusy, setLimitsBusy] = useState(false);
   const autoOpened = useRef(false);
   const { match, version, registrationWindows, groupTimeZoneId } = detail;
   const zone = groupTimeZoneId ?? "UTC";
+  const isGoalkeeperSlot = slot === "Goalkeeper";
+  const gkConfirmed = asList(detail.goalkeeperConfirmed);
+  const gkWaitlist = asList(detail.goalkeeperWaitlist);
 
   const roster = [...detail.confirmed, ...detail.waitlist];
-  const active = new Set(roster.map((r) => r.playerProfileId));
-  const eligiblePlayers = players.filter((p) => p.playerProfileId !== ownId && !active.has(p.playerProfileId));
+  const slotConfirmed = isGoalkeeperSlot ? gkConfirmed : detail.confirmed;
+  const slotWaitlist = isGoalkeeperSlot ? gkWaitlist : detail.waitlist;
+  const active = new Set([...detail.confirmed, ...detail.waitlist, ...gkConfirmed, ...gkWaitlist].map((r) => r.playerProfileId));
+  const eligiblePlayers = players.filter((p) =>
+    p.playerProfileId !== ownId && !active.has(p.playerProfileId) && (!isGoalkeeperSlot || p.canPlayGoalkeeper),
+  );
   const selected = roster.find((p) => p.playerProfileId === selection);
-  const full = match.spotsRemaining === 0;
+  const goalkeeperLimitValue = match.goalkeeperLimit ?? 4;
+  const goalkeeperConfirmedCount = Math.max(gkConfirmed.length, match.goalkeeperConfirmedCount ?? 0);
+  const full = isGoalkeeperSlot ? goalkeeperConfirmedCount >= goalkeeperLimitValue : match.spotsRemaining === 0;
   const pageSize = 20;
+
+  useEffect(() => {
+    setPlayerLimit(match.playerLimit);
+    setGoalkeeperLimit(match.goalkeeperLimit ?? 4);
+  }, [match.id, match.playerLimit, match.goalkeeperLimit]);
 
   const open = useCallback(async (next: Action, initialPlacement: WaitlistPlacement = "Auto") => {
     if (version === undefined) return;
@@ -209,7 +236,14 @@ export function RegistrationControls({ detail: rawDetail, ownId, locked, onChang
           });
           break;
         case "enroll":
-          updated = await api.adminEnroll(match.id, { ...base, playerProfileId, placement, targetWaitlistPosition: position, demotePlayerProfileId });
+          updated = await api.adminEnroll(match.id, {
+            ...base,
+            playerProfileId,
+            placement,
+            targetWaitlistPosition: position,
+            demotePlayerProfileId,
+            ...(isGoalkeeperSlot ? { slot: "Goalkeeper" as const } : {}),
+          });
           break;
         default:
           return;
@@ -227,8 +261,36 @@ export function RegistrationControls({ detail: rawDetail, ownId, locked, onChang
     }
   }
 
+  async function saveLimits(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (limitsBusy) return;
+    setLimitsBusy(true);
+    setError("");
+    try {
+      const summary = await api.updateMatch(match.id, {
+        title: match.title ?? null,
+        startsAt: match.startsAt,
+        location: match.location,
+        playerLimit,
+        goalkeeperLimit,
+        notes: match.notes ?? null,
+      });
+      const refreshed = await api.getMatch(match.id).catch(() => null);
+      onChanged(refreshed ?? { ...detail, match: { ...match, ...summary } });
+      setNotice("Limites da partida salvos.");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Não foi possível salvar os limites.");
+    } finally {
+      setLimitsBusy(false);
+    }
+  }
+
   const actionDialog = action ? (
-    <RegistrationReasonDialog title={titles[action]} onCancel={() => setDraft(null)} onSubmit={save}>
+    <RegistrationReasonDialog
+      title={action === "enroll" && isGoalkeeperSlot ? "Inscrever goleiro por exceção" : titles[action]}
+      onCancel={() => setDraft(null)}
+      onSubmit={save}
+    >
       {action === "windows" ? <>
         <p className="text-body text-fg-secondary">Horário do grupo ({zone}). Deixe os dois campos vazios para desativar as janelas.</p>
         <label className="flex flex-col gap-1 text-label text-fg-secondary">Abertura para mensalistas
@@ -257,16 +319,30 @@ export function RegistrationControls({ detail: rawDetail, ownId, locked, onChang
         </> : null}
       </> : null}
       {action === "enroll" ? <>
-        {eligiblePlayers.length === 0 ? <p className="text-body text-fg-secondary">Todos os outros membros ativos já estão inscritos.</p> : null}
-        <PlayerSelect players={eligiblePlayers} label="Membro do grupo" />
-        <label className="flex flex-col gap-1 text-label text-fg-secondary">Colocação
-          <select className={inputClass} value={placement} onChange={(event) => setPlacement(event.target.value as WaitlistPlacement)}>
-            <option value="Auto">Automática</option><option value="Waitlist">Fila de espera</option><option value="Confirmed">Confirmado</option>
-          </select>
-        </label>
-        {placement === "Waitlist" || placement === "Auto" && full
-          ? <PositionInput label="Posição na fila (vazio: fim)" max={detail.waitlist.length + 1} /> : null}
-        {placement === "Confirmed" && full ? <PlayerSelect players={detail.confirmed} name="demote" label="Confirmado que irá para a fila" /> : null}
+        {eligiblePlayers.length === 0 ? (
+          <p className="text-body text-fg-secondary">
+            {isGoalkeeperSlot ? "Nenhum jogador apto para o gol está disponível." : "Todos os outros membros ativos já estão inscritos."}
+          </p>
+        ) : null}
+        <PlayerSelect players={eligiblePlayers} label="Membro do grupo" searchable={isGoalkeeperSlot} />
+        <div className="flex flex-col gap-1">
+          <CustomSelect
+            mode="single"
+            label="Colocação"
+            value={placement}
+            onChange={(value) => setPlacement(value as WaitlistPlacement)}
+            options={[
+              { id: "Auto", label: "Automática" },
+              { id: "Waitlist", label: "Fila de espera" },
+              { id: "Confirmed", label: "Confirmado" },
+            ]}
+          />
+          <input type="hidden" name="placement" value={placement} />
+        </div>
+        {placement === "Waitlist" || (placement === "Auto" && full)
+          ? <PositionInput label="Posição na fila (vazio: fim)" max={slotWaitlist.length + 1} /> : null}
+        {placement === "Confirmed" && full
+          ? <PlayerSelect players={slotConfirmed} name="demote" label="Confirmado que irá para a fila" /> : null}
       </> : null}
     </RegistrationReasonDialog>
   ) : null;
@@ -277,7 +353,21 @@ export function RegistrationControls({ detail: rawDetail, ownId, locked, onChang
   </>;
 
   if (enrollOnly) {
-    if (locked || version === undefined || !registrationWindows) return null;
+    if (locked || version === undefined) return null;
+    if (isGoalkeeperSlot) {
+      return (
+        <div className="flex flex-col gap-1">
+          <Button variant="secondary" fullWidth icon="person_add" onClick={() => void open("enroll")}>
+            Inscrever goleiro
+          </Button>
+          <p className="text-caption text-fg-muted text-center text-pretty">
+            Inscrição por exceção · a busca exibe apenas jogadores aptos para o gol.
+          </p>
+          {feedback}
+          {actionDialog}
+        </div>
+      );
+    }
     return (
       <div className="flex flex-col items-end gap-1">
         <button type="button" className={`${textButton} text-label text-fg-brand`} onClick={() => void open("enroll")}>
@@ -300,6 +390,15 @@ export function RegistrationControls({ detail: rawDetail, ownId, locked, onChang
         {actions.includes("status") ? <button type="button" className={secondaryButton} disabled={!roster.length} onClick={() => void open("status")}>{titles.status}</button> : null}
         {actions.includes("enroll") ? <button type="button" className={secondaryButton} onClick={() => void open("enroll")}>{titles.enroll}</button> : null}
       </div> : null}
+      <form aria-label="Limites da partida" onSubmit={saveLimits} className="flex flex-wrap items-end gap-2">
+        <label className="flex flex-col gap-1 text-label text-fg-secondary">Limite de jogadores
+          <input className={inputClass} type="number" min={2} max={60} required disabled={locked || limitsBusy} value={playerLimit} onChange={(event) => setPlayerLimit(Number(event.target.value))} />
+        </label>
+        <label className="flex flex-col gap-1 text-label text-fg-secondary">Limite de goleiros
+          <input className={inputClass} type="number" min={1} max={20} required disabled={locked || limitsBusy} value={goalkeeperLimit} onChange={(event) => setGoalkeeperLimit(Number(event.target.value))} />
+        </label>
+        <button type="submit" className={secondaryButton} disabled={locked || limitsBusy}>Salvar limites</button>
+      </form>
       <button type="button" className={`${textButton} self-start`} aria-expanded={auditOpen} onClick={() => {
         setAuditOpen(!auditOpen);
         if (!auditOpen) void loadAudit(0);

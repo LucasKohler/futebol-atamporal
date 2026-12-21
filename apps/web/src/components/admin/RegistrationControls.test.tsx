@@ -24,6 +24,7 @@ const h = vi.hoisted(() => ({
     updateRegistrationWindows: vi.fn(),
     moveWaitlist: vi.fn(),
     waitlistAudit: vi.fn(),
+    updateMatch: vi.fn(),
   },
 }));
 
@@ -171,6 +172,7 @@ function setup(pageDetail: MatchDetail = detail) {
   h.api.updateRegistrationWindows.mockResolvedValue(pageDetail);
   h.api.moveWaitlist.mockResolvedValue(pageDetail);
   h.api.waitlistAudit.mockResolvedValue([]);
+  h.api.updateMatch.mockResolvedValue(pageDetail);
 }
 
 async function renderAdmin(pageDetail: MatchDetail = detail) {
@@ -193,7 +195,8 @@ describe("Partida do admin", () => {
     const freeStat = screen.getByText("LIVRES").parentElement!;
     const queueStat = screen.getByText("NA FILA").parentElement!;
     expect(confirmedStat.textContent).toContain("3");
-    expect(freeStat.textContent).toContain("0");
+    // LIVRES soma as vagas da linha (0) com as de goleiro (limite padrão 4, nenhum confirmado).
+    expect(freeStat.textContent).toContain("4");
     expect(queueStat.textContent).toContain("2");
 
     expect(screen.getByRole("link", { name: "Sortear 3 cores" }).getAttribute("href")).toBe("/admin/sorteio");
@@ -341,12 +344,15 @@ describe("Inscrever exceção", () => {
     fireEvent.click(screen.getByRole("button", { name: "+ Inscrever exceção" }));
     expect(await screen.findByText("Inscrever outro membro por exceção")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("Membro do grupo"), { target: { value: "p9" } });
-    fireEvent.change(screen.getByLabelText("Colocação"), { target: { value: "Confirmed" } });
+    fireEvent.click(screen.getByRole("combobox", { name: "Membro do grupo" }));
+    fireEvent.click(screen.getByRole("option", { name: "Caio" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Colocação" }));
+    fireEvent.click(screen.getByRole("option", { name: "Confirmado" }));
 
-    const demote = screen.getByLabelText("Confirmado que irá para a fila");
-    fireEvent.change(demote, { target: { value: "p1" } });
+    fireEvent.click(screen.getByRole("combobox", { name: "Confirmado que irá para a fila" }));
+    fireEvent.click(screen.getByRole("option", { name: "Lucas 7" }));
     fireEvent.change(screen.getByLabelText(/Motivo/), { target: { value: "Liberação pedida pelo grupo" } });
+    expect(document.querySelector("select")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
 
     await waitFor(() => expect(h.api.adminEnroll).toHaveBeenCalledTimes(1));
@@ -368,8 +374,44 @@ describe("Inscrever exceção", () => {
     await screen.findByText("Pelada de quinta");
 
     expect(await screen.findByText("Inscrever outro membro por exceção")).toBeTruthy();
-    expect((screen.getByLabelText("Colocação") as HTMLSelectElement).value).toBe("Waitlist");
+    expect(screen.getByRole("combobox", { name: "Colocação" }).textContent).toContain("Fila de espera");
     expect(screen.getByLabelText("Posição na fila (vazio: fim)")).toBeTruthy();
     expect(h.api.listPlayers).toHaveBeenCalledWith("g1");
+    expect(document.querySelector("select")).toBeNull();
+  });
+});
+
+describe("Limites da partida e seletores customizados", () => {
+  it("edita o limite de goleiros com padrão 4 e envia updateMatch", async () => {
+    setup();
+    const onChanged = vi.fn();
+    const withLimit: MatchDetail = {
+      ...detail,
+      match: { ...detail.match, goalkeeperLimit: 3 },
+    };
+    const { container } = render(<RegistrationControls detail={withLimit} locked={false} onChanged={onChanged} />);
+
+    const gkLimit = screen.getByLabelText("Limite de goleiros") as HTMLInputElement;
+    expect(gkLimit.value).toBe("3");
+    fireEvent.change(gkLimit, { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar limites" }));
+
+    await waitFor(() => expect(h.api.updateMatch).toHaveBeenCalledTimes(1));
+    expect(h.api.updateMatch).toHaveBeenCalledWith("m1", {
+      title: "Pelada de quinta",
+      startsAt: "2026-11-26T23:00:00Z",
+      location: "Arena Pombal",
+      playerLimit: 3,
+      goalkeeperLimit: 2,
+      notes: null,
+    });
+    expect(container.querySelector("select")).toBeNull();
+  });
+
+  it("usa 4 como limite padrão de goleiros quando a partida não informa o campo", () => {
+    setup();
+    render(<RegistrationControls detail={detail} locked={false} onChanged={vi.fn()} />);
+
+    expect((screen.getByLabelText("Limite de goleiros") as HTMLInputElement).value).toBe("4");
   });
 });
