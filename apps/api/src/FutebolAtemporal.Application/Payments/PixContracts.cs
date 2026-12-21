@@ -10,7 +10,9 @@ public sealed record GatewayStatusDto(
     decimal DefaultMonthlyFee,
     decimal DefaultMatchDayFee,
     int PixExpirationMinutes,
-    string WebhookPath);
+    string WebhookPath,
+    int DefaultPlayerLimit = 21,
+    int DefaultGoalkeeperLimit = 4);
 
 public sealed record PixChargeSummaryDto(
     Guid Id,
@@ -119,7 +121,9 @@ public sealed record UpsertMatchFeeRequest(decimal Amount, PaymentStatus Status,
 public sealed record UpdatePaymentSettingsRequest(
     decimal DefaultMonthlyFee,
     decimal DefaultMatchDayFee,
-    int PixExpirationMinutes);
+    int PixExpirationMinutes,
+    int? DefaultPlayerLimit = null,
+    int? DefaultGoalkeeperLimit = null);
 
 public sealed record PixAdminKpisDto(
     int PendingCount,

@@ -41,8 +41,16 @@ public sealed class MatchService : IMatchService
     public async Task<MatchDto> CreateAsync(Guid userId, CreateMatchRequest request, CancellationToken ct = default)
     {
         await AccessHelper.RequireMemberAsync(_db, userId, request.GroupId, ct, adminOnly: true);
-        if (request.PlayerLimit < 2)
+        var settingsJson = await _db.FootballGroups.AsNoTracking()
+            .Where(g => g.Id == request.GroupId).Select(g => g.SettingsJson)
+            .FirstOrDefaultAsync(ct);
+        var settings = GroupSettings.Parse(settingsJson);
+        var playerLimit = request.PlayerLimit ?? settings.DefaultPlayerLimit;
+        var goalkeeperLimit = request.GoalkeeperLimit ?? settings.DefaultGoalkeeperLimit;
+        if (playerLimit < 2)
             throw new DomainException("Limite de jogadores deve ser pelo menos 2.");
+        if (goalkeeperLimit < 1)
+            throw new DomainException("Limite de goleiros deve ser pelo menos 1.");
 
         var match = new Match
         {
@@ -51,7 +59,8 @@ public sealed class MatchService : IMatchService
             Title = request.Title,
             StartsAt = request.StartsAt,
             Location = request.Location.Trim(),
-            PlayerLimit = request.PlayerLimit,
+            PlayerLimit = playerLimit,
+            GoalkeeperLimit = goalkeeperLimit,
             Status = request.OpenRegistrations ? MatchStatus.RegistrationOpen : MatchStatus.Draft
         };
         _db.Matches.Add(match);
@@ -63,7 +72,7 @@ public sealed class MatchService : IMatchService
         // deploy-custo-zero: uma partida criada à mão (sem data da agenda) também bloqueia a materialização
         // da ocorrência seguinte, então o job precisa acompanhar imediatamente — pausando se for o caso.
         await RunPostCommitAsync(nextGroupId: null);
-        return ToDto(match, 0, 0);
+        return ToDto(match, 0, 0, 0, 0);
     }
 
     public async Task<MatchDto> UpdateAsync(Guid userId, Guid matchId, UpdateMatchRequest request, CancellationToken ct = default)
@@ -74,32 +83,44 @@ public sealed class MatchService : IMatchService
         if (match.Status is MatchStatus.Completed or MatchStatus.Cancelled)
             throw new DomainException("Partida encerrada não pode ser editada.");
 
-        if (request.PlayerLimit < 2)
+        if (request.PlayerLimit is < 2)
             throw new DomainException("Limite de jogadores deve ser pelo menos 2.");
-        // Elenco congelado depois do início: título, local e observações podem mudar; o limite não (promoveria da fila).
-        if (RegistrationPolicy.IsLineupFrozen(match.Status) && request.PlayerLimit != match.PlayerLimit)
+        if (request.GoalkeeperLimit is < 1)
+            throw new DomainException("Limite de goleiros deve ser pelo menos 1.");
+        var playerLimit = request.PlayerLimit ?? match.PlayerLimit;
+        var goalkeeperLimit = request.GoalkeeperLimit ?? match.GoalkeeperLimit;
+        // Elenco congelado depois do início: título, local e observações podem mudar; os limites não (promoveriam da fila).
+        if (RegistrationPolicy.IsLineupFrozen(match.Status) &&
+            (playerLimit != match.PlayerLimit || goalkeeperLimit != match.GoalkeeperLimit))
             throw new DomainException("A partida já começou: o limite de jogadores não pode mais mudar, para preservar o elenco.");
 
         var regs = await _db.MatchRegistrations.Where(r => r.MatchId == matchId).ToListAsync(ct);
-        var confirmed = regs.Count(r => r.Status == RegistrationStatus.Confirmed);
-        if (request.PlayerLimit < confirmed)
-            throw new DomainException($"Há {confirmed} confirmados. Remova inscrições antes de reduzir o limite para {request.PlayerLimit}.");
+        var confirmed = regs.Count(r => r.Status == RegistrationStatus.Confirmed && r.Slot == TeamRole.Line);
+        if (playerLimit < confirmed)
+            throw new DomainException($"Há {confirmed} confirmados. Remova inscrições antes de reduzir o limite para {playerLimit}.");
+        var goalkeeperConfirmed = regs.Count(r => r.Status == RegistrationStatus.Confirmed && r.Slot == TeamRole.Goalkeeper);
+        if (goalkeeperLimit < goalkeeperConfirmed)
+            throw new DomainException($"Há {goalkeeperConfirmed} goleiros confirmados. Remova inscrições antes de reduzir o limite para {goalkeeperLimit}.");
 
         RegistrationWindowPolicy.Validate(match.MonthlyRegistrationOpensAt, match.CasualRegistrationOpensAt, request.StartsAt);
-        var capacityIncreased = request.PlayerLimit > match.PlayerLimit;
+        var capacityIncreased = playerLimit > match.PlayerLimit;
+        var goalkeeperCapacityIncreased = goalkeeperLimit > match.GoalkeeperLimit;
         match.Title = request.Title;
         match.StartsAt = request.StartsAt;
         match.Location = request.Location.Trim();
-        match.PlayerLimit = request.PlayerLimit;
+        match.PlayerLimit = playerLimit;
+        match.GoalkeeperLimit = goalkeeperLimit;
         match.Notes = request.Notes;
         match.UpdatedAt = _clock.GetUtcNow();
-        // Limite maior promove a fila na ordem publicada.
-        var promoted = capacityIncreased
-            ? WaitlistLogic.Rebalance(regs, match.PlayerLimit, match.UpdatedAt.Value)
-            : [];
+        // Limite maior promove a fila do respectivo slot na ordem publicada.
+        var promoted = new List<MatchRegistration>();
+        if (capacityIncreased)
+            promoted.AddRange(WaitlistLogic.Rebalance(regs, match.PlayerLimit, match.UpdatedAt.Value, TeamRole.Line));
+        if (goalkeeperCapacityIncreased)
+            promoted.AddRange(WaitlistLogic.Rebalance(regs, match.GoalkeeperLimit, match.UpdatedAt.Value, TeamRole.Goalkeeper));
         // Promoção por aumento de limite depois do sorteio invalida a escalação confirmada.
         await DrawRosterGuard.InvalidateIfRosterChangedAsync(
-            _db, match, regs.Where(r => r.Status == RegistrationStatus.Confirmed).Select(r => r.PlayerProfileId), ct);
+            _db, match, regs.Where(r => r.Status == RegistrationStatus.Confirmed).Select(r => (r.PlayerProfileId, r.Slot)), ct);
         match.Version++;
         if (promoted.Count > 0 && _notifications is not null)
             await _notifications.EnqueueWaitlistPromotedAsync(match.GroupId, match.Id, promoted.Select(p => (p.Id, p.PlayerProfileId, p.ConfirmedAt ?? match.UpdatedAt!.Value)).ToList(), ct);
@@ -224,23 +245,33 @@ public sealed class MatchService : IMatchService
             m => m.UserId == userId && m.GroupId == match.GroupId
                  && m.Status == MembershipStatus.Active && m.Role == GroupRole.Admin, ct);
         var profileIds = regs.Select(r => r.PlayerProfileId).ToList();
-        var skills = isAdmin
-            ? await _db.PlayerProfiles.AsNoTracking()
-                .Where(p => profileIds.Contains(p.Id))
-                .ToDictionaryAsync(p => p.Id, p => (decimal?)p.SkillRating, ct)
-            : new Dictionary<Guid, decimal?>();
+        var profiles = await _db.PlayerProfiles.AsNoTracking()
+            .Where(p => profileIds.Contains(p.Id))
+            .Select(p => new { p.Id, p.SkillRating, p.CanPlayGoalkeeper, p.PrimaryRole, p.GoalkeeperRating })
+            .ToDictionaryAsync(p => p.Id, ct);
 
-        RegistrationPlayerDto Map(MatchRegistration r) => new(
-            r.Id, r.PlayerProfileId, names.GetValueOrDefault(r.PlayerProfileId, "Jogador"),
-            r.Status.ToString(), r.PriorityClass.ToString(), r.WaitlistPosition,
-            skills.GetValueOrDefault(r.PlayerProfileId),
-            r.Status == RegistrationStatus.Confirmed ? r.ConfirmedAt ?? r.CreatedAt
-                : r.Status == RegistrationStatus.Waitlisted ? r.WaitlistedAt ?? r.CreatedAt : null);
+        RegistrationPlayerDto Map(MatchRegistration r)
+        {
+            var player = profiles.GetValueOrDefault(r.PlayerProfileId);
+            return new RegistrationPlayerDto(
+                r.Id, r.PlayerProfileId, names.GetValueOrDefault(r.PlayerProfileId, "Jogador"),
+                r.Status.ToString(), r.PriorityClass.ToString(), r.WaitlistPosition,
+                isAdmin ? player?.SkillRating : null,
+                r.Status == RegistrationStatus.Confirmed ? r.ConfirmedAt ?? r.CreatedAt
+                    : r.Status == RegistrationStatus.Waitlisted ? r.WaitlistedAt ?? r.CreatedAt : null,
+                player?.CanPlayGoalkeeper ?? false,
+                (player?.PrimaryRole ?? TeamRole.Line).ToString(),
+                isAdmin ? player?.GoalkeeperRating : null,
+                r.Slot.ToString());
+        }
 
-        // Ordem persistida: confirmados por momento da confirmação; fila pela posição publicada.
-        var confirmed = regs.Where(r => r.Status == RegistrationStatus.Confirmed)
+        // Ordem persistida: confirmados por momento da confirmação; cada fila pela posição publicada no seu slot.
+        var confirmed = regs.Where(r => r.Status == RegistrationStatus.Confirmed && r.Slot == TeamRole.Line)
             .OrderBy(r => r.ConfirmedAt?.UtcTicks ?? 0).ThenBy(r => r.CreatedAt).ThenBy(r => r.Id).Select(Map).ToList();
-        var waitlist = WaitlistLogic.QueueOrder(regs).Select(Map).ToList();
+        var goalkeeperConfirmed = regs.Where(r => r.Status == RegistrationStatus.Confirmed && r.Slot == TeamRole.Goalkeeper)
+            .OrderBy(r => r.ConfirmedAt?.UtcTicks ?? 0).ThenBy(r => r.CreatedAt).ThenBy(r => r.Id).Select(Map).ToList();
+        var waitlist = WaitlistLogic.QueueOrder(regs, TeamRole.Line).Select(Map).ToList();
+        var goalkeeperWaitlist = WaitlistLogic.QueueOrder(regs, TeamRole.Goalkeeper).Select(Map).ToList();
 
         var profile = await _db.PlayerProfiles.AsNoTracking().FirstAsync(p => p.UserId == userId, ct);
         var mine = regs.FirstOrDefault(r => r.PlayerProfileId == profile.Id);
@@ -260,7 +291,7 @@ public sealed class MatchService : IMatchService
             now, monthly ? "Monthly" : "Casual", bypass, open && (!early || bypass), opensAt, reason);
 
         return new MatchDetailDto(
-            ToDto(match, confirmed.Count, waitlist.Count),
+            ToDto(match, confirmed.Count, waitlist.Count, goalkeeperConfirmed.Count, goalkeeperWaitlist.Count),
             mine?.Status.ToString(),
             mine?.WaitlistPosition,
             confirmed,
@@ -268,7 +299,12 @@ public sealed class MatchService : IMatchService
             match.Version,
             groupTimeZoneId,
             windows,
-            LeaveFinePreview(match, mine, group.SettingsJson, groupTimeZoneId, now));
+            LeaveFinePreview(match, mine, group.SettingsJson, groupTimeZoneId, now),
+            goalkeeperConfirmed,
+            goalkeeperWaitlist,
+            mine?.Slot.ToString(),
+            profile.CanPlayGoalkeeper,
+            profile.PrimaryRole.ToString());
     }
 
     /// <summary>cancellation-fine: quanto o jogador logado pagaria de multa se saísse agora.</summary>
@@ -284,12 +320,21 @@ public sealed class MatchService : IMatchService
 
     private async Task<MatchDto> ToDtoAsync(Match match, CancellationToken ct)
     {
-        var confirmed = await _db.MatchRegistrations.CountAsync(r => r.MatchId == match.Id && r.Status == RegistrationStatus.Confirmed, ct);
-        var wait = await _db.MatchRegistrations.CountAsync(r => r.MatchId == match.Id && r.Status == RegistrationStatus.Waitlisted, ct);
-        return ToDto(match, confirmed, wait);
+        var regs = await _db.MatchRegistrations.AsNoTracking()
+            .Where(r => r.MatchId == match.Id &&
+                        (r.Status == RegistrationStatus.Confirmed || r.Status == RegistrationStatus.Waitlisted))
+            .Select(r => new { r.Status, r.Slot })
+            .ToListAsync(ct);
+        var confirmed = regs.Count(r => r.Status == RegistrationStatus.Confirmed && r.Slot == TeamRole.Line);
+        var wait = regs.Count(r => r.Status == RegistrationStatus.Waitlisted && r.Slot == TeamRole.Line);
+        var gkConfirmed = regs.Count(r => r.Status == RegistrationStatus.Confirmed && r.Slot == TeamRole.Goalkeeper);
+        var gkWait = regs.Count(r => r.Status == RegistrationStatus.Waitlisted && r.Slot == TeamRole.Goalkeeper);
+        return ToDto(match, confirmed, wait, gkConfirmed, gkWait);
     }
 
-    private static MatchDto ToDto(Match match, int confirmed, int wait) => new(
+    private static MatchDto ToDto(Match match, int confirmed, int wait, int goalkeeperConfirmed, int goalkeeperWait) => new(
         match.Id, match.GroupId, match.Title, match.StartsAt, match.Location, match.PlayerLimit,
-        match.Status.ToString(), match.Notes, confirmed, wait, Math.Max(0, match.PlayerLimit - confirmed));
+        match.Status.ToString(), match.Notes, confirmed, wait, Math.Max(0, match.PlayerLimit - confirmed),
+        match.GoalkeeperLimit, goalkeeperConfirmed, goalkeeperWait,
+        Math.Max(0, match.GoalkeeperLimit - goalkeeperConfirmed));
 }
