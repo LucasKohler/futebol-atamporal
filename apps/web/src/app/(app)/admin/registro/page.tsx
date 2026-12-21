@@ -5,7 +5,7 @@ import { AdminEmpty, AdminError, AdminLoading, AdminNotice } from "@/components/
 import { AdminShell } from "@/components/admin/AdminShell";
 import { AdminTabs } from "@/components/admin/AdminTabs";
 import { asList } from "@/components/admin/collections";
-import { inputClass } from "@/components/admin/ui";
+import { Select } from "@/components/ui";
 import { CloseDayTab, type CloseDayBody } from "@/components/admin/live/CloseDayTab";
 import { DayCheckTab } from "@/components/admin/live/DayCheckTab";
 import { LiveTab, type Mutate } from "@/components/admin/live/LiveTab";
@@ -210,17 +210,14 @@ export default function RegistroPage() {
       {matches === null ? (
         <AdminLoading label="Carregando dias de pelada" />
       ) : (
-        <label className="flex flex-col gap-1 text-label">
-          Dia da pelada
-          <select className={`${inputClass} w-full max-w-md`} value={matchId} onChange={(e) => setMatchId(e.target.value)}>
-            {matches.length === 0 ? <option value="">Nenhum dia com sorteio</option> : null}
-            {matches.map((m) => (
-              <option key={m.id} value={m.id}>
-                {new Date(m.startsAt).toLocaleDateString("pt-BR", { timeZone: group?.timeZoneId })} · {m.title || "Partida"} · {matchStatusLabel(m.status)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select label="Dia da pelada" value={matchId} onChange={(e) => setMatchId(e.target.value)} className="w-full max-w-md">
+          {matches.length === 0 ? <option value="">Nenhum dia com sorteio</option> : null}
+          {matches.map((m) => (
+            <option key={m.id} value={m.id}>
+              {new Date(m.startsAt).toLocaleDateString("pt-BR", { timeZone: group?.timeZoneId })} · {m.title || "Partida"} · {matchStatusLabel(m.status)}
+            </option>
+          ))}
+        </Select>
       )}
 
       {error ? <AdminError>{error}</AdminError> : null}

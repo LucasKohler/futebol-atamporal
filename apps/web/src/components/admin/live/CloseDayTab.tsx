@@ -249,6 +249,7 @@ export function CloseDayTab({
           <Card className="flex flex-col gap-4">
             <PlayerSelect
               mode="multi"
+              maxSelections={3}
               id="best-player"
               label="Melhores da partida"
               emptyLabel="Sem prêmio"
@@ -260,6 +261,7 @@ export function CloseDayTab({
             <div className="flex flex-col gap-2">
               <PlayerSelect
                 mode="multi"
+                maxSelections={2}
                 id="best-gk"
                 label="Melhores goleiros"
                 emptyLabel="Sem prêmio"

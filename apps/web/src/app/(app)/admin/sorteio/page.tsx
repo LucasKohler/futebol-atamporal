@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 import { AdminShell } from "@/components/admin/AdminShell";
 import { focusRing, inputClass } from "@/components/admin/ui";
 import { Icon, type IconName } from "@/components/icons/Icon";
-import { Button, ButtonPair, buttonClass, Card, ConfirmDialog, EmptyState, ScreenTitle, Skeleton, SkeletonScreen, StatusBadge, TeamDot, useToast } from "@/components/ui";
+import { Button, ButtonPair, buttonClass, Card, ConfirmDialog, EmptyState, ScreenTitle, Select, Skeleton, SkeletonScreen, StatusBadge, TeamDot, useToast } from "@/components/ui";
 import { api, type Draw, type DrawTeam, type MatchDetail } from "@/lib/api";
 import { buildWhatsAppSummary } from "@/lib/matchSummary";
 import { cascadeDelays } from "@/lib/motion";
@@ -397,6 +397,7 @@ export default function SorteioPage() {
 
   function changeTeamColor(team: DrawTeam, color: string | null) {
     if (!activeDraw || !match || busy || !canEditColors) return;
+    if ((team.color ?? null) === color) return;
     if (color) {
       const usedBy = activeDraw.teams.find((other) => other.id !== team.id && other.color === color);
       if (usedBy) {
@@ -890,11 +891,10 @@ function TeamCard({
         <span className="text-caption text-fg-muted tabular-nums">
           {team.lineCount} na linha · média {formatScore(team.lineAverage, 2)}
         </span>
-        <label className="flex items-center gap-2 text-caption text-fg-secondary">
+        <div className="flex items-center gap-2 text-caption text-fg-secondary">
           <span>Cor do colete</span>
-          <select
+          <Select
             aria-label={`Cor do ${name}`}
-            className={`${inputClass} min-h-touch py-1 text-label`}
             value={team.color ?? ""}
             disabled={colorDisabled}
             onChange={(e) => onColorChange(team, e.target.value || null)}
@@ -905,8 +905,8 @@ function TeamCard({
                 {color}
               </option>
             ))}
-          </select>
-        </label>
+          </Select>
+        </div>
       </div>
       <div className="grid grid-cols-2 gap-2">
         {orderedMembers(team).map((m) => {
@@ -970,11 +970,10 @@ function ManualEditor({
           return (
             <li key={player.playerProfileId} className="flex flex-wrap items-center gap-2 rounded-control border border-line-subtle bg-subtle p-2">
               <span className="min-w-0 flex-1 text-body-strong text-fg">{name}</span>
-              <label className="flex items-center gap-2 text-caption text-fg-secondary">
-                Time
-                <select
+              <div className="flex items-center gap-2 text-caption text-fg-secondary">
+                <span>Time</span>
+                <Select
                   aria-label={`Time de ${name}`}
-                  className={`${inputClass} min-h-touch py-1 text-label`}
                   value={player.teamIndex === null ? "" : String(player.teamIndex)}
                   disabled={busy}
                   onChange={(e) => onChangePlayer(index, { teamIndex: e.target.value === "" ? null : Number(e.target.value) })}
@@ -985,8 +984,8 @@ function ManualEditor({
                       {team.name}
                     </option>
                   ))}
-                </select>
-              </label>
+                </Select>
+              </div>
               <label className="inline-flex min-h-touch items-center gap-1.5 text-caption text-fg-secondary">
                 <input
                   type="checkbox"
