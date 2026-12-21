@@ -208,6 +208,9 @@ describe("contrato web de gols, limites e funções", () => {
 
     await api.joinMatch("m1");
     expect(calls[1].init?.body).toBeUndefined();
+
+    await api.joinMatch("m1", {});
+    expect(calls[2].init?.body).toBeUndefined();
   });
 
   it("adminEnroll encaminha slot da inscrição de exceção", async () => {
@@ -275,5 +278,36 @@ describe("contrato web de gols, limites e funções", () => {
     expect(calls[0].url).toContain("/api/groups/g1/players/p1/ratings");
     expect(JSON.parse(String(calls[0].init?.body))).toMatchObject({ primaryRole: "Goalkeeper" });
     expect(result.primaryRole).toBe("Goalkeeper");
+  });
+
+  it("updatePaymentSettings envia e devolve os limites padrão de jogadores e goleiros", async () => {
+    const calls = capture({
+      mode: "Simulator",
+      isConfigured: true,
+      isSimulated: true,
+      webhookSecretConfigured: false,
+      defaultMonthlyFee: 100,
+      defaultMatchDayFee: 25,
+      pixExpirationMinutes: 30,
+      webhookPath: "/api/payments/webhook",
+      defaultPlayerLimit: 14,
+      defaultGoalkeeperLimit: 2,
+    });
+    const result = await api.updatePaymentSettings("g1", {
+      defaultMonthlyFee: 100,
+      defaultMatchDayFee: 25,
+      pixExpirationMinutes: 30,
+      defaultPlayerLimit: 14,
+      defaultGoalkeeperLimit: 2,
+    });
+
+    expect(calls[0].url).toContain("/api/groups/g1/payments/settings");
+    expect(calls[0].init?.method).toBe("PUT");
+    expect(JSON.parse(String(calls[0].init?.body))).toMatchObject({
+      defaultPlayerLimit: 14,
+      defaultGoalkeeperLimit: 2,
+    });
+    expect(result.defaultPlayerLimit).toBe(14);
+    expect(result.defaultGoalkeeperLimit).toBe(2);
   });
 });

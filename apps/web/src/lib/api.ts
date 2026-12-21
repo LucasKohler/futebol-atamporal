@@ -197,6 +197,8 @@ export type GatewayStatus = {
   defaultMonthlyFee: number;
   defaultMatchDayFee: number;
   pixExpirationMinutes: number;
+  defaultPlayerLimit?: number;
+  defaultGoalkeeperLimit?: number;
   webhookPath: string;
 };
 
@@ -1722,7 +1724,13 @@ export const api = {
   paymentSettings(groupId: string) {
     return cachedGet(`/api/groups/${groupId}/payments/settings`, (r) => parseJson<GatewayStatus>(r));
   },
-  updatePaymentSettings(groupId: string, body: { defaultMonthlyFee: number; defaultMatchDayFee: number; pixExpirationMinutes: number }) {
+  updatePaymentSettings(groupId: string, body: {
+    defaultMonthlyFee: number;
+    defaultMatchDayFee: number;
+    pixExpirationMinutes: number;
+    defaultPlayerLimit?: number;
+    defaultGoalkeeperLimit?: number;
+  }) {
     return apiFetch(url(`/api/groups/${groupId}/payments/settings`), {
       method: "PUT",
       headers: jsonHeaders,
