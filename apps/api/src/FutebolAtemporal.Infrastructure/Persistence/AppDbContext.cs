@@ -88,6 +88,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
             e.HasIndex(x => x.UserId).IsUnique();
             e.Property(x => x.SkillRating).HasPrecision(4, 2);
             e.Property(x => x.GoalkeeperRating).HasPrecision(4, 2);
+            e.Property(x => x.PrimaryRole).HasConversion<string>().HasMaxLength(32);
             e.Property(x => x.Phone).HasMaxLength(40);
             e.Property(x => x.PhotoUrl).HasMaxLength(500);
             e.Property(x => x.Bio).HasMaxLength(1000);
@@ -115,6 +116,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
             e.HasIndex(x => new { x.MatchId, x.Status, x.WaitlistPosition });
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
             e.Property(x => x.PriorityClass).HasConversion<string>().HasMaxLength(32);
+            e.Property(x => x.Slot).HasConversion<string>().HasMaxLength(32);
             e.HasOne(x => x.Match).WithMany(m => m.Registrations).HasForeignKey(x => x.MatchId);
             e.HasOne(x => x.PlayerProfile).WithMany().HasForeignKey(x => x.PlayerProfileId);
         });

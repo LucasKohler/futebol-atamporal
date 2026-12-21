@@ -34,7 +34,7 @@ public class DatabaseProviderMigrationTests
         Assert.Equal(!useSqlite, db.Database.IsNpgsql());
         var migrations = db.Database.GetMigrations().ToArray();
         Assert.EndsWith(expectedBaseline, migrations[0], StringComparison.Ordinal);
-        Assert.EndsWith("20261219170000_AllowMultiplePlayerAwards", migrations[^1], StringComparison.Ordinal);
+        Assert.EndsWith("20261220000000_PlayerRolesAndGoalkeeperLimits", migrations[^1], StringComparison.Ordinal);
         Assert.Contains(migrations, id => id.EndsWith("20261219150000_ParametrizedTeamColors", StringComparison.Ordinal));
         Assert.Contains(migrations, id => id.EndsWith("20261219170000_AllowMultiplePlayerAwards", StringComparison.Ordinal));
         Assert.Contains(migrations, id => id.EndsWith("20261207100000_RegistrationScheduleSyncState", StringComparison.Ordinal));

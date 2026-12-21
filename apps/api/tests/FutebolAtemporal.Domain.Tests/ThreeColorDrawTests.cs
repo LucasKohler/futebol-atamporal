@@ -11,7 +11,8 @@ public class ThreeColorDrawTests
 
     private static List<DrawCandidate> Roster(int count, int keepers = 0, Func<int, decimal>? line = null, Func<int, decimal?>? gk = null)
         => Enumerable.Range(1, count).Select(i => new DrawCandidate(
-            Id(i), $"J{i:D2}", line?.Invoke(i) ?? (i % 10), i <= keepers, i <= keepers ? gk?.Invoke(i) ?? 7m : null)).ToList();
+            Id(i), $"J{i:D2}", line?.Invoke(i) ?? (i % 10), i <= keepers, i <= keepers ? gk?.Invoke(i) ?? 7m : null,
+            i <= keepers ? TeamRole.Goalkeeper : TeamRole.Line)).ToList();
 
     private static string Fingerprint(ThreeColorDrawResult r)
         => string.Join(" / ", r.Teams.Select(t => t.Color + ":" + string.Join(",", t.Members.Select(m => $"{m.PlayerProfileId.ToString()[^2..]}{(m.Role == TeamRole.Goalkeeper ? "G" : "")}"))));
@@ -67,6 +68,68 @@ public class ThreeColorDrawTests
     }
 
     [Fact]
+    public void Draw_candidate_registered_slot_defaults_to_line()
+    {
+        var candidate = new DrawCandidate(Id(1), "J1", 5m, true, 8m);
+        Assert.Equal(TeamRole.Line, candidate.RegisteredSlot);
+    }
+
+    [Fact]
+    public void Draw_without_registered_goalkeepers_never_falls_back_to_apt_line_players()
+    {
+        var roster = Enumerable.Range(1, 15).Select(i => new DrawCandidate(
+            Id(i), $"J{i:D2}", i % 10, i <= 3, i <= 3 ? 8m : null, TeamRole.Line)).ToList();
+
+        var r = ThreeColorDraw.Draw(roster, "no-fallback");
+
+        Assert.Equal(0, r.Balance.GoalkeepersAssigned);
+        Assert.All(r.Teams, t => Assert.DoesNotContain(t.Members, m => m.Role == TeamRole.Goalkeeper));
+        foreach (var color in new[] { "Laranja", "Preto", "Verde" })
+            Assert.Contains($"{color} sem goleiro apto", r.Balance.Warnings);
+        Assert.Empty(r.Balance.Blockers);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Draw_with_fewer_than_three_registered_goalkeepers_warns_the_remaining_teams(int registeredKeepers)
+    {
+        var r = ThreeColorDraw.Draw(Roster(15, keepers: registeredKeepers), $"gk-{registeredKeepers}");
+
+        Assert.Equal(registeredKeepers, r.Balance.GoalkeepersAssigned);
+        Assert.Equal(3 - registeredKeepers, r.Balance.Warnings.Count(w => w.EndsWith("sem goleiro apto")));
+        Assert.Equal(3 - registeredKeepers, r.Teams.Count(t => t.Members.All(m => m.Role != TeamRole.Goalkeeper)));
+    }
+
+    [Fact]
+    public void Draw_with_more_than_three_registered_goalkeepers_balances_starters_and_puts_excess_on_line()
+    {
+        var roster = new List<DrawCandidate>
+        {
+            new(Id(1), "Gol9", 1m, true, 9m, TeamRole.Goalkeeper),
+            new(Id(2), "Gol8A", 1m, true, 8m, TeamRole.Goalkeeper),
+            new(Id(3), "Gol8B", 1m, true, 8m, TeamRole.Goalkeeper),
+            new(Id(4), "Gol1", 6m, true, 1m, TeamRole.Goalkeeper),
+        };
+        for (var i = 5; i <= 16; i++)
+            roster.Add(new DrawCandidate(Id(i), $"Linha{i}", 5m, false, null));
+
+        var r = ThreeColorDraw.Draw(roster, "four-keepers");
+
+        Assert.Equal(3, r.Balance.GoalkeepersAssigned);
+        Assert.Equal([8m, 8m, 9m], r.Teams
+            .Select(t => t.Members.Single(m => m.Role == TeamRole.Goalkeeper).GoalkeeperRating)
+            .OrderBy(x => x)
+            .ToList());
+        var excess = r.Teams.SelectMany(t => t.Members).Single(m => m.PlayerProfileId == Id(4));
+        Assert.Equal(TeamRole.Line, excess.Role);
+        Assert.Equal(6m, excess.LineRating);
+        Assert.Equal(1m, excess.GoalkeeperRating);
+        Assert.Equal(13, r.Balance.Teams.Sum(t => t.LineCount));
+        Assert.Contains(r.Balance.Warnings, w => w.Contains("Gol1"));
+    }
+
+    [Fact]
     public void Strong_goalkeeper_never_compensates_weak_line()
     {
         // Linha: seis fortes (9) e seis fracos (1). Goleiros: um 10 e dois 0.
@@ -74,9 +137,9 @@ public class ThreeColorDrawTests
         var roster = new List<DrawCandidate>();
         for (var i = 1; i <= 6; i++) roster.Add(new(Id(i), $"Forte{i}", 9m, false, null));
         for (var i = 7; i <= 12; i++) roster.Add(new(Id(i), $"Fraco{i}", 1m, false, null));
-        roster.Add(new(Id(13), "Paredão", 1m, true, 10m));
-        roster.Add(new(Id(14), "GolA", 1m, true, 0m));
-        roster.Add(new(Id(15), "GolB", 1m, true, 0m));
+        roster.Add(new(Id(13), "Paredão", 1m, true, 10m, TeamRole.Goalkeeper));
+        roster.Add(new(Id(14), "GolA", 1m, true, 0m, TeamRole.Goalkeeper));
+        roster.Add(new(Id(15), "GolB", 1m, true, 0m, TeamRole.Goalkeeper));
 
         foreach (var seed in new[] { "a", "b", "c", "d", "e" })
         {
@@ -130,7 +193,8 @@ public class ThreeColorDrawTests
     public void Zero_ratings_are_valid_and_missing_goalkeeper_rating_is_flagged()
     {
         var roster = Enumerable.Range(1, 9).Select(i => new DrawCandidate(
-            Id(i), $"J{i}", 0m, i <= 3, i is 2 or 3 ? 0m : null)).ToList(); // J1 apto sem nota de goleiro
+            Id(i), $"J{i}", 0m, i <= 3, i is 2 or 3 ? 0m : null,
+            i <= 3 ? TeamRole.Goalkeeper : TeamRole.Line)).ToList(); // J1 apto sem nota de goleiro
         var r = ThreeColorDraw.Draw(roster, "zero");
         Assert.Equal(0m, r.Balance.LineAverageSpread);
         Assert.Equal(3, r.Balance.GoalkeepersAssigned);
@@ -139,13 +203,13 @@ public class ThreeColorDrawTests
     }
 
     [Fact]
-    public void Small_roster_prioritizes_line_players()
+    public void Small_roster_with_registered_goalkeepers_flags_the_short_line()
     {
-        // 5 confirmados, 3 aptos: só 2 vão ao gol para sobrar ao menos 3 na linha.
+        // 5 confirmados, 3 inscritos no gol: os 3 vão ao gol; a linha fica com 2 e é bloqueada.
         var r = ThreeColorDraw.Draw(Roster(5, keepers: 3), "small");
-        Assert.Equal(2, r.Balance.GoalkeepersAssigned);
-        Assert.Equal(3, r.Balance.Teams.Sum(t => t.LineCount));
-        Assert.Empty(r.Balance.Blockers);
+        Assert.Equal(3, r.Balance.GoalkeepersAssigned);
+        Assert.Equal(2, r.Balance.Teams.Sum(t => t.LineCount));
+        Assert.Contains(r.Balance.Blockers, b => b.Contains("Menos de três jogadores de linha"));
     }
 
     [Fact]
