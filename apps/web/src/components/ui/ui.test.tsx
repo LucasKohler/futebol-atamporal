@@ -394,6 +394,70 @@ describe("Select e TimeField", () => {
     expect(new FormData(form).get("dia")).toBe("1");
   });
 
+  it("Select required ignora valor removido das options: checkValidity falso e FormData sem o valor antigo", () => {
+    const { container, rerender } = render(
+      <form>
+        <Select label="Dia" name="dia" required defaultValue="2" onChange={() => {}}>
+          <option value="1">Terça-feira</option>
+          <option value="2">Quarta-feira</option>
+        </Select>
+      </form>,
+    );
+    const form = container.querySelector("form")!;
+    expect(form.checkValidity()).toBe(true);
+    expect(new FormData(form).get("dia")).toBe("2");
+
+    rerender(
+      <form>
+        <Select label="Dia" name="dia" required defaultValue="2" onChange={() => {}}>
+          <option value="1">Terça-feira</option>
+        </Select>
+      </form>,
+    );
+    const combobox = screen.getByRole("combobox", { name: "Dia" });
+    expect(combobox.textContent).not.toContain("Quarta-feira");
+    expect(combobox.getAttribute("data-state")).toBe("empty");
+    let valid = true;
+    act(() => {
+      valid = form.checkValidity();
+    });
+    expect(valid).toBe(false);
+    expect(new FormData(form).get("dia")).toBe("");
+  });
+
+  it("Select required vazio: submissão inválida foca o combobox, marca aria-invalid até escolher opção válida", () => {
+    const onSubmit = vi.fn();
+    const { container } = render(
+      <form onSubmit={onSubmit}>
+        <Select label="Dia" name="dia" required defaultValue="" onChange={() => {}}>
+          <option value="">Escolha</option>
+          <option value="1">Terça-feira</option>
+        </Select>
+      </form>,
+    );
+    const form = container.querySelector("form")!;
+    const input = container.querySelector('input[name="dia"]') as HTMLInputElement;
+    const combobox = screen.getByRole("combobox", { name: "Dia" });
+    expect(input.getAttribute("aria-hidden")).toBe("true");
+    expect(combobox.getAttribute("aria-invalid")).toBeNull();
+
+    act(() => {
+      form.requestSubmit();
+    });
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(combobox);
+    expect(document.activeElement).not.toBe(input);
+    expect(combobox.getAttribute("aria-invalid")).toBe("true");
+
+    fireEvent.click(combobox);
+    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Terça-feira" }));
+
+    const updated = screen.getByRole("combobox", { name: "Dia" });
+    expect(updated.getAttribute("aria-invalid")).toBeNull();
+    expect(form.checkValidity()).toBe(true);
+  });
+
   it("Select propaga disabled do optgroup para todas as opções filhas", () => {
     const onChange = vi.fn();
     render(

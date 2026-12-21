@@ -3,6 +3,7 @@
 import {
   isValidElement,
   useId,
+  useRef,
   useState,
   type ChangeEvent,
   type ReactNode,
@@ -76,14 +77,18 @@ export function Select(props: Props) {
   const generatedId = useId();
   const controlId = props.id ?? generatedId;
   const options = collectOptions(children);
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const [invalid, setInvalid] = useState(false);
   const controlled = props.value !== undefined;
   const [uncontrolledValue, setUncontrolledValue] = useState(() =>
     props.defaultValue !== undefined ? String(props.defaultValue) : options[0]?.id ?? "",
   );
   const value = controlled ? String(props.value ?? "") : uncontrolledValue;
+  const resolvedValue = options.some((option) => option.id === value && !option.disabled) ? value : "";
 
   const handleChange = (next: string) => {
     if (!controlled) setUncontrolledValue(next);
+    if (options.some((option) => option.id === next && !option.disabled)) setInvalid(false);
     const event = {
       target: { value: next, name: props.name ?? "" },
       currentTarget: { value: next, name: props.name ?? "" },
@@ -97,13 +102,18 @@ export function Select(props: Props) {
         <input
           type="text"
           name={props.name}
-          value={value}
+          value={resolvedValue}
           required={props.required}
           disabled={props.disabled}
           form={props.form}
           tabIndex={-1}
           aria-hidden="true"
           onChange={() => {}}
+          onInvalid={(event) => {
+            setInvalid(true);
+            triggerRef.current?.focus();
+            event.preventDefault();
+          }}
           className="sr-only"
         />
       ) : null}
@@ -113,11 +123,13 @@ export function Select(props: Props) {
         label={label}
         ariaLabel={props["aria-label"]}
         placeholder=""
-        value={value}
+        value={resolvedValue}
         onChange={handleChange}
         options={options}
         disabled={props.disabled}
         triggerClassName={className}
+        triggerRef={triggerRef}
+        ariaInvalid={invalid}
       />
     </>
   );

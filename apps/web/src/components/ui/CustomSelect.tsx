@@ -1,12 +1,14 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useId,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type Ref,
 } from "react";
 import { focusRing } from "@/components/admin/ui";
 import { Icon, type IconName } from "@/components/icons/Icon";
@@ -52,6 +54,10 @@ type BaseProps = {
   ariaLabel?: string;
   triggerClassName?: string;
   className?: string;
+  /** Ref externo do gatilho (combobox), ex.: devolver foco depois de validação nativa. */
+  triggerRef?: Ref<HTMLDivElement>;
+  /** Quando verdadeiro, marca o gatilho com aria-invalid. */
+  ariaInvalid?: boolean;
 };
 
 export type CustomSelectProps =
@@ -131,6 +137,8 @@ export function CustomSelect(props: CustomSelectProps) {
     ariaLabel,
     triggerClassName,
     className,
+    triggerRef: externalTriggerRef,
+    ariaInvalid = false,
   } = props;
 
   const generatedId = useId();
@@ -138,6 +146,14 @@ export function CustomSelect(props: CustomSelectProps) {
   const labelId = `${triggerId}-label`;
   const listboxId = `${triggerId}-listbox`;
   const triggerRef = useRef<HTMLDivElement>(null);
+  const setTriggerRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      triggerRef.current = node;
+      if (typeof externalTriggerRef === "function") externalTriggerRef(node);
+      else if (externalTriggerRef) externalTriggerRef.current = node;
+    },
+    [externalTriggerRef],
+  );
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -420,7 +436,7 @@ export function CustomSelect(props: CustomSelectProps) {
         </label>
       ) : null}
       <div
-        ref={triggerRef}
+        ref={setTriggerRef}
         id={triggerId}
         role="combobox"
         tabIndex={disabled ? -1 : 0}
@@ -430,6 +446,7 @@ export function CustomSelect(props: CustomSelectProps) {
         aria-label={ariaLabel}
         aria-labelledby={!ariaLabel && label ? labelId : undefined}
         aria-disabled={disabled || undefined}
+        aria-invalid={ariaInvalid ? "true" : undefined}
         data-state={isFilled ? "filled" : "empty"}
         onClick={() => {
           if (disabled) return;
