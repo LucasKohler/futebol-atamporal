@@ -62,7 +62,7 @@
 
 ## 4. Prova Visual Obrigatória (390×844)
 
-- [ ] 4.1 [worker] Criar spec Playwright determinístico em `390×844` gerando capturas implementadas e imagens lado a lado (`protótipo | implementação`) para as 4 telas novas (`04s-G`, `04s-H`, `04a-G`, `09-G`) e as 4 telas do `board-seletores` (incluindo todos os estados da tela 4) usando os dados de referência dos protótipos, além de adicionar verificação estática de zero `<select>` nativo em `apps/web/src`, e verificar execução com zero erros.
+- [x] 4.1 [worker] Criar spec Playwright determinístico em `390×844` gerando capturas implementadas e imagens lado a lado (`protótipo | implementação`) para as 4 telas novas (`04s-G`, `04s-H`, `04a-G`, `09-G`) e as 4 telas do `board-seletores` (incluindo todos os estados da tela 4) usando os dados de referência dos protótipos, além de adicionar verificação estática de zero `<select>` nativo em `apps/web/src`, e verificar execução com zero erros.
   - ALVOS: `apps/web/e2e/goleiros-seletores-fidelity.spec.ts`, `apps/web/e2e/fixtures/goleiros-seletores.ts`, `apps/web/src/lib/designTokens.test.ts`
   - DEPENDE DE: 2.2, 2.3, 3.2, 3.3, 3.4
   - VALIDADOR: `npm --prefix apps/web run test; npm --prefix apps/web run test:e2e -- goleiros-seletores-fidelity.spec.ts`
