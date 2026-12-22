@@ -76,16 +76,25 @@ function resolvePrototypesDir(): string | null {
   return candidates.find((candidate) => isDirectory(candidate)) ?? null;
 }
 
-const PROTOTYPES_DIR = resolvePrototypesDir();
-const HAS_PROTOTYPES = PROTOTYPES_DIR !== null;
+let cachedPrototypesDir: string | null | undefined;
+
+function getPrototypesDir(): string | null {
+  if (cachedPrototypesDir === undefined) cachedPrototypesDir = resolvePrototypesDir();
+  return cachedPrototypesDir;
+}
+
+function hasExplicitPrototypesDir(): boolean {
+  return Boolean(process.env.GOLEIROS_PROTOTYPES_DIR?.trim());
+}
 
 function findPrototypeFile(name: string): string | null {
-  if (!PROTOTYPES_DIR) return null;
+  const dir = getPrototypesDir();
+  if (!dir) return null;
   const candidates = [
-    join(PROTOTYPES_DIR, name),
-    join(PROTOTYPES_DIR, "novas", name),
-    join(PROTOTYPES_DIR, "seletores", name),
-    join(PROTOTYPES_DIR, "prototipos", name),
+    join(dir, name),
+    join(dir, "novas", name),
+    join(dir, "seletores", name),
+    join(dir, "prototipos", name),
   ];
   return candidates.find((candidate) => existsSync(candidate)) ?? null;
 }
@@ -162,13 +171,14 @@ async function renderPrototypeHtml(context: BrowserContext, htmlPath: string): P
   }
 }
 
-async function prototypeBuffer(context: BrowserContext, baseName: string): Promise<Buffer> {
+async function prototypeBuffer(context: BrowserContext, baseName: string): Promise<Buffer | null> {
   const html = findPrototypeFile(`${baseName}.html`);
   if (html) return renderPrototypeHtml(context, html);
   const png = findPrototypeFile(`${baseName}.png`);
   if (png) return readFileSync(png);
+  if (!hasExplicitPrototypesDir()) return null;
   throw new Error(
-    `Protótipo de ${baseName} não encontrado em ${PROTOTYPES_DIR ?? "(nenhum diretório de protótipos localizado)"}`,
+    `Protótipo de ${baseName} não encontrado em ${getPrototypesDir() ?? "(nenhum diretório de protótipos localizado)"}`,
   );
 }
 
@@ -204,13 +214,14 @@ async function cropBoardPngFallback(context: BrowserContext, boardPng: string, i
 }
 
 /** Referência de uma das 4 telas do board, renderizando o HTML em 390×884 (ou recortando o PNG). */
-async function boardReference(context: BrowserContext, index: number): Promise<Buffer> {
+async function boardReference(context: BrowserContext, index: number): Promise<Buffer | null> {
   const cached = boardReferenceCache.get(index);
   if (cached) return cached;
   const htmlPath = findPrototypeFile(BOARD_HTML);
   const pngPath = findPrototypeFile(BOARD_PNG);
   if (!htmlPath && !pngPath) {
-    throw new Error(`Board de seletores não encontrado em ${PROTOTYPES_DIR ?? "(nenhum diretório de protótipos localizado)"}`);
+    if (!hasExplicitPrototypesDir()) return null;
+    throw new Error(`Board de seletores não encontrado em ${getPrototypesDir() ?? "(nenhum diretório de protótipos localizado)"}`);
   }
   let buffer: Buffer | null = null;
   if (htmlPath) {
@@ -309,8 +320,9 @@ async function captureNewScreen(page: Page, testInfo: TestInfo, name: string, pr
   const appPath = join(dir, `${name}.png`);
   writeFileSync(appPath, appPng);
   testInfo.attachments.push({ name, path: appPath, contentType: "image/png" });
-  if (!HAS_PROTOTYPES) return;
+  if (!getPrototypesDir()) return;
   const prototype = await prototypeBuffer(page.context(), prototypeBase);
+  if (!prototype) return;
   const pairsDir = join(dir, "pairs");
   mkdirSync(pairsDir, { recursive: true });
   const pairPath = join(pairsDir, `${name}.png`);
@@ -334,8 +346,9 @@ async function captureBoardScreen(
   const appPath = join(dir, `${name}.png`);
   writeFileSync(appPath, png);
   testInfo.attachments.push({ name, path: appPath, contentType: "image/png" });
-  if (!HAS_PROTOTYPES) return;
+  if (!getPrototypesDir()) return;
   const prototype = await boardReference(page.context(), boardIndex);
+  if (!prototype) return;
   const pairsDir = join(dir, "pairs");
   mkdirSync(pairsDir, { recursive: true });
   const pairPath = join(pairsDir, `${name}.png`);
