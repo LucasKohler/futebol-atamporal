@@ -1,4 +1,5 @@
 using FutebolAtemporal.Domain.Enums;
+using FutebolAtemporal.Domain.Exceptions;
 
 namespace FutebolAtemporal.Domain.Entities;
 
@@ -38,8 +39,18 @@ public class PlayerProfile
     public bool CanPlayGoalkeeper { get; set; }
     /// <summary>Nota de goleiro (0–10). Nulo = sem nota; zero é uma nota válida.</summary>
     public decimal? GoalkeeperRating { get; set; }
+    /// <summary>Função principal no grupo. Goleiro exige CanPlayGoalkeeper = true.</summary>
+    public TeamRole PrimaryRole { get; set; } = TeamRole.Line;
     public string? Bio { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>Define a função principal validando a invariante: goleiro exige aptidão para o gol.</summary>
+    public void SetPrimaryRole(TeamRole role)
+    {
+        if (role == TeamRole.Goalkeeper && !CanPlayGoalkeeper)
+            throw new DomainException("Função goleiro exige marcar o jogador como apto para o gol.");
+        PrimaryRole = role;
+    }
 }
 
 public class Match
@@ -50,7 +61,8 @@ public class Match
     public string? Title { get; set; }
     public DateTimeOffset StartsAt { get; set; }
     public string Location { get; set; } = string.Empty;
-    public int PlayerLimit { get; set; } = 14;
+    public int PlayerLimit { get; set; } = 21;
+    public int GoalkeeperLimit { get; set; } = 4;
     public MatchStatus Status { get; set; } = MatchStatus.Draft;
     public string? Notes { get; set; }
     public int Version { get; set; }
@@ -77,6 +89,8 @@ public class MatchRegistration
     public PlayerProfile PlayerProfile { get; set; } = null!;
     public RegistrationStatus Status { get; set; }
     public PriorityClass PriorityClass { get; set; } = PriorityClass.Casual;
+    /// <summary>Vaga da inscrição: linha ou goleiro. Define fila e capacidade próprias do slot.</summary>
+    public TeamRole Slot { get; set; } = TeamRole.Line;
     public int? WaitlistPosition { get; set; }
     public DateTimeOffset? ConfirmedAt { get; set; }
     public DateTimeOffset? WithdrawnAt { get; set; }

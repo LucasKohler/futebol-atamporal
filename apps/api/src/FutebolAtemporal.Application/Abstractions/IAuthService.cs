@@ -28,4 +28,6 @@ public sealed record GroupDto(
     string Name,
     string Slug,
     string TimeZoneId,
-    string Role);
+    string Role,
+    int DefaultPlayerLimit = 21,
+    int DefaultGoalkeeperLimit = 4);

@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AdminEmpty } from "@/components/admin/AdminCard";
-import { focusRing, gameButton, inputClass, primaryButton, secondaryButton } from "@/components/admin/ui";
+import { focusRing, gameButton, primaryButton, secondaryButton } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
-import { TeamDot, useToast } from "@/components/ui";
+import { CustomSelect, TeamDot, useToast, type CustomSelectOption } from "@/components/ui";
 import { colorResolver, DayStandings } from "@/components/live/DayBoard";
 import { api, type LiveDay } from "@/lib/api";
 import {
@@ -61,6 +61,10 @@ export function LiveTab({
   const game = currentGame(day);
   const nextOrder = day.games.length + 1;
   const suggested = defaultMatchup(day);
+  const teamOptions: CustomSelectOption[] = day.teams.map((t) => {
+    const style = teamStyle(t);
+    return { id: t.id, label: style.label, teamColor: t.color, teamName: style.label };
+  });
   const [home, setHome] = useState(suggested.homeTeamId);
   const [away, setAway] = useState(suggested.awayTeamId);
   // "Gol contra" fica armado na cor escolhida: o próximo toque no autor do time lança o gol contra (credita a outra cor).
@@ -110,26 +114,8 @@ export function LiveTab({
           </p>
         ) : null}
         <div className="grid grid-cols-2 gap-sm">
-          <label className="flex flex-col gap-1 text-label text-fg-secondary">
-            Cor 1
-            <select className={inputClass} value={home} onChange={(e) => setHome(e.target.value)}>
-              {day.teams.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {teamStyle(t).label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-label text-fg-secondary">
-            Cor 2
-            <select className={inputClass} value={away} onChange={(e) => setAway(e.target.value)}>
-              {day.teams.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {teamStyle(t).label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <CustomSelect mode="single" label="Cor 1" options={teamOptions} value={home} onChange={setHome} />
+          <CustomSelect mode="single" label="Cor 2" options={teamOptions} value={away} onChange={setAway} />
         </div>
         {waiting ? <p className="text-body text-fg-secondary">Fica de fora: {colorOf(waiting)}</p> : null}
         <button

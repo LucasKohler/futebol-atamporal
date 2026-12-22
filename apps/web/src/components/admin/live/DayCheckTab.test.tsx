@@ -147,7 +147,7 @@ const COMPLETED_DAY = makeDay({
 });
 
 function chooseAuthor(index: number, optionName: RegExp) {
-  fireEvent.click(screen.getByRole("button", { name: (name) => name.startsWith(`Autor do gol ${index}:`) }));
+  fireEvent.click(screen.getByRole("combobox", { name: (name) => name.startsWith(`Autor do gol ${index}:`) }));
   fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: optionName }));
 }
 
@@ -255,12 +255,66 @@ describe("Checagem do dia", () => {
     expect(screen.queryByRole("group", { name: "Nova partida (já jogada)" })).toBeNull();
   });
 
+  it("editor de partida usa seletores em folha para as cores e agrupa autores por time", () => {
+    render(<Harness initial={makeDay()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Editar partida 1/ }));
+    const editor = screen.getByRole("group", { name: "Editar Partida #1" });
+    expect(editor.querySelector("select")).toBeNull();
+    expect(within(editor).getByRole("combobox", { name: "Cor 1" }).textContent).toContain("Laranja");
+    expect(within(editor).getByRole("combobox", { name: "Cor 2" }).textContent).toContain("Preto");
+
+    fireEvent.click(within(editor).getByRole("combobox", { name: /^Autor do gol 1:/ }));
+    let listbox = screen.getByRole("listbox", { name: /Autor do gol 1/ });
+    const laranjaGroup = within(listbox).getByRole("group", { name: "Laranja" });
+    expect(within(laranjaGroup).getAllByRole("option").map((option) => option.getAttribute("data-option-id"))).toEqual([
+      "p-orange-1",
+      "p-orange-2",
+    ]);
+    expect(within(within(listbox).getByRole("group", { name: "Preto" })).getByRole("option", { name: /Téo/ })).toBeTruthy();
+    expect(within(listbox).queryByRole("group", { name: "Verde" })).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    fireEvent.click(within(editor).getByRole("combobox", { name: "Cor 1" }));
+    fireEvent.click(within(screen.getByRole("listbox", { name: "Cor 1" })).getByRole("option", { name: /Verde/ }));
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(within(editor).getByRole("combobox", { name: "Cor 1" }).textContent).toContain("Verde");
+
+    fireEvent.click(within(editor).getByRole("combobox", { name: /^Autor do gol 1:/ }));
+    listbox = screen.getByRole("listbox", { name: /Autor do gol 1/ });
+    expect(within(listbox).getByRole("group", { name: "Verde" })).toBeTruthy();
+    expect(within(listbox).getByRole("group", { name: "Preto" })).toBeTruthy();
+    expect(within(listbox).queryByRole("group", { name: "Laranja" })).toBeNull();
+  });
+
+  it("posição da partida esquecida usa seletor em folha e envia a posição escolhida", async () => {
+    apiMock.startLiveGame.mockResolvedValueOnce(makeDay());
+    render(<Harness initial={makeDay()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Adicionar partida esquecida" }));
+    expect(document.querySelector("select")).toBeNull();
+    const position = screen.getByRole("combobox", { name: "Posição da partida esquecida" });
+    expect(position.textContent).toContain("#3");
+    fireEvent.click(position);
+    fireEvent.click(
+      within(screen.getByRole("listbox", { name: "Posição da partida esquecida" })).getByRole("option", { name: "#2" }),
+    );
+    expect(screen.getByRole("combobox", { name: "Posição da partida esquecida" }).textContent).toContain("#2");
+
+    const editor = screen.getByRole("group", { name: "Nova partida (já jogada)" });
+    fireEvent.click(within(editor).getByRole("radio", { name: "Laranja" }));
+    fireEvent.click(within(editor).getByRole("button", { name: "Inserir partida" }));
+
+    await waitFor(() => expect(apiMock.startLiveGame).toHaveBeenCalledTimes(1));
+    expect(apiMock.startLiveGame).toHaveBeenCalledWith("match-1", expect.objectContaining({ insertAt: 2 }));
+  });
+
   it("escolhe o autor do gol em PlayerSelect com avatar/iniciais e bolinha da cor, sem '(Cor)' no nome", () => {
     const playersWithPhoto = PLAYERS.map((p) => (p.playerProfileId === "p-orange-1" ? { ...p, photoUrl: "/gui.png" } : p));
     render(<Harness initial={makeDay({ players: playersWithPhoto })} />);
 
     fireEvent.click(screen.getByRole("button", { name: /Editar partida 1/ }));
-    const trigger = screen.getByRole("button", { name: /^Autor do gol 1:/ });
+    const trigger = screen.getByRole("combobox", { name: /^Autor do gol 1:/ });
     expect(trigger.textContent).toContain("Gui");
     fireEvent.click(trigger);
 
@@ -279,7 +333,7 @@ describe("Checagem do dia", () => {
 
     fireEvent.click(teo);
     expect(screen.queryByRole("listbox")).toBeNull();
-    expect(screen.getByRole("button", { name: /^Autor do gol 1: Téo/ })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: /^Autor do gol 1: Téo/ })).toBeTruthy();
     expect(screen.getByText("Placar: Laranja 1 × 2 Preto")).toBeTruthy();
   });
 
@@ -287,10 +341,10 @@ describe("Checagem do dia", () => {
     render(<Harness initial={makeDay()} />);
 
     fireEvent.click(screen.getByRole("button", { name: /Editar partida 1/ }));
-    expect(screen.getByRole("button", { name: "Autor do gol 1: Gui (Laranja)" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Autor do gol 1: Gui (Laranja)" }));
+    expect(screen.getByRole("combobox", { name: "Autor do gol 1: Gui (Laranja)" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("combobox", { name: "Autor do gol 1: Gui (Laranja)" }));
     fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: /Téo/ }));
-    expect(screen.getByRole("button", { name: "Autor do gol 1: Téo (Preto)" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Autor do gol 1: Téo (Preto)" })).toBeTruthy();
     expect(screen.queryByText(/\((Laranja|Preto|Verde)\)/)).toBeNull();
   });
 

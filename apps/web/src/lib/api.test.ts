@@ -119,3 +119,195 @@ describe("contrato expectedUserId no DELETE de inscrição e no logout", () => {
     await expect(api.logout("u1")).rejects.toMatchObject({ status: 409, code: "session_changed" });
   });
 });
+
+describe("contrato web de gols, limites e funções", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const detail = {
+    match: {
+      id: "m1",
+      groupId: "g1",
+      title: "Pelada",
+      startsAt: "2026-12-20T23:00:00Z",
+      location: "Arena",
+      playerLimit: 12,
+      goalkeeperLimit: 2,
+      status: "RegistrationOpen",
+      confirmedCount: 4,
+      waitlistCount: 0,
+      spotsRemaining: 8,
+      goalkeeperConfirmedCount: 1,
+      goalkeeperWaitlistCount: 0,
+      goalkeeperSpotsRemaining: 1,
+    },
+    myStatus: "Confirmed",
+    myWaitlistPosition: null,
+    mySlot: "Goalkeeper",
+    canPlayGoalkeeper: true,
+    primaryRole: "Goalkeeper",
+    confirmed: [],
+    goalkeeperConfirmed: [
+      {
+        registrationId: "r1",
+        playerProfileId: "p1",
+        displayName: "Goleiro",
+        status: "Confirmed",
+        priorityClass: "Monthly",
+        waitlistPosition: null,
+        skillRating: null,
+        canPlayGoalkeeper: true,
+        primaryRole: "Goalkeeper",
+        goalkeeperRating: null,
+        slot: "Goalkeeper",
+      },
+    ],
+    goalkeeperWaitlist: [],
+    waitlist: [],
+    version: 1,
+    groupTimeZoneId: "America/Sao_Paulo",
+  };
+
+  function capture(body: unknown = detail) {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    vi.stubGlobal("fetch", (u: string, init?: RequestInit) => {
+      calls.push({ url: u, init });
+      return Promise.resolve(
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    });
+    return calls;
+  }
+
+  it("joinMatch envia slot e demais opções no corpo JSON", async () => {
+    const calls = capture();
+    const result = await api.joinMatch("m1", { reason: "Vou para o gol", slot: "Goalkeeper", switchSlot: true });
+
+    expect(calls[0].url).toContain("/api/matches/m1/join");
+    expect(calls[0].init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({
+      reason: "Vou para o gol",
+      slot: "Goalkeeper",
+      switchSlot: true,
+    });
+    expect(result).toMatchObject({
+      mySlot: "Goalkeeper",
+      primaryRole: "Goalkeeper",
+      canPlayGoalkeeper: true,
+      goalkeeperConfirmed: [expect.objectContaining({ primaryRole: "Goalkeeper", slot: "Goalkeeper" })],
+      match: expect.objectContaining({ goalkeeperLimit: 2, goalkeeperConfirmedCount: 1 }),
+    });
+  });
+
+  it("joinMatch aceita o motivo legado como segundo argumento e omite corpo sem opções", async () => {
+    const calls = capture();
+    await api.joinMatch("m1", "Motivo legado");
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ reason: "Motivo legado" });
+
+    await api.joinMatch("m1");
+    expect(calls[1].init?.body).toBeUndefined();
+
+    await api.joinMatch("m1", {});
+    expect(calls[2].init?.body).toBeUndefined();
+  });
+
+  it("adminEnroll encaminha slot da inscrição de exceção", async () => {
+    const calls = capture();
+    const result = await api.adminEnroll("m1", {
+      expectedVersion: 1,
+      reason: "Exceção do admin",
+      playerProfileId: "p2",
+      placement: "Confirmed",
+      slot: "Goalkeeper",
+    });
+
+    expect(calls[0].url).toContain("/api/matches/m1/registrations/admin-enroll");
+    expect(JSON.parse(String(calls[0].init?.body))).toMatchObject({
+      playerProfileId: "p2",
+      placement: "Confirmed",
+      slot: "Goalkeeper",
+    });
+    expect(result.goalkeeperConfirmed).toHaveLength(1);
+  });
+
+  it("createMatch e updateMatch enviam goalkeeperLimit", async () => {
+    const calls = capture({ id: "m1", goalkeeperLimit: 2 });
+    await api.createMatch({
+      groupId: "g1",
+      startsAt: "2026-12-20T23:00:00Z",
+      location: "Arena",
+      playerLimit: 12,
+      goalkeeperLimit: 2,
+      openRegistrations: true,
+    });
+    await api.updateMatch("m1", {
+      title: "Pelada",
+      startsAt: "2026-12-20T23:00:00Z",
+      location: "Arena",
+      playerLimit: 12,
+      goalkeeperLimit: 3,
+      notes: null,
+    });
+
+    expect(JSON.parse(String(calls[0].init?.body))).toMatchObject({ goalkeeperLimit: 2 });
+    expect(JSON.parse(String(calls[1].init?.body))).toMatchObject({ goalkeeperLimit: 3 });
+  });
+
+  it("setRatings envia e devolve primaryRole", async () => {
+    const calls = capture({
+      playerProfileId: "p1",
+      registeredName: "Goleiro",
+      nickname: null,
+      displayName: "Goleiro",
+      phone: "11999990000",
+      isMonthlyMember: true,
+      lineRating: 5,
+      canPlayGoalkeeper: true,
+      goalkeeperRating: 8,
+      primaryRole: "Goalkeeper",
+    });
+    const result = await api.setRatings("g1", "p1", {
+      lineRating: 5,
+      canPlayGoalkeeper: true,
+      goalkeeperRating: 8,
+      primaryRole: "Goalkeeper",
+    });
+
+    expect(calls[0].url).toContain("/api/groups/g1/players/p1/ratings");
+    expect(JSON.parse(String(calls[0].init?.body))).toMatchObject({ primaryRole: "Goalkeeper" });
+    expect(result.primaryRole).toBe("Goalkeeper");
+  });
+
+  it("updatePaymentSettings envia e devolve os limites padrão de jogadores e goleiros", async () => {
+    const calls = capture({
+      mode: "Simulator",
+      isConfigured: true,
+      isSimulated: true,
+      webhookSecretConfigured: false,
+      defaultMonthlyFee: 100,
+      defaultMatchDayFee: 25,
+      pixExpirationMinutes: 30,
+      webhookPath: "/api/payments/webhook",
+      defaultPlayerLimit: 14,
+      defaultGoalkeeperLimit: 2,
+    });
+    const result = await api.updatePaymentSettings("g1", {
+      defaultMonthlyFee: 100,
+      defaultMatchDayFee: 25,
+      pixExpirationMinutes: 30,
+      defaultPlayerLimit: 14,
+      defaultGoalkeeperLimit: 2,
+    });
+
+    expect(calls[0].url).toContain("/api/groups/g1/payments/settings");
+    expect(calls[0].init?.method).toBe("PUT");
+    expect(JSON.parse(String(calls[0].init?.body))).toMatchObject({
+      defaultPlayerLimit: 14,
+      defaultGoalkeeperLimit: 2,
+    });
+    expect(result.defaultPlayerLimit).toBe(14);
+    expect(result.defaultGoalkeeperLimit).toBe(2);
+  });
+});

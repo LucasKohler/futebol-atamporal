@@ -55,6 +55,26 @@ describe("filtros do elenco", () => {
     expect(countPlayers(players)).toEqual({ all: 3, goalkeepers: 2, monthly: 2, casual: 1 });
     expect(filterPlayers([], "x", "all")).toEqual([]);
   });
+
+  it("Goleiros aptos usa a aptidão ao gol, não a nota de goleiro", () => {
+    const roster = [
+      player("nota-sem-aptidao", "Aa Nota Sem Aptidao", { canPlayGoalkeeper: false, goalkeeperRating: 9 }),
+      player("apto-sem-nota", "Bb Apto Sem Nota", { canPlayGoalkeeper: true, goalkeeperRating: null }),
+      player("apto-com-nota", "Cc Apto Com Nota", { canPlayGoalkeeper: true, goalkeeperRating: 7 }),
+      player("goleiro-principal", "Dd Goleiro Principal", {
+        canPlayGoalkeeper: false,
+        goalkeeperRating: null,
+        primaryRole: "Goalkeeper",
+      }),
+    ];
+
+    expect(filterPlayers(roster, "", "goalkeepers").map((p) => p.playerProfileId)).toEqual([
+      "apto-sem-nota",
+      "apto-com-nota",
+      "goleiro-principal",
+    ]);
+    expect(countPlayers(roster)).toMatchObject({ all: 4, goalkeepers: 3 });
+  });
 });
 
 describe("mensalidades", () => {

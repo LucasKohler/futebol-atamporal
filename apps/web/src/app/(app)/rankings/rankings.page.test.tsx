@@ -130,6 +130,11 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+function chooseOption(name: string, optionName: string) {
+  fireEvent.click(screen.getByRole("combobox", { name }));
+  fireEvent.click(within(screen.getByRole("listbox", { name })).getByRole("option", { name: optionName }));
+}
+
 describe("Rankings em 4 abas", () => {
   it("mostra o título, as abas em chips que quebram linha e os selects de mês e ano", async () => {
     render(<RankingsPage />);
@@ -144,10 +149,19 @@ describe("Rankings em 4 abas", () => {
 
     expect(await screen.findByRole("combobox", { name: "Mês" })).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "Ano" })).toBeTruthy();
-    expect(screen.getByRole("option", { name: "Novembro" })).toBeTruthy();
-    expect(screen.getByRole("option", { name: "Outubro" })).toBeTruthy();
-    expect(screen.getByRole("option", { name: "2026" })).toBeTruthy();
-    expect(screen.getByRole("option", { name: "2025" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("combobox", { name: "Mês" }));
+    const monthListbox = screen.getByRole("listbox", { name: "Mês" });
+    expect(within(monthListbox).getByRole("option", { name: "Novembro" })).toBeTruthy();
+    expect(within(monthListbox).getByRole("option", { name: "Outubro" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Ano" }));
+    const yearListbox = screen.getByRole("listbox", { name: "Ano" });
+    expect(within(yearListbox).getByRole("option", { name: "2026" })).toBeTruthy();
+    expect(within(yearListbox).getByRole("option", { name: "2025" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
 
     fireEvent.click(screen.getByRole("tab", { name: "Prêmios" }));
     expect(h.router.replace).toHaveBeenCalledWith("?aba=premios&mes=2026-11");
@@ -177,7 +191,7 @@ describe("Rankings em 4 abas", () => {
     const { rerender } = render(<RankingsPage />);
     await waitFor(() => expect(document.querySelectorAll(".fa-cascade-item")).toHaveLength(3));
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Mês" }), { target: { value: "10" } });
+    chooseOption("Mês", "Outubro");
     expect(h.router.replace).toHaveBeenCalledWith("?aba=artilharia&mes=2026-10");
 
     h.search = new URLSearchParams("aba=artilharia&mes=2026-10");
@@ -186,7 +200,7 @@ describe("Rankings em 4 abas", () => {
     await waitFor(() => expect(document.querySelectorAll(".fa-cascade-item")).toHaveLength(0));
     expect(await screen.findByRole("heading", { level: 2, name: /ARTILHEIRO DE OUTUBRO/ })).toBeTruthy();
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Ano" }), { target: { value: "2025" } });
+    chooseOption("Ano", "2025");
     expect(h.router.replace).toHaveBeenCalledWith("?aba=artilharia&mes=2025-10");
   });
 
@@ -250,8 +264,12 @@ describe("Rankings em 4 abas", () => {
 
     expect(screen.getByRole("tab", { name: "Prêmios" }).getAttribute("aria-selected")).toBe("true");
     expect(await screen.findByRole("heading", { level: 2, name: /CRAQUES DE NOVEMBRO/ })).toBeTruthy();
-    expect((screen.getByRole("combobox", { name: "Mês" }) as HTMLSelectElement).value).toBe("11");
-    expect((screen.getByRole("combobox", { name: "Ano" }) as HTMLSelectElement).value).toBe("2026");
+    const monthSelect = screen.getByRole("combobox", { name: "Mês" });
+    expect(monthSelect.textContent).toContain("Novembro");
+    expect(monthSelect.getAttribute("data-state")).toBe("filled");
+    const yearSelect = screen.getByRole("combobox", { name: "Ano" });
+    expect(yearSelect.textContent).toContain("2026");
+    expect(yearSelect.getAttribute("data-state")).toBe("filled");
     expect(screen.getByText("Melhor Goleiro do mês")).toBeTruthy();
     expect(screen.getByText("Fábio")).toBeTruthy();
     expect(screen.getByText("Gui")).toBeTruthy();

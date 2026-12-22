@@ -1,4 +1,5 @@
 using FutebolAtemporal.Domain.Entities;
+using FutebolAtemporal.Domain.Enums;
 using FutebolAtemporal.Domain.Exceptions;
 
 namespace FutebolAtemporal.Domain.Services;
@@ -9,7 +10,7 @@ public static class PlayerRatings
     public const decimal Min = 0m;
     public const decimal Max = 10m;
 
-    public static void Apply(PlayerProfile profile, decimal lineRating, bool canPlayGoalkeeper, decimal? goalkeeperRating)
+    public static void Apply(PlayerProfile profile, decimal lineRating, bool canPlayGoalkeeper, decimal? goalkeeperRating, TeamRole? primaryRole = null)
     {
         EnsureInRange(lineRating, "Nota de linha");
         if (goalkeeperRating is { } gk)
@@ -19,9 +20,18 @@ public static class PlayerRatings
             EnsureInRange(gk, "Nota de goleiro");
         }
 
+        var wantedRole = primaryRole ?? profile.PrimaryRole;
+        if (wantedRole == TeamRole.Goalkeeper && !canPlayGoalkeeper)
+        {
+            if (primaryRole is TeamRole.Goalkeeper)
+                throw new DomainException("Função goleiro exige marcar o jogador como apto para o gol.");
+            wantedRole = TeamRole.Line;
+        }
+
         profile.SkillRating = lineRating;
         profile.CanPlayGoalkeeper = canPlayGoalkeeper;
         profile.GoalkeeperRating = goalkeeperRating;
+        profile.PrimaryRole = wantedRole;
     }
 
     private static void EnsureInRange(decimal value, string field)

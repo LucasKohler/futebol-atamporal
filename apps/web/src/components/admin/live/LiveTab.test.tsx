@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import type { LiveDay, LiveGame } from "@/lib/api";
@@ -211,6 +211,35 @@ describe("Súmula ao vivo (16b)", () => {
       fireEvent.click(screen.getByRole("button", { name: "Gol contra de João (Verde)" }));
     });
     expect(api.addLiveGoal).toHaveBeenCalledWith("m1", "g3", expect.objectContaining({ playerProfileId: "joao", ownGoal: true }));
+  });
+
+  it("iniciar partida escolhe Cor 1 e Cor 2 em seletor em folha, sem select nativo", async () => {
+    api.startLiveGame.mockClear();
+    api.startLiveGame.mockResolvedValue(day());
+    const mutate = vi.fn<Mutate>(async (fn) => {
+      await fn(7, day());
+      return true;
+    });
+    const startDay = { ...day(), games: [], suggestedNext: null } as LiveDay;
+    const { container } = setup(mutate, startDay);
+
+    expect(container.querySelector("select")).toBeNull();
+    const home = screen.getByRole("combobox", { name: "Cor 1" });
+    const away = screen.getByRole("combobox", { name: "Cor 2" });
+    expect(home.textContent).toContain("Verde");
+    expect(away.textContent).toContain("Preto");
+
+    fireEvent.click(home);
+    fireEvent.click(within(screen.getByRole("listbox", { name: "Cor 1" })).getByRole("option", { name: /Laranja/ }));
+    expect(screen.getByRole("combobox", { name: "Cor 1" }).textContent).toContain("Laranja");
+    expect(screen.getByText("Fica de fora: Verde")).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Iniciar Partida #1" }));
+    });
+    await waitFor(() =>
+      expect(api.startLiveGame).toHaveBeenCalledWith("m1", { homeTeamId: "L", awayTeamId: "P", expectedVersion: 7 }),
+    );
   });
 
   it("empate mostra o painel de pênaltis com alvos de 56 px", () => {

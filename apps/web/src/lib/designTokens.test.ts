@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -196,6 +197,52 @@ describe("telas usam só tokens do design system", () => {
   it("a lista de exceções não guarda arquivo já migrado (ela só encolhe)", () => {
     const stale = [...PENDING_MIGRATION].filter((f) => !found.has(f));
     expect(stale).toEqual([]);
+  });
+});
+
+/** Detecta `<select>` nativo em JSX pela AST (ignora comentários e strings; enxerga JSX em texto JSX). */
+function hasNativeSelect(fileName: string, source: string): boolean {
+  const sourceFile = ts.createSourceFile(
+    fileName,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  const visit = (node: ts.Node): boolean => {
+    if (
+      (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+      ts.isIdentifier(node.tagName) &&
+      node.tagName.text === "select"
+    ) {
+      return true;
+    }
+    let found = false;
+    ts.forEachChild(node, (child) => {
+      if (visit(child)) {
+        found = true;
+        return true;
+      }
+      return undefined;
+    });
+    return found;
+  };
+  return visit(sourceFile);
+}
+
+describe("seletores sem <select> nativo", () => {
+  it("nenhum arquivo de produção em src usa <select>", () => {
+    const offenders = walk(SRC)
+      .filter((file) => hasNativeSelect(file, readFileSync(file, "utf8")))
+      .map(rel);
+    expect(offenders).toEqual([]);
+  });
+
+  it("AST distingue <select> nativo de comentários, strings e do componente <Select>", () => {
+    expect(hasNativeSelect("arquivo.tsx", 'const texto = "<select>"; // <select />')).toBe(false);
+    expect(hasNativeSelect("arquivo.tsx", "export const A = () => <Select label=\"x\" />;")).toBe(false);
+    expect(hasNativeSelect("arquivo.tsx", "export const A = () => <div>// <select /></div>;")).toBe(true);
+    expect(hasNativeSelect("arquivo.tsx", "export const A = () => <select />;")).toBe(true);
   });
 });
 
