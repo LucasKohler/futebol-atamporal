@@ -1,126 +1,144 @@
 <div align="center">
-  <img src="apps/web/public/icons/icon-192.png" width="96" alt="Futebol Atemporal" />
+  <img src="docs/assets/banner.png" width="100%" alt="Futebol Atemporal: pelada organizada, do sorteio ao Pix. Telas de sorteio, início e rankings." />
 
   <h1>Futebol Atemporal</h1>
 
-  <p><strong>Pelada organizada, do sorteio ao Pix.</strong></p>
-
-  <p>Web app mobile-first para peladas semanais: lista e fila com prioridade de mensalistas, mensalidades, sorteio equilibrado, pós-jogo, rankings e histórico.</p>
-
-  <p>Pensado para grupos pequenos (<strong>até ~50 usuários</strong>): monólito modular simples, sem filas, caches distribuídos ou rate-limit artificial.</p>
+  <p>O app da pelada semanal: lista e fila, sorteio equilibrado, súmula ao vivo,<br />
+  pagamentos e rankings, tudo pelo celular.</p>
 
   <p>
-    <img src="https://img.shields.io/badge/Next.js-15-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 15" />
-    <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
-    <img src="https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
-    <img src="https://img.shields.io/badge/.NET-10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 10" />
+    <a href="https://github.com/LucasKohler/futebol-atamporal/actions/workflows/ci-zero-token.yml"><img src="https://github.com/LucasKohler/futebol-atamporal/actions/workflows/ci-zero-token.yml/badge.svg" alt="CI (ci-zero-token)" /></a>
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
-    <img src="https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite" />
-    <img src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker" />
-    <img src="https://img.shields.io/badge/PWA-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white" alt="PWA" />
+    <img src="https://img.shields.io/badge/Next.js_15-1C1C20?style=flat-square&logo=nextdotjs&logoColor=FFC20E" alt="Next.js 15" />
+    <img src="https://img.shields.io/badge/TypeScript-1C1C20?style=flat-square&logo=typescript&logoColor=FFC20E" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/Tailwind_CSS-1C1C20?style=flat-square&logo=tailwindcss&logoColor=FFC20E" alt="Tailwind CSS" />
+    <img src="https://img.shields.io/badge/.NET_10-1C1C20?style=flat-square&logo=dotnet&logoColor=FFC20E" alt=".NET 10" />
+    <img src="https://img.shields.io/badge/PostgreSQL-1C1C20?style=flat-square&logo=postgresql&logoColor=FFC20E" alt="PostgreSQL" />
+    <img src="https://img.shields.io/badge/Docker-1C1C20?style=flat-square&logo=docker&logoColor=FFC20E" alt="Docker" />
+    <img src="https://img.shields.io/badge/PWA-1C1C20?style=flat-square&logo=pwa&logoColor=FFC20E" alt="PWA" />
   </p>
 
   <p>
-    <a href="https://github.com/LucasKohler/futebol-atamporal/actions/workflows/ci-zero-token.yml">
-      <img src="https://github.com/LucasKohler/futebol-atamporal/actions/workflows/ci-zero-token.yml/badge.svg" alt="CI (ci-zero-token)" />
-    </a>
-  </p>
-
-  <p>
-    <a href="#-features">Features</a> ·
-    <a href="#-screenshots">Screenshots</a> ·
-    <a href="#-stack">Stack</a> ·
-    <a href="#-como-rodar">Como rodar</a> ·
-    <a href="#-documentação">Docs</a>
+    <a href="#a-rodada-de-ponta-a-ponta"><b>A rodada</b></a> ·
+    <a href="#telas"><b>Telas</b></a> ·
+    <a href="#como-rodar"><b>Como rodar</b></a> ·
+    <a href="#arquitetura"><b>Arquitetura</b></a> ·
+    <a href="#testes"><b>Testes</b></a> ·
+    <a href="#documentação"><b>Documentação</b></a>
   </p>
 </div>
 
-## 📱 Screenshots
+## A rodada, de ponta a ponta
+
+```mermaid
+flowchart LR
+  A([Lista abre]) --> B[Inscrição<br/>e fila] --> C[Sorteio<br/>equilibrado] --> D[Súmula<br/>ao vivo] --> E[Fim e<br/>melhores] --> F([Pix e<br/>rankings])
+  classDef passo fill:#1C1C20,stroke:#FFC20E,color:#F5F5F4
+  classDef ponta fill:#FFC20E,stroke:#FFC20E,color:#050506
+  class B,C,D,E passo
+  class A,F ponta
+```
+
+| | O que o app resolve |
+|:--|:--|
+| **Lista e fila** | Inscrição, desistência e limite de vagas. Mensalistas têm prioridade, e quem está na fila sobe quando abre vaga. |
+| **Sorteio** | Times equilibrados pelas notas dos jogadores, com opção de refazer ou trocar jogadores. |
+| **Dia de jogo** | Gols lançados com um toque, checagem de presença, placar e melhores do dia. |
+| **Pagamentos** | Mensalidades e diárias, com Pix pelo app. |
+| **Rankings** | Artilharia, desempenho por cor, prêmios e histórico de cada jogador. |
+| **Administração** | Elenco, partidas, mensalistas, avisos e registro pós-jogo em um só lugar. |
+
+Feito para grupos pequenos, de **até cerca de 50 pessoas**. Por isso a arquitetura é um monólito modular simples, sem filas de mensagens nem caches distribuídos.
+
+## Telas
+
+### Para quem joga
 
 <table>
   <tr>
-    <td align="center">
-      <img src="docs/screenshots/login.png" width="200" alt="Login" /><br />
-      <sub><b>Login</b><br />Entrada pelo celular</sub>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/home.png" width="230" alt="Tela: Início" /><br />
+      <b>Início</b><br /><sub>Próxima ação da rodada</sub>
     </td>
-    <td align="center">
-      <img src="docs/screenshots/home.png" width="200" alt="Home do jogador" /><br />
-      <sub><b>Home</b><br />Próxima ação da rodada</sub>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/partida.png" width="230" alt="Tela: Partida" /><br />
+      <b>Partida</b><br /><sub>Lista, fila e presença</sub>
     </td>
-    <td align="center">
-      <img src="docs/screenshots/partida.png" width="200" alt="Lista da partida" /><br />
-      <sub><b>Partida</b><br />Lista, fila e presença</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <img src="docs/screenshots/rankings.png" width="200" alt="Rankings" /><br />
-      <sub><b>Rankings</b><br />Artilharia, cores e prêmios</sub>
-    </td>
-    <td align="center">
-      <img src="docs/screenshots/perfil.png" width="200" alt="Perfil do jogador" /><br />
-      <sub><b>Perfil</b><br />Histórico e gols do mês</sub>
-    </td>
-    <td align="center">
-      <img src="docs/screenshots/pagamentos.png" width="200" alt="Pagamentos e Pix" /><br />
-      <sub><b>Pagamentos</b><br />Mensalidade, diárias e Pix</sub>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/rankings.png" width="230" alt="Tela: Rankings" /><br />
+      <b>Rankings</b><br /><sub>Artilharia, cores e prêmios</sub>
     </td>
   </tr>
   <tr>
-    <td align="center">
-      <img src="docs/screenshots/avisos.png" width="200" alt="Central de avisos" /><br />
-      <sub><b>Avisos</b><br />Lista, fila e fim da pelada</sub>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/perfil.png" width="230" alt="Tela: Perfil" /><br />
+      <b>Perfil</b><br /><sub>Histórico e gols do mês</sub>
     </td>
-    <td align="center">
-      <img src="docs/screenshots/admin.png" width="200" alt="Central do admin" /><br />
-      <sub><b>Admin</b><br />Etapa da rodada e módulos</sub>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/pagamentos.png" width="230" alt="Tela: Pagamentos" /><br />
+      <b>Pagamentos</b><br /><sub>Mensalidade, diárias e Pix</sub>
     </td>
-    <td align="center">
-      <img src="docs/screenshots/sorteio.png" width="200" alt="Sorteio 3 cores" /><br />
-      <sub><b>Sorteio</b><br />Times equilibrados em 3 cores</sub>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/avisos.png" width="230" alt="Tela: Avisos" /><br />
+      <b>Avisos</b><br /><sub>Lista, fila e fim da pelada</sub>
     </td>
   </tr>
 </table>
 
-> [!NOTE]
-> Capturas reais em 375 × 812, geradas com Playwright e a API simulada em memória (sem banco e sem dotnet). Para refazer: `README_SHOTS_DIR=../../docs/screenshots npx playwright test readme-screenshots --project=mobile-375` dentro de `apps/web`.
+### Para quem organiza
 
-## ✨ Features
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/admin.png" width="230" alt="Tela: Central do admin" /><br />
+      <b>Central do admin</b><br /><sub>Etapa da rodada e módulos</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/sorteio.png" width="230" alt="Tela: Sorteio" /><br />
+      <b>Sorteio</b><br /><sub>Equilíbrio entre as cores</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/login.png" width="230" alt="Tela: Entrada" /><br />
+      <b>Entrada</b><br /><sub>Acesso pelo celular</sub>
+    </td>
+  </tr>
+</table>
 
-| Área | O que faz |
-|------|-----------|
-| 🔐 Auth | Cadastro celular+nome, login só celular, cookie `fa_auth`, apelido admin |
-| ⚽ Partidas | CRUD, estados, inscrição/desistência, capacidade |
-| ⏳ Fila | Waitlist + promoção; mensalistas sobem primeiro |
-| 💳 Mensalistas | Vínculo, competências e lançamentos de pagamento |
-| 🎲 Sorteio | Snake-draft seeded e equilibrado |
-| 🏆 Pós-jogo | Presença, placar, craque (MOTM), avaliações |
-| 📊 Rankings | Classificação e histórico do jogador |
-| 🛠️ Admin | Gestão da lista, mensalistas, sorteio e registro pós-jogo |
+### Dia de jogo e Pix, no protótipo
 
-## 🧱 Stack
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/stitch-sumula.png" width="230" alt="Tela: Súmula ao vivo" /><br />
+      <b>Súmula ao vivo</b><br /><sub>Um toque em quem marcou</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/stitch-fim.png" width="230" alt="Tela: Fim e melhores" /><br />
+      <b>Fim e melhores</b><br /><sub>Classificação e presença</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/stitch-pix.png" width="230" alt="Tela: Pagar com Pix" /><br />
+      <b>Pagar com Pix</b><br /><sub>QR Code e copia e cola</sub>
+    </td>
+  </tr>
+</table>
 
-| Camada | Tecnologias |
-|--------|-------------|
-| 🎨 Frontend | Next.js 15 (App Router), TypeScript, Tailwind CSS |
-| ⚙️ Backend | ASP.NET Core (.NET 10), EF Core, Identity |
-| 🗄️ Banco | SQLite em Development · PostgreSQL via Docker Compose |
-| 🔑 Auth | cookies cross-origin com `credentials: "include"` |
+<sub>As telas das duas primeiras seções são capturas do app com dados de exemplo. As três últimas são do protótipo no Google Stitch e podem ter pequenas diferenças em relação ao app.</sub>
 
-## 🗂️ Estrutura
+<details>
+<summary><b>Refazer as capturas do app</b></summary>
 
+Dentro de `apps/web`, com a API simulada em memória (sem banco e sem dotnet), em 375 × 812:
+
+```bash
+README_SHOTS_DIR=../../docs/screenshots npx playwright test readme-screenshots --project=mobile-375
 ```
-apps/web          Frontend (Next.js)
-apps/api          Backend (solution .slnx)
-docs/             PRD, design, arquitetura, regras, ADRs
-references/       Exportação Stitch (referência visual)
-docker-compose.yml
-```
 
-## 🚀 Como rodar
+</details>
+
+## Como rodar
 
 ### Pré-requisitos
 
@@ -150,7 +168,7 @@ npm run dev
 | Swagger | http://localhost:5080/swagger |
 
 > [!NOTE]
-> **Admin seed:** celular `11999999999` (nome Administrador). Sem senha.
+> **Admin de exemplo:** celular `11999999999` (nome Administrador).
 
 > [!TIP]
 > Sem `NEXT_PUBLIC_API_URL`, o browser chama `/api` e o Next faz proxy para a API na `:5080` — os cookies de sessão funcionam no mesmo domínio. Defina a variável só quando o browser precisar falar direto com a API.
@@ -164,7 +182,7 @@ docker compose up -d --build
 
 Com Compose, a API usa PostgreSQL (`Database__UseSqlite=false`).
 
-## 🗃️ Migrations
+### Migrations
 
 <details>
 <summary><strong>Atualizar o banco em PostgreSQL ou SQLite</strong></summary>
@@ -186,7 +204,31 @@ Ao alterar o modelo, gere e valide a migration para os dois contextos.
 
 </details>
 
-## 🧪 Testes
+## Arquitetura
+
+```mermaid
+flowchart LR
+  N([Navegador / PWA]) --> W[apps/web<br/>Next.js 15] -->|/api| A[apps/api<br/>ASP.NET Core] --> D[(PostgreSQL<br/>ou SQLite)]
+  classDef no fill:#1C1C20,stroke:#FFC20E,color:#F5F5F4
+  class N,W,A,D no
+```
+
+| Camada | Tecnologias |
+|:--|:--|
+| **Frontend** | Next.js 15 (App Router), TypeScript, Tailwind CSS |
+| **Backend** | ASP.NET Core (.NET 10), EF Core, Identity |
+| **Banco** | SQLite em Development, PostgreSQL via Docker Compose |
+| **Sessão** | Cookie `fa_auth`, com `credentials: "include"` |
+
+```
+apps/web          Frontend (Next.js)
+apps/api          Backend (solution .slnx)
+docs/             PRD, design, arquitetura, regras, ADRs
+infra/            Scripts de provisionamento e deploy da API
+references/       Exportação do Stitch (referência visual)
+```
+
+## Testes
 
 ```bash
 # API
@@ -202,7 +244,7 @@ cd apps/web && npm run build
 cd apps/web && npx playwright test jornada-principal
 ```
 
-## 📚 Documentação
+## Documentação
 
 | Doc | Conteúdo |
 |-----|----------|
@@ -215,8 +257,10 @@ cd apps/web && npx playwright test jornada-principal
 | [docs/API.md](docs/API.md) | Contrato da API |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | ADRs |
 | [docs/TESTING.md](docs/TESTING.md) | Estratégia de testes |
+| [docs/DEPLOY_VERCEL_CLOUDRUN_NEON.md](docs/DEPLOY_VERCEL_CLOUDRUN_NEON.md) | Deploy com Vercel, Cloud Run e Neon |
 | [docs/STITCH_EXPORT_AUDIT.md](docs/STITCH_EXPORT_AUDIT.md) | Auditoria Stitch |
 
 <div align="center">
+  <img src="apps/web/public/icons/icon-192.png" width="64" alt="Ícone do Futebol Atemporal" /><br />
   <sub>Feito para jogar bola com os amigos, toda quinta.</sub>
 </div>

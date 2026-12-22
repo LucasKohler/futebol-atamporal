@@ -4,6 +4,9 @@ import { withAuthCookieLock } from "./authLock";
 // Set NEXT_PUBLIC_API_URL only when the browser must call the API directly.
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
 
+/** Papel principal do jogador e vaga escolhida na partida. */
+export type PlayerRole = "Line" | "Goalkeeper";
+
 export type Membership = {
   groupId: string;
   groupName: string;
@@ -20,6 +23,7 @@ export type User = {
   displayName: string;
   playerProfileId?: string | null;
   memberships: Membership[];
+  primaryRole?: PlayerRole | null;
 };
 
 export type GroupPlayer = {
@@ -34,6 +38,7 @@ export type GroupPlayer = {
   canPlayGoalkeeper: boolean;
   /** Nota de goleiro, 0 a 10; null = sem nota. */
   goalkeeperRating: number | null;
+  primaryRole?: PlayerRole;
 };
 
 export type Group = {
@@ -56,6 +61,10 @@ export type MatchSummary = {
   confirmedCount: number;
   waitlistCount: number;
   spotsRemaining: number;
+  goalkeeperLimit?: number;
+  goalkeeperConfirmedCount?: number;
+  goalkeeperWaitlistCount?: number;
+  goalkeeperSpotsRemaining?: number;
 };
 
 export type RegistrationPlayer = {
@@ -69,6 +78,11 @@ export type RegistrationPlayer = {
   enteredAt?: string;
   /** Só vem para administradores; jogadores recebem null. */
   skillRating: number | null;
+  canPlayGoalkeeper?: boolean;
+  primaryRole?: PlayerRole;
+  /** Nota de goleiro só para administradores; null para jogadores ou sem nota. */
+  goalkeeperRating?: number | null;
+  slot?: PlayerRole;
 };
 
 export type MatchDetail = {
@@ -77,6 +91,11 @@ export type MatchDetail = {
   myWaitlistPosition?: number | null;
   confirmed: RegistrationPlayer[];
   waitlist: RegistrationPlayer[];
+  goalkeeperConfirmed?: RegistrationPlayer[];
+  goalkeeperWaitlist?: RegistrationPlayer[];
+  mySlot?: PlayerRole | null;
+  canPlayGoalkeeper?: boolean;
+  primaryRole?: PlayerRole | null;
   version?: number;
   groupTimeZoneId?: string;
   registrationWindows?: RegistrationWindows;
@@ -97,6 +116,7 @@ export type RegistrationWindows = {
 };
 
 export type WaitlistPlacement = "Auto" | "Waitlist" | "Confirmed";
+export type JoinMatchOptions = { reason?: string; slot?: PlayerRole; switchSlot?: boolean };
 type WaitlistChange = { expectedVersion: number; reason: string };
 
 /** registration-openings. Dias: 0 = domingo … 6 = sábado; horários "HH:mm" no fuso do grupo. */
@@ -122,6 +142,8 @@ export type RegistrationSchedule = RegistrationScheduleInput & {
   nextStartsAt: string | null;
   nextMonthlyOpensAt: string | null;
   nextCasualOpensAt: string | null;
+  defaultPlayerLimit?: number;
+  defaultGoalkeeperLimit?: number;
 };
 type WaitlistSnapshot = {
   monthlyRegistrationOpensAt: string | null;
@@ -175,6 +197,8 @@ export type GatewayStatus = {
   defaultMonthlyFee: number;
   defaultMatchDayFee: number;
   pixExpirationMinutes: number;
+  defaultPlayerLimit?: number;
+  defaultGoalkeeperLimit?: number;
   webhookPath: string;
 };
 
@@ -1316,7 +1340,8 @@ export const api = {
     title?: string;
     startsAt: string;
     location: string;
-    playerLimit: number;
+    playerLimit?: number | null;
+    goalkeeperLimit?: number | null;
     openRegistrations: boolean;
   }) {
     return apiFetch(url("/api/matches"), {
@@ -1329,7 +1354,14 @@ export const api = {
   /** PUT /api/matches/{id} (contrato existente: UpdateMatchRequest). Só admin; partida encerrada não edita. */
   updateMatch(
     matchId: string,
-    body: { title?: string | null; startsAt: string; location: string; playerLimit: number; notes?: string | null },
+    body: {
+      title?: string | null;
+      startsAt: string;
+      location: string;
+      playerLimit: number;
+      goalkeeperLimit?: number | null;
+      notes?: string | null;
+    },
   ) {
     return apiFetch(url(`/api/matches/${matchId}`), {
       method: "PUT",
@@ -1346,8 +1378,15 @@ export const api = {
       body: JSON.stringify({ status }),
     }).then((r) => parseJson<MatchSummary>(r));
   },
-  joinMatch(matchId: string, reason?: string) {
-    return send<MatchDetail>("POST", `/api/matches/${matchId}/join`, reason === undefined ? undefined : { reason });
+  joinMatch(matchId: string, optionsOrReason?: JoinMatchOptions | string) {
+    const options: JoinMatchOptions | undefined =
+      typeof optionsOrReason === "string" ? { reason: optionsOrReason } : optionsOrReason;
+    const body = options === undefined ? undefined : {
+      ...(options.reason !== undefined ? { reason: options.reason } : {}),
+      ...(options.slot !== undefined ? { slot: options.slot } : {}),
+      ...(options.switchSlot !== undefined ? { switchSlot: options.switchSlot } : {}),
+    };
+    return send<MatchDetail>("POST", `/api/matches/${matchId}/join`, body && Object.keys(body).length > 0 ? body : undefined);
   },
   updateRegistrationWindows(matchId: string, body: WaitlistChange & { monthlyOpensAt: string | null; casualOpensAt: string | null }) {
     return send<MatchDetail>("PUT", `/api/matches/${matchId}/registration-windows`, body);
@@ -1367,6 +1406,7 @@ export const api = {
   },
   adminEnroll(matchId: string, body: WaitlistChange & {
     playerProfileId: string; placement: WaitlistPlacement; targetWaitlistPosition?: number; demotePlayerProfileId?: string;
+    slot?: PlayerRole;
   }) {
     return send<MatchDetail>("POST", `/api/matches/${matchId}/registrations/admin-enroll`, body);
   },
@@ -1414,7 +1454,7 @@ export const api = {
   setRatings(
     groupId: string,
     playerProfileId: string,
-    body: { lineRating: number; canPlayGoalkeeper: boolean; goalkeeperRating: number | null },
+    body: { lineRating: number; canPlayGoalkeeper: boolean; goalkeeperRating: number | null; primaryRole?: PlayerRole },
   ) {
     return apiFetch(url(`/api/groups/${groupId}/players/${playerProfileId}/ratings`), {
       method: "PUT",
@@ -1684,7 +1724,13 @@ export const api = {
   paymentSettings(groupId: string) {
     return cachedGet(`/api/groups/${groupId}/payments/settings`, (r) => parseJson<GatewayStatus>(r));
   },
-  updatePaymentSettings(groupId: string, body: { defaultMonthlyFee: number; defaultMatchDayFee: number; pixExpirationMinutes: number }) {
+  updatePaymentSettings(groupId: string, body: {
+    defaultMonthlyFee: number;
+    defaultMatchDayFee: number;
+    pixExpirationMinutes: number;
+    defaultPlayerLimit?: number;
+    defaultGoalkeeperLimit?: number;
+  }) {
     return apiFetch(url(`/api/groups/${groupId}/payments/settings`), {
       method: "PUT",
       headers: jsonHeaders,

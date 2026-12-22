@@ -346,6 +346,7 @@ public sealed class AuthService : IAuthService
             user.Nickname,
             PlayerDisplayName.Effective(user.DisplayName, user.Nickname),
             profile?.Id,
-            memberships);
+            memberships,
+            profile?.PrimaryRole.ToString());
     }
 }

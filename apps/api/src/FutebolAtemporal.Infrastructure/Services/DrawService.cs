@@ -40,15 +40,18 @@ public sealed class DrawService : IDrawService
         if (seed is { Length: > MaxSeedLength })
             throw new DomainException($"A semente deve ter no máximo {MaxSeedLength} caracteres.");
 
-        var confirmed = await _db.MatchRegistrations
+        var confirmedRegistrations = await _db.MatchRegistrations
             .Where(r => r.MatchId == matchId && r.Status == RegistrationStatus.Confirmed)
-            .Select(r => r.PlayerProfileId)
+            .Select(r => new { r.PlayerProfileId, r.Slot })
             .ToListAsync(ct);
+        var confirmed = confirmedRegistrations.Select(r => r.PlayerProfileId).ToList();
+        var slots = confirmedRegistrations.ToDictionary(r => r.PlayerProfileId, r => r.Slot);
 
         var profiles = await _db.PlayerProfiles.Where(p => confirmed.Contains(p.Id)).ToListAsync(ct);
         var names = await AccessHelper.DisplayNamesForProfilesAsync(_db, confirmed, ct);
         var candidates = profiles.Select(p => new DrawCandidate(
-            p.Id, names.GetValueOrDefault(p.Id, "Jogador"), p.SkillRating, p.CanPlayGoalkeeper, p.GoalkeeperRating)).ToList();
+            p.Id, names.GetValueOrDefault(p.Id, "Jogador"), p.SkillRating, p.CanPlayGoalkeeper, p.GoalkeeperRating,
+            slots.GetValueOrDefault(p.Id, TeamRole.Line))).ToList();
 
         var result = ThreeColorDraw.Draw(candidates, seed, ThreeColorDraw.TeamNames);
 
@@ -99,7 +102,8 @@ public sealed class DrawService : IDrawService
             seed = result.Seed,
             version = result.AlgorithmVersion,
             candidates = result.DistinctCandidates,
-            finalists = result.FinalistCandidates
+            finalists = result.FinalistCandidates,
+            roster = confirmedRegistrations.Select(r => new { playerProfileId = r.PlayerProfileId, slot = r.Slot.ToString() }).ToArray()
         });
 
         await _db.SaveChangesAsync(ct);
@@ -118,10 +122,11 @@ public sealed class DrawService : IDrawService
         if (request?.Teams is null)
             throw new DomainException("Informe exatamente 3 times para a montagem manual.");
 
-        var confirmed = await _db.MatchRegistrations.AsNoTracking()
+        var confirmedRegistrations = await _db.MatchRegistrations.AsNoTracking()
             .Where(r => r.MatchId == matchId && r.Status == RegistrationStatus.Confirmed)
-            .Select(r => r.PlayerProfileId)
+            .Select(r => new { r.PlayerProfileId, r.Slot })
             .ToListAsync(ct);
+        var confirmed = confirmedRegistrations.Select(r => r.PlayerProfileId).ToList();
         if (confirmed.Count < ThreeColorDraw.TeamNames.Count)
             throw new DomainException("É preciso ao menos 3 jogadores confirmados para montar os times.");
         var confirmedIds = confirmed.ToHashSet();
@@ -184,7 +189,8 @@ public sealed class DrawService : IDrawService
             seed = draw.Seed,
             version = draw.AlgorithmVersion,
             candidates = confirmed.Count,
-            teams = parsed.Select(t => new { color = t.Color, members = t.Members.Count }).ToList()
+            teams = parsed.Select(t => new { color = t.Color, members = t.Members.Count }).ToList(),
+            roster = confirmedRegistrations.Select(r => new { playerProfileId = r.PlayerProfileId, slot = r.Slot.ToString() }).ToArray()
         });
 
         await _db.SaveChangesAsync(ct);
@@ -302,6 +308,9 @@ public sealed class DrawService : IDrawService
                     role = m.Role.ToString()
                 }).ToList()
             }).ToList(),
+            roster = validated.SelectMany(t => t.Members)
+                .Select(m => new { playerProfileId = m.Candidate.PlayerProfileId, slot = m.Role.ToString() })
+                .ToArray(),
             invalidatedConfirmation = wasConfirmed
         });
 
@@ -642,9 +651,11 @@ public sealed class DrawService : IDrawService
         if (draw is null) return null;
 
         var memberIds = draw.Teams.SelectMany(t => t.Members).Select(m => m.PlayerProfileId).ToList();
-        var confirmedIds = await _db.MatchRegistrations.AsNoTracking()
+        var confirmedRegistrations = await _db.MatchRegistrations.AsNoTracking()
             .Where(r => r.MatchId == match.Id && r.Status == RegistrationStatus.Confirmed)
-            .Select(r => r.PlayerProfileId).ToListAsync(ct);
+            .Select(r => new { r.PlayerProfileId, r.Slot }).ToListAsync(ct);
+        var confirmed = confirmedRegistrations.Select(r => (r.PlayerProfileId, r.Slot)).ToList();
+        var confirmedIds = confirmedRegistrations.Select(r => r.PlayerProfileId).ToList();
         var names = await AccessHelper.DisplayNamesForProfilesAsync(_db, memberIds.Union(confirmedIds), ct);
         string Name(Guid id) => names.GetValueOrDefault(id, "Jogador");
 
@@ -657,7 +668,8 @@ public sealed class DrawService : IDrawService
                     m.CanPlayGoalkeeperSnapshot, m.GoalkeeperRatingSnapshot)).ToList())).ToList();
         var balance = ThreeColorDraw.Evaluate(colorTeams);
 
-        var (rosterChanged, changes) = DrawRosterGuard.Compare(memberIds, confirmedIds, Name);
+        var drawSlots = await DrawRosterGuard.ResolveRosterSlotsAsync(_db, draw, ct);
+        var (rosterChanged, changes) = DrawRosterGuard.Compare(memberIds, confirmed, drawSlots, Name);
         var warnings = legacy ? ["Sorteio antigo (Time A/B): cores e goleiros indisponíveis."] : balance.Warnings.ToList();
         var blockers = legacy ? [] : balance.Blockers.ToList();
         var locked = !DrawRosterGuard.IsEditable(match.Status);
@@ -717,15 +729,82 @@ public static class DrawRosterGuard
 
     public static (bool Changed, IReadOnlyList<string> Changes) Compare(
         IEnumerable<Guid> drawMembers, IEnumerable<Guid> confirmed, Func<Guid, string> name)
+        => Compare(drawMembers, confirmed.Select(id => (id, TeamRole.Line)), drawSlots: null, name);
+
+    public static (bool Changed, IReadOnlyList<string> Changes) Compare(
+        IEnumerable<Guid> drawMembers,
+        IEnumerable<(Guid PlayerProfileId, TeamRole Slot)> confirmed,
+        IReadOnlyDictionary<Guid, TeamRole>? drawSlots,
+        Func<Guid, string> name)
     {
         var inDraw = drawMembers.ToHashSet();
-        var nowConfirmed = confirmed.ToHashSet();
+        var current = confirmed.ToList();
+        var nowConfirmed = current.Select(c => c.PlayerProfileId).ToHashSet();
         var left = inDraw.Except(nowConfirmed).Select(name).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
         var joined = nowConfirmed.Except(inDraw).Select(name).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+        var slotChanges = new List<string>();
+        if (drawSlots is not null)
+        {
+            foreach (var (playerProfileId, slot) in current)
+            {
+                if (drawSlots.TryGetValue(playerProfileId, out var previousSlot) && previousSlot != slot)
+                    slotChanges.Add($"{name(playerProfileId)} ({previousSlot} → {slot})");
+            }
+        }
+        slotChanges = slotChanges.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
         var changes = new List<string>();
         if (left.Count > 0) changes.Add($"Saíram da lista: {string.Join(", ", left)}.");
         if (joined.Count > 0) changes.Add($"Entraram na lista: {string.Join(", ", joined)}.");
+        if (slotChanges.Count > 0) changes.Add($"Mudaram de vaga: {string.Join(", ", slotChanges)}.");
         return (changes.Count > 0, changes);
+    }
+
+    /// <summary>
+    /// Extrai o retrato de vagas (jogador, slot) gravado na auditoria de criação/edição do sorteio.
+    /// Sorteios anteriores ao retrato caem nas funções do próprio sorteio.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<Guid, TeamRole>> ResolveRosterSlotsAsync(
+        AppDbContext db, TeamDraw draw, CancellationToken ct)
+    {
+        var snapshot = await LoadRosterSlotsAsync(db, draw.Id, ct);
+        if (snapshot is not null) return snapshot;
+        return draw.Teams.SelectMany(t => t.Members)
+            .GroupBy(m => m.PlayerProfileId)
+            .ToDictionary(g => g.Key, g => g.First().Role);
+    }
+
+    /// <summary>Extrai o retrato de vagas (jogador, slot) gravado na auditoria de criação/edição do sorteio.</summary>
+    public static async Task<IReadOnlyDictionary<Guid, TeamRole>?> LoadRosterSlotsAsync(
+        AppDbContext db, Guid drawId, CancellationToken ct)
+    {
+        var entries = await db.AuditEntries.AsNoTracking()
+            .Where(a => a.EntityType == nameof(TeamDraw) && a.EntityId == drawId
+                && (a.Action == "draw.created" || a.Action == "draw.manual" || a.Action == "draw.roster"))
+            .ToListAsync(ct);
+        foreach (var entry in entries.OrderByDescending(e => e.CreatedAt))
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(entry.PayloadJson);
+                if (!document.RootElement.TryGetProperty("roster", out var roster) || roster.ValueKind != JsonValueKind.Array)
+                    continue;
+                var slots = new Dictionary<Guid, TeamRole>();
+                foreach (var item in roster.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    if (!item.TryGetProperty("playerProfileId", out var idElement) || !Guid.TryParse(idElement.GetString(), out var id)) continue;
+                    if (!item.TryGetProperty("slot", out var slotElement)) continue;
+                    if (!Enum.TryParse<TeamRole>(slotElement.GetString(), ignoreCase: true, out var slot)) continue;
+                    slots[id] = slot;
+                }
+                if (slots.Count > 0) return slots;
+            }
+            catch (JsonException)
+            {
+                // Auditoria antiga ou inválida: segue sem retrato de vagas.
+            }
+        }
+        return null;
     }
 
     /// <summary>
@@ -733,7 +812,20 @@ public static class DrawRosterGuard
     /// Se o elenco do sorteio ativo não bate mais com os confirmados, a confirmação cai e a partida volta a
     /// "inscrições encerradas" até o admin refazer ou revisar o sorteio.
     /// </summary>
-    public static async Task InvalidateIfRosterChangedAsync(AppDbContext db, Match match, IEnumerable<Guid> confirmedIds, CancellationToken ct)
+    public static Task InvalidateIfRosterChangedAsync(
+        AppDbContext db, Match match, IEnumerable<Guid> confirmedIds, CancellationToken ct)
+        => InvalidateCoreAsync(db, match, confirmedIds, confirmedWithSlots: null, ct);
+
+    public static Task InvalidateIfRosterChangedAsync(
+        AppDbContext db, Match match, IEnumerable<(Guid PlayerProfileId, TeamRole Slot)> confirmed, CancellationToken ct)
+    {
+        var list = confirmed.ToList();
+        return InvalidateCoreAsync(db, match, list.Select(c => c.PlayerProfileId), list, ct);
+    }
+
+    private static async Task InvalidateCoreAsync(
+        AppDbContext db, Match match, IEnumerable<Guid> confirmedIds,
+        IReadOnlyList<(Guid PlayerProfileId, TeamRole Slot)>? confirmedWithSlots, CancellationToken ct)
     {
         // Defesa em profundidade: depois do início (ou encerrada) a escalação confirmada nunca é rebaixada.
         if (!IsEditable(match.Status)) return;
@@ -746,7 +838,15 @@ public static class DrawRosterGuard
             .FirstOrDefault();
         if (draw is null) return;
 
-        var (changed, _) = Compare(draw.Teams.SelectMany(t => t.Members).Select(m => m.PlayerProfileId), confirmedIds, _ => "");
+        var memberIds = draw.Teams.SelectMany(t => t.Members).Select(m => m.PlayerProfileId);
+        bool changed;
+        if (confirmedWithSlots is null)
+            changed = Compare(memberIds, confirmedIds, _ => "").Changed;
+        else
+        {
+            var drawSlots = await ResolveRosterSlotsAsync(db, draw, ct);
+            changed = Compare(memberIds, confirmedWithSlots, drawSlots, _ => "").Changed;
+        }
         if (!changed) return;
 
         if (draw.Status == TeamDrawStatus.Confirmed)

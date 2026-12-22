@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MatchDetail } from "@/lib/api";
 import PartidaPage from "@/app/(app)/partida/page";
 import { RegistrationControls } from "./RegistrationControls";
@@ -24,6 +24,7 @@ const h = vi.hoisted(() => ({
     updateRegistrationWindows: vi.fn(),
     moveWaitlist: vi.fn(),
     waitlistAudit: vi.fn(),
+    updateMatch: vi.fn(),
   },
 }));
 
@@ -56,16 +57,6 @@ vi.mock("@/lib/api", () => ({
   ApiError: class ApiError extends Error {},
   api: h.api,
 }));
-
-beforeAll(() => {
-  // jsdom não implementa o modal nativo do <dialog>.
-  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
-    this.setAttribute("open", "");
-  };
-  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
-    this.removeAttribute("open");
-  };
-});
 
 beforeEach(() => {
   window.history.replaceState({}, "", "/partida");
@@ -171,6 +162,7 @@ function setup(pageDetail: MatchDetail = detail) {
   h.api.updateRegistrationWindows.mockResolvedValue(pageDetail);
   h.api.moveWaitlist.mockResolvedValue(pageDetail);
   h.api.waitlistAudit.mockResolvedValue([]);
+  h.api.updateMatch.mockResolvedValue(pageDetail);
 }
 
 async function renderAdmin(pageDetail: MatchDetail = detail) {
@@ -193,7 +185,8 @@ describe("Partida do admin", () => {
     const freeStat = screen.getByText("LIVRES").parentElement!;
     const queueStat = screen.getByText("NA FILA").parentElement!;
     expect(confirmedStat.textContent).toContain("3");
-    expect(freeStat.textContent).toContain("0");
+    // LIVRES soma as vagas da linha (0) com as de goleiro (limite padrão 4, nenhum confirmado).
+    expect(freeStat.textContent).toContain("4");
     expect(queueStat.textContent).toContain("2");
 
     expect(screen.getByRole("link", { name: "Sortear 3 cores" }).getAttribute("href")).toBe("/admin/sorteio");
@@ -339,14 +332,18 @@ describe("Inscrever exceção", () => {
     render(<RegistrationControls detail={detail} locked={false} onChanged={onChanged} enrollOnly />);
 
     fireEvent.click(screen.getByRole("button", { name: "+ Inscrever exceção" }));
-    expect(await screen.findByText("Inscrever outro membro por exceção")).toBeTruthy();
+    const dialog = await screen.findByRole("dialog", { name: "Inscrever outro membro por exceção" });
+    expect(document.querySelector("dialog")).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("Membro do grupo"), { target: { value: "p9" } });
-    fireEvent.change(screen.getByLabelText("Colocação"), { target: { value: "Confirmed" } });
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Membro do grupo" }));
+    fireEvent.click(screen.getByRole("option", { name: "Caio" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Colocação" }));
+    fireEvent.click(screen.getByRole("option", { name: "Confirmado" }));
 
-    const demote = screen.getByLabelText("Confirmado que irá para a fila");
-    fireEvent.change(demote, { target: { value: "p1" } });
+    fireEvent.click(screen.getByRole("combobox", { name: "Confirmado que irá para a fila" }));
+    fireEvent.click(screen.getByRole("option", { name: "Lucas 7" }));
     fireEvent.change(screen.getByLabelText(/Motivo/), { target: { value: "Liberação pedida pelo grupo" } });
+    expect(document.querySelector("select")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
 
     await waitFor(() => expect(h.api.adminEnroll).toHaveBeenCalledTimes(1));
@@ -368,8 +365,128 @@ describe("Inscrever exceção", () => {
     await screen.findByText("Pelada de quinta");
 
     expect(await screen.findByText("Inscrever outro membro por exceção")).toBeTruthy();
-    expect((screen.getByLabelText("Colocação") as HTMLSelectElement).value).toBe("Waitlist");
+    expect(screen.getByRole("combobox", { name: "Colocação" }).textContent).toContain("Fila de espera");
     expect(screen.getByLabelText("Posição na fila (vazio: fim)")).toBeTruthy();
     expect(h.api.listPlayers).toHaveBeenCalledWith("g1");
+    expect(document.querySelector("select")).toBeNull();
+  });
+
+  it("Escape fecha só o seletor aninhado e preserva o motivo do formulário aberto", async () => {
+    setup();
+    h.api.listPlayers.mockResolvedValue([
+      { ...eligible, playerProfileId: "p10", displayName: "Goleiro Novo", canPlayGoalkeeper: true, goalkeeperRating: 7 },
+    ]);
+    render(<RegistrationControls detail={detail} locked={false} onChanged={vi.fn()} enrollOnly slot="Goalkeeper" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Inscrever goleiro" }));
+    const reasonDialog = await screen.findByRole("dialog", { name: "Inscrever goleiro por exceção" });
+    const reason = within(reasonDialog).getByLabelText(/Motivo/) as HTMLTextAreaElement;
+    fireEvent.change(reason, { target: { value: "Motivo preservado" } });
+
+    fireEvent.click(within(reasonDialog).getByRole("combobox", { name: "Membro do grupo" }));
+    expect(await screen.findByRole("dialog", { name: "Membro do grupo" })).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Membro do grupo" })).toBeNull());
+
+    const stillOpen = screen.getByRole("dialog", { name: "Inscrever goleiro por exceção" });
+    expect((within(stillOpen).getByLabelText(/Motivo/) as HTMLTextAreaElement).value).toBe("Motivo preservado");
+  });
+});
+
+describe("Limites da partida e seletores customizados", () => {
+  it("edita o limite de goleiros com padrão 4 e envia updateMatch", async () => {
+    setup();
+    const onChanged = vi.fn();
+    const withLimit: MatchDetail = {
+      ...detail,
+      match: { ...detail.match, goalkeeperLimit: 3 },
+    };
+    const { container } = render(<RegistrationControls detail={withLimit} locked={false} onChanged={onChanged} />);
+
+    const gkLimit = screen.getByLabelText("Limite de goleiros") as HTMLInputElement;
+    expect(gkLimit.value).toBe("3");
+    fireEvent.change(gkLimit, { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar limites" }));
+
+    await waitFor(() => expect(h.api.updateMatch).toHaveBeenCalledTimes(1));
+    expect(h.api.updateMatch).toHaveBeenCalledWith("m1", {
+      title: "Pelada de quinta",
+      startsAt: "2026-11-26T23:00:00Z",
+      location: "Arena Pombal",
+      playerLimit: 3,
+      goalkeeperLimit: 2,
+      notes: null,
+    });
+    expect(container.querySelector("select")).toBeNull();
+  });
+
+  it("usa 4 como limite padrão de goleiros quando a partida não informa o campo", () => {
+    setup();
+    render(<RegistrationControls detail={detail} locked={false} onChanged={vi.fn()} />);
+
+    expect((screen.getByLabelText("Limite de goleiros") as HTMLInputElement).value).toBe("4");
+  });
+
+  it("orienta recarregar a página se o getMatch falhar depois de salvar os limites", async () => {
+    setup();
+    const onChanged = vi.fn();
+    render(<RegistrationControls detail={{ ...detail, match: { ...detail.match, goalkeeperLimit: 3 } }} locked={false} onChanged={onChanged} />);
+    h.api.getMatch.mockRejectedValueOnce(new Error("Falha ao recarregar"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Salvar limites" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Recarregue a página");
+    expect(onChanged).not.toHaveBeenCalled();
+    expect(h.api.updateMatch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Validação de jogador selecionado", () => {
+  it("não inscreve por exceção sem selecionar jogador", async () => {
+    setup();
+    const onChanged = vi.fn();
+    render(<RegistrationControls detail={detail} locked={false} onChanged={onChanged} enrollOnly />);
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Inscrever exceção" }));
+    const dialog = await screen.findByRole("dialog", { name: "Inscrever outro membro por exceção" });
+    fireEvent.change(within(dialog).getByLabelText(/Motivo/), { target: { value: "Motivo válido para teste" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar" }));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toContain("Selecione um jogador.");
+    expect(h.api.adminEnroll).not.toHaveBeenCalled();
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it("não altera a situação sem selecionar jogador", async () => {
+    setup();
+    const onChanged = vi.fn();
+    render(<RegistrationControls detail={detail} locked={false} onChanged={onChanged} actions={["status"]} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mover entre lista e fila" }));
+    const dialog = await screen.findByRole("dialog", { name: "Mover entre lista e fila" });
+    fireEvent.change(within(dialog).getByLabelText(/Motivo/), { target: { value: "Motivo válido para teste" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar" }));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toContain("Selecione um jogador.");
+    expect(h.api.adjustRegistrationStatus).not.toHaveBeenCalled();
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it("não reordena a fila sem selecionar jogador", async () => {
+    setup();
+    const onChanged = vi.fn();
+    render(<RegistrationControls detail={detail} locked={false} onChanged={onChanged} actions={["move"]} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reordenar fila" }));
+    const dialog = await screen.findByRole("dialog", { name: "Reordenar fila" });
+    fireEvent.change(within(dialog).getByLabelText("Nova posição"), { target: { value: "1" } });
+    fireEvent.change(within(dialog).getByLabelText(/Motivo/), { target: { value: "Motivo válido para teste" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar" }));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toContain("Selecione um jogador.");
+    expect(h.api.moveWaitlist).not.toHaveBeenCalled();
+    expect(onChanged).not.toHaveBeenCalled();
   });
 });

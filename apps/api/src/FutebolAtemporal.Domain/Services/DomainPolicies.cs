@@ -7,7 +7,8 @@ namespace FutebolAtemporal.Domain.Services;
 
 public sealed class GroupSettings
 {
-    public int DefaultPlayerLimit { get; set; } = 14;
+    public int DefaultPlayerLimit { get; set; } = 21;
+    public int DefaultGoalkeeperLimit { get; set; } = 4;
     public int TeamCount { get; set; } = 2;
     public decimal DefaultMonthlyFee { get; set; } = 150m;
     public decimal DefaultMatchDayFee { get; set; } = 25m;
@@ -102,8 +103,11 @@ public static class WaitlistLogic
     /// A posição exibida é a mesma ordem usada na promoção.
     /// </summary>
     public static IEnumerable<MatchRegistration> QueueOrder(IEnumerable<MatchRegistration> registrations)
+        => QueueOrder(registrations, slot: null);
+
+    public static IEnumerable<MatchRegistration> QueueOrder(IEnumerable<MatchRegistration> registrations, TeamRole? slot)
         => registrations
-            .Where(r => r.Status == RegistrationStatus.Waitlisted)
+            .Where(r => r.Status == RegistrationStatus.Waitlisted && (slot is null || r.Slot == slot.Value))
             .OrderBy(r => r.WaitlistPosition ?? int.MaxValue)
             .ThenBy(r => r.UpdatedAt)
             .ThenBy(r => r.CreatedAt)
@@ -111,13 +115,21 @@ public static class WaitlistLogic
 
     /// <summary>
     /// Promove da fila enquanto houver vaga e renumera a fila de 1 a N, sem lacunas.
-    /// Opera só em memória sobre todas as inscrições da partida. Retorna os promovidos.
+    /// Sem slot (assinatura legada) opera sobre todas as inscrições da partida; com slot,
+    /// confirmações, vagas e numeração da fila ficam isoladas naquele slot (linha ou goleiro).
+    /// Opera só em memória. Retorna os promovidos.
     /// </summary>
     public static IReadOnlyList<MatchRegistration> Rebalance(IList<MatchRegistration> registrations, int playerLimit, DateTimeOffset now)
+        => Rebalance(registrations, playerLimit, now, slot: null);
+
+    public static IReadOnlyList<MatchRegistration> Rebalance(IList<MatchRegistration> registrations, int playerLimit, DateTimeOffset now, TeamRole? slot)
     {
         var promoted = new List<MatchRegistration>();
-        var confirmed = registrations.Count(r => r.Status == RegistrationStatus.Confirmed);
-        foreach (var next in QueueOrder(registrations).ToList())
+        var scoped = slot is null
+            ? registrations.ToList()
+            : registrations.Where(r => r.Slot == slot.Value).ToList();
+        var confirmed = scoped.Count(r => r.Status == RegistrationStatus.Confirmed);
+        foreach (var next in QueueOrder(scoped, slot).ToList())
         {
             if (confirmed >= playerLimit) break;
             Confirm(next, now);
@@ -125,9 +137,9 @@ public static class WaitlistLogic
             promoted.Add(next);
         }
 
-        Renumber(QueueOrder(registrations), now);
+        Renumber(QueueOrder(scoped, slot), now);
 
-        foreach (var inactive in registrations.Where(r => r.Status != RegistrationStatus.Waitlisted && r.WaitlistPosition is not null))
+        foreach (var inactive in scoped.Where(r => r.Status != RegistrationStatus.Waitlisted && r.WaitlistPosition is not null))
             inactive.WaitlistPosition = null;
 
         return promoted;
@@ -144,7 +156,7 @@ public static class WaitlistLogic
     public static void SetPosition(
         IReadOnlyList<MatchRegistration> registrations, MatchRegistration registration, int? position, DateTimeOffset now)
     {
-        var queue = QueueOrder(registrations).Where(r => r != registration).ToList();
+        var queue = QueueOrder(registrations, registration.Slot).Where(r => r != registration).ToList();
         var target = position ?? queue.Count + 1;
         if (target < 1 || target > queue.Count + 1)
             throw new DomainException("Posição da fila inválida.");
