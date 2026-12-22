@@ -335,3 +335,46 @@
 2026-12-19 | revisão apps/web R2: 2 achados, 0 corrigidos, 1 justificados | revisão | ok (npm --prefix apps/web run lint && typecheck && test && build) | - | 2 | codex ctx_0c5b4ec54b5e | agy
 2026-12-19 | cold-load-lento-primeiro-acesso 2 (correção R2) | aceita | ok (npm --prefix apps/web run lint && typecheck && test && build) | - | 1 | pi ctx_5be0d3a73b27 | agy
 2026-12-19 | revisão apps/web R3: 0 achados, 0 corrigidos, 0 justificados | revisão | ok (npm --prefix apps/web run lint && typecheck && test && build) | - | 3 | codex ctx_32ad1a728e43 | agy
+2026-12-21 | 1.1 | aceita | ok (dotnet test FutebolAtemporal.Domain.Tests) | - | 2 | pi ctx_03726569db81 | antigravity
+2026-12-21 | 2.1 | aceita | ok (npm --prefix apps/web run lint/typecheck/test/build) | - | 2 | pi ctx_b95a554790cc | antigravity
+2026-12-21 | 1.2 | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | pi ctx_f9889f53b2f3 | antigravity
+2026-12-21 | revisão apps/web R1: 6 achados, 6 corrigidos, 0 justificados | revisão | ok (npm --prefix apps/web run lint/typecheck/test/build) | - | 1 | codex ctx_cde9695314a7 | antigravity
+2026-12-21 | revisão apps/web R2: 2 achados, 0 corrigidos, 0 justificados | revisão | ok (npm --prefix apps/web run lint/typecheck/test/build) | - | 2 | codex ctx_cf4bf51341ce | antigravity
+2026-12-21 | revisão apps/api R1: 7 achados, 7 corrigidos, 0 justificados | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | codex ctx_2e3a855a8e46 | agy
+2026-12-21 | 1.2-r1-correcao | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | pi ctx_7d3a62d2f278 | agy
+2026-12-21 | 1.2-r1-ci-fix | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx --filter WaitlistWindowsApiTests) | - | 1 | pi ctx_a56f745f1050 | agy
+2026-12-21 | revisão apps/api R2: 5 achados, 0 corrigidos, 0 justificados | revisão | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 2 | codex ctx_81e2d811067a | agy
+2026-12-21 | 2.1-r2-select-fix | aceita | ok (npm --prefix apps/web run lint && typecheck && test ui+CustomSelect) | - | 1 | pi ctx_26484693ad2b | agy
+2026-12-21 | 1.2-r2-5-achados | aceita | ok (dotnet test apps/api/FutebolAtemporal.slnx) | - | 1 | pi ctx_f9135d0b577f | agy
+2026-12-21 | 2.3 | aceita | ok (npm --prefix apps/web run lint && typecheck && test notificacoes+registro+sorteio) | - | 1 | pi ctx_2448fbe47811 | agy
+2026-12-21 | 2.2 | aceita | ok (npm --prefix apps/web run lint && typecheck && test DayCheckTab+CloseDayTab+LiveTab) | - | 1 | pi ctx_d5dc6929f87e | agy
+2026-12-21 | revisão apps/web 2.2 R1: 3 achados, 0 corrigidos, 3 justificados | revisão | ok (npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test; npm --prefix apps/web run build) | - | 1 | codex ctx_2ee4d074ba76 | agy
+2026-12-21 | revisão apps/web 2.3 R1: 4 achados, 4 corrigidos, 0 justificados | revisão | ok (npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test; npm --prefix apps/web run build) | - | 1 | codex ctx_c8d5d33f1cd4 | agy
+2026-12-21 | 3.1 | aceita | ok (npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test) | - | 1 | pi ctx_4e6b4dacf1e7 | agy
+2026-12-21 | revisão apps/web 2.3 R2: 1 achado, 0 corrigidos, 1 justificado | revisão | ok (npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test; npm --prefix apps/web run build) | - | 2 | codex ctx_f1e81bb8280a | agy
+2026-12-21 | revisão apps/web 3.1 R1: 4 achados, 4 corrigidos, 0 justificados | revisão | ok (npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test) | - | 1 | codex ctx_7df6649cca54 | agy
+2026-12-21 | revisão apps/web 3.1 R2: 0 achados, 0 corrigidos, 0 justificados | revisão | ok (npm --prefix apps/web run lint; npm --prefix apps/web run typecheck; npm --prefix apps/web run test) | - | 2 | codex ctx_586dd5df7cd0 | agy
+2026-12-21 | 3.2 Elenco e Notas (09-G) | aceita | ok (lint, typecheck, 1040 Vitest, build) | - | 1 | pi ctx_e89b96b8a2fa | agy
+2026-12-21 | 3.3 Partida jogador lista de goleiros (04s-G/H) | aceita | ok (lint, typecheck, 1041 Vitest, build) | - | 1 | pi ctx_f5c10162cf9e | agy
+2026-12-21 | revisão web 3.2 R1: 3 achados, 3 em correção, 0 justificados | revisão | ok (lint, typecheck, 1040 Vitest, build) | - | 1 | codex ctx_f0d3769e42c8 | agy
+2026-12-21 | 3.2 Correção R1 PR #58 | aceita | ok (lint, typecheck, 1044 Vitest, build) | - | 1 | pi ctx_450d3f77bef1 | agy
+2026-12-21 | revisão web 3.3 R1: 3 achados, 3 em correção, 0 justificados | revisão | ok (lint, typecheck, 1041 Vitest, build) | - | 1 | codex ctx_04c398651d85 | agy
+2026-12-21 | revisão web 3.2 R2: 2 achados, 0 corrigidos, 0 justificados (portão DECISÃO) | revisão | ok (lint, typecheck, 1044 Vitest, build) | - | 2 | codex ctx_0f3f74a0714e | agy
+2026-12-21 | 3.3 Correção R1 PR #59 | aceita | ok (lint, typecheck, 1046 Vitest, build) | - | 1 | pi ctx_dd5c2f91dc83 | agy
+2026-12-21 | revisão web 3.3 R2: 1 achado, 0 corrigidos, 0 justificados (portão DECISÃO) | revisão | ok (lint, typecheck, 1046 Vitest, build) | - | 2 | codex ctx_f892ad60b5e2 | agy
+2026-12-21 | 3.2 Correção R2 PR #58 | assumida | ok (lint, typecheck, 1044 Vitest, build) | correção pequena | 1 | - | agy
+2026-12-21 | 3.3 Correção R2 PR #59 | assumida | ok (lint, typecheck, 1047 Vitest, build) | correção pequena | 1 | - | agy
+2026-12-21 | revisão web 3.2 R3: 1 achado, 0 corrigidos, 1 justificado | revisão | ok (lint, typecheck, 1044 Vitest, build) | - | 3 | codex ctx_46b77a359c9f | agy
+2026-12-21 | revisão web 3.3 R3: 1 achado baixo, 0 corrigidos, 0 justificados | revisão | ok (lint, typecheck, 1047 Vitest, build) | - | 3 | codex ctx_c6a6b2fa5e3f | agy
+2026-12-21 | 3.4 Partida admin abas Linha/Goleiros (04a-G) | aceita | ok (lint, typecheck, 1062 Vitest, build) | - | 1 | pi ctx_a416d107e57a | agy
+2026-12-21 | revisão web 3.4 R1: 6 achados, 5 em correção, 1 justificado | revisão | ok (lint, typecheck, 1062 Vitest, build) | - | 1 | codex ctx_2947256dafcd | agy
+2026-12-21 | 3.4 Correção R1 PR #60 | aceita | ok (lint, typecheck, 1067 Vitest, build) | - | 1 | pi ctx_1ae9fc34b70a | agy
+2026-12-21 | revisão web 3.4 R2: 3 achados, 0 corrigidos, 0 justificados (portão DECISÃO) | revisão | ok (lint, typecheck, 1067 Vitest, build) | - | 2 | codex ctx_b5bdb7f3a21d | agy
+2026-12-21 | 3.4 Correção R2 PR #60 | aceita | ok (lint, typecheck, 1070 Vitest, build) | - | 1 | pi ctx_947ca13fd73a | agy
+2026-12-21 | revisão web 3.4 R3: 1 achado, 0 corrigidos, 1 justificado | revisão | ok (lint, typecheck, 1070 Vitest, build) | - | 3 | codex ctx_f9daa2ea416a | agy
+2026-12-21 | 4.1 Prova visual 390x844 e zero select nativo | aceita | ok (lint, typecheck, 1071 Vitest, build, 8/8 Playwright 390x844) | - | 1 | pi ctx_24179d7c8188 | agy
+2026-12-21 | revisão web 4.1 R1: 9 achados, 8 em correção, 1 justificado | revisão | ok (lint, typecheck, 1071 Vitest, build, 8/8 Playwright 390x844) | - | 1 | codex ctx_96c1dccf7c8a | agy
+2026-12-21 | 4.1 Correção R1 PR #61 | aceita | ok (lint, typecheck, 1072 Vitest, build, 8/8 Playwright 390x844) | - | 1 | pi ctx_3386f5b3ba0a | agy
+2026-12-21 | revisão web 4.1 R2: 3 achados, 0 corrigidos, 0 justificados (portão DECISÃO) | revisão | ok (lint, typecheck, 1072 Vitest, build, 8/8 Playwright 390x844) | - | 2 | codex ctx_b1179a318f0e | agy
+2026-12-21 | 4.1 Correção R2 PR #61 | assumida | ok (lint, typecheck, 1072 Vitest, build, 8/8 Playwright 390x844) | correção pequena | 1 | - | agy
+2026-12-21 | revisão web 4.1 R3: 0 achados, 0 corrigidos, 0 justificados | revisão | ok (lint, typecheck, 1072 Vitest, build, 8/8 Playwright 390x844) | - | 3 | codex ctx_7718f0ee985c | agy
