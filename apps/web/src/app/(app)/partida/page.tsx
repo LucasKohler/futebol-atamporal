@@ -324,7 +324,7 @@ export default function PartidaPage() {
         ...goalkeeperWaitlist,
       ].find((p) => p.playerProfileId === user?.playerProfileId)
     : undefined;
-  const myBond = myEntry?.priorityClass === "Monthly" ? "Mensalista" : myEntry?.priorityClass === "Casual" ? "Avulso" : null;
+  const myBond = myEntry?.priorityClass === "Monthly" ? "Mensalista" : myEntry?.priorityClass === "Casual" ? "Diarista" : null;
 
   const isSwitchTargetFull = (slot: "Line" | "Goalkeeper") => {
     if (slot === "Goalkeeper") {
@@ -827,7 +827,7 @@ function PlayerList({
                     <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                       {p.playerProfileId === meId ? <StatusBadge tone="brand">Você</StatusBadge> : null}
                       {isAdmin ? (
-                        <StatusBadge tone="info">{p.priorityClass === "Monthly" ? "Mensalista" : "Avulso"}</StatusBadge>
+                        <StatusBadge tone="info">{p.priorityClass === "Monthly" ? "Mensalista" : "Diarista"}</StatusBadge>
                       ) : null}
                       {canRemove ? (
                         <AdminConfirmButton
@@ -999,7 +999,7 @@ function GoalkeeperRow({
 /** "Linha 6 · Mensalista" — função na linha e vínculo do inscrito. */
 function registrationDetail(player: RegistrationPlayer) {
   const line = player.skillRating !== null ? `Linha ${formatRating(player.skillRating)}` : null;
-  const bond = player.priorityClass === "Monthly" ? "Mensalista" : "Avulso";
+  const bond = player.priorityClass === "Monthly" ? "Mensalista" : "Diarista";
   return line ? `${line} · ${bond}` : bond;
 }
 

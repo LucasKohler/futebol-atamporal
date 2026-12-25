@@ -317,7 +317,7 @@ function Indicators({ data }: { data: HubData }) {
   const monthlyHint = pay === null ? "Indisponível" : pay.total === 0 ? "Nenhuma cobrança no mês" : pay.open > 0 ? `${money(pending)} pendente` : "Tudo em dia";
   // No Stitch o estado do simulador fica como apoio da diária, não como selo no topo.
   const simulated = Boolean(data.pix?.gateway.isSimulated || data.pix?.gateway.mode === "Simulator");
-  const matchDayHint = !data.pix ? "Pix indisponível" : simulated ? "Modo simulador" : "por jogador avulso";
+  const matchDayHint = !data.pix ? "Pix indisponível" : simulated ? "Modo simulador" : "por diarista";
 
   return (
     <section aria-label="Indicadores da rodada" className="grid grid-cols-2 gap-3">
@@ -328,7 +328,7 @@ function Indicators({ data }: { data: HubData }) {
       <StatCard label="Elenco ativo" value={statValue(players ? `${players.length}` : "—", players ? `${goalkeepers} goleiros · ${monthly} mens.` : "Elenco indisponível")} />
       <StatCard label="Mensalidades do mês" value={statValue(monthlyValue, monthlyHint)} />
       <StatCard
-        label="Diária avulsa"
+        label="Diária do diarista"
         value={statValue(data.pix ? money(data.pix.gateway.defaultMatchDayFee) : "—", matchDayHint)}
       />
     </section>

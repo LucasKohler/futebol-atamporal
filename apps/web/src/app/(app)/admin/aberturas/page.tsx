@@ -299,7 +299,7 @@ export default function AberturasPage() {
             />
             <DayTime
               id="avulso"
-              label="Avulsos abrem"
+              label="Diaristas abrem"
               day={form.casualOpenDay}
               time={form.casualOpenTime}
               onDay={(d) => set("casualOpenDay", d)}
@@ -462,7 +462,7 @@ export default function AberturasPage() {
         onConfirm={openNow}
         onCancel={() => setConfirmOpen(false)}
       >
-        Mensalistas e avulsos conseguem entrar a partir de agora. A mudança fica registrada na auditoria.
+        Mensalistas e diaristas conseguem entrar a partir de agora. A mudança fica registrada na auditoria.
       </ConfirmDialog>
     </div>,
   );

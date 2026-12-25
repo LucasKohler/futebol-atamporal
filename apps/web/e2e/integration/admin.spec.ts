@@ -560,8 +560,8 @@ test.describe('Central administrativa', () => {
       // Janelas válidas e local preenchido: o formulário exige local e ordem mensalistas < avulsos < partida.
       await page.getByLabel('Mensalistas abrem: dia da semana', { exact: true }).selectOption('2');
       await page.getByLabel('Mensalistas abrem: horário', { exact: true }).fill('12:00');
-      await page.getByLabel('Avulsos abrem: dia da semana', { exact: true }).selectOption('3');
-      await page.getByLabel('Avulsos abrem: horário', { exact: true }).fill('12:00');
+      await page.getByLabel('Diaristas abrem: dia da semana', { exact: true }).selectOption('3');
+      await page.getByLabel('Diaristas abrem: horário', { exact: true }).fill('12:00');
       await page.getByLabel('Partida: dia da semana', { exact: true }).selectOption('4');
       await page.getByLabel('Partida: horário', { exact: true }).fill('20:00');
       await page.getByLabel('Local', { exact: true }).fill('Arena das configurações integradas');

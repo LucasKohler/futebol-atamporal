@@ -169,7 +169,7 @@ describe("Elenco & Notas", () => {
 
     const brunoRow = screen.getByRole("listitem", { name: "Bruno Lima" });
     expect(within(brunoRow).getByText("Sem gol")).toBeTruthy();
-    expect(within(brunoRow).getByText("Avulso")).toBeTruthy();
+    expect(within(brunoRow).getByText("Diarista")).toBeTruthy();
 
     fireEvent.click(within(anaRow).getByRole("button", { name: "Editar" }));
     const form = screen.getByRole("form", { name: "Editar Ana Souza" });
