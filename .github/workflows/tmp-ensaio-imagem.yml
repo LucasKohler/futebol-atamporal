@@ -1,0 +1,42 @@
+# TEMPORÁRIO: repete a montagem do deploy neste PR. Sai antes do merge.
+name: tmp-ensaio-imagem
+on:
+  pull_request:
+    branches: [dev]
+permissions:
+  contents: read
+jobs:
+  ensaio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Compilar antes, como o deploy faz nos testes
+        run: |
+          dotnet build apps/api/FutebolAtemporal.slnx -c Release -v q
+          ls -d apps/api/src/*/obj
+          docker buildx create --use --driver docker-container
+      - name: Montar com o .dockerignore antigo (deve falhar)
+        run: |
+          cp apps/api/.dockerignore /tmp/novo
+          git show origin/dev:apps/api/.dockerignore > apps/api/.dockerignore
+          if docker buildx build --platform linux/amd64 --file apps/api/Dockerfile --output type=oci,dest=/tmp/a.tar apps/api > /tmp/a.log 2>&1; then echo "RESULTADO antigo=montou"; else echo "RESULTADO antigo=falhou $(grep -o NETSDK1064 /tmp/a.log | head -1)"; fi
+          cp /tmp/novo apps/api/.dockerignore
+      - name: Montar com o novo, exportar como o deploy e ligar
+        run: |
+          set -o pipefail
+          docker buildx build --platform linux/amd64 --file apps/api/Dockerfile --output type=oci,dest=/tmp/b.tar apps/api
+          echo "RESULTADO novo=montou bytes=$(wc -c < /tmp/b.tar)"
+          docker buildx build --platform linux/amd64 --file apps/api/Dockerfile --load -t api:novo apps/api
+          docker network create rede
+          docker run -d --name pg --network rede -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine >/dev/null
+          until docker exec pg pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; do sleep 1; done
+          docker run -d --name partida --network rede -p 8080:8080 -e ASPNETCORE_ENVIRONMENT=Development -e Database__UseSqlite=false -e WebPush__Mode=Disabled -e PORT=8080 -e "ConnectionStrings__Default=Host=pg;Username=postgres;Database=postgres" -e Database__InitializeOnStartup=true api:novo >/dev/null
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/health/ready; echo
+          echo "RESULTADO login=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"phone":"11988887777","password":"errada"}' http://127.0.0.1:8080/api/auth/login)"
