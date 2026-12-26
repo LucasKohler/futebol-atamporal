@@ -783,7 +783,7 @@ test.describe('Home e navegação', () => {
       await expect(card.getByText('Dia de jogo · ao vivo', { exact: true })).toBeVisible();
       await expect(card.getByText('3/10 vagas', { exact: true })).toBeVisible();
       await expect(card.getByText(/A pelada está rolando\./)).toBeVisible();
-      await expect(card.getByText(/Você:\s*Confirmado/)).toBeVisible();
+      await expect(card.getByText(/Você está Confirmado/)).toBeVisible();
       await expect(card.getByRole('link', { name: 'Ver time e placar' })).toBeVisible();
       // O atalho de pagamentos é um card irmão do card da partida, como no Stitch 03_p2.
       await expect(page.getByRole('link', { name: /A diária desta rodada abre após o fechamento\./ })).toBeVisible();
