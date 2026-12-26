@@ -577,7 +577,7 @@ public sealed class RegistrationScheduleRecoveryTests : IClassFixture<WebApplica
             SchedulerContractDefaults.Apply(builder);
             builder.ConfigureTestServices(services =>
             {
-                services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
+                services.UseTestClock(clock);
                 services.AddSingleton<IHttpMessageHandlerBuilderFilter>(new SchedulerHandlerFilter(scheduler));
                 configure?.Invoke(services);
             });

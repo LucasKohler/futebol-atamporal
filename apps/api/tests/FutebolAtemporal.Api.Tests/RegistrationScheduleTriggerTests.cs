@@ -202,7 +202,7 @@ public sealed class RegistrationScheduleTriggerTests : IClassFixture<WebApplicat
 
             builder.ConfigureTestServices(services =>
             {
-                services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
+                services.UseTestClock(clock);
                 if (failFirstNotice)
                 {
                     services.AddSingleton(new FaultGate(1));

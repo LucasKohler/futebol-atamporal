@@ -44,7 +44,7 @@ public sealed class RegistrationScheduleProjectionTests
             // O worker periódico fica desligado: o alvo é calculado quando o teste pede.
             builder.UseSetting("RegistrationSchedule:WorkerEnabled", "false");
             builder.ConfigureTestServices(services =>
-                services.Replace(ServiceDescriptor.Singleton<TimeProvider>(_clock)));
+                services.UseTestClock(_clock));
         });
     }
 

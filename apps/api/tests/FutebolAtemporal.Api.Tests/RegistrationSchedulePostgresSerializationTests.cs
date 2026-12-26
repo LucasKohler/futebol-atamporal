@@ -209,7 +209,7 @@ public sealed class RegistrationSchedulePostgresSerializationTests
             SchedulerContractDefaults.Apply(builder);
             builder.ConfigureTestServices(services =>
             {
-                services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
+                services.UseTestClock(clock);
                 services.AddSingleton<IHttpMessageHandlerBuilderFilter>(new SchedulerHandlerFilter(scheduler));
                 services.AddSingleton(requestSignal);
                 services.AddSingleton<IStartupFilter>(requestSignal);

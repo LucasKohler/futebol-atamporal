@@ -34,7 +34,7 @@ public class RegistrationScheduleApiTests : IClassFixture<WebApplicationFactory<
             builder.UseSetting("Seed:AdminPhone", AdminPhone);
             // O verificador periódico fica desligado: o teste chama o serviço quando quer.
             builder.UseSetting("RegistrationSchedule:WorkerEnabled", "false");
-            builder.ConfigureTestServices(services => services.Replace(ServiceDescriptor.Singleton<TimeProvider>(_clock)));
+            builder.ConfigureTestServices(services => services.UseTestClock(_clock));
         });
     }
 
