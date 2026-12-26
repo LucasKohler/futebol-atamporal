@@ -17,6 +17,8 @@ import {
   Select,
   SkeletonCard,
   StatCard,
+  StatGrid,
+  STATUS_TEXT,
   StatusBadge,
   type StatusTone,
 } from "@/components/ui";
@@ -109,7 +111,7 @@ export function GatewaySettingsCard({ groupId, gateway, onSaved }: { groupId: st
     <Card className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-col gap-1">
-          <h2 className="text-title text-fg">Gateway Mercado Pago e valores</h2>
+          <h2 className="text-subtitle text-fg">Gateway Mercado Pago e valores</h2>
           <p className="text-body text-fg-muted">Chave do Mercado Pago, segredo do webhook e valores padrão das cobranças.</p>
         </div>
         <GatewayBadge gateway={gateway} />
@@ -377,12 +379,12 @@ export function MatchFeesPanel({ groupId, timeZone }: { groupId: string; timeZon
         </EmptyState>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3">
+          <StatGrid columns={2}>
             <StatCard value={summary.paidPix} label="Pagas via Pix" />
             <StatCard value={summary.paidManual} label="Baixa manual" />
             <StatCard value={summary.open} label="Pendentes" />
             <StatCard value={formatMoney(summary.received)} label="Recebido" />
-          </div>
+          </StatGrid>
 
           {pix ? (
             <AdminPixPanel
@@ -409,16 +411,16 @@ export function MatchFeesPanel({ groupId, timeZone }: { groupId: string; timeZon
                 const open = f.status === "Pending" || f.status === "Overdue";
                 return (
                   <li key={`fine-${f.fineId}`} className="flex flex-col gap-2 border-b border-line-subtle p-4 last:border-0">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="break-words text-body-strong text-fg">{row.name}</p>
                           <StatusBadge tone="brand">Multa</StatusBadge>
-                          <StatusBadge tone={FINE_TONE[f.status] ?? "info"}>{FINE_STATUS_LABEL[f.status] ?? f.status}</StatusBadge>
                         </div>
                         <p className="text-caption tabular-nums text-fg-muted">
-                          {formatMoney(f.amount)} · {pixSummaryText(f.latestPix, "Pix", Date.now(), timeZone)}
+                          {formatMoney(f.amount)} · <span className={STATUS_TEXT[FINE_TONE[f.status] ?? "info"]}>{FINE_STATUS_LABEL[f.status] ?? f.status}</span>
                         </p>
+                        <p className="break-words text-caption text-fg-muted">{pixSummaryText(f.latestPix, "Pix", Date.now(), timeZone)}</p>
                         <p className="text-caption text-fg-muted">
                           {f.paidAt
                             ? `Paga em ${new Date(f.paidAt).toLocaleDateString("pt-BR", { timeZone })}`
@@ -428,7 +430,8 @@ export function MatchFeesPanel({ groupId, timeZone }: { groupId: string; timeZon
                       </div>
                       {open ? (
                         <Button
-                          variant="secondary"
+                          variant="secondary-compact"
+                          className="shrink-0"
                           disabled={busyId === f.fineId}
                           onClick={() => setWaive({ fine: f, reason: "", error: null })}
                         >
@@ -453,19 +456,18 @@ export function MatchFeesPanel({ groupId, timeZone }: { groupId: string; timeZon
                   key={`fee-${f.playerProfileId}`}
                   data-pix-item={`d:${f.playerProfileId}`}
                   tabIndex={-1}
-                  className={`border-b border-line-subtle p-4 last:border-0 ${f.status === "RefundPending" ? "bg-warning-bg/30" : ""}`}
+                  className={`border-b border-line-subtle py-3 pl-4 pr-3 last:border-0 ${f.status === "RefundPending" ? "bg-warning-bg/30" : ""}`}
                 >
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="break-words text-body-strong text-fg">{row.name}</p>
-                        <StatusBadge tone={notLaunched ? "info" : (OBLIGATION_TONE[f.status] ?? "info")}>
-                          {notLaunched ? "Sem cobrança ainda" : (PAYMENT_STATUS_LABEL[f.status] ?? f.status)}
-                        </StatusBadge>
-                      </div>
+                      <p className="break-words text-body-strong text-fg">{row.name}</p>
                       <p className="text-caption tabular-nums text-fg-muted">
-                        {formatMoney(f.amount)} · {pixSummaryText(f.latestPix, f.paymentSource, Date.now(), timeZone)}
+                        {formatMoney(f.amount)} ·{" "}
+                        <span className={STATUS_TEXT[notLaunched ? "info" : (OBLIGATION_TONE[f.status] ?? "info")]}>
+                          {notLaunched ? "Sem cobrança ainda" : (PAYMENT_STATUS_LABEL[f.status] ?? f.status)}
+                        </span>
                       </p>
+                      <p className="break-words text-caption text-fg-muted">{pixSummaryText(f.latestPix, f.paymentSource, Date.now(), timeZone)}</p>
                       {f.status === "RefundPending" ? <p className="text-caption text-warning-strong">corrigido para ausente</p> : null}
                       {f.dueAt && (f.status === "Pending" || f.status === "Overdue") ? (
                         <p className={`text-caption ${f.status === "Overdue" ? "text-danger" : "text-fg-secondary"}`}>
@@ -478,9 +480,10 @@ export function MatchFeesPanel({ groupId, timeZone }: { groupId: string; timeZon
                     </div>
 
                     {actions.confirmRefund || actions.markPaid || hasMenu ? (
-                      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                      <div className="flex shrink-0 items-center gap-2">
                         {actions.confirmRefund ? (
                           <Button
+                            className="!px-3 !text-label"
                             disabled={busy}
                             onClick={() =>
                               setConfirm({
@@ -500,7 +503,8 @@ export function MatchFeesPanel({ groupId, timeZone }: { groupId: string; timeZon
                           </Button>
                         ) : actions.markPaid ? (
                           <Button
-                            variant="secondary"
+                            variant="secondary-compact"
+                            className="!px-2.5"
                             disabled={busy}
                             onClick={() =>
                               act(
@@ -747,28 +751,28 @@ export function PixTransactionsPanel({ groupId, timeZone, onGateway }: { groupId
           As cobranças geradas para mensalidades, diárias e multas aparecem aqui.
         </EmptyState>
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul className="overflow-hidden rounded-card border border-line-subtle bg-card">
           {data.charges.map((c) => {
             const active = isActivePix(c, Date.now());
             const status = CHARGE_STATUS[c.status] ?? { label: c.status, tone: "info" as StatusTone };
             return (
-              <Card as="li" key={c.id} className="flex flex-col gap-2">
-                <div className="flex flex-wrap items-start justify-between gap-2">
+              <li key={c.id} className="flex items-center gap-3 border-b border-line-subtle px-4 py-3 last:border-0">
+                <div className="flex min-w-0 flex-1 flex-col">
                   <p className="break-words text-body-strong text-fg">
                     {playerDisplayName(c.playerName)} · {CHARGE_KIND_LABEL[c.kind] ?? c.kind}
                   </p>
+                  <span className="text-caption tabular-nums text-fg-muted">{chargeWhen(c, Date.now(), timeZone)}</span>
+                  <span className="break-words text-caption text-fg-muted">
+                    {c.mpPaymentId ? `Provedor: ${c.mpPaymentId}` : "Sem id do provedor"}
+                    {c.isSimulated ? " · simulado" : ""}
+                  </span>
+                </div>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <span className="font-display text-subtitle tabular-nums text-fg">{formatMoney(c.amount)}</span>
                   <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
                 </div>
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="font-display text-display-card tabular-nums text-fg">{formatMoney(c.amount)}</span>
-                  <span className="text-caption tabular-nums text-fg-muted">{chargeWhen(c, Date.now(), timeZone)}</span>
-                </div>
-                <span className="break-all font-mono text-caption text-fg-muted">
-                  {c.mpPaymentId ? `Provedor: ${c.mpPaymentId}` : "Sem id do provedor"}
-                  {c.isSimulated ? " · simulado" : ""}
-                </span>
                 {active ? (
-                  <div className="flex flex-wrap justify-end gap-2">
+                  <div className="shrink-0">
                     <RowMenu label={`Mais ações da cobrança de ${playerDisplayName(c.playerName)}`} disabled={busy === c.id}>
                       <Button variant="secondary" disabled={busy === c.id} onClick={() => act(c.id, async () => (await api.verifyPix(c.id)).message)}>
                         Sincronizar com MP
@@ -785,7 +789,7 @@ export function PixTransactionsPanel({ groupId, timeZone, onGateway }: { groupId
                     </RowMenu>
                   </div>
                 ) : null}
-              </Card>
+              </li>
             );
           })}
         </ul>
@@ -796,11 +800,11 @@ export function PixTransactionsPanel({ groupId, timeZone, onGateway }: { groupId
           <h2 className="text-subtitle text-fg">Valores do grupo</h2>
           <GatewayBadge gateway={data?.gateway ?? null} />
         </div>
-        <div className="grid grid-cols-3 gap-2">
+        <StatGrid className="!rounded-control">
           <GroupValue label="MENSAL" value={data ? formatMoney(data.gateway.defaultMonthlyFee) : "—"} />
           <GroupValue label="DIÁRIA" value={data ? formatMoney(data.gateway.defaultMatchDayFee) : "—"} />
           <GroupValue label="PIX (MIN)" value={data ? String(data.gateway.pixExpirationMinutes) : "—"} />
-        </div>
+        </StatGrid>
         <Button
           fullWidth
           icon="sync"
@@ -822,7 +826,7 @@ export function PixTransactionsPanel({ groupId, timeZone, onGateway }: { groupId
 
 function GroupValue({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex flex-col gap-0.5 rounded-control bg-subtle p-2">
+    <div className="flex flex-col gap-0.5 bg-card p-3">
       <Overline>{label}</Overline>
       <span className="break-words text-body-strong tabular-nums text-fg">{value}</span>
     </div>

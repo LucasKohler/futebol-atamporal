@@ -60,7 +60,7 @@ test.describe('Capturas para o README (API simulada)', () => {
     // 5 · Perfil.
     await page.goto('/perfil');
     await expect(page.getByRole('heading', { level: 1, name: 'Lucas 7' })).toBeVisible();
-    await expect(page.getByText('Gols e prêmios')).toBeVisible();
+    await expect(page.getByText('Temporada')).toBeVisible();
     await shot('perfil');
 
     // 6 · Pagamentos com uma diária atrasada e uma pendente.

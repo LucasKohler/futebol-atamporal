@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { asList } from "@/components/admin/collections";
 import { Sheet } from "@/components/Sheet";
-import { Button, CustomSelect, Skeleton, SkeletonScreen } from "@/components/ui";
+import { Button, CustomSelect, Skeleton, SkeletonScreen, buttonClass } from "@/components/ui";
 import { api, ApiError, type GroupPlayer, type MatchDetail, type PlayerRole, type WaitlistAuditEvent, type WaitlistPlacement } from "@/lib/api";
 import { formatRegistrationTime, windowInputValue, windowInstant } from "@/lib/registrationWindows";
 import { focusRing, inputClass, primaryButton, secondaryButton, textButton } from "./ui";
@@ -372,21 +372,21 @@ export function RegistrationControls({ detail: rawDetail, ownId, locked, onChang
 
   return (
     <section aria-label="Administração das inscrições" className="flex flex-col gap-sm rounded-card border border-line-subtle bg-card p-4">
-      <h3 className="text-title text-fg">Administração das inscrições</h3>
-      {!locked ? <div className="flex flex-wrap gap-2">
-        {actions.includes("windows") ? <button type="button" className={secondaryButton} onClick={() => void open("windows")}>{titles.windows}</button> : null}
-        {actions.includes("move") ? <button type="button" className={secondaryButton} disabled={detail.waitlist.length < 2} onClick={() => void open("move")}>{titles.move}</button> : null}
-        {actions.includes("status") ? <button type="button" className={secondaryButton} disabled={!roster.length} onClick={() => void open("status")}>{titles.status}</button> : null}
-        {actions.includes("enroll") ? <button type="button" className={secondaryButton} onClick={() => void open("enroll")}>{titles.enroll}</button> : null}
+      <h3 className="text-subtitle text-fg">Administração das inscrições</h3>
+      {!locked ? <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0 [&>*:last-child:nth-child(odd)]:col-span-2">
+        {actions.includes("windows") ? <button type="button" className={buttonClass("secondary-compact", false, "!whitespace-normal")} onClick={() => void open("windows")}>{titles.windows}</button> : null}
+        {actions.includes("move") ? <button type="button" className={buttonClass("secondary-compact", false, "!whitespace-normal")} disabled={detail.waitlist.length < 2} onClick={() => void open("move")}>{titles.move}</button> : null}
+        {actions.includes("status") ? <button type="button" className={buttonClass("secondary-compact", false, "!whitespace-normal")} disabled={!roster.length} onClick={() => void open("status")}>{titles.status}</button> : null}
+        {actions.includes("enroll") ? <button type="button" className={buttonClass("secondary-compact", false, "!whitespace-normal")} onClick={() => void open("enroll")}>{titles.enroll}</button> : null}
       </div> : null}
-      <form aria-label="Limites da partida" onSubmit={saveLimits} className="flex flex-wrap items-end gap-2">
+      <form aria-label="Limites da partida" onSubmit={saveLimits} className="grid grid-cols-2 items-end gap-2 [&>*]:min-w-0 [&_input]:w-full">
         <label className="flex flex-col gap-1 text-label text-fg-secondary">Limite de jogadores
           <input className={inputClass} type="number" min={2} max={60} required disabled={locked || limitsBusy} value={playerLimit} onChange={(event) => setPlayerLimit(Number(event.target.value))} />
         </label>
         <label className="flex flex-col gap-1 text-label text-fg-secondary">Limite de goleiros
           <input className={inputClass} type="number" min={1} max={20} required disabled={locked || limitsBusy} value={goalkeeperLimit} onChange={(event) => setGoalkeeperLimit(Number(event.target.value))} />
         </label>
-        <button type="submit" className={secondaryButton} disabled={locked || limitsBusy}>Salvar limites</button>
+        <button type="submit" className={buttonClass("secondary-compact", false, "col-span-2")} disabled={locked || limitsBusy}>Salvar limites</button>
       </form>
       <button type="button" className={`${textButton} self-start`} aria-expanded={auditOpen} onClick={() => {
         setAuditOpen(!auditOpen);

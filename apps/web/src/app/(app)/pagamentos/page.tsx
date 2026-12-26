@@ -5,7 +5,7 @@ import { focusRing } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
 import { PixCheckout } from "@/components/pix/PixCheckout";
 import { usePixFocusReturn } from "@/components/pix/usePixFocusReturn";
-import { Button, Card, EmptyState, ScreenTitle, Sheet, SkeletonCard, StatusBadge, type StatusTone } from "@/components/ui";
+import { Button, Card, EmptyState, ScreenTitle, SectionTitle, Sheet, SkeletonCard, StatusBadge, type StatusTone } from "@/components/ui";
 import { formatMoney } from "@/lib/adminFilters";
 import { api, type MyMatchDayPayment, type MyPayments, type PixCharge, type PaymentSource, type PlayerFine } from "@/lib/api";
 import { dueAtText, isLaunchedOpenFee, isSettled, matchFeeBadge, primaryPaymentKey } from "@/lib/pix";
@@ -205,9 +205,7 @@ export default function PagamentosPage() {
           <>
             {data.memberships.length > 0 ? (
               <section aria-labelledby="mensalidades-titulo" className="flex flex-col gap-3">
-                <h2 id="mensalidades-titulo" className="text-subtitle text-fg">
-                  Mensalidade
-                </h2>
+                <SectionTitle id="mensalidades-titulo">Mensalidade</SectionTitle>
                 <ul className="flex flex-col gap-3">
                   {data.memberships.map((m) => {
                     const key = `m:${m.paymentId}`;
@@ -252,9 +250,7 @@ export default function PagamentosPage() {
 
             {matchDays.length > 0 ? (
               <section aria-labelledby="diarias-titulo" className="flex flex-col gap-3">
-                <h2 id="diarias-titulo" className="text-subtitle text-fg">
-                  Diárias
-                </h2>
+                <SectionTitle id="diarias-titulo">Diárias</SectionTitle>
                 <ul className="flex flex-col gap-3">
                   {matchDays.map((d) => {
                     const key = `d:${d.matchId}`;
@@ -331,9 +327,7 @@ export default function PagamentosPage() {
 
             {fines.length > 0 ? (
               <section aria-labelledby="multas-titulo" className="flex flex-col gap-3">
-                <h2 id="multas-titulo" className="text-subtitle text-fg">
-                  Multas
-                </h2>
+                <SectionTitle id="multas-titulo">Multas</SectionTitle>
                 <ul className="flex flex-col gap-3">
                   {fines.map((f) => {
                     const key = `f:${f.fineId}`;

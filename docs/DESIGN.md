@@ -4,6 +4,8 @@ Fonte canônica: [`references/stitch-export-2026-12/design_system_futebol_atempo
 
 Mudança OpenSpec que implementa este documento: `openspec/changes/redesign-stitch-dark-gold`.
 
+Refino visual de 12/2026: projeto do Stitch "Futebol Atemporal — Refino visual (dez/2026)" (`9158218036007085522`), com 12 telas de referência. As regras dele estão na seção 6.
+
 ## 1. Atmosfera
 
 Transmissão esportiva à noite: fundo quase preto, cards grafite e **um único acento dourado** que marca o que importa. A energia vem da tipografia condensada em itálico, não de muitas cores. Mobile first (375 px), legível na beira do campo, com uma mão e sol na tela. Só tema escuro.
@@ -44,7 +46,7 @@ Espaço e forma: grade de 4 px; margem lateral 24 px, padding de card 16 px, 20 
 | Permanent Marker | só pincelada de marca | `font-marker text-brush` |
 | Roboto Mono | só código Pix | `font-mono text-code` |
 
-Escala: `text-display-score` 47, `-screen` 33, `-hero` 32, `-stat` 26, `-card` 23, `-brand` 21; `text-title-lg` 28, `text-title` 20, `text-subtitle` 16, `text-body-lg` 16, `text-body` 14, `text-body-strong`/`text-button` 14 semibold, `text-label` 12 semibold, `text-caption` 12, `text-overline` 10 ExtraBold maiúsculo.
+Escala: `text-display-score` 47, `-screen` 33, `-hero` 32, `-stat` 26, `-card` 23, `-brand` 21, `-section` 19; `text-title-lg` 28, `text-title` 20, `text-subtitle` 16, `text-body-lg` 16, `text-body` 14, `text-body-strong`/`text-button` 14 semibold, `text-label` 12 semibold, `text-caption` 12, `text-overline` 10 ExtraBold maiúsculo.
 
 ## 4. Ícones
 
@@ -55,10 +57,17 @@ Material Symbols Outlined como SVG inline: `<Icon name="..." />` (`src/component
 | Componente | Regra |
 |---|---|
 | `Button` (`primary`, `secondary`, `ghost`, `danger`, `game`) | Pílula ≥ 44 px. **Um primário por tela.** `danger` só dentro de confirmação. `buttonClass()` para `<Link>`. |
-| `Chip` / `ChipGroup` | Ativo dourado com `glow-active` e `aria-pressed`; quebra linha. |
+| `Chip` / `ChipGroup` | Filtros em uma linha só, com rolagem na horizontal (`.fa-rail`). Ativo com contorno e fundo dourado tingido (`bg-selected`) e `aria-pressed`; o dourado cheio fica para o CTA. |
+| `TabRail` | Abas internas num trilho segmentado: a ativa é uma placa `bg-raised` com texto dourado. Rótulos de uma palavra. |
+| `SectionTitle` | Título de seção em Barlow itálico 19 com traço dourado; `aside` à direita para contagem ou ação curta. |
 | `StatusBadge` | Texto + fundo tingido; `dot` para "verificando", `pulse` para ênfase única. |
-| `Card`, `StatCard`, `Overline`, `ScreenTitle` | Card raio 16; número em Barlow dourado; título de tela em Barlow itálico com palavra dourada. |
-| `RankRow` | Posição com empate ("1º, 1º, 3º"), selo "Você", líder com faixa dourada. Nome quebra linha. |
+| `Card`, `Overline`, `ScreenTitle` | Card raio 16; `tone="hero"` (degradê e hachura `.fa-brand-surface`) só no card principal da tela; título de tela em Barlow itálico. |
+| `StatGrid` / `StatCard` | Números num card só, com divisórias finas; rótulo em cima, valor em Barlow branco. `brand` só no número que pede atenção. |
+| `Meter` | Barra fina de proporção (vagas, pagos, aproveitamento), sempre com o número escrito ao lado. |
+| `Avatar`, `DateBlock` | Iniciais em círculo (decorativo) e folhinha com dia e mês da partida. |
+| `PersonList` / `PersonRow` | Lista de pessoas num card só: posição, avatar, nome, apoio e uma ação. |
+| `STATUS_TEXT` | Cor de status para texto dentro de linhas de lista, no lugar de um selo por linha. |
+| `RankList` / `RankRow` | Card único com divisórias. Posição com empate ("1º, 1º, 3º"), selo "Você", líder com faixa dourada. Nome quebra linha. |
 | `StickyTable` | Colunas curtas, rolagem horizontal com a 1ª coluna fixa. |
 | `ConfirmDialog` | `alertdialog`, foco inicial na ação segura, Esc cancela. |
 | `Sheet` | Folha inferior com véu, foco preso, fecha por Esc/véu/arrasto. |
@@ -71,6 +80,9 @@ Material Symbols Outlined como SVG inline: `<Icon name="..." />` (`src/component
 - **3 cores fixas de time**: Laranja, Preto, Verde — cor de time é dado, nunca status. Não existe time Vermelho.
 - **Um único CTA dourado por tela**; ações destrutivas atrás de menu ou confirmação.
 - **Súmula de beira de campo**: alvos de 56 px, gol lançado tocando no jogador, Desfazer sempre visível, nada passa de 300 ms.
+- **Um card por lista**: linhas com divisórias dentro de um card, nunca um card por item.
+- **Um card em destaque por tela** (`tone="hero"`); selo só para o que foge do normal, o resto vira texto.
+- **Telas estreitas (abaixo de 360 px)**: some o que é decorativo (avatar, ícone de botão em par) antes de cortar texto.
 - **Sem cortes de texto**: rótulos e nomes quebram linha (sem `truncate`).
 - **pt-BR**: "R$ 25,00", "Hoje · 20:00", "há 4 h", vírgula decimal.
 

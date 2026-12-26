@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { InstallAppBanner } from "@/components/pwa/InstallAppBanner";
-import { Icon } from "@/components/icons/Icon";
+import { Icon, type IconName } from "@/components/icons/Icon";
 import { focusRing } from "@/components/admin/ui";
-import { Button, ButtonPair, buttonClass, Card, ConfirmDialog, Overline, RoleBadge, Skeleton, SkeletonScreen, StatusBadge, useToast } from "@/components/ui";
+import { Avatar, Button, ButtonPair, buttonClass, Card, ConfirmDialog, DateBlock, Meter, Overline, SectionTitle, Skeleton, SkeletonScreen, StatusBadge, useToast } from "@/components/ui";
 import { formatMoney } from "@/lib/adminFilters";
 import {
   api,
@@ -19,12 +19,11 @@ import {
 } from "@/lib/api";
 import { peladaName } from "@/lib/format";
 import { greeting, heroStats, isMatchDay, stageKey } from "@/lib/homeHero";
-import { feeDueText, homePlan, paymentsShortcut, spotsText, whenText, type MatchStage } from "@/lib/homeStage";
+import { feeDueText, homePlan, paymentsShortcut, whenText, type MatchStage } from "@/lib/homeStage";
 import { shouldAnimateHero } from "@/lib/motion";
 import { playerDisplayName } from "@/lib/playerDisplayName";
 import { registrationWindowMessage } from "@/lib/registrationWindows";
 import { groupPeriod } from "@/lib/season";
-import { initials } from "@/lib/shell";
 import { useRegistrationWindowRefresh } from "@/lib/useRegistrationWindowRefresh";
 import { matchStatusLabel, registrationStatusLabel, useSession } from "@/lib/useSession";
 
@@ -469,7 +468,7 @@ export default function HomePage() {
   return (
     <>
       <InstallAppBanner />
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-6">
         <Hero
           name={name}
           greetingText={greeting(new Date(), timeZone, isMatchDay(upcoming, new Date(), timeZone))}
@@ -478,9 +477,7 @@ export default function HomePage() {
           animate={animateHero}
         />
 
-        <h2 className="sr-only">Sua próxima ação</h2>
-
-        <div data-home-action className="flex flex-col gap-5">
+        <div data-home-action className="flex flex-col gap-6">
           {actionError ? (
             <ReadErrorCard message={actionError} busy={pendingReads.includes("upcoming") || sessionRetrying} onRetry={retryHome} />
           ) : !actionLoaded ? (
@@ -529,14 +526,15 @@ export default function HomePage() {
         </div>
 
         {isAdmin ? (
-          <Card tone="subtle">
-            <Overline>Admin</Overline>
-            <p className="mt-1 text-body text-fg-secondary">Rodada da semana, sorteio, súmula, elenco e mensalidades ficam na central do admin.</p>
-            <Link href="/admin" className={buttonClass("secondary", false, "mt-3")}>
-              <Icon name="verified_user" />
-              Abrir central do admin
-            </Link>
-          </Card>
+          <section className="flex flex-col gap-3">
+            <SectionTitle>Admin</SectionTitle>
+            <ShortcutLink
+              href="/admin"
+              icon="verified_user"
+              title="Abrir central do admin"
+              text="Rodada, sorteio, súmula, elenco e mensalidades."
+            />
+          </section>
         ) : null}
 
         {/* Sessão com dados em tela: o aviso fica no fim para não empurrar hero e ação já exibidos.
@@ -582,77 +580,55 @@ function ReadErrorCard({ message, busy, onRetry }: { message: string; busy: bool
 
 function Hero({ name, greetingText, role, stats, animate }: { name: string; greetingText: string; role: string | null; stats: { value: string; label: string }[] | null; animate: boolean }) {
   return (
-    <Card
-      as="section"
-      tone="hero"
-      aria-label="Seu resumo"
-      className={`relative flex flex-col gap-4 overflow-hidden ${animate ? "fa-stage-in" : ""}`}
-    >
-      {/* Luz do estádio: feixe dourado que respira (estático com menos movimento). */}
-      <span aria-hidden="true" className="fa-stadium-light pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[radial-gradient(circle,var(--glow-brand),transparent_70%)]" />
-      <div className="relative flex items-center gap-3">
-        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-action font-display text-display-card italic text-fg-on-brand shadow-glow-brand-ring">
-          {initials(name)}
-        </span>
+    <Card as="section" aria-label="Seu resumo" className={`!p-0 ${animate ? "fa-stage-in" : ""}`}>
+      <div className="flex items-center gap-3 p-4">
+        <Avatar name={name} size="lg" brand />
         <div className="flex min-w-0 flex-col gap-1">
           <Overline brand>{greetingText}</Overline>
           <h1 className="break-words font-display text-display-hero uppercase italic text-fg">{name}</h1>
           {/* Função só depois da última pelada: nunca pinta "Linha" para então virar "Goleiro". */}
-          <RoleBadge>{role ?? <Skeleton className="h-4 w-24" />}</RoleBadge>
+          <p className="min-h-4 text-caption text-fg-muted">{role ?? <Skeleton className="h-4 w-24" />}</p>
         </div>
       </div>
-      <dl className="relative grid grid-cols-3 divide-x divide-line-subtle border-t border-line-subtle pt-2">
+      <dl className="grid grid-cols-3 divide-x divide-line-subtle border-t border-line-subtle py-3">
         {stats
-          ? stats.map((s, i) => (
-              <div key={s.label} className={`flex min-w-0 flex-col gap-1 ${i === 0 ? "pr-2" : i === 1 ? "px-3" : "pl-3"}`}>
-                <dd className={`font-display text-display-stat tabular-nums ${i === 0 ? "text-fg-brand" : "text-fg"}`}>{s.value}</dd>
-                <dt className="text-overline uppercase text-fg-muted">{s.label}</dt>
+          ? stats.map((s) => (
+              <div key={s.label} className="flex min-w-0 flex-col gap-1 px-3">
+                <dd className="font-display text-display-stat tabular-nums text-fg">{s.value}</dd>
+                <dt className="text-overline uppercase text-fg-muted max-[359px]:min-h-6">{s.label}</dt>
               </div>
             ))
-          : [0, 1, 2].map((i) => (
-              <div key={i} className={`flex min-w-0 flex-col gap-1 ${i === 0 ? "pr-2" : i === 1 ? "px-3" : "pl-3"}`}>
-                <dd className="h-7">
-                  <Skeleton className="h-7 w-14" />
-                </dd>
-                <dt>
-                  <Skeleton className="h-3 w-20" />
-                </dt>
-              </div>
-            ))}
+          : HERO_STAT_SKELETON}
       </dl>
     </Card>
   );
 }
 
+const HERO_STAT_SKELETON = [0, 1, 2].map((i) => (
+  <div key={i} className="flex min-w-0 flex-col gap-1 px-3">
+    <dd className="h-7">
+      <Skeleton className="h-7 w-10" />
+    </dd>
+    <dt className="max-[359px]:min-h-6">
+      <Skeleton className="h-3 w-16 max-w-full" />
+    </dt>
+  </div>
+));
+
 /** Home carregando: hero e card de ação nas mesmas medidas do conteúdo final (app-performance). */
 function HomeSkeleton() {
   return (
-    <SkeletonScreen label="Carregando a home" className="flex flex-col gap-5">
-      <div className="flex flex-col gap-4 rounded-card border border-line-subtle bg-card p-4">
-        <div className="flex items-center gap-3">
-          <Skeleton className="h-14 w-14 shrink-0" rounded="rounded-full" />
+    <SkeletonScreen label="Carregando a home" className="flex flex-col gap-6">
+      <div className="rounded-card border border-line-subtle bg-card">
+        <div className="flex items-center gap-3 p-4">
+          <Skeleton className="h-16 w-16 shrink-0" rounded="rounded-full" />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <Skeleton className="h-3 w-24" />
             <Skeleton className="h-8 w-40 max-w-full" />
-            <div>
-              <RoleBadge>
-                <Skeleton className="h-4 w-24" />
-              </RoleBadge>
-            </div>
+            <Skeleton className="h-4 w-24" />
           </div>
         </div>
-        <dl className="grid grid-cols-3 divide-x divide-line-subtle border-t border-line-subtle pt-2">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className={`flex min-w-0 flex-col gap-1 ${i === 0 ? "pr-2" : i === 1 ? "px-3" : "pl-3"}`}>
-              <dd className="h-7">
-                <Skeleton className="h-7 w-14" />
-              </dd>
-              <dt>
-                <Skeleton className="h-3 w-20 max-w-full" />
-              </dt>
-            </div>
-          ))}
-        </dl>
+        <dl className="grid grid-cols-3 divide-x divide-line-subtle border-t border-line-subtle py-3">{HERO_STAT_SKELETON}</dl>
       </div>
       <HomeActionSkeleton />
     </SkeletonScreen>
@@ -662,16 +638,27 @@ function HomeSkeleton() {
 /** Card da próxima ação no formato de um card de partida; reserva a altura até os dados chegarem. */
 function HomeActionSkeleton() {
   return (
-    <SkeletonScreen label="Carregando a próxima ação" className="flex flex-col gap-3 rounded-card border border-line-subtle bg-card p-4">
-      <div className="flex items-start justify-between gap-2">
-        <Skeleton className="h-3 w-28" />
-        <Skeleton className="h-6 w-20" rounded="rounded-badge" />
+    <SkeletonScreen label="Carregando a próxima ação" className="flex flex-col gap-3">
+      <div className="flex min-h-6 items-center justify-between gap-3">
+        <Skeleton className="h-5 w-36" />
+        <Skeleton className="h-3 w-24" />
       </div>
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-7 w-2/3" />
-        <Skeleton className="h-4 w-1/2" />
+      <div className="flex flex-col divide-y divide-line-subtle rounded-card border border-line-subtle bg-card">
+        <div className="flex items-center gap-3 p-4">
+          <Skeleton className="h-20 w-14 shrink-0" rounded="rounded-control" />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <Skeleton className="h-6 w-2/3" />
+            <Skeleton className="h-4 w-full" />
+          </div>
+        </div>
+        <div className="flex flex-col gap-2 px-4 py-3">
+          <Skeleton className="h-5 w-24" />
+          <Skeleton className="h-1.5 w-full" rounded="rounded-full" />
+        </div>
+        <div className="p-4">
+          <Skeleton className="h-11 w-full" rounded="rounded-full" />
+        </div>
       </div>
-      <Skeleton className="mt-1 h-11 w-full" rounded="rounded-control" />
     </SkeletonScreen>
   );
 }
@@ -684,7 +671,9 @@ function FeeCard({ fee, primary, extra = 0, timeZone }: { fee: MyMatchDayPayment
   const due = fee.dueAt ? feeDueText(fee.dueAt, timeZone, overdue) : "";
   const shell = overdue
     ? "rounded-card border border-danger bg-danger-bg p-4"
-    : "rounded-card border border-line-subtle bg-card p-4";
+    : primary
+      ? "rounded-card border border-[color:var(--brand-deep)] bg-card fa-brand-surface p-4"
+      : "rounded-card border border-line-subtle bg-card p-4";
   return (
     <section
       aria-labelledby={`fee-${fee.matchId}`}
@@ -718,19 +707,32 @@ function FeeCard({ fee, primary, extra = 0, timeZone }: { fee: MyMatchDayPayment
   );
 }
 
-/** Atalho de Pagamentos & Pix da Home, com o título e o texto de cada etapa do Stitch. */
-function PaymentsShortcut({ title, text }: { title: string; text: string }) {
+/** Linha de atalho: ícone, título, apoio curto e seta. */
+function ShortcutLink({ href, icon, title, text }: { href: string; icon: IconName; title: string; text: string }) {
   return (
     <Link
-      href="/pagamentos"
-      className={`flex min-h-11 items-center justify-between gap-3 rounded-card border border-line-subtle bg-card p-4 transition-colors duration-instant ease-standard hover:bg-raised ${focusRing}`}
+      href={href}
+      className={`press flex min-h-touch items-center gap-3 rounded-card border border-line-subtle bg-card p-4 transition-colors duration-instant ease-standard hover:bg-raised ${focusRing}`}
     >
-      <span className="flex flex-col gap-1">
+      <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-control border border-line-subtle bg-subtle text-fg-secondary">
+        <Icon name={icon} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-subtitle text-fg">{title}</span>
         <span className="text-body text-fg-muted">{text}</span>
       </span>
-      <Icon name="arrow_forward" className="text-fg-brand" />
+      <Icon name="chevron_right" className="shrink-0 text-fg-muted" />
     </Link>
+  );
+}
+
+/** Atalho de Pagamentos & Pix da Home, com o título e o texto de cada etapa do Stitch. */
+function PaymentsShortcut({ title, text }: { title: string; text: string }) {
+  return (
+    <section className="flex flex-col gap-3">
+      <SectionTitle>Pagamentos</SectionTitle>
+      <ShortcutLink href="/pagamentos" icon="qr_code_2" title={title} text={text} />
+    </section>
   );
 }
 
@@ -788,151 +790,166 @@ function StageCard({
 
   if (stage.kind === "none") {
     return (
-      <Card tone="subtle" className="flex flex-col gap-1">
-        <h3 className="text-subtitle text-fg">Próxima partida</h3>
-        <p className="text-body text-fg-muted">Nenhuma lista aberta ainda. Você recebe um aviso quando o admin liberar.</p>
-        {isAdmin ? (
-          <Link href="/partida" className={buttonClass("secondary", false, "mt-2")}>
-            Criar partida
-          </Link>
-        ) : null}
-        {error}
-      </Card>
+      <section className="flex flex-col gap-3">
+        <SectionTitle>Próxima partida</SectionTitle>
+        <Card className="flex flex-col items-start gap-3">
+          <p className="text-body text-fg-muted">Nenhuma lista aberta ainda. Você recebe um aviso quando o admin liberar.</p>
+          {isAdmin ? (
+            <Link href="/partida" className={buttonClass("secondary")}>
+              Criar partida
+            </Link>
+          ) : null}
+          {error}
+        </Card>
+      </section>
     );
   }
 
   const { match, myStatus, myWaitlistPosition, registrationWindows, groupTimeZoneId } = stage.detail;
   const windowNotice = registrationWindows ? registrationWindowMessage(registrationWindows, groupTimeZoneId ?? timeZone) : null;
   const live = stage.kind === "play" && match.status === "InProgress";
-  const slots = stage.kind === "play" ? `${match.confirmedCount}/${match.playerLimit} vagas` : spotsText(match);
-  const header = (
-    <>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        {live ? (
-          <span className="inline-flex items-center gap-1.5 text-overline uppercase text-fg-brand">
-            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-team-green" />
-            {stageEyebrow(stage)}
-          </span>
-        ) : (
-          <Overline brand>{stageEyebrow(stage)}</Overline>
-        )}
-        <StatusBadge key={pulse} tone={match.spotsRemaining > 0 ? "success" : "info"} pulse={pulse > 0}>
-          {slots}
-        </StatusBadge>
-      </div>
-      <div className="flex flex-col gap-1">
-        <h3 className="font-display text-display-card text-fg">{peladaName(match)}</h3>
-        <p className="flex items-center gap-1 text-body text-fg-muted">
-          <Icon name="schedule" size={16} />
-          {whenText(match.startsAt, timeZone)} · {match.location}
-        </p>
-      </div>
-    </>
-  );
+  const full = match.spotsRemaining <= 0;
+  const [day, time] = splitWhen(whenText(match.startsAt, timeZone));
+  // Hoje/Amanhã ficam à vista; nas outras datas o bloco de calendário já mostra o dia, então o texto fica só para leitor de tela.
+  const nearDay = day === "Hoje" || day === "Amanhã";
+  const eyebrow = stageEyebrow(stage);
+  const status = myStatus === "Confirmed" ? (
+    <StatusBadge tone="success">
+      <Icon name="check_circle" size={16} />
+      Você está Confirmado
+    </StatusBadge>
+  ) : myStatus === "Waitlisted" ? (
+    <StatusBadge tone="warning">
+      <Icon name="hourglass_top" size={16} />
+      {myWaitlistPosition ? `Na fila · posição #${myWaitlistPosition}` : "Na fila"}
+    </StatusBadge>
+  ) : null;
 
-  if (stage.kind === "confirm") {
-    const canJoin = registrationWindows?.canJoinNow !== false;
-    const joinLabel = match.spotsRemaining > 0 ? (secondaryFee ? "Confirmar vaga" : "Confirmar presença") : "Entrar na fila";
-    return (
-      <Card className={`flex flex-col gap-4 ${promoted ? "fa-promote-glow" : ""}`}>
-        {header}
-        {stage.joined ? (
-          <p className="text-body text-fg-secondary">
-            {myStatus === "Confirmed" ? (
-              <StatusBadge tone="success">
-                <Icon name="check_circle" size={16} />
-                Você está Confirmado
-              </StatusBadge>
-            ) : (
-              <StatusBadge tone="warning">
-                <Icon name="hourglass_top" size={16} />
-                {myWaitlistPosition ? `Na fila · posição #${myWaitlistPosition}` : "Na fila"}
-              </StatusBadge>
-            )}
+  return (
+    <section className="flex flex-col gap-3">
+      <SectionTitle
+        aside={
+          <span className={`inline-flex items-center gap-1.5 text-overline uppercase ${live ? "text-success" : "text-fg-brand"}`}>
+            {live ? <span aria-hidden="true" className="h-2 w-2 rounded-full bg-team-green" /> : null}
+            {eyebrow}
+          </span>
+        }
+      >
+        {live ? "Rolando agora" : "Próxima pelada"}
+      </SectionTitle>
+      <Card
+        tone={primary ? "hero" : "default"}
+        className={`relative flex flex-col divide-y divide-line-subtle overflow-hidden !p-0 ${live ? "!border-team-green" : ""} ${promoted ? "fa-promote-glow" : ""}`}
+      >
+        <div className="flex items-center gap-3 p-4">
+          <DateBlock iso={match.startsAt} timeZone={timeZone} tone={live ? "live" : "brand"} />
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+            <h3 className="font-display text-display-card text-fg">{peladaName(match)}</h3>
+            <p className="text-body text-fg-muted">
+              <span className={nearDay ? undefined : "sr-only"}>{day} · </span>
+              {time} · {match.location}
+            </p>
+            {status}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2 px-4 py-3">
+          <p className="flex items-baseline justify-between gap-2">
+            <span key={pulse} className={`text-body-strong tabular-nums text-fg ${pulse > 0 ? "fa-pop-bump" : ""}`}>
+              {match.confirmedCount}/{match.playerLimit} vagas
+            </span>
+            {match.waitlistCount > 0 ? <span className="text-caption tabular-nums text-fg-muted">{match.waitlistCount} na fila</span> : null}
           </p>
-        ) : windowNotice ? (
-          <p className="text-body text-fg-secondary">{windowNotice}</p>
-        ) : null}
-        <div className="flex flex-col gap-2">
-          {!stage.joined && registrationWindows?.isAdminEarlyBypass ? (
-            <Link href="/partida" className={buttonClass(primary ? "primary" : "secondary", true)}>
-              Entrar antes na fila
-            </Link>
-          ) : !stage.joined && !primary ? (
-            <ButtonPair>
-              <Button variant="secondary-compact" loading={busy} disabled={!canJoin} onClick={onJoin}>
-                {joinLabel}
-              </Button>
-              <Link href="/partida" className={buttonClass("secondary-compact", true)}>
-                Ver lista
-              </Link>
-            </ButtonPair>
-          ) : !stage.joined ? (
+          <Meter value={match.confirmedCount} max={match.playerLimit} barClassName={full ? "bg-action" : "bg-success"} />
+        </div>
+
+        <div className="flex flex-col gap-3 p-4">
+          {stage.kind === "confirm" ? (
             <>
-              <Button variant="primary" fullWidth loading={busy} disabled={!canJoin} onClick={onJoin} trailingIcon="arrow_forward">
-                {joinLabel}
-              </Button>
-              <Link href="/partida" className={buttonClass("secondary", true)}>
-                Ver lista
+              {!stage.joined && windowNotice ? <p className="text-body text-fg-secondary">{windowNotice}</p> : null}
+              <div className="flex flex-col gap-2">{confirmActions(stage.joined)}</div>
+            </>
+          ) : stage.kind === "play" ? (
+            <>
+              <p className="text-body text-fg-secondary">
+                {match.status === "InProgress" ? "A pelada está rolando." : match.status === "AwaitingClose" ? "Jogo encerrado, aguardando a súmula." : "Os times foram sorteados."}
+              </p>
+              <Link href="/partida" className={buttonClass(primary ? "primary" : "secondary", true)}>
+                {match.status === "Drawn" ? "Ver meu time" : "Ver time e placar"}
+                <Icon name="arrow_forward" />
               </Link>
             </>
           ) : (
             <>
-              <Link href="/partida" className={buttonClass(primary ? "primary" : "secondary", true)}>
-                Ver lista e fila
-                <Icon name="arrow_forward" />
+              <p className="text-body text-fg-secondary">
+                {matchStatusLabel(match.status)}
+                {myStatus && !status ? (
+                  <>
+                    {" "}
+                    · Você: <strong className="text-fg">{registrationStatusLabel(myStatus)}</strong>
+                  </>
+                ) : null}
+              </p>
+              <Link href="/partida" className={buttonClass("secondary", true)}>
+                Ver detalhes
               </Link>
-              <Button variant="ghost" onClick={onLeave} disabled={busy} className="self-center">
-                Sair da lista
-              </Button>
             </>
           )}
+          {error}
         </div>
-        {error}
       </Card>
-    );
-  }
-
-  if (stage.kind === "play") {
-    return (
-      <Card className={`flex flex-col gap-4 ${live ? "!border-team-green" : ""}`}>
-        {header}
-        <p className="text-body text-fg-secondary">
-          {match.status === "InProgress" ? "A pelada está rolando." : match.status === "AwaitingClose" ? "Jogo encerrado, aguardando a súmula." : "Os times foram sorteados."}
-          {myStatus ? (
-            <>
-              {" "}
-              Você: <strong className="text-fg">{registrationStatusLabel(myStatus)}</strong>.
-            </>
-          ) : null}
-        </p>
-        <Link href="/partida" className={buttonClass(primary ? "primary" : "secondary", true)}>
-          {match.status === "Drawn" ? "Ver meu time" : "Ver time e placar"}
-          <Icon name="arrow_forward" />
-        </Link>
-        {error}
-      </Card>
-    );
-  }
-
-  return (
-    <Card className="flex flex-col gap-4">
-      {header}
-      <p className="text-body text-fg-secondary">
-        {matchStatusLabel(match.status)}
-        {myStatus ? (
-          <>
-            {" "}
-            · Você: <strong className="text-fg">{registrationStatusLabel(myStatus)}</strong>
-          </>
-        ) : null}
-      </p>
-      <Link href="/partida" className={buttonClass("secondary", true)}>
-        Ver detalhes
-      </Link>
-      {error}
-    </Card>
+    </section>
   );
+
+  function confirmActions(joined: boolean) {
+    const canJoin = registrationWindows?.canJoinNow !== false;
+    const joinLabel = !full ? (secondaryFee ? "Confirmar vaga" : "Confirmar presença") : "Entrar na fila";
+    if (joined)
+      return (
+        <>
+          <Link href="/partida" className={buttonClass(primary ? "primary" : "secondary", true)}>
+            Ver lista e fila
+            <Icon name="arrow_forward" />
+          </Link>
+          <Button variant="ghost" onClick={onLeave} disabled={busy} className="self-center">
+            Sair da lista
+          </Button>
+        </>
+      );
+    if (registrationWindows?.isAdminEarlyBypass)
+      return (
+        <Link href="/partida" className={buttonClass(primary ? "primary" : "secondary", true)}>
+          Entrar antes na fila
+        </Link>
+      );
+    if (!primary)
+      return (
+        <ButtonPair>
+          <Button variant="secondary-compact" loading={busy} disabled={!canJoin} onClick={onJoin}>
+            {joinLabel}
+          </Button>
+          <Link href="/partida" className={buttonClass("secondary-compact", true)}>
+            Ver lista
+          </Link>
+        </ButtonPair>
+      );
+    return (
+      <>
+        <Button variant="primary" fullWidth loading={busy} disabled={!canJoin} onClick={onJoin} trailingIcon="arrow_forward">
+          {joinLabel}
+        </Button>
+        <Link href="/partida" className={buttonClass("ghost", false, "self-center")}>
+          Ver lista
+        </Link>
+      </>
+    );
+  }
+}
+
+/** "Hoje · 20:00" → ["Hoje", "20:00"]. */
+function splitWhen(text: string): [string, string] {
+  const at = text.lastIndexOf(" · ");
+  return at < 0 ? [text, ""] : [text.slice(0, at), text.slice(at + 3)];
 }
 
 function stageEyebrow(stage: MatchStage): string {

@@ -41,7 +41,11 @@ export function RoundStepper({
           const current = s.status === "current";
           const done = s.status === "done";
           return (
-            <li key={s.step} aria-current={current ? "step" : undefined} className="flex min-w-0 flex-col items-center gap-1.5">
+            <li key={s.step} aria-current={current ? "step" : undefined} className="relative flex min-w-0 flex-col items-center gap-1.5">
+              {/* Trilho até a etapa anterior: dourado no que já passou. */}
+              {s.step > 1 ? (
+                <span aria-hidden="true" className={`absolute right-1/2 top-[17px] mr-6 h-0.5 w-[calc(100%-2.5rem)] rounded-full ${done || current ? "bg-action" : "bg-line-subtle"}`} />
+              ) : null}
               <span
                 className={`flex h-9 w-9 items-center justify-center rounded-full border-2 text-label ${
                   done

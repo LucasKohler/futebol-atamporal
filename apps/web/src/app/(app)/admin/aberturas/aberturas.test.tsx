@@ -86,11 +86,10 @@ describe("Aberturas da lista", () => {
     expect(footer.className).toContain("bg-page");
   });
 
-  it("valor do limite aparece em Barlow dourado entre os botões − e +", async () => {
+  it("valor do limite aparece em Barlow entre os botões − e +", async () => {
     renderPage();
     const counter = await screen.findByText("14", { selector: 'span[aria-live="polite"]' });
     expect(counter.className).toContain("font-display");
-    expect(counter.className).toContain("text-fg-brand");
     expect(counter.previousElementSibling?.getAttribute("aria-label")).toBe("Diminuir vagas");
     expect(counter.nextElementSibling?.getAttribute("aria-label")).toBe("Aumentar vagas");
   });

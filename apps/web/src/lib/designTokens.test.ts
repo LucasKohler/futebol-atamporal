@@ -1,5 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import postcss from "postcss";
+import tailwindcss from "tailwindcss";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
@@ -256,11 +258,21 @@ describe("tema sem aliases Material 3 (15.1)", () => {
     const colors = (config.theme!.extend as { colors: Record<string, unknown> }).colors;
     for (const old of ["background", "on-background", "surface", "on-surface", "on-surface-variant", "surface-container", "pitch-green-container", "primary", "secondary", "error", "outline", "outline-variant"])
       expect(Object.keys(colors)).not.toContain(old);
-    const team = colors.team as Record<string, string>;
-    expect(team.red).toBe("var(--team-red)");
-    expect(team["red-text"]).toBe("var(--team-red-text)");
-    expect(team.orange).toBe("var(--team-orange)");
-    expect(team.green).toBe("var(--team-green)");
-    expect(team.black).toBe("var(--team-black)");
+    const team = colors.team as unknown as Record<string, (o: { opacityValue?: string | number }) => string>;
+    for (const name of ["red", "red-text", "orange", "green", "black"]) expect(team[name]({})).toBe(`var(--team-${name})`);
+  });
+
+  it("modificador de opacidade gera a cor do token, em vez de cair na borda clara padrão", async () => {
+    const config = (await import("../../tailwind.config")).default;
+    const css = (
+      await postcss([
+        tailwindcss({ ...config, content: [{ raw: '<i class="border border-warning/40 bg-page/85 bg-card from-selected">' }] }),
+      ]).process("@tailwind base; @tailwind utilities;", { from: undefined })
+    ).css;
+    expect(css).toMatch(/\.border-warning\\\/40\s*{\s*border-color: color-mix\(in srgb, var\(--warning-text\) calc\(0\.4 \* 100%\), transparent\)/);
+    expect(css).toContain(".bg-page\\/85");
+    expect(css).toMatch(/\.bg-card\s*{[^}]*background-color: var\(--surface\)/);
+    // `border` sem cor usa a borda do tema.
+    expect(css).toMatch(/border-color: var\(--border-subtle\)/);
   });
 });

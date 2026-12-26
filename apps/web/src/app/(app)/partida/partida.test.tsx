@@ -413,7 +413,7 @@ describe("Partida do jogador", () => {
     expect(screen.getByText(/26 de nov\., 20:00 · Arena Pombal/)).toBeTruthy();
     expect(screen.getByText("18/18 vagas · fila 1")).toBeTruthy();
     expect(screen.getByText("Inscrições abertas")).toBeTruthy();
-    expect(screen.getByText("Mensalista")).toBeTruthy();
+    expect(screen.getByText("Você está na lista de linha · Mensalista")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Atualizar lista" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sair da lista" }).getAttribute("data-variant")).toBe("ghost");
 
@@ -433,10 +433,10 @@ describe("Partida do jogador", () => {
 
     const payments = screen.getByRole("link", { name: /Pagamentos & Pix/ });
     expect(payments.getAttribute("href")).toBe("/pagamentos");
-    expect(payments.textContent).toContain("A diária desta pelada é lançada quando o admin fecha a rodada.");
+    expect(payments.textContent).toContain("A diária é lançada quando o admin fecha a rodada.");
   });
 
-  it("segue o 04s: título branco inteiro e times, tabela, pagamentos e fila nesta ordem", async () => {
+  it("segue o 04s: título branco inteiro e ao vivo, times, pagamentos e fila nesta ordem", async () => {
     setup({
       detail: { ...baseDetail, match: { ...baseDetail.match, status: "InProgress" } },
       draw,
@@ -453,8 +453,8 @@ describe("Partida do jogador", () => {
     const live = await screen.findByRole("heading", { name: "Pelada ao vivo" });
     const payments = screen.getByRole("link", { name: /Pagamentos & Pix/ });
     const queue = screen.getByRole("heading", { name: "Fila de espera (1)" });
-    expect(teams.compareDocumentPosition(live) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(live.compareDocumentPosition(payments) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(live.compareDocumentPosition(teams) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(teams.compareDocumentPosition(payments) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(payments.compareDocumentPosition(queue) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

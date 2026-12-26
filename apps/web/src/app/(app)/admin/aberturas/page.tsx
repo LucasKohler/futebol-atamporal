@@ -72,11 +72,11 @@ function DayTime({
 }) {
   return (
     <fieldset className="flex flex-col gap-1">
-      <legend className="text-label text-fg-secondary">{label}</legend>
+      <legend className="mb-1 text-body-strong text-fg">{label}</legend>
       <div className="grid grid-cols-2 gap-3">
         <Select
           id={`${id}-dia`}
-          label="Dia da semana"
+          label="Dia"
           aria-label={`${label}: dia da semana`}
           value={numberOr(day, 0)}
           onChange={(e) => onDay(Number(e.target.value))}
@@ -261,7 +261,7 @@ export default function AberturasPage() {
           <Card className="fa-cascade-item flex flex-col gap-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 flex-col gap-1">
-                <h2 className="text-subtitle text-fg">Abertura automática</h2>
+                <h2 className="font-display text-display-section uppercase italic text-fg">Abertura automática</h2>
                 <p className="text-caption text-fg-muted">Libera a lista toda semana no mesmo horário</p>
               </div>
               <ToggleBadge
@@ -336,7 +336,7 @@ export default function AberturasPage() {
           </Card>
 
           <Card className="fa-cascade-item flex flex-col gap-4">
-            <h2 className="text-subtitle text-fg">Vagas e cancelamento</h2>
+            <h2 className="font-display text-display-section uppercase italic text-fg">Vagas e cancelamento</h2>
 
             <div className="flex items-center justify-between gap-3">
               <span className="flex min-w-0 flex-col">
@@ -358,7 +358,7 @@ export default function AberturasPage() {
                 <span
                   key={bump}
                   aria-live="polite"
-                  className={`w-8 text-center font-display text-display-stat tabular-nums text-fg-brand ${bump ? "fa-pop-bump" : ""}`}
+                  className={`w-8 text-center font-display text-display-stat tabular-nums text-fg ${bump ? "fa-pop-bump" : ""}`}
                 >
                   {playerLimit}
                 </span>

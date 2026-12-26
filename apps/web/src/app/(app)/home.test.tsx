@@ -132,8 +132,7 @@ describe("Home do jogador", () => {
   it("Hero com nome, papel e estatísticas do mês", async () => {
     render(<HomePage />);
     expect(screen.getByRole("heading", { level: 1, name: "Lucas 7" })).toBeTruthy();
-    const role = await screen.findByText("Jogador · Linha");
-    expect(role.className).toContain("border-[color:var(--brand-deep)]");
+    expect(await screen.findByText("Jogador · Linha")).toBeTruthy();
     expect(await screen.findByText("#8")).toBeTruthy();
     expect(screen.getByText("3/4")).toBeTruthy();
   });
@@ -146,10 +145,11 @@ describe("Home do jogador", () => {
     expect(await screen.findByText("Pelada de sábado")).toBeTruthy();
   });
 
-  it("inscrição aberta e confirmado: selo de vagas, papel, Ver lista e fila primário e Sair da lista", async () => {
+  it("inscrição aberta e confirmado: vagas e fila, papel, Ver lista e fila primário e Sair da lista", async () => {
     render(<HomePage />);
     expect(await screen.findByText("Inscrições abertas")).toBeTruthy();
-    expect(screen.getByText("18/18 vagas · 2 na fila")).toBeTruthy();
+    expect(screen.getByText("18/18 vagas")).toBeTruthy();
+    expect(screen.getByText("2 na fila")).toBeTruthy();
     expect(screen.getByText("Você está Confirmado")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Ver lista e fila" }).className).toContain("bg-action");
     expect(screen.getByRole("button", { name: "Sair da lista" }).getAttribute("data-variant")).toBe("ghost");

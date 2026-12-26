@@ -189,7 +189,8 @@ async function measure(page: Page, screen: Screen): Promise<Metrics> {
       titleText: heading.textContent ?? "",
       titleClipped: heading.scrollWidth > heading.clientWidth || heading.scrollHeight > heading.clientHeight,
       badgeBelow: badgeRect.top >= titleRect.bottom - 0.5,
-      nextTop: next ? next.getBoundingClientRect().top : null,
+      // Posição na página, não na janela: a captura do card pode ter rolado a tela.
+      nextTop: next ? next.getBoundingClientRect().top + window.scrollY : null,
       buttons: el.querySelectorAll("button").length,
     };
   }, screen);

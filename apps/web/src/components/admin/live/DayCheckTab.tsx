@@ -163,7 +163,7 @@ export function DayCheckTab({
     { key: "vp", header: "VP", numeric: true, cell: (s) => <span className="font-display">{s.winsPenalties}</span> },
     { key: "d", header: "D", numeric: true, cell: (s) => <span className="font-display">{s.losses}</span> },
     { key: "sg", header: "SG", numeric: true, cell: (s) => <span className="font-display">{s.goalsFor - s.goalsAgainst}</span> },
-    { key: "g", header: "G", numeric: true, cell: (s) => <span className="font-display text-fg-brand">{s.goalsFor}</span> },
+    { key: "g", header: "G", numeric: true, cell: (s) => <span className="font-display text-fg">{s.goalsFor}</span> },
   ];
 
   return (
@@ -221,19 +221,22 @@ export function DayCheckTab({
         />
       ) : null}
 
-      <div className="flex flex-col gap-3">
+      <Card as="div" className="flex flex-col divide-y divide-line-subtle !p-0">
         {games.map((g) => {
           const pendingEdit = edits[g.id];
           return (
-            <Card as="article" key={g.id} aria-label={`Partida #${g.order}`} className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <Overline>PARTIDA #{g.order}</Overline>
+            <article key={g.id} aria-label={`Partida #${g.order}`} className="flex flex-col gap-1 px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 flex-1 basis-32">
+                  <Overline>PARTIDA #{g.order}</Overline>
+                  <p className="text-subtitle text-fg">{scoreText(g, colorOf)}</p>
+                </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {g.status !== "Finished" ? <StatusBadge tone="warning">Em andamento</StatusBadge> : null}
                   {g.status === "Finished" && pendingEdit === "deleted" ? (
                     <>
                       <StatusBadge tone="danger">Será removida</StatusBadge>
-                      <Button variant="secondary" onClick={() => undoDelete(g.id)}>
+                      <Button variant="secondary-compact" onClick={() => undoDelete(g.id)}>
                         Desfazer
                       </Button>
                     </>
@@ -241,7 +244,7 @@ export function DayCheckTab({
                     <>
                       {pendingEdit ? <StatusBadge tone="info">Alterada</StatusBadge> : null}
                       <Button
-                        variant="secondary"
+                        variant="secondary-compact"
                         disabled={busy}
                         onClick={() => setEditing(g.id)}
                         aria-label={`Editar partida ${g.order}: ${colorOf(g.homeTeamId)} x ${colorOf(g.awayTeamId)}`}
@@ -259,19 +262,15 @@ export function DayCheckTab({
                 </div>
               </div>
 
-              <p className="text-subtitle text-fg">{scoreText(g, colorOf)}</p>
-              <p className="flex flex-wrap items-baseline gap-x-2 text-caption text-fg-secondary">
-                {g.status === "Finished" && g.winnerTeamId ? <span>Vencedor: {colorOf(g.winnerTeamId)}</span> : null}
-                {g.status === "Finished" && g.winnerTeamId ? <span aria-hidden="true">·</span> : null}
-                <span>Gols: {scorersText(g)}</span>
-              </p>
+              {g.status === "Finished" && g.winnerTeamId ? <p className="text-caption text-fg-secondary">Vencedor: {colorOf(g.winnerTeamId)}</p> : null}
+              <p className="text-caption text-fg-muted">Gols: {scorersText(g)}</p>
               {g.homeGoalkeeperId || g.awayGoalkeeperId ? (
                 <p className="text-caption text-fg-secondary">{gameKeepersText(day, g, colorOf, playerDisplayName)}</p>
               ) : null}
-            </Card>
+            </article>
           );
         })}
-      </div>
+      </Card>
 
       {editing === null ? (
         <div className="flex flex-col gap-2">

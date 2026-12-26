@@ -438,7 +438,7 @@ test.describe("Revisão UI/UX · push no Perfil e em Avisos", () => {
 
       await page.goto("/perfil", { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { level: 1, name: "Lucas 7" })).toBeVisible();
-      await expect(page.getByText("Gols e prêmios")).toBeVisible();
+      await expect(page.getByText("Temporada")).toBeVisible();
       await expectPushState(page, mode);
 
       await capture(page, test.info(), { name: `perfil-push-${mode}`, prototype: PROTOTYPE.perfil }, { final: mode !== "loading" });

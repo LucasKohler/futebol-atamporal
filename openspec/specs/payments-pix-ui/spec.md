@@ -51,7 +51,7 @@ A API SHALL oferecer a simulação de expiração de uma cobrança Pix pendente 
 - **THEN** a API responde 404 e a cobrança não muda
 
 ### Requirement: Mensalidades do admin
-A aba "Cobranças mensais" SHALL mostrar a competência (seletor), cards de pagos e pendentes com total previsto, "Cobrar pendentes (n)" (envia lembrete de pagamento) e as linhas por mensalista com status, valor, estado do Pix e "Marcar pago".
+A aba "Mensais" SHALL mostrar um card com a competência (seletor), quantos já pagaram, valores recebido e pendente e "Cobrar pendentes (n)" (envia lembrete de pagamento), e as linhas por mensalista separadas em Pendentes e Pagos, com status, valor, estado do Pix e "Marcar pago".
 
 #### Scenario: Cobrar pendentes
 - **WHEN** o admin toca "Cobrar pendentes (5)"

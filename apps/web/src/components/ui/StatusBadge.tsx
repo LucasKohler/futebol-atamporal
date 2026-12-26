@@ -3,11 +3,11 @@ import type { ReactNode } from "react";
 export type StatusTone = "success" | "warning" | "danger" | "info" | "brand";
 
 const TONE: Record<StatusTone, string> = {
-  success: "bg-success-bg text-success",
-  warning: "bg-warning-bg text-warning",
-  danger: "bg-danger-bg text-danger",
-  info: "bg-info-bg text-info",
-  brand: "bg-selected text-fg-brand",
+  success: "border-success/30 bg-success-bg text-success",
+  warning: "border-warning/30 bg-warning-bg text-warning",
+  danger: "border-danger/30 bg-danger-bg text-danger",
+  info: "border-line-subtle bg-info-bg text-info",
+  brand: "border-action/40 bg-selected text-fg-brand",
 };
 
 /**
@@ -31,7 +31,7 @@ export function StatusBadge({
     <span
       data-tone={tone}
       className={[
-        "inline-flex min-h-6 items-center gap-1.5 rounded-badge px-2 py-0.5 text-label",
+        "inline-flex min-h-6 items-center gap-1.5 whitespace-nowrap rounded-badge border px-2 py-0.5 text-label",
         TONE[tone],
         pulse ? "fa-pop-bump" : "",
         className ?? "",

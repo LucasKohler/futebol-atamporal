@@ -6,7 +6,7 @@ import { ShellSlots } from "@/components/ShellSlots";
 import { focusRing } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
 import { PushCard } from "@/components/pwa/PushCard";
-import { Button, EmptyState, SkeletonCard } from "@/components/ui";
+import { Button, EmptyState, SectionTitle, SkeletonCard } from "@/components/ui";
 import { api, type AppNotification, type MyNotifications } from "@/lib/api";
 import { CATEGORY_SYMBOL, groupByPeriod, NOTIFICATIONS_CHANGED_EVENT, plainTitle, relativeTime } from "@/lib/notifications";
 import { useSession } from "@/lib/useSession";
@@ -141,20 +141,17 @@ export default function AvisosPage() {
             ) : null}
             {groups.map((g) => (
               <section key={g.label} aria-label={g.label} className="flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-caption text-fg-muted">{g.label}</h2>
-                  {g.label === "Últimas 24 horas" ? <UnreadCounter label={unreadLabel} unread={unread} /> : null}
-                </div>
-                <ul className="flex flex-col gap-3">
+                <SectionTitle aside={g.label === "Últimas 24 horas" ? <UnreadCounter label={unreadLabel} unread={unread} /> : null}>{g.label}</SectionTitle>
+                <ul className="flex flex-col divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
                   {g.items.map((n) => (
                     <li key={n.id}>
                       <button
                         type="button"
                         onClick={() => open(n)}
                         data-unread={!n.readAt || undefined}
-                        className={`press flex w-full gap-3 rounded-card border bg-card p-4 text-left hover:bg-raised transition-colors duration-instant ease-standard ${
-                          n.readAt ? "items-start border-line-subtle" : "items-center border-action/50"
-                        } ${focusRing}`}
+                        className={`flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-raised transition-colors duration-instant ease-standard ${
+                          n.readAt ? "" : "bg-selected"
+                        } ${focusRing} focus-visible:-outline-offset-2`}
                       >
                         <span
                           className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border ${

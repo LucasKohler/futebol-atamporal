@@ -163,7 +163,7 @@ export function AppShell({
               )}
               <Link
                 href="/"
-                className={`truncate font-display text-display-brand uppercase italic text-fg ${focusRing}`}
+                className={`truncate font-display text-display-brand uppercase italic text-fg max-[359px]:text-subtitle ${focusRing}`}
               >
                 Futebol <span className="text-fg-brand">Atemporal</span>
               </Link>

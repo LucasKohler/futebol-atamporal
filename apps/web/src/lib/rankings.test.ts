@@ -173,7 +173,7 @@ describe("estado na URL", () => {
   it("abas na ordem da tela", () => {
     expect(RANKING_TABS.map((t) => [t.id, t.label])).toEqual([
       ["artilharia", "Artilharia"],
-      ["cores", "Cores e rodadas"],
+      ["cores", "Cores"],
       ["premios", "Prêmios"],
       ["historico", "Histórico"],
     ]);

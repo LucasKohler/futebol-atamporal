@@ -176,7 +176,29 @@ body {
 }
 
 /* Toque em botão: escala 0,97 e volta (movimento não essencial). */
+@layer base {
+  /* Caixas e opções nativas na cor da marca (sem isto o navegador usa azul). */
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--action-primary);
+  }
+}
+
 @layer components {
+  /* Detalhe de marca do card principal da tela: luz de estádio no canto e linhas diagonais bem sutis. */
+  .fa-brand-surface {
+    background-image:
+      radial-gradient(120% 90% at 100% 0%, #ffc20e1f, transparent 60%),
+      repeating-linear-gradient(115deg, #ffffff05 0 1px, transparent 1px 12px);
+  }
+  /* Trilhos de uma linha: rolam sem barra visível (o degradê na borda mostra que há mais). */
+  .fa-rail {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .fa-rail::-webkit-scrollbar {
+    display: none;
+  }
   .press {
     transition: transform var(--duration-instant) var(--ease-standard);
   }

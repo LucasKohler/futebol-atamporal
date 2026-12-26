@@ -155,7 +155,7 @@ const SCREENS: Screen[] = [
     route: "/partida",
     state: { authenticated: true, stage: "match-day", live: "in-progress" },
     ready: "PRÓXIMA PELADA",
-    loaded: "João Pedro Alves",
+    loaded: "Times da rodada",
   },
 
   // ---------- Rankings (05, 05b, 21..23) ----------
@@ -207,7 +207,7 @@ const SCREENS: Screen[] = [
         Object.defineProperty(Notification, "permission", { configurable: true, get: () => "granted" });
       });
     },
-    ready: "Gols e prêmios",
+    ready: "Temporada",
     loaded: "Pelada de Quinta",
   },
   {
