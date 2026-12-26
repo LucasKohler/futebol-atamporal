@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { adminClient, adminPhone, playerClient, testPassword } from './fixtures';
+import { adminClient, adminPhone, chooseByLabel, chooseByValue, closeSelect, openSelect, playerClient, selectOptionById, testPassword } from './fixtures';
 import { createState, MATCH, mockApi, PAST_MATCH, roundHalfToEven } from '../fixtures/mock-api';
 
 /**
@@ -29,6 +29,7 @@ type MatchDetail = {
     id: string;
     status: string;
     confirmedCount: number;
+    goalkeeperConfirmedCount: number;
     waitlistCount: number;
   };
 };
@@ -94,8 +95,8 @@ async function groupOf(client: APIRequestContext): Promise<Group> {
   return getJson<Group>(client, '/api/groups/current');
 }
 
-async function joinViaApi(client: APIRequestContext, matchId: string) {
-  const response = await client.post(`/api/matches/${matchId}/join`);
+async function joinViaApi(client: APIRequestContext, matchId: string, slot: 'Line' | 'Goalkeeper' = 'Line') {
+  const response = await client.post(`/api/matches/${matchId}/join`, { data: { slot } });
   await requireOk(response, 'Entrar na lista do sorteio');
 }
 
@@ -184,13 +185,16 @@ async function expectBoard(page: Page, draw: Draw) {
     await expect(card).toHaveAttribute('aria-label', team.name);
     await expect(card.locator('h3')).toContainText(team.name);
     const colorSelect = card.getByLabel(`Cor do ${team.name}`);
-    await expect(colorSelect).toHaveValue(team.color ?? '');
+    await expect(colorSelect).toContainText(team.color ?? 'Sem cor');
     const usedByOthers = teams.filter((other) => other.id !== team.id && other.color).map((other) => other.color as string);
+    const colorOptions = await openSelect(page, colorSelect);
+    await expect(selectOptionById(colorOptions, team.color ?? '')).toHaveAttribute('aria-selected', 'true');
     for (const color of availableColors) {
-      const option = colorSelect.locator('option').filter({ hasText: color });
+      const option = selectOptionById(colorOptions, color);
       if (usedByOthers.includes(color)) await expect(option, `${color} repetida no ${team.name}`).toBeDisabled();
       else await expect(option, `${color} disponível no ${team.name}`).toBeEnabled();
     }
+    await closeSelect(page);
     await expect(card.locator('button')).toHaveCount(team.members.length);
     for (const member of team.members) {
       await expect(card.getByText(member.displayName, { exact: true })).toBeVisible();
@@ -222,7 +226,7 @@ async function assignTeamColor(page: Page, matchId: string, drawId: string, team
       response.request().method() === 'PUT' &&
       response.url().endsWith(`/api/matches/${matchId}/draws/${drawId}/colors`),
   );
-  await page.getByLabel(`Cor do ${teamName}`).selectOption(color);
+  await chooseByValue(page, page.getByLabel(`Cor do ${teamName}`), color);
   const response = await responsePromise;
   expect(response.status(), `atribuir ${color} ao ${teamName}`).toBe(200);
   await expect(page.getByText(`Cor ${color} aplicada ao ${teamName}.`, { exact: true })).toBeVisible();
@@ -330,22 +334,25 @@ test.describe('Sorteio de três cores', () => {
         const isGoalkeeper = index < 3;
         const player = await playerClient(isGoalkeeper ? `Sorteio Goleiro ${index + 1}` : `Sorteio Linha ${index - 2}`);
         players.push(player);
-        await joinViaApi(player.client, match.id);
         if (isGoalkeeper) {
+          // A lista de goleiros só aceita quem o admin já marcou como apto para o gol.
           const me = await meOf(player.client);
           await setGoalkeeperRating(admin, group.id, me.playerProfileId, goalkeeperRatings[index]);
         }
+        await joinViaApi(player.client, match.id, isGoalkeeper ? 'Goalkeeper' : 'Line');
       }
 
       const upcoming = await getJson<MatchDetail>(admin, `/api/matches/upcoming?groupId=${group.id}`);
       expect(upcoming.match.id).toBe(match.id);
-      expect(upcoming.match.confirmedCount).toBe(9);
+      // A API conta as duas listas separadas: seis de linha e três goleiros.
+      expect(upcoming.match.confirmedCount).toBe(6);
+      expect(upcoming.match.goalkeeperConfirmedCount).toBe(3);
 
       await page.context().clearCookies();
       await login(page, adminPhone);
       await page.goto('/admin/sorteio');
       await expect(page.getByRole('button', { name: 'Sortear times' })).toBeVisible();
-      await expect(page.getByText('9 confirmados', { exact: false })).toBeVisible();
+      await expect(page.getByText('6 confirmados', { exact: false })).toBeVisible();
       await expect(page.getByText('Nenhum sorteio ainda', { exact: true })).toBeVisible();
 
       // Configuração das 3 cores ativas do grupo dentre as 4 do catálogo, persistida na API e na recarga.
@@ -454,9 +461,7 @@ test.describe('Sorteio de três cores', () => {
       await page.getByRole('button', { name: 'Editar escalação' }).click();
       const manualEditor = page.locator('section[aria-label="Editar escalação"]');
       await expect(manualEditor).toBeVisible();
-      await manualEditor.getByLabel(`Time de ${movedMember!.displayName}`, { exact: true }).selectOption({
-        label: destinationTeam.name,
-      });
+      await chooseByLabel(page, manualEditor.getByLabel(`Time de ${movedMember!.displayName}`, { exact: true }), destinationTeam.name);
       const rosterResponsePromise = page.waitForResponse(
         (response) =>
           response.request().method() === 'PUT' &&
@@ -568,9 +573,7 @@ test.describe('Sorteio de três cores', () => {
       await page.getByRole('button', { name: 'Editar escalação' }).click();
       const confirmedEditor = page.locator('section[aria-label="Editar escalação"]');
       await expect(confirmedEditor).toBeVisible();
-      await confirmedEditor.getByLabel(`Time de ${movedMember!.displayName}`, { exact: true }).selectOption({
-        label: ordered[0].name,
-      });
+      await chooseByLabel(page, confirmedEditor.getByLabel(`Time de ${movedMember!.displayName}`, { exact: true }), ordered[0].name);
       const reconfirmRosterPromise = page.waitForResponse(
         (response) =>
           response.request().method() === 'PUT' &&

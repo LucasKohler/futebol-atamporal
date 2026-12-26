@@ -749,7 +749,7 @@ test.describe('Home e navegação', () => {
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
       await requireOk(await secondRefresh, 'Atualizar a Home após a promoção');
       await expect(card.getByText(/Você está\s+Confirmado/)).toBeVisible();
-      await expect(card).toHaveClass(/fa-promote-glow/);
+      await expect(card.locator('section[data-tone]')).toHaveClass(/fa-promote-glow/);
     } finally {
       await putSchedule(suiteAdmin, suiteGroup.id, scheduleBefore);
       await removeMatchesCreatedAfter(suiteAdmin, suiteGroup.id, activeBefore);

@@ -211,8 +211,8 @@ async function createRankingsMatch(admin: APIRequestContext, groupId: string): P
   return response.json() as Promise<MatchCreated>;
 }
 
-async function joinViaApi(client: APIRequestContext, matchId: string) {
-  const response = await client.post(`/api/matches/${matchId}/join`);
+async function joinViaApi(client: APIRequestContext, matchId: string, slot: 'Line' | 'Goalkeeper' = 'Line') {
+  const response = await client.post(`/api/matches/${matchId}/join`, { data: { slot } });
   await requireOk(response, 'Entrar na lista da rodada de rankings');
 }
 
@@ -421,11 +421,11 @@ test.describe('Rankings e histórico: partida concluída', () => {
         const label = index < 3 ? `Ranking Goleiro ${index + 1}` : `Ranking Jogador ${index + 1}`;
         const handle = await playerClient(label);
         players.push(handle);
-        await joinViaApi(handle.client, match.id);
-        handles.push({ handle, me: await meOf(handle.client) });
-      }
-      for (let index = 0; index < 3; index += 1) {
-        await setGoalkeeperRating(admin, group.id, handles[index].me.playerProfileId, 9 - index);
+        const me = await meOf(handle.client);
+        // A lista de goleiros só aceita quem o admin já marcou como apto para o gol.
+        if (index < 3) await setGoalkeeperRating(admin, group.id, me.playerProfileId, 9 - index);
+        await joinViaApi(handle.client, match.id, index < 3 ? 'Goalkeeper' : 'Line');
+        handles.push({ handle, me });
       }
 
       const draw = await createConfirmedDraw(admin, match.id, 'integracao-rankings-historico', [
