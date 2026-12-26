@@ -43,11 +43,13 @@ function canRestoreFocus(el: HTMLElement | null): el is HTMLElement {
   return true;
 }
 
-function syncManualDraft(draft: ManualDraft, confirmed: MatchDetail["confirmed"]): ManualDraft {
+function syncManualDraft(draft: ManualDraft, match: MatchDetail): ManualDraft {
+  const confirmed = teamCandidates(match);
+  const rotation = hasGoalkeeperRotation(match);
   const confirmedById = new Map(confirmed.map((player) => [player.playerProfileId, player]));
   const kept = draft.players
     .filter((player) => confirmedById.has(player.playerProfileId))
-    .map((player) => ({ ...player, displayName: confirmedById.get(player.playerProfileId)!.displayName }));
+    .map((player) => ({ ...player, displayName: confirmedById.get(player.playerProfileId)!.displayName, role: rotation ? "Line" : player.role }));
   const keptIds = new Set(kept.map((player) => player.playerProfileId));
   const added = confirmed
     .filter((player) => !keptIds.has(player.playerProfileId))
@@ -114,7 +116,7 @@ export default function SorteioPage() {
         setSelected(null);
         setPending(null);
       } else if (m) {
-        setManual((prev) => (prev && prev.matchId === m.match.id ? syncManualDraft(prev, teamCandidates(m)) : prev));
+        setManual((prev) => (prev && prev.matchId === m.match.id ? syncManualDraft(prev, m) : prev));
       }
       if (!m) {
         setDraw(null);
@@ -294,7 +296,8 @@ export default function SorteioPage() {
           playerProfileId: member.playerProfileId,
           displayName: member.displayName,
           teamIndex,
-          role: member.role === "Goalkeeper" ? "Goalkeeper" : "Line",
+          // No rodízio os times só têm linha: quem estava no gol de um sorteio anterior volta para a linha.
+          role: member.role === "Goalkeeper" && !hasGoalkeeperRotation(match) ? "Goalkeeper" : "Line",
         })),
     );
     const assignedIds = new Set(players.map((player) => player.playerProfileId));
@@ -386,7 +389,7 @@ export default function SorteioPage() {
             setManual((prev) => {
               if (!prev) return prev;
               if (prev.matchId !== refreshed.match.id) return null;
-              return syncManualDraft(prev, teamCandidates(refreshed));
+              return syncManualDraft(prev, refreshed);
             });
           }
         }

@@ -66,7 +66,7 @@ public sealed record FinishLiveGameRequest(
     IReadOnlyList<RoundPenaltySaveInput>? PenaltySaves,
     int ExpectedVersion);
 
-/// <summary>Home/AwayGoalkeeperId nulos mantêm os goleiros já gravados na partida.</summary>
+/// <summary>Home/AwayGoalkeeperId: os dois nulos mantêm os goleiros já gravados na partida; com um só, o outro lado fica sem goleiro.</summary>
 public sealed record UpdateLiveGameRequest(
     Guid HomeTeamId,
     Guid AwayTeamId,

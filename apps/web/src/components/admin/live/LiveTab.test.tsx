@@ -296,6 +296,33 @@ describe("rodízio de 4 goleiros", () => {
     expect(api.updateLiveGame).toHaveBeenCalledWith("m1", "g3", expect.objectContaining({ homeGoalkeeperId: "k3", awayGoalkeeperId: "k4", status: "InProgress" }));
   });
 
+  it("só um goleiro presente: mudar de lado manda null no lado vazio, não texto vazio", async () => {
+    api.startLiveGame.mockClear();
+    const d = rotationDay({ games: [], suggestedNext: { homeTeamId: "V", awayTeamId: "P", homeGoalkeeperId: "k1", awayGoalkeeperId: null } });
+    setup(run(d), d);
+    fireEvent.click(screen.getByRole("combobox", { name: "Goleiro do Preto" }));
+    fireEvent.click(within(screen.getByRole("listbox", { name: "Goleiro do Preto" })).getByRole("option", { name: /Costela/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Iniciar Partida #1" }));
+    });
+    expect(api.startLiveGame).toHaveBeenCalledWith("m1", expect.objectContaining({ homeGoalkeeperId: null, awayGoalkeeperId: "k1" }));
+  });
+
+  it("trocar o goleiro que já defendeu pênalti tira só as defesas dele", async () => {
+    api.updateLiveGame.mockClear();
+    const penaltySaves = [
+      { goalkeeperProfileId: "k3", displayName: "Labu", count: 1 },
+      { goalkeeperProfileId: "k1", displayName: "Costela", count: 2 },
+    ];
+    const d = rotationDay({ games: [game({ homeGoalkeeperId: "k3", awayGoalkeeperId: "k1", penaltySaves })] });
+    setup(run(d), d);
+    fireEvent.click(screen.getByRole("combobox", { name: "Goleiro do Verde" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("listbox", { name: "Goleiro do Verde" })).getByRole("option", { name: /Wallace/ }));
+    });
+    expect(api.updateLiveGame).toHaveBeenCalledWith("m1", "g3", expect.objectContaining({ homeGoalkeeperId: "k2", penaltySaves: [{ goalkeeperProfileId: "k1", count: 2 }] }));
+  });
+
   it("sem rodízio não há seletor de goleiro", () => {
     setup(vi.fn(() => Promise.resolve(true)));
     expect(screen.queryByRole("combobox", { name: /Goleiro do/ })).toBeNull();

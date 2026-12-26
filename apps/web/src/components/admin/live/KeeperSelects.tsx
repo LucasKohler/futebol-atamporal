@@ -16,14 +16,15 @@ export function KeeperSelects({
   day: LiveDay;
   game: GameSides;
   disabled?: boolean;
-  onChange: (keepers: { homeGoalkeeperId: string; awayGoalkeeperId: string }) => void;
+  /** Lado sem goleiro (faltou gente) é null, nunca "". */
+  onChange: (keepers: { homeGoalkeeperId: string | null; awayGoalkeeperId: string | null }) => void;
 }) {
   const keepers = rotatingKeepers(day);
   if (keepers.length === 0) return null;
   const colorOf = colorResolver(day);
   const options = keepers.map((k) => ({ id: k.playerProfileId, label: playerDisplayName(k.displayName) }));
-  const home = game.homeGoalkeeperId ?? "";
-  const away = game.awayGoalkeeperId ?? "";
+  const home = game.homeGoalkeeperId ?? null;
+  const away = game.awayGoalkeeperId ?? null;
   // Escolher quem está do outro lado troca os dois de lado: nunca fica o mesmo goleiro nas duas cores.
   return (
     <div className="grid grid-cols-2 gap-sm">
@@ -31,7 +32,7 @@ export function KeeperSelects({
         mode="single"
         label={`Goleiro do ${colorOf(game.homeTeamId)}`}
         options={options}
-        value={home}
+        value={home ?? ""}
         disabled={disabled}
         onChange={(id) => id !== home && onChange({ homeGoalkeeperId: id, awayGoalkeeperId: id === away ? home : away })}
       />
@@ -39,7 +40,7 @@ export function KeeperSelects({
         mode="single"
         label={`Goleiro do ${colorOf(game.awayTeamId)}`}
         options={options}
-        value={away}
+        value={away ?? ""}
         disabled={disabled}
         onChange={(id) => id !== away && onChange({ homeGoalkeeperId: id === home ? away : home, awayGoalkeeperId: id })}
       />

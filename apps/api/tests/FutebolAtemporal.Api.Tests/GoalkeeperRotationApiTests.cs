@@ -203,7 +203,18 @@ public class GoalkeeperRotationApiTests : IClassFixture<WebApplicationFactory<Pr
         }));
         Assert.Equal(awayKeeper, Id(List(day, "games").Single(g => g.GetProperty("order").GetInt32() == 2), "awayGoalkeeperId"));
 
-        var closed = await Ok(s.Admin.PostAsJsonAsync($"{s.Url}/result/round", new { expectedLiveVersion = 6, bestGoalkeeperProfileIds = new[] { awayKeeper } }));
+        // Só um goleiro disponível: ele muda de lado e o outro fica vazio, sem herdar o goleiro antigo.
+        async Task<JsonElement> SetKeepers(Guid? home, Guid? away, int version) => List(await Ok(s.Admin.PutAsJsonAsync($"{games}/{Id(game2, "id")}", new
+        {
+            homeTeamId = t2, awayTeamId = t3, status = "Finished", goals = Array.Empty<object>(), penaltyWinnerTeamId = t3,
+            penaltySaves = new[] { new { goalkeeperProfileId = awayKeeper, count = 1 } }, homeGoalkeeperId = home, awayGoalkeeperId = away, expectedVersion = version
+        })), "games").Single(g => g.GetProperty("order").GetInt32() == 2);
+        var moved = await SetKeepers(awayKeeper, null, 6);
+        Assert.Equal(awayKeeper, Id(moved, "homeGoalkeeperId"));
+        Assert.Equal(JsonValueKind.Null, moved.GetProperty("awayGoalkeeperId").ValueKind);
+        await SetKeepers(homeKeeper, awayKeeper, 7);
+
+        var closed = await Ok(s.Admin.PostAsJsonAsync($"{s.Url}/result/round", new { expectedLiveVersion = 8, bestGoalkeeperProfileIds = new[] { awayKeeper } }));
         Assert.Equal(3, List(closed, "teams").Count);
         Assert.Equal(11, List(closed, "participants").Count);
 

@@ -330,6 +330,7 @@ public sealed class RoundResultService : IRoundResultService
         var goals = sheet.Goals.Where(g => g.GameOrder != currentGame.Order).ToList();
         goals.AddRange(updatedGameGoals);
 
+        var (homeKeeper, awayKeeper) = KeepOrReplaceGoalkeepers(request.HomeGoalkeeperId, request.AwayGoalkeeperId, currentGame);
         var updatedGame = currentGame with
         {
             HomeTeamId = request.HomeTeamId,
@@ -337,8 +338,8 @@ public sealed class RoundResultService : IRoundResultService
             Status = request.Status,
             PenaltyWinnerTeamId = request.PenaltyWinnerTeamId,
             PenaltySaves = NormalizePenaltySaves(request.PenaltySaves),
-            HomeGoalkeeperId = request.HomeGoalkeeperId ?? currentGame.HomeGoalkeeperId,
-            AwayGoalkeeperId = request.AwayGoalkeeperId ?? currentGame.AwayGoalkeeperId
+            HomeGoalkeeperId = homeKeeper,
+            AwayGoalkeeperId = awayKeeper
         };
         var (homeScore, awayScore) = ComputeScoresSafe(updatedGame, updatedGameGoals, byPlayer);
         games[gameIndex] = updatedGame with { HomeScore = homeScore, AwayScore = awayScore };
@@ -1078,6 +1079,10 @@ public sealed class RoundResultService : IRoundResultService
             ? NextGoalkeepers(draw, games, participants, order)
             : (request.HomeGoalkeeperId, request.AwayGoalkeeperId);
 
+    /// <summary>Edição e correção: os dois nulos mantêm os goleiros gravados; com um só, o outro lado fica sem goleiro.</summary>
+    private static (Guid? Home, Guid? Away) KeepOrReplaceGoalkeepers(Guid? home, Guid? away, RoundGame? saved)
+        => home is null && away is null ? (saved?.HomeGoalkeeperId, saved?.AwayGoalkeeperId) : (home, away);
+
     private static string? ColorOf(MatchTeam team) => ThreeColorDraw.ColorOf(team);
 
     private static List<RoundGoal> NormalizeLiveGoals(int gameOrder, IReadOnlyList<LiveGoalInput>? inputs, List<RoundParticipant> participants)
@@ -1178,8 +1183,8 @@ public sealed class RoundResultService : IRoundResultService
             Status: RoundGameStatus.Finished,
             PenaltyWinnerTeamId: g.PenaltyWinnerTeamId,
             PenaltySaves: NormalizePenaltySaves(g.PenaltySaves),
-            HomeGoalkeeperId: g.HomeGoalkeeperId ?? Saved(g)?.HomeGoalkeeperId,
-            AwayGoalkeeperId: g.AwayGoalkeeperId ?? Saved(g)?.AwayGoalkeeperId)).ToList();
+            HomeGoalkeeperId: KeepOrReplaceGoalkeepers(g.HomeGoalkeeperId, g.AwayGoalkeeperId, Saved(g)).Home,
+            AwayGoalkeeperId: KeepOrReplaceGoalkeepers(g.HomeGoalkeeperId, g.AwayGoalkeeperId, Saved(g)).Away)).ToList();
 
         var goals = (request.Goals ?? []).Select(g => new RoundGoal(
             g.Game,

@@ -13,6 +13,7 @@ import {
   clampSaves,
   currentGame,
   inProgressSavesBody,
+  savesAfterKeeperChange,
   savesFromGame,
   defaultMatchup,
   finishIssue,
@@ -23,6 +24,7 @@ import {
   penaltyWinnerFor,
   savesToInput,
   waitingTeamId,
+  type GameSides,
 } from "@/lib/live";
 import { playerDisplayName } from "@/lib/playerDisplayName";
 import { vibrateGoal } from "@/lib/motion";
@@ -70,7 +72,7 @@ export function LiveTab({
   const [home, setHome] = useState(suggested.homeTeamId);
   const [away, setAway] = useState(suggested.awayTeamId);
   // Rodízio de 4 goleiros: começa na dupla da vez e o admin troca antes de iniciar.
-  const [starters, setStarters] = useState({ homeGoalkeeperId: suggested.homeGoalkeeperId, awayGoalkeeperId: suggested.awayGoalkeeperId });
+  const [starters, setStarters] = useState<Pick<GameSides, "homeGoalkeeperId" | "awayGoalkeeperId">>({ homeGoalkeeperId: suggested.homeGoalkeeperId, awayGoalkeeperId: suggested.awayGoalkeeperId });
   // "Gol contra" fica armado na cor escolhida: o próximo toque no autor do time lança o gol contra (credita a outra cor).
   const [ownGoalTeam, setOwnGoalTeam] = useState<string | null>(null);
   // Só o vencedor nos pênaltis fica no aparelho até finalizar (a API o aceita apenas no encerramento).
@@ -340,7 +342,8 @@ export function LiveTab({
           mutate((v, latest) => {
             const fresh = latest.games.find((g) => g.id === game.id);
             if (!fresh || fresh.status !== "InProgress") throw new Error(`A Partida #${game.order} não está mais em andamento.`);
-            return api.updateLiveGame(day.matchId, game.id, { ...inProgressSavesBody(fresh, savesToInput(savesFromGame(fresh)), v), ...next });
+            const saves = savesToInput(savesAfterKeeperChange(savesFromGame(fresh), fresh, next));
+            return api.updateLiveGame(day.matchId, game.id, { ...inProgressSavesBody(fresh, saves, v), ...next });
           }, "Goleiros da partida atualizados.")
         }
       />

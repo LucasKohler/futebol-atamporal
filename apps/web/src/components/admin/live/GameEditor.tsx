@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons/Icon";
 import { Button, CustomSelect, PlayerSelect, type CustomSelectOption, type PlayerOption } from "@/components/ui";
 import type { LiveDay } from "@/lib/api";
-import { clampSaves, draftIssues, goalkeepersForGame, newGoalId, playersInGame, scoreFromGoals, teamLookup, type GameDraft } from "@/lib/live";
+import { clampSaves, draftIssues, goalkeepersForGame, newGoalId, playersInGame, savesAfterKeeperChange, scoreFromGoals, teamLookup, type GameDraft } from "@/lib/live";
 import { playerDisplayName } from "@/lib/playerDisplayName";
 import { teamStyle } from "@/lib/teams";
 import { KeeperSelects } from "./KeeperSelects";
@@ -83,11 +83,7 @@ export function GameEditor({
         day={day}
         game={draft}
         onChange={(next) =>
-          setDraft((d) => {
-            // Quem saiu do gol leva junto as defesas: elas não valem para quem não jogou a partida.
-            const left = [d.homeGoalkeeperId, d.awayGoalkeeperId].filter((id) => id !== next.homeGoalkeeperId && id !== next.awayGoalkeeperId);
-            return { ...d, ...next, saves: Object.fromEntries(Object.entries(d.saves).filter(([id]) => !left.includes(id))) };
-          })
+          setDraft((d) => ({ ...d, ...next, saves: savesAfterKeeperChange(d.saves, d, next) }))
         }
       />
 

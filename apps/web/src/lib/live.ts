@@ -125,6 +125,17 @@ export function invalidGoals(goals: LiveGoalInput[], homeTeamId: string, awayTea
   });
 }
 
+/** Troca de goleiro na partida: quem saiu leva junto as defesas, que não valem para quem não jogou. */
+export function savesAfterKeeperChange(
+  saves: Record<string, number>,
+  before: Pick<GameSides, "homeGoalkeeperId" | "awayGoalkeeperId">,
+  after: Pick<GameSides, "homeGoalkeeperId" | "awayGoalkeeperId">,
+): Record<string, number> {
+  const stays = [after.homeGoalkeeperId, after.awayGoalkeeperId];
+  const left = [before.homeGoalkeeperId, before.awayGoalkeeperId].filter((id) => id && !stays.includes(id));
+  return Object.fromEntries(Object.entries(saves).filter(([id]) => !left.includes(id)));
+}
+
 export type GameDraft = GameSides & {
   goals: LiveGoalInput[];
   penaltyWinnerTeamId: string | null;

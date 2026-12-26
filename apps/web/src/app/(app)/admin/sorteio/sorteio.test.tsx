@@ -1368,6 +1368,19 @@ describe("rodízio de 4 goleiros", () => {
     expect((await screen.findByRole("combobox", { name: "Goleiro 1 da Dupla 1" })).getAttribute("aria-disabled")).toBe("true");
   });
 
+  it("editar escalação ao entrar o 4º goleiro: quem estava no gol de um time volta para a linha", async () => {
+    // Sorteio antigo, com goleiro em cada time; agora os jogadores dele estão todos na lista da linha.
+    const match = { ...rotationMatch(), confirmed: confirmedFromDraw().confirmed };
+    api.upcomingMatch.mockResolvedValue(match);
+    api.getMatch.mockResolvedValue(match);
+    render(<SorteioPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar escalação" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await waitFor(() => expect(api.updateDrawRoster).toHaveBeenCalled());
+    const body = api.updateDrawRoster.mock.calls[0][2] as { teams: { members: { role: string }[] }[] };
+    expect(new Set(body.teams.flatMap((team) => team.members.map((m) => m.role)))).toEqual(new Set(["Line"]));
+  });
+
   it("montagem manual: com 4 goleiros lista só a linha; com 3, os goleiros entram nos times", async () => {
     api.getDraw.mockResolvedValue(null);
     api.upcomingMatch.mockResolvedValue(rotationMatch());
