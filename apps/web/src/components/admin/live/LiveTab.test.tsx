@@ -279,6 +279,29 @@ describe("rodízio de 4 goleiros", () => {
     expect(api.startLiveGame).toHaveBeenCalledWith("m1", { homeTeamId: "V", awayTeamId: "P", homeGoalkeeperId: "k2", awayGoalkeeperId: "k1", expectedVersion: 7 });
   });
 
+  it("com um goleiro ausente, qualquer um dos outros três pode ser escolhido em qualquer cor", async () => {
+    api.startLiveGame.mockClear();
+    const base = rotationDay();
+    const d = rotationDay({
+      games: [],
+      players: base.players.map((p) => (p.playerProfileId === "k4" ? { ...p, present: false } : p)),
+      suggestedNext: { homeTeamId: "V", awayTeamId: "P", homeGoalkeeperId: "k1", awayGoalkeeperId: "k2" },
+    });
+    setup(run(d), d);
+    expect(screen.getByText(/são só a sugestão do rodízio/)).toBeTruthy();
+    for (const name of ["Goleiro do Verde", "Goleiro do Preto"]) {
+      fireEvent.click(screen.getByRole("combobox", { name }));
+      const options = within(screen.getByRole("listbox", { name })).getAllByRole("option");
+      expect(options.map((o) => o.textContent)).toEqual([expect.stringContaining("Costela"), expect.stringContaining("Wallace"), expect.stringContaining("Labu")]);
+      if (name === "Goleiro do Preto") fireEvent.click(options[2]);
+      else fireEvent.click(options[0]);
+    }
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Iniciar Partida #1" }));
+    });
+    expect(api.startLiveGame).toHaveBeenCalledWith("m1", expect.objectContaining({ homeGoalkeeperId: "k1", awayGoalkeeperId: "k3" }));
+  });
+
   it("na partida só aparecem os dois goleiros escolhidos, cada um na sua cor", async () => {
     api.updateLiveGame.mockClear();
     const d = rotationDay({ games: [game({ homeGoalkeeperId: "k3", awayGoalkeeperId: "k1" })] });

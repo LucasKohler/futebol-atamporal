@@ -29,16 +29,18 @@ public static class GoalkeeperRotation
         => draw.Teams.Where(IsPair).OrderBy(t => t.SortOrder).ToList();
 
     /// <summary>
-    /// Goleiros da próxima partida: a dupla que não jogou a anterior (a primeira partida é da Dupla 1).
-    /// Se alguém da dupla faltou, completa com quem estiver presente na outra.
+    /// Sugestão de goleiros da próxima partida: quem não jogou a anterior e, entre os demais, quem jogou menos.
+    /// Com os 4 presentes as duplas se alternam (a primeira partida é da Dupla 1); com um a menos, os 3 se revezam.
     /// </summary>
     public static (Guid? Home, Guid? Away) Next(
-        IReadOnlyList<IReadOnlyList<Guid>> pairs, RoundGame? previous, IReadOnlySet<Guid> present)
+        IReadOnlyList<IReadOnlyList<Guid>> pairs, IReadOnlyCollection<RoundGame> previousGames, IReadOnlySet<Guid> present)
     {
-        int PlayedBefore(IReadOnlyList<Guid> pair)
-            => previous is null ? 0 : pair.Count(id => id == previous.HomeGoalkeeperId || id == previous.AwayGoalkeeperId);
+        static bool Played(RoundGame? game, Guid id) => game is not null && (id == game.HomeGoalkeeperId || id == game.AwayGoalkeeperId);
 
-        var keepers = pairs.OrderBy(PlayedBefore).SelectMany(p => p).Where(present.Contains).Take(2).ToList();
+        var last = previousGames.MaxBy(g => g.Order);
+        var keepers = pairs.SelectMany(p => p).Where(present.Contains)
+            .OrderBy(id => Played(last, id)).ThenBy(id => previousGames.Count(g => Played(g, id)))
+            .Take(2).ToList();
         return (keepers.Count > 0 ? keepers[0] : null, keepers.Count > 1 ? keepers[1] : null);
     }
 }

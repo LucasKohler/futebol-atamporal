@@ -862,7 +862,7 @@ function GoalkeeperPairsCard({
         <Icon name="sports_handball" className="text-fg-brand" />
         <h2 className="text-subtitle text-fg">Duplas de goleiros</h2>
       </div>
-      <p className="text-caption text-fg-muted">Uma dupla por partida, em revezamento. A Dupla 1 começa. Dá para mudar até o fim da pelada.</p>
+      <p className="text-caption text-fg-muted">São só a sugestão para cada partida, começando pela Dupla 1. Na preparação da partida você escolhe qualquer goleiro presente.</p>
       {pairs.map((pair) => (
         <div key={pair.id} role="group" aria-label={pair.name} className="flex flex-col gap-2">
           <h3 className="text-label text-fg-secondary">{pair.name}</h3>
