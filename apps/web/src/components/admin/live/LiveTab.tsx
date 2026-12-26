@@ -19,6 +19,7 @@ import {
   finishIssue,
   goalkeepersForGame,
   playersInGame,
+  rotatingKeepers,
   lastGoalForSide,
   newGoalId,
   penaltyWinnerFor,
@@ -126,6 +127,11 @@ export function LiveTab({
         </div>
         {waiting ? <p className="text-body text-fg-secondary">Fica de fora: {colorOf(waiting)}</p> : null}
         <KeeperSelects day={day} game={{ homeTeamId: home, awayTeamId: away, ...starters }} disabled={busy} onChange={setStarters} />
+        {rotatingKeepers(day).length > 0 ? (
+          <p className="text-caption text-fg-muted">
+            Os goleiros são só a sugestão do rodízio: toque para escolher outro. Se alguém faltou, desmarque “Veio” na aba Fim para o app não sugerir mais.
+          </p>
+        ) : null}
         <button
           type="button"
           disabled={busy || !home || !away || home === away}
