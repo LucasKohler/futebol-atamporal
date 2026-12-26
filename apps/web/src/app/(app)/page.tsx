@@ -352,7 +352,7 @@ export default function HomePage() {
   const refreshWindow = useCallback(async (matchId: string) => {
     const identityAtStart = identityRef.current;
     const writeMark = writeSeq.current;
-    const updated = await api.getMatch(matchId);
+    const updated = await api.getMatch(matchId, AWAIT_REVALIDATION);
     if (identityRef.current !== identityAtStart || writeSeq.current !== writeMark) return;
     setUpcoming((current) => (current?.match.id === matchId && (current.version ?? 0) <= (updated.version ?? 0) ? updated : current));
   }, []);

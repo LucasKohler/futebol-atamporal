@@ -275,7 +275,7 @@ export default function PartidaPage() {
   }, [isAdmin]);
 
   const refreshWindow = useCallback(async (matchId: string) => {
-    const updated = withRegistrationLists(await api.getMatch(matchId));
+    const updated = withRegistrationLists(await api.getMatch(matchId, { awaitRevalidation: true }));
     setDetail((current) => current?.match.id === matchId && (current.version ?? 0) <= (updated.version ?? 0) ? updated : current);
   }, []);
   useRegistrationWindowRefresh(detail, refreshWindow);

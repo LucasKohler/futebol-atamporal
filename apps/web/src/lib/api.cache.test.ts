@@ -282,6 +282,43 @@ describe("cache de sessão com revalidação", () => {
     ]);
   });
 
+  it("escrita recusada por conflito (409) descarta o snapshot: a próxima leitura busca o estado atual", async () => {
+    const changed: MatchDetail = { ...match, version: 2 };
+    stubBootstrapWindow(Promise.resolve(jsonResponse(bootstrap)));
+    await mod.consumeHomeBootstrap();
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ detail: "A fila mudou." }, 409))
+      .mockResolvedValueOnce(jsonResponse(changed));
+
+    await expect(api.joinMatch("m1")).rejects.toMatchObject({ status: 409 });
+
+    expect(await api.upcomingMatch("g1", { awaitRevalidation: true })).toEqual(changed);
+    expect(networkCalls()).toEqual([
+      { path: "/api/matches/m1/join", method: "POST" },
+      { path: "/api/matches/upcoming", method: "GET" },
+    ]);
+  });
+
+  it("escrita recusada por outro motivo (400) mantém o snapshot", async () => {
+    stubBootstrapWindow(Promise.resolve(jsonResponse(bootstrap)));
+    await mod.consumeHomeBootstrap();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ detail: "Pedido inválido." }, 400));
+
+    await expect(api.joinMatch("m1")).rejects.toMatchObject({ status: 400 });
+
+    expect(await api.upcomingMatch("g1")).toEqual(match);
+    expect(networkCalls()).toEqual([{ path: "/api/matches/m1/join", method: "POST" }]);
+  });
+
+  it("getMatch com awaitRevalidation entrega o estado atual mesmo com cache de menos de 60 s", async () => {
+    const waitlisted: MatchDetail = { ...match, myStatus: "Waitlisted", myWaitlistPosition: 1 };
+    const promoted: MatchDetail = { ...match, version: 2 };
+    fetchMock.mockResolvedValueOnce(jsonResponse(waitlisted)).mockResolvedValueOnce(jsonResponse(promoted));
+
+    expect(await api.getMatch("m1", { awaitRevalidation: true })).toEqual(waitlisted);
+    expect(await api.getMatch("m1", { awaitRevalidation: true })).toEqual(promoted);
+  });
+
   it("chave do cache separa a mesma rota por parâmetros", async () => {
     const otherMatch: MatchDetail = {
       ...match,

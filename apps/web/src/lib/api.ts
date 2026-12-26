@@ -905,6 +905,11 @@ function requestPath(input: string) {
   return path.split("?")[0];
 }
 
+/** 409: o servidor tem um estado mais novo que o da tela. Em `/api/auth` é só dado repetido no cadastro. */
+function isStaleConflict(response: Response, input: string) {
+  return response.status === 409 && cacheRoot(requestPath(input)) !== "/api/auth";
+}
+
 function delay(ms: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, ms));
 }
@@ -925,7 +930,8 @@ async function fetchWithTimeout(input: string, init: RequestInit): Promise<Respo
 
 /**
  * `fetch` da API: toda chamada tem timeout de 15 s; GET repete 1 vez (após 600 ms) em erro de rede
- * ou 502/503/504; escrita nunca repete e, quando bem-sucedida, invalida o prefixo do recurso.
+ * ou 502/503/504; escrita nunca repete e, quando bem-sucedida ou recusada por conflito (409),
+ * invalida o prefixo do recurso.
  */
 async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
   const method = (init.method ?? "GET").toUpperCase();
@@ -946,7 +952,7 @@ async function apiFetch(input: string, init: RequestInit = {}): Promise<Response
       await delay(GET_RETRY_DELAY_MS);
       continue;
     }
-    if (response.ok && method !== "GET") invalidateForWrite(requestPath(input));
+    if (method !== "GET" && (response.ok || isStaleConflict(response, input))) invalidateForWrite(requestPath(input));
     return response;
   }
 }
@@ -1341,8 +1347,8 @@ export const api = {
       return parseJson<MatchDetail>(r);
     }, options);
   },
-  getMatch(matchId: string) {
-    return cachedGet(`/api/matches/${matchId}`, (r) => parseJson<MatchDetail>(r));
+  getMatch(matchId: string, options?: CacheReadOptions) {
+    return cachedGet(`/api/matches/${matchId}`, (r) => parseJson<MatchDetail>(r), options);
   },
   listMatches(groupId: string) {
     return cachedGet(`/api/matches?groupId=${groupId}`, (r) => parseJson<MatchSummary[]>(r));

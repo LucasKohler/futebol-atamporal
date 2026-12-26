@@ -1010,6 +1010,28 @@ describe("Partida do jogador", () => {
     expect((await screen.findAllByText("Inscrição registrada.")).length).toBeGreaterThan(0);
   });
 
+  it("volta ao app: quem foi promovido da fila vê a inscrição atual, e não a cópia guardada", async () => {
+    const waitlisted: MatchDetail = { ...gkWindowNoticeDetail, myStatus: "Waitlisted", myWaitlistPosition: 1 };
+    const promoted: MatchDetail = {
+      ...waitlisted,
+      myStatus: "Confirmed",
+      myWaitlistPosition: null,
+      version: (waitlisted.version ?? 0) + 1,
+    };
+    setup({ detail: waitlisted });
+    h.api.getMatch.mockImplementation(async (_id: string, options?: { awaitRevalidation?: boolean }) =>
+      options?.awaitRevalidation ? promoted : waitlisted,
+    );
+    await renderPage();
+    expect(screen.queryByText(/Você está na lista de/)).toBeNull();
+
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
+    expect(await screen.findByText(/Você está na lista de/)).toBeTruthy();
+  });
+
   it("admin: re-selecionar a opção atual no seletor não prende a tela no skeleton", async () => {
     setup({ admin: true });
     await renderPage();
