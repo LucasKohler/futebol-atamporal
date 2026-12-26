@@ -26,7 +26,7 @@ jobs:
           set -o pipefail; docker network create rede
           docker run -d --name pg --network rede -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine >/dev/null
           until docker exec pg pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; do sleep 1; done
-          E="--network rede -e ASPNETCORE_ENVIRONMENT=Development -e Database__UseSqlite=false -e RegistrationSchedule__WorkerEnabled=false -e PORT=8080"
+          E="--network rede -e ASPNETCORE_ENVIRONMENT=Development -e Database__UseSqlite=false -e RegistrationSchedule__WorkerEnabled=false -e WebPush__Mode=Disabled -e PORT=8080"
           C="ConnectionStrings__Default=Host=pg;Username=postgres;Database=postgres"
           docker run --rm $E -e "$C" api:depois --migrate-only 2>&1 | tail -3
           medir() {
