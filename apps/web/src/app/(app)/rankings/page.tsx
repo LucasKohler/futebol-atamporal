@@ -1,24 +1,31 @@
 "use client";
 
-import { Fragment, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@/components/icons/Icon";
 import {
+  Avatar,
   Button,
   Card,
-  Chip,
   EmptyState,
   RankList,
   RankRow,
+  Meter,
   ScreenTitle,
+  SectionTitle,
   Select,
   Skeleton,
   SkeletonScreen,
+  StatCard,
+  StatGrid,
   StatusBadge,
   StickyTable,
   TeamDot,
+  YouTag,
+  ordinal,
   type Column,
 } from "@/components/ui";
+import { TabRail } from "@/components/TabRail";
 import { api, type Scorer, type SeasonStats } from "@/lib/api";
 import { playerDisplayName } from "@/lib/playerDisplayName";
 import {
@@ -41,6 +48,9 @@ import { useSession } from "@/lib/useSession";
 
 const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
+/** Seletor de período compacto, na mesma linha do título. */
+const PERIOD_SELECT = "!w-auto !gap-0.5 !rounded-full !px-2.5 !text-label";
+
 function formatRoundDate(localDate: string): string {
   const [year, month, day] = localDate.split("-");
   if (!year || !month || !day) return localDate;
@@ -59,46 +69,67 @@ function roundLabel(localDate: string, title: string | null): string {
   return `${date} · ${name}`;
 }
 
-/** Pódio (3 primeiros) e restante em RankList/RankRow; a cascata só roda na primeira exibição da aba. */
-function RankingRows({ scorers, meId, animate }: { scorers: Scorer[]; meId: string | null; animate: boolean }) {
-  const podium = scorers.slice(0, 3);
-  const rest = scorers.slice(3);
+const MEDAL_TEXT = ["text-podium-gold", "text-podium-silver", "text-podium-bronze"];
+const MEDAL_RING = ["border-podium-gold", "border-podium-silver", "border-podium-bronze"];
+
+/** Pódio dos 3 primeiros: o líder fica no meio e maior; a ordem no DOM continua 1º, 2º, 3º. */
+function Podium({ scorers, meId, animate }: { scorers: Scorer[]; meId: string | null; animate: boolean }) {
+  const column = ["order-2", "order-1", "order-3"];
   return (
-    <RankList>
-      {podium.map((scorer) => {
-        const row = (
-          <RankRow
-            position={scorer.position}
-            name={playerDisplayName(scorer.displayName)}
-            value={scorer.goals}
-            leader={scorer.position === 1}
-            isMe={scorer.playerProfileId === meId}
-          />
-        );
-        return animate ? (
-          <div key={scorer.playerProfileId} className="fa-cascade-item">
-            {row}
-          </div>
-        ) : (
-          <Fragment key={scorer.playerProfileId}>{row}</Fragment>
+    <ol className="grid grid-cols-3 items-end gap-2 px-3 pb-4 pt-5">
+      {scorers.map((scorer, index) => {
+        const name = playerDisplayName(scorer.displayName);
+        const first = index === 0;
+        const medal = Math.min(scorer.position, 3) - 1;
+        return (
+          <li key={scorer.playerProfileId} className={`flex min-w-0 flex-col items-center gap-1 text-center ${column[index]} ${animate ? "fa-cascade-item" : ""}`}>
+            {first ? <Icon name="emoji_events" filled size={22} className="text-podium-gold" /> : null}
+            <Avatar name={name} size={first ? "lg" : "md"} className={`!border-2 ${MEDAL_RING[medal]} ${first ? "shadow-glow-brand-ring" : ""}`} />
+            <span className={`mt-1 font-display text-subtitle italic tabular-nums ${MEDAL_TEXT[medal]}`}>{ordinal(scorer.position)}</span>
+            <span className="w-full break-words text-body-strong text-fg">{name}</span>
+            {scorer.playerProfileId === meId ? <YouTag /> : null}
+            <span className={`font-display tabular-nums ${first ? "text-display-hero text-fg-brand" : "text-display-stat text-fg"}`}>{scorer.goals}</span>
+          </li>
         );
       })}
-      {rest.map((scorer) => (
-        <RankRow
-          key={scorer.playerProfileId}
-          position={scorer.position}
-          name={playerDisplayName(scorer.displayName)}
-          value={scorer.goals}
-          leader={scorer.position === 1}
-          isMe={scorer.playerProfileId === meId}
-        />
-      ))}
-    </RankList>
+    </ol>
+  );
+}
+
+/** Ranking de gols: pódio (quando há 3 ou mais) e o restante em linhas com barra proporcional ao líder. */
+function RankingRows({ scorers, meId, animate, podium }: { scorers: Scorer[]; meId: string | null; animate: boolean; podium: boolean }) {
+  const top = podium && scorers.length >= 3 ? scorers.slice(0, 3) : [];
+  const rest = scorers.slice(top.length);
+  const max = scorers[0]?.goals ?? 0;
+  return (
+    <Card tone={podium ? "hero" : "default"} className="overflow-hidden !p-0">
+      {top.length > 0 ? <Podium scorers={top} meId={meId} animate={animate} /> : null}
+      {rest.length > 0 ? (
+        <RankList bare className={top.length > 0 ? "border-t border-line-subtle" : ""}>
+          {rest.map((scorer) => (
+            <RankRow
+              key={scorer.playerProfileId}
+              position={scorer.position}
+              name={playerDisplayName(scorer.displayName)}
+              value={scorer.goals}
+              share={max > 0 ? scorer.goals / max : 0}
+              leader={scorer.position === 1}
+              isMe={scorer.playerProfileId === meId}
+            />
+          ))}
+        </RankList>
+      ) : null}
+    </Card>
   );
 }
 
 function PrizeRows({ rows, meId }: { rows: PrizeRow[]; meId: string | null }) {
-  if (rows.length === 0) return <p className="text-body text-fg-muted">Sem prêmios no período.</p>;
+  if (rows.length === 0)
+    return (
+      <Card>
+        <p className="text-body text-fg-muted">Sem prêmios no período.</p>
+      </Card>
+    );
   return (
     <RankList>
       {rows.map((row) => (
@@ -115,6 +146,8 @@ function PrizeRows({ rows, meId }: { rows: PrizeRow[]; meId: string | null }) {
   );
 }
 
+const countLabel = (n: number, one: string, many: string) => (n > 0 ? `${n} ${n === 1 ? one : many}` : null);
+
 function ArtilhariaTab({
   season,
   month,
@@ -130,87 +163,88 @@ function ArtilhariaTab({
 }) {
   const monthLabel = capitalize(monthName(month)).toLocaleUpperCase("pt-BR");
   return (
-    <div className="flex flex-col gap-4">
-      <Card tone="hero" className="flex flex-col gap-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h2 className="font-display text-display-card uppercase italic text-fg">
-              ARTILHEIRO DE <span className="text-fg-brand">{monthLabel}</span>
-            </h2>
-            <p className="text-caption text-fg-muted">{leaderPhrase(season.monthScorers)}</p>
-          </div>
-          <Icon name="emoji_events" filled size={24} className="text-fg-brand" />
-        </div>
-        {season.monthScorers.length > 0 ? <RankingRows scorers={season.monthScorers} meId={meId} animate={animatePodium} /> : null}
-      </Card>
-
-      <Card className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-subtitle text-fg">Artilheiro de {year}</h2>
-          <p className="text-caption text-fg-muted">{leaderPhrase(season.yearScorers)}</p>
-        </div>
-        {season.yearScorers.length > 0 ? <RankingRows scorers={season.yearScorers} meId={meId} animate={false} /> : null}
-      </Card>
+    <div className="flex flex-col gap-6">
+      <section className="flex flex-col gap-3">
+        <SectionTitle aside={countLabel(season.monthScorers.length, "jogador", "jogadores")}>ARTILHEIRO DE {monthLabel}</SectionTitle>
+        <LeaderPhrase scorers={season.monthScorers} />
+        {season.monthScorers.length > 0 ? <RankingRows scorers={season.monthScorers} meId={meId} animate={animatePodium} podium /> : null}
+      </section>
+      <section className="flex flex-col gap-3">
+        <SectionTitle aside={countLabel(season.yearScorers.length, "jogador", "jogadores")}>Artilheiro de {year}</SectionTitle>
+        <LeaderPhrase scorers={season.yearScorers} />
+        {season.yearScorers.length > 0 ? <RankingRows scorers={season.yearScorers} meId={meId} animate={false} podium={false} /> : null}
+      </section>
     </div>
   );
 }
 
+/** Com lista à vista, a frase do líder repete o pódio: fica só para leitor de tela. Sem gols, vira o estado vazio. */
+function LeaderPhrase({ scorers }: { scorers: Scorer[] }) {
+  const phrase = leaderPhrase(scorers);
+  if (scorers.length > 0) return <p className="sr-only">{phrase}</p>;
+  return (
+    <Card>
+      <p className="text-body text-fg-muted">{phrase}</p>
+    </Card>
+  );
+}
+
 function CoresTab({ season, month, year }: { season: SeasonStats; month: number; year: number }) {
-  const shares = colorShares(season.colors);
+  const shares = [...colorShares(season.colors)].sort((a, b) => b.percent - a.percent);
   const periodLabel = (month ? capitalize(monthName(month)) : String(year)).toLocaleUpperCase("pt-BR");
   return (
-    <div className="flex flex-col gap-4">
-      <Card className="flex flex-col gap-3">
-        <h2 className="font-display text-display-card uppercase italic text-fg">
-          CORES EM <span className="text-fg-brand">{periodLabel}</span>
-        </h2>
+    <div className="flex flex-col gap-6">
+      <section className="flex flex-col gap-3">
+        <SectionTitle aside={shares.length > 0 ? "aproveitamento" : null}>CORES EM {periodLabel}</SectionTitle>
         {shares.length === 0 ? (
           <EmptyState icon="groups" title="Sem cores no período">
             Nenhuma rodada fechada neste filtro.
           </EmptyState>
         ) : (
-          <div className="flex flex-col gap-2">
-            {shares.map((share, index) => {
-              const style = teamStyle({ color: share.color, name: share.color });
-              return (
-                <div
-                  key={share.color}
-                  data-color-row={share.color}
-                  className={["flex items-center justify-between gap-3 rounded-control border bg-subtle p-3", style.border].join(" ")}
-                >
-                  <TeamDot team={{ color: share.color, name: share.color }} size={12} />
-                  <span className={["text-body tabular-nums", index === 0 ? "text-fg-brand" : "text-fg-secondary"].join(" ")}>
-                    {share.label}
+          <Card tone="hero" className="divide-y divide-line-subtle !p-0">
+            {shares.map((share, index) => (
+              <div key={share.color} data-color-row={share.color} className="flex flex-col gap-2 px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <TeamDot team={{ color: share.color, name: share.color }} size={12} className="text-body-strong" />
+                  <span className="flex-1 text-caption tabular-nums text-fg-muted">
+                    {share.wins} {share.wins === 1 ? "vitória" : "vitórias"}
                   </span>
+                  <span className={`font-display text-display-stat tabular-nums ${index === 0 ? "text-fg-brand" : "text-fg"}`}>{share.percent}%</span>
                 </div>
-              );
-            })}
-          </div>
+                <Meter value={share.percent} barClassName={teamStyle({ color: share.color, name: share.color }).bar} />
+              </div>
+            ))}
+          </Card>
         )}
-      </Card>
+      </section>
 
-      <Card className="flex flex-col gap-3">
-        <h2 className="text-subtitle text-fg">Últimas rodadas</h2>
+      <section className="flex flex-col gap-3">
+        <SectionTitle aside={countLabel(season.rounds.length, "rodada", "rodadas")}>Últimas rodadas</SectionTitle>
         {season.rounds.length === 0 ? (
           <EmptyState icon="event" title="Sem rodadas no período">
             Nenhuma rodada fechada neste filtro.
           </EmptyState>
         ) : (
-          <ul className="divide-y divide-line-subtle">
+          <Card as="ul" className="divide-y divide-line-subtle !p-0">
             {season.rounds.map((round) => (
-              <li key={round.matchId} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                <div className="flex min-w-0 flex-col">
+              <li key={round.matchId} className="flex items-center justify-between gap-3 px-4 py-3">
+                <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="break-words text-body-strong text-fg">{roundLabel(round.localDate, round.title)}</span>
-                  <span className="text-caption text-fg-muted">
-                    {round.isLegacy ? "Rodada antiga (Time A/B): cores indisponíveis." : `Campeão do dia: ${round.winnerColors.join(" e ") || "—"}`}
+                  <span className="flex flex-wrap items-center gap-1.5 text-caption text-fg-muted">
+                    {round.isLegacy
+                      ? null
+                      : round.winnerColors.map((color) => (
+                          <span key={color} aria-hidden="true" className={`h-2 w-2 rounded-full ${teamStyle({ color, name: color }).swatch}`} />
+                        ))}
+                    <span>{round.isLegacy ? "Rodada antiga (Time A/B): cores indisponíveis." : `Campeão do dia: ${round.winnerColors.join(" e ") || "—"}`}</span>
                   </span>
                 </div>
                 <StatusBadge tone="success">Fechada</StatusBadge>
               </li>
             ))}
-          </ul>
+          </Card>
         )}
-      </Card>
+      </section>
     </div>
   );
 }
@@ -218,24 +252,15 @@ function CoresTab({ season, month, year }: { season: SeasonStats; month: number;
 function PremiosTab({ season, month, meId }: { season: SeasonStats; month: number; meId: string | null }) {
   const monthLabel = capitalize(monthName(month)).toLocaleUpperCase("pt-BR");
   return (
-    <div className="flex flex-col gap-4">
-      <Card tone="hero" className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-display-card uppercase italic text-fg">
-            CRAQUES DE <span className="text-fg-brand">{monthLabel}</span>
-          </h2>
-          <Icon name="star" filled size={22} className="text-fg-brand" />
-        </div>
+    <div className="flex flex-col gap-6">
+      <section className="flex flex-col gap-3">
+        <SectionTitle aside={<Icon name="star" filled size={18} className="text-fg-brand" />}>CRAQUES DE {monthLabel}</SectionTitle>
         <PrizeRows rows={prizeRanking(season.players, "bestPlayer")} meId={meId} />
-      </Card>
-
-      <Card className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-subtitle text-fg">Melhor Goleiro do mês</h2>
-          <Icon name="sports_handball" size={20} className="text-fg-brand" />
-        </div>
+      </section>
+      <section className="flex flex-col gap-3">
+        <SectionTitle aside={<Icon name="sports_handball" size={18} className="text-fg-brand" />}>Melhor Goleiro do mês</SectionTitle>
         <PrizeRows rows={prizeRanking(season.players, "bestGoalkeeper")} meId={meId} />
-      </Card>
+      </section>
     </div>
   );
 }
@@ -251,9 +276,7 @@ function HistoricoTab({ season, meId }: { season: SeasonStats; meId: string | nu
       cell: (row) => (
         <span className="inline-flex flex-wrap items-center gap-2">
           <span className="break-words">{row.name}</span>
-          {row.playerProfileId === meId ? (
-            <span className="rounded-badge bg-selected px-1.5 py-0.5 text-label text-fg-brand">Você</span>
-          ) : null}
+          {row.playerProfileId === meId ? <YouTag /> : null}
         </span>
       ),
     },
@@ -263,44 +286,30 @@ function HistoricoTab({ season, meId }: { season: SeasonStats; meId: string | nu
       key: "goals",
       header: "Gols",
       numeric: true,
-      cell: (row) => (
-        <span className={row.playerProfileId === topRowId ? "font-body-strong text-fg-brand" : "text-fg"}>{row.goals}</span>
-      ),
+      cell: (row) => <span className={`font-semibold ${row.playerProfileId === topRowId ? "text-fg-brand" : "text-fg"}`}>{row.goals}</span>,
     },
   ];
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-3 gap-2">
-        {[
-          { label: "RODADAS", value: totals.rounds },
-          { label: "GOLS", value: totals.goals },
-          { label: "ATLETAS", value: totals.athletes },
-        ].map((stat, index) => (
-          <div
-            key={stat.label}
-            className="flex min-w-0 flex-col items-center gap-1 rounded-card border border-line-subtle bg-card p-3 text-center"
-          >
-            <span className={["font-display text-display-stat tabular-nums", index === 0 ? "text-fg-brand" : "text-fg"].join(" ")}>
-              {stat.value}
-            </span>
-            <span className="text-overline uppercase text-fg-muted">{stat.label}</span>
-          </div>
-        ))}
-      </div>
+    <div className="flex flex-col gap-6">
+      <StatGrid>
+        <StatCard label="RODADAS" value={totals.rounds} />
+        <StatCard label="GOLS" value={totals.goals} />
+        <StatCard label="ATLETAS" value={totals.athletes} />
+      </StatGrid>
 
-      <Card className="flex flex-col gap-3">
-        <h2 className="font-display text-display-card uppercase italic text-fg">
-          GERAL · <span className="text-fg-brand">HISTÓRICO</span>
-        </h2>
+      <section className="flex flex-col gap-3">
+        <SectionTitle aside={countLabel(rows.length, "atleta", "atletas")}>GERAL · HISTÓRICO</SectionTitle>
         {rows.length === 0 ? (
           <EmptyState icon="history" title="Sem histórico ainda">
             Encerre uma rodada para começar o histórico geral.
           </EmptyState>
         ) : (
-          <StickyTable caption="GERAL · HISTÓRICO" rows={rows} rowKey={(row) => row.playerProfileId} columns={columns} />
+          <Card>
+            <StickyTable caption="GERAL · HISTÓRICO" rows={rows} rowKey={(row) => row.playerProfileId} columns={columns} />
+          </Card>
         )}
-      </Card>
+      </section>
     </div>
   );
 }
@@ -437,7 +446,6 @@ function RankingsContent() {
   }, [month, months]);
 
   const meId = user?.playerProfileId ?? null;
-  const timeZone = allSeason?.timeZoneId ?? season?.timeZoneId ?? group?.timeZoneId ?? "UTC";
 
   function navigate(next: RankingsQuery) {
     router.replace(rankingsQuery(next));
@@ -456,20 +464,6 @@ function RankingsContent() {
     navigate({ tab: nextTab, year: query.year, month: query.month });
   }
 
-  function selectTabByKeyboard(event: KeyboardEvent<HTMLButtonElement>, currentTab: RankingTabId) {
-    const index = RANKING_TABS.findIndex((option) => option.id === currentTab);
-    let nextIndex = -1;
-    if (event.key === "ArrowRight") nextIndex = (index + 1) % RANKING_TABS.length;
-    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + RANKING_TABS.length) % RANKING_TABS.length;
-    else if (event.key === "Home") nextIndex = 0;
-    else if (event.key === "End") nextIndex = RANKING_TABS.length - 1;
-    if (nextIndex < 0) return;
-    event.preventDefault();
-    const next = RANKING_TABS[nextIndex];
-    selectTab(next.id);
-    document.getElementById(`rankings-tab-${next.id}`)?.focus();
-  }
-
   function selectYear(nextYear: number) {
     // Ano sozinho mantém o mês escolhido quando ele veio da URL; sem mês, a página usa o período atual.
     navigate({ tab, year: nextYear, month: query.month });
@@ -486,48 +480,29 @@ function RankingsContent() {
 
   return (
     <div className="flex flex-col gap-4">
-        <header className="flex flex-col gap-3">
-          <ScreenTitle title="RANKINGS" />
-
-          {tab !== "historico" && year !== null && month !== null ? (
-            <div className="grid grid-cols-2 gap-3">
-              <Select label="Mês" value={month} onChange={(event) => selectMonth(Number(event.target.value))}>
-                {monthOptions.map((option) => (
-                  <option key={option} value={option}>
-                    {capitalize(monthName(option))}
-                  </option>
-                ))}
-              </Select>
-              <Select label="Ano" value={year} onChange={(event) => selectYear(Number(event.target.value))}>
-                {yearOptions.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          ) : null}
-
-          <div role="tablist" aria-label="Abas de ranking" className="flex flex-wrap gap-2">
-            {RANKING_TABS.map((option) => {
-              const active = tab === option.id;
-              return (
-                <Chip
-                  key={option.id}
-                  id={`rankings-tab-${option.id}`}
-                  role="tab"
-                  aria-selected={active}
-                  aria-pressed={undefined}
-                  tabIndex={active ? 0 : -1}
-                  active={active}
-                  onClick={() => selectTab(option.id)}
-                  onKeyDown={(event) => selectTabByKeyboard(event, option.id)}
-                >
-                  {option.label}
-                </Chip>
-              );
-            })}
+        <header className="flex flex-col gap-4">
+          <div className="flex min-h-touch flex-wrap items-center justify-between gap-2">
+            <ScreenTitle title="RANKINGS" />
+            {tab !== "historico" && year !== null && month !== null ? (
+              <div className="flex gap-1.5">
+                <Select aria-label="Mês" className={PERIOD_SELECT} value={month} onChange={(event) => selectMonth(Number(event.target.value))}>
+                  {monthOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {capitalize(monthName(option))}
+                    </option>
+                  ))}
+                </Select>
+                <Select aria-label="Ano" className={PERIOD_SELECT} value={year} onChange={(event) => selectYear(Number(event.target.value))}>
+                  {yearOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            ) : null}
           </div>
+          <TabRail label="Abas de ranking" tabs={RANKING_TABS} value={tab} onChange={selectTab} idFor={(id) => `rankings-tab-${id}`} />
         </header>
 
         {tab === "historico" ? (
@@ -586,7 +561,7 @@ function RankingsContent() {
           </EmptyState>
         )}
 
-        <p className="text-caption text-fg-muted">Fuso {timeZone} · Gol contra não conta · Empate divide a liderança.</p>
+        <p className="text-caption text-fg-muted">Fuso {group?.timeZoneId ?? "America/Sao_Paulo"} · Gol contra não conta · Empate divide a liderança.</p>
       </div>
   );
 }
@@ -599,48 +574,39 @@ function RankingsSkeleton({ withTabs = false }: { withTabs?: boolean }) {
   return (
     <SkeletonScreen label="Carregando os rankings" className="flex flex-col gap-4">
       {withTabs ? (
-        <>
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-9 w-44" />
+        <div className="flex flex-col gap-4">
+          <div className="flex min-h-touch items-center justify-between gap-3">
+            <Skeleton className="h-8 w-32" />
+            <div className="flex gap-2">
+              <Skeleton className="h-11 w-28" rounded="rounded-full" />
+              <Skeleton className="h-11 w-20" rounded="rounded-full" />
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Skeleton className="h-16 w-full" rounded="rounded-control" />
-            <Skeleton className="h-16 w-full" rounded="rounded-control" />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-9 w-24" rounded="rounded-full" />
-            ))}
-          </div>
-        </>
+          <Skeleton className="h-[54px] w-full" rounded="rounded-control" />
+        </div>
       ) : null}
 
-      <div className="flex flex-col gap-3 rounded-card border border-line-subtle bg-card p-4">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-col gap-2">
-            <Skeleton className="h-6 w-48 max-w-full" />
-            <Skeleton className="h-3 w-32" />
+      <div className="flex flex-col gap-3">
+        <Skeleton className="h-6 w-56 max-w-full" />
+        <div className="rounded-card border border-line-subtle bg-card">
+          <div className="grid grid-cols-3 items-end gap-2 px-3 pb-4 pt-5">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex flex-col items-center gap-2">
+                <Skeleton className={i === 1 ? "h-16 w-16" : "h-12 w-12"} rounded="rounded-full" />
+                <Skeleton className="h-4 w-16 max-w-full" />
+                <Skeleton className="h-7 w-8" />
+              </div>
+            ))}
           </div>
-          <Skeleton className="h-6 w-6" rounded="rounded-full" />
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="flex min-h-14 items-center gap-3 border-t border-line-subtle px-4 py-2">
+              <Skeleton className="h-5 w-6 shrink-0" />
+              <Skeleton className="h-9 w-9 shrink-0" rounded="rounded-full" />
+              <Skeleton className="h-4 flex-1" />
+              <Skeleton className="h-6 w-6 shrink-0" />
+            </div>
+          ))}
         </div>
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="flex items-center gap-3 border-t border-line-subtle pt-3 first:border-t-0 first:pt-0">
-            <Skeleton className="h-5 w-6 shrink-0" />
-            <Skeleton className="h-4 flex-1" />
-            <Skeleton className="h-5 w-8 shrink-0" />
-          </div>
-        ))}
-      </div>
-
-      <div className="flex flex-col gap-3 rounded-card border border-line-subtle bg-card p-4">
-        <Skeleton className="h-5 w-40" />
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="flex items-center gap-3 border-t border-line-subtle pt-3 first:border-t-0 first:pt-0">
-            <Skeleton className="h-5 w-6 shrink-0" />
-            <Skeleton className="h-4 flex-1" />
-            <Skeleton className="h-5 w-8 shrink-0" />
-          </div>
-        ))}
       </div>
     </SkeletonScreen>
   );

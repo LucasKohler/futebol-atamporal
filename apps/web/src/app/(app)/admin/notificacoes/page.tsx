@@ -5,7 +5,7 @@ import { asList } from "@/components/admin/collections";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { inputClass } from "@/components/admin/ui";
 import { Icon, type IconName } from "@/components/icons/Icon";
-import { Button, Card, ConfirmDialog, EmptyState, Select, SkeletonRows, StatCard, StatusBadge } from "@/components/ui";
+import { Button, Card, ConfirmDialog, EmptyState, SectionTitle, Select, SkeletonRows, StatCard, StatGrid, StatusBadge } from "@/components/ui";
 import {
   api,
   ApiError,
@@ -184,7 +184,7 @@ export default function AdminNotificacoesPage() {
                 {badge ? <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge> : null}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <StatGrid columns={2} className="!rounded-control">
                 <StatCard label="Membros ativos" value={summary.membersActive} />
                 <StatCard
                   label="Com push ativo"
@@ -213,18 +213,16 @@ export default function AdminNotificacoesPage() {
                     )
                   }
                 />
-              </div>
+              </StatGrid>
 
               <p className="text-caption text-fg-muted">
                 No iPhone, o push só chega com o app instalado na Tela de Início (iOS 16.4+).
               </p>
             </Card>
 
-            <section aria-labelledby="rapidos-titulo" className="flex flex-col gap-5">
-              <h2 id="rapidos-titulo" className="text-subtitle text-fg">
-                Lembretes rápidos
-              </h2>
-              <div className="grid gap-5 md:grid-cols-2">
+            <section aria-labelledby="rapidos-titulo" className="flex flex-col gap-3">
+              <SectionTitle id="rapidos-titulo">Lembretes rápidos</SectionTitle>
+              <div className="grid divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
                 {QUICK.map((q) => (
                   <QuickReminder key={q.kind} groupId={group!.id} {...q} onSent={sent} onError={setError} />
                 ))}
@@ -234,26 +232,24 @@ export default function AdminNotificacoesPage() {
 
             <Broadcast groupId={group!.id} onSent={sent} onError={setError} />
 
-            <section aria-labelledby="historico-titulo" className="flex flex-col gap-5">
-              <h2 id="historico-titulo" className="text-subtitle text-fg">
-                Histórico
-              </h2>
+            <section aria-labelledby="historico-titulo" className="flex flex-col gap-3">
+              <SectionTitle id="historico-titulo" aside={campaigns?.total ? `${campaigns.total} ${campaigns.total === 1 ? "aviso" : "avisos"}` : undefined}>Histórico</SectionTitle>
               {!campaigns || campaigns.items.length === 0 ? (
                 <EmptyState icon="notifications" title="Nenhum aviso enviado ainda">
                   Os avisos enviados para o grupo aparecem aqui.
                 </EmptyState>
               ) : (
-                <ul className="flex flex-col gap-3">
+                <ul className="overflow-hidden rounded-card border border-line-subtle bg-card">
                   {campaigns.items.map((c) => (
-                    <Card as="li" key={c.id} className="flex flex-col gap-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
+                    <li key={c.id} className="flex flex-col gap-1 border-b border-line-subtle px-4 py-3 last:border-0">
+                      <div className="flex items-start justify-between gap-3">
                         <h3 className="min-w-0 break-words text-body-strong text-fg">{c.title}</h3>
                         <StatusBadge tone={c.source === "Automatic" ? "info" : "brand"}>{sourceLabel(c.source)}</StatusBadge>
                       </div>
                       <p className="text-caption tabular-nums text-fg-muted">
                         {dateTime(c.createdAt)} · {c.recipientCount} no app · {c.pushDeviceCount} no celular
                       </p>
-                    </Card>
+                    </li>
                   ))}
                 </ul>
               )}
@@ -327,12 +323,19 @@ function QuickReminder({
   }
 
   return (
-    <Card as="article" aria-label={title} className="flex flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <Icon name={icon} className="text-fg-brand" />
-        <h3 className="text-body-strong text-fg">{title}</h3>
+    <article aria-label={title} className="flex flex-col gap-3 p-4">
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-control border border-line-subtle bg-subtle text-fg-brand">
+          <Icon name={icon} />
+        </span>
+        <h3 className="min-w-0 flex-1 text-body-strong text-fg">{title}</h3>
+        {preview ? null : (
+          <Button variant="secondary-compact" className="shrink-0" onClick={check} disabled={busy}>
+            {busy ? "Calculando…" : "Ver alcance"}
+          </Button>
+        )}
       </div>
-      <p className="text-body text-fg-muted">{text}</p>
+      <p className="text-caption text-fg-muted">{text}</p>
 
       {kind === "RegistrationReminder" ? (
         <Select
@@ -362,11 +365,7 @@ function QuickReminder({
             <p className="text-body text-fg-muted">Ninguém nesse público agora.</p>
           )}
         </div>
-      ) : (
-        <Button variant="secondary" className="self-start" onClick={check} disabled={busy}>
-          {busy ? "Calculando…" : "Ver alcance"}
-        </Button>
-      )}
+      ) : null}
 
       {local ? (
         <p role="alert" className="text-body text-danger">
@@ -387,7 +386,7 @@ function QuickReminder({
       >
         {preview ? <PreviewLine preview={preview} /> : null}
       </ConfirmDialog>
-    </Card>
+    </article>
   );
 }
 

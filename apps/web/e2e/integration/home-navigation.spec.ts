@@ -533,7 +533,8 @@ test.describe('Home e navegação', () => {
       await requireOk(await joinResponse, 'Entrar na fila pela Home');
 
       await expect(card.getByText(/Na fila · posição #1/)).toBeVisible();
-      await expect(card.getByText('2/2 vagas · 1 na fila', { exact: true })).toBeVisible();
+      await expect(card.getByText('2/2 vagas', { exact: true })).toBeVisible();
+      await expect(card.getByText('1 na fila', { exact: true })).toBeVisible();
       await expect(card.getByRole('button', { name: 'Sair da lista' })).toBeVisible();
 
       await page.reload();

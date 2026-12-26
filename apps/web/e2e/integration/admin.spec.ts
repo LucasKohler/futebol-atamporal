@@ -649,7 +649,7 @@ test.describe('Central administrativa', () => {
       await page.setViewportSize({ width: 375, height: 420 });
       await page.goto('/admin/mensalistas');
       await expect(page.getByRole('tablist', { name: 'Visão financeira' })).toBeVisible();
-      await expect(page.getByRole('tab', { name: 'Cobranças mensais' })).toHaveAttribute('aria-selected', 'true');
+      await expect(page.getByRole('tab', { name: 'Mensais' })).toHaveAttribute('aria-selected', 'true');
 
       const row = page.locator('li[data-pix-item^="m:"]').filter({ hasText: player.name });
       await expect(row).toBeVisible({ timeout: 20_000 });

@@ -5,7 +5,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { PlayerEditor } from "@/components/admin/PlayerEditor";
 import { focusRing } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
-import { Button, Card, Chip, ChipGroup, EmptyState, SkeletonRows, StatusBadge } from "@/components/ui";
+import { Avatar, Button, Chip, ChipGroup, EmptyState, SkeletonRows } from "@/components/ui";
 import { countPlayers, filterPlayers, PLAYER_FILTERS, type PlayerFilter } from "@/lib/adminFilters";
 import { api, GroupPlayer, MonthlyMember } from "@/lib/api";
 import { formatPhone } from "@/lib/phone";
@@ -131,53 +131,51 @@ export default function ElencoPage() {
                 </div>
               </EmptyState>
             ) : (
-              <ul className="flex flex-col gap-3">
+              <ul className="flex flex-col divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
                 {visible.map((p) => {
                   const name = playerDisplayName(p.registeredName, p.nickname);
                   const open = editingId === p.playerProfileId;
                   const nameId = `jogador-${p.playerProfileId}`;
                   const panelId = `editor-${p.playerProfileId}`;
                   return (
-                    <Card as="li" key={p.playerProfileId} aria-labelledby={nameId} className="flex flex-col gap-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                          <div className="flex min-w-0 flex-col">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <h2 id={nameId} className="break-words text-body-strong text-fg">
-                                {name}
-                              </h2>
-                              {p.primaryRole === "Goalkeeper" ? (
-                                <StatusBadge tone="brand">Goleiro</StatusBadge>
-                              ) : p.canPlayGoalkeeper ? (
-                                <StatusBadge tone="success">Apto p/ gol</StatusBadge>
-                              ) : null}
-                            </div>
-                            <span className="text-caption tabular-nums text-fg-muted">{formatPhone(p.phone, "compact")}</span>
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            <StatusBadge tone="brand">Linha {formatRating(p.lineRating)}</StatusBadge>
-                            {p.goalkeeperRating !== null ? (
-                              <StatusBadge tone="success">Gol {formatRating(p.goalkeeperRating)}</StatusBadge>
-                            ) : (
-                              <StatusBadge tone="info">Sem gol</StatusBadge>
-                            )}
-                            <StatusBadge tone={p.isMonthlyMember ? "success" : "info"}>{p.isMonthlyMember ? "Mensalista" : "Avulso"}</StatusBadge>
-                          </div>
+                    <li key={p.playerProfileId} aria-labelledby={nameId} className={`flex flex-col ${open ? "bg-subtle" : ""}`}>
+                      {/* A linha toda abre o editor: a área do botão cobre a linha (after:inset-0). */}
+                      <div className="relative flex min-h-16 items-center gap-2 py-2 pl-4 pr-1">
+                        <Avatar name={name} className="max-[359px]:hidden" />
+                        <div className="min-w-0 flex-1">
+                          <h2 id={nameId} className="break-words text-body-strong text-fg">
+                            {name}
+                          </h2>
+                          <p className="whitespace-nowrap text-caption tabular-nums text-fg-muted">{formatPhone(p.phone, "compact")}</p>
+                          <p className="flex flex-wrap gap-x-2 text-caption text-fg-muted">
+                            <span>{p.isMonthlyMember ? "Mensalista" : "Avulso"}</span>
+                            {p.primaryRole === "Goalkeeper" ? (
+                              <span className="text-fg-brand">Goleiro</span>
+                            ) : p.canPlayGoalkeeper ? (
+                              <span className="text-success">Apto p/ gol</span>
+                            ) : null}
+                          </p>
                         </div>
-                        <Button
-                          variant="secondary"
-                          className="shrink-0"
+                        <Rating label="LIN" spoken={`Linha ${formatRating(p.lineRating)}`} value={formatRating(p.lineRating)} />
+                        <Rating
+                          label="GOL"
+                          spoken={p.goalkeeperRating !== null ? `Gol ${formatRating(p.goalkeeperRating)}` : "Sem gol"}
+                          value={p.goalkeeperRating !== null ? formatRating(p.goalkeeperRating) : null}
+                        />
+                        <button
+                          type="button"
+                          aria-label={open ? "Fechar" : "Editar"}
                           aria-expanded={open}
                           aria-controls={panelId}
-                          trailingIcon="expand_more"
                           onClick={() => setEditingId(open ? null : p.playerProfileId)}
+                          className={`inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center text-fg-muted after:absolute after:inset-0 hover:text-fg ${focusRing}`}
                         >
-                          {open ? "Fechar" : "Editar"}
-                        </Button>
+                          <Icon name="expand_more" className={`transition-transform duration-fast ease-standard ${open ? "rotate-180" : ""}`} />
+                        </button>
                       </div>
 
                       {open ? (
-                        <div id={panelId} className="border-t border-line-subtle pt-4">
+                        <div id={panelId} className="border-t border-line-subtle p-4">
                           <PlayerEditor
                             groupId={group!.id}
                             player={p}
@@ -190,7 +188,7 @@ export default function ElencoPage() {
                           />
                         </div>
                       ) : null}
-                    </Card>
+                    </li>
                   );
                 })}
               </ul>
@@ -199,5 +197,20 @@ export default function ElencoPage() {
         )}
       </div>
     </AdminShell>
+  );
+}
+
+/** Nota compacta: rótulo curto em cima e número em Barlow; o leitor de tela ouve a frase inteira. */
+function Rating({ label, value, spoken }: { label: string; value: string | null; spoken: string }) {
+  return (
+    <span className="flex w-9 shrink-0 flex-col items-center">
+      <span className="sr-only">{spoken}</span>
+      <span aria-hidden="true" className="text-overline text-fg-muted">
+        {label}
+      </span>
+      <span aria-hidden="true" className={`font-display text-subtitle tabular-nums ${value ? "text-fg" : "text-fg-placeholder"}`}>
+        {value ?? "–"}
+      </span>
+    </span>
   );
 }

@@ -8,8 +8,8 @@ export type RailTab<T extends string> = { id: T; label: string; badge?: ReactNod
 
 /**
  * Trilho de abas (regra 27/11): sempre UMA fileira; com muitas abas rola na horizontal e o degradê na borda
- * mostra que há mais. O texto pode quebrar em duas linhas, mas todas as abas têm a mesma altura e o texto fica
- * centralizado. O fundo da aba ativa (elevation-1) desliza até a nova em duration-base.
+ * mostra que há mais. O rótulo não quebra, as abas têm a mesma altura e o texto fica centralizado. A aba ativa
+ * é uma placa `surface-raised` com texto dourado (o dourado cheio é só do botão principal), que desliza até a nova em duration-base.
  * Teclado WAI-ARIA: setas, Home e End movem o foco e ativam a aba.
  */
 export function TabRail<T extends string>({
@@ -21,13 +21,13 @@ export function TabRail<T extends string>({
   controls,
 }: {
   label: string;
-  tabs: RailTab<T>[];
+  tabs: readonly RailTab<T>[];
   value: T;
   onChange: (value: T) => void;
   /** id de cada aba (para aria-labelledby do painel). */
   idFor?: (id: T) => string;
   /** id do painel controlado. */
-  controls?: string;
+  controls?: string | ((id: T) => string);
 }) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const { ref, hint, update } = useOverflowHint<HTMLDivElement>();
@@ -77,13 +77,13 @@ export function TabRail<T extends string>({
       ref={ref}
       role="tablist"
       aria-label={label}
-      className="relative flex items-stretch gap-1 overflow-x-auto rounded-full border border-line-subtle bg-subtle p-1 [scrollbar-width:none]"
+      className="fa-rail relative flex items-stretch gap-1 overflow-x-auto rounded-control border border-line-subtle bg-subtle p-1"
       style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
     >
       {indicator ? (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute rounded-full bg-action shadow-glow-active transition-[left,width,top,height] duration-base ease-standard"
+          className="pointer-events-none absolute rounded-badge border border-line-subtle bg-raised transition-[left,width,top,height] duration-base ease-standard"
           style={indicator}
         />
       ) : null}
@@ -99,13 +99,13 @@ export function TabRail<T extends string>({
             role="tab"
             type="button"
             aria-selected={active}
-            aria-controls={controls}
+            aria-controls={typeof controls === "function" ? controls(t.id) : controls}
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(t.id)}
             onKeyDown={(e) => onKeyDown(e, i)}
-            className={`relative z-10 flex min-h-11 min-w-[6.5rem] flex-1 shrink-0 basis-0 items-center justify-center rounded-full px-3 py-1 text-center text-label leading-tight transition-colors duration-base ease-standard ${
-              active ? "text-fg-on-brand" : "text-fg-secondary hover:text-fg"
-            } ${indicator ? "" : active ? "bg-action shadow-glow-active" : ""} ${focusRing}`}
+            className={`relative z-10 flex min-h-11 flex-1 shrink-0 items-center justify-center whitespace-nowrap rounded-badge px-2 py-1 text-center text-label leading-tight transition-colors duration-base ease-standard ${
+              active ? "text-fg-brand" : "text-fg-muted hover:text-fg"
+            } ${indicator ? "" : active ? "bg-raised" : ""} ${focusRing}`}
           >
             <span>
               {t.label}

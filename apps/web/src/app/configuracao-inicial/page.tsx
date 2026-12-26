@@ -253,13 +253,13 @@ export default function AdminSetupPage() {
       </header>
 
       <div className="flex w-full flex-col">
-        <Card className="flex flex-col gap-md p-5">
+        <Card tone="hero" className="flex flex-col gap-md p-5">
           <h2 className="text-balance text-center font-display text-display-card uppercase italic text-fg">{copy.title}</h2>
 
           <div
             role="tablist"
             aria-label="O que você precisa fazer"
-            className="grid grid-cols-2 gap-2 rounded-full border border-line-subtle bg-subtle p-1"
+            className="grid grid-cols-2 gap-1 rounded-control border border-line-subtle bg-subtle p-1"
           >
             {TABS.map((tab) => {
               const active = mode === tab.mode;
@@ -276,8 +276,8 @@ export default function AdminSetupPage() {
                   disabled={loading}
                   onClick={() => switchMode(tab.mode)}
                   onKeyDown={onTabKeyDown}
-                  className={`flex min-h-touch items-center justify-center rounded-full px-3 text-label transition-colors duration-fast ${
-                    active ? "bg-action text-fg-on-brand" : "text-fg-secondary hover:text-fg"
+                  className={`flex min-h-touch items-center justify-center rounded-badge border px-3 text-label transition-colors duration-fast ${
+                    active ? "border-line-subtle bg-raised text-fg-brand" : "border-transparent text-fg-muted hover:text-fg"
                   } ${focusRing}`}
                 >
                   {tab.label}

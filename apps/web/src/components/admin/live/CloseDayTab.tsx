@@ -5,7 +5,7 @@ import { asList } from "@/components/admin/collections";
 import { focusRing, inputClass } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
 import { colorResolver, standingColumns } from "@/components/live/DayBoard";
-import { Button, Card, ConfirmDialog, PlayerSelect, StatusBadge, StickyTable, type PlayerOption } from "@/components/ui";
+import { Avatar, Button, Card, ConfirmDialog, PlayerSelect, SectionTitle, StatusBadge, StickyTable, type PlayerOption } from "@/components/ui";
 import { formatMoney } from "@/lib/adminFilters";
 import { api, type LiveDay, type LivePlayer, type RoundResult } from "@/lib/api";
 import { feeLaunchSummary, presenceSummary } from "@/lib/closeDay";
@@ -154,7 +154,7 @@ export function CloseDayTab({
     <section aria-labelledby="fim-titulo" className="flex flex-col gap-5">
       <div>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h1 id="fim-titulo" className="font-display text-display-card uppercase tracking-wide text-fg">
+          <h1 id="fim-titulo" className="font-display text-display-card uppercase italic text-fg">
             Fim da pelada & <span className="text-fg-brand">melhores</span>
           </h1>
           <span className="text-caption text-fg-muted">{localDay}</span>
@@ -183,22 +183,20 @@ export function CloseDayTab({
       ) : null}
 
       <section aria-labelledby="presenca-titulo" className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="presenca-titulo" className="text-subtitle text-fg">Conferir presença</h2>
-          <span className="text-caption text-fg-muted">{presenceSummary(day.players)}</span>
-        </div>
+        <SectionTitle id="presenca-titulo" aside={presenceSummary(day.players)}>Conferir presença</SectionTitle>
 
         <div className="divide-y divide-line-subtle rounded-card border border-line-subtle bg-card">
           {rows.map((p) => {
             const name = playerDisplayName(p.displayName);
             return (
-              <div key={p.playerProfileId} className={`flex items-center justify-between gap-2 px-4 py-3 ${p.present ? "" : "opacity-60"}`}>
-                <div className="min-w-0">
-                  <div className="flex min-w-0 items-center gap-1.5">
+              <div key={p.playerProfileId} className={`flex items-center gap-3 px-4 py-2 ${p.present ? "" : "opacity-60"}`}>
+                <Avatar name={name} className="max-[359px]:hidden" />
+                <div className="min-w-0 flex-1">
+                  <p className={`break-words text-body-strong ${p.present ? "text-fg" : "text-fg-muted line-through"}`}>{name}</p>
+                  <p className="flex items-center gap-1.5 text-caption text-fg-secondary">
                     <span aria-hidden="true" className={`inline-block h-2 w-2 shrink-0 rounded-full ${swatchOf(p.teamId)}`} />
-                    <span className={`min-w-0 break-words text-body-strong ${p.present ? "text-fg" : "text-fg-muted line-through"}`}>{name}</span>
-                    <span className="shrink-0 text-caption text-fg-muted">· {colorOf(p.teamId)}</span>
-                  </div>
+                    {colorOf(p.teamId)}
+                  </p>
                   <p className="text-caption text-fg-muted">{statLine(p)}</p>
                 </div>
                 {!completed ? (
@@ -209,7 +207,7 @@ export function CloseDayTab({
                       aria-label={`${name} presente`}
                       disabled={busy}
                       onClick={() => setPresence(p.playerProfileId, { present: !p.present }, `${name}: ${!p.present ? "presente" : "ausente"}.`)}
-                      className={`press inline-flex min-h-9 items-center rounded-badge border px-2.5 text-caption font-label transition-colors duration-fast ease-standard ${
+                      className={`press inline-flex min-h-touch items-center rounded-control border px-3 text-caption font-label transition-colors duration-fast ease-standard ${
                         p.present ? "border-[color:var(--brand-deep)] bg-selected text-fg-brand" : "border-line-subtle bg-subtle text-fg-muted"
                       } ${focusRing}`}
                     >
@@ -222,7 +220,7 @@ export function CloseDayTab({
                       aria-label={`${name} atuou no gol`}
                       disabled={busy || !p.present}
                       onClick={() => setPresence(p.playerProfileId, { playedGoalkeeper: !p.playedGoalkeeper }, `${name}: ${!p.playedGoalkeeper ? "atuou no gol" : "não atuou no gol"}.`)}
-                      className={`press inline-flex min-h-9 items-center rounded-badge border px-2.5 text-caption font-label transition-colors duration-fast ease-standard disabled:cursor-not-allowed disabled:opacity-40 ${
+                      className={`press inline-flex min-h-touch items-center rounded-control border px-3 text-caption font-label transition-colors duration-fast ease-standard disabled:cursor-not-allowed disabled:opacity-40 ${
                         p.playedGoalkeeper ? "border-[color:var(--brand-deep)] bg-selected text-fg-brand" : "border-line-subtle bg-subtle text-fg-muted"
                       } ${focusRing}`}
                     >
@@ -279,7 +277,7 @@ export function CloseDayTab({
             </label>
           </Card>
 
-          <section className="flex flex-col gap-3 rounded-card border border-warning/40 bg-warning-bg p-4">
+          <section className="flex flex-col gap-3 rounded-card border border-line-subtle bg-card p-4">
             <div className="flex items-start gap-2">
               <Icon name="payments" size={20} className="mt-0.5 shrink-0 text-warning" />
               <div>

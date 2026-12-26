@@ -7,44 +7,57 @@ import type { Config } from "tailwindcss";
  */
 const v = (name: string) => `var(--${name})`;
 
+/**
+ * Cor semântica que aceita modificador de opacidade (`border-warning/40`). Um `var(--x)` puro faz o
+ * Tailwind descartar a classe com opacidade em silêncio, e a borda cai na cor padrão quase branca.
+ * Sem modificador continua `var(--x)`, sem depender de color-mix.
+ */
+const c = (name: string) =>
+  (({ opacityValue }: { opacityValue?: string | number }) =>
+    opacityValue === undefined || String(opacityValue).startsWith("var(")
+      ? v(name)
+      : `color-mix(in srgb, ${v(name)} calc(${opacityValue} * 100%), transparent)`) as unknown as string;
+
 const config: Config = {
   content: ["./src/components/**/*.{js,ts,jsx,tsx,mdx}", "./src/app/**/*.{js,ts,jsx,tsx,mdx}", "./src/lib/**/*.{ts,tsx}"],
   theme: {
     extend: {
+      // `border` sem cor usa a borda do tema, nunca o cinza claro padrão do Tailwind.
+      borderColor: { DEFAULT: v("border-subtle") },
       colors: {
         // Semânticos (DS)
-        page: v("bg-page"),
-        card: v("surface"),
-        subtle: v("surface-subtle"),
-        selected: v("surface-selected"),
-        raised: v("surface-raised"),
+        page: c("bg-page"),
+        card: c("surface"),
+        subtle: c("surface-subtle"),
+        selected: c("surface-selected"),
+        raised: c("surface-raised"),
         fg: {
-          DEFAULT: v("text-primary"),
-          secondary: v("text-secondary"),
-          muted: v("text-muted"),
-          placeholder: v("text-placeholder"),
-          brand: v("text-brand"),
-          "on-brand": v("text-on-brand"),
-          "on-color": v("text-on-color"),
+          DEFAULT: c("text-primary"),
+          secondary: c("text-secondary"),
+          muted: c("text-muted"),
+          placeholder: c("text-placeholder"),
+          brand: c("text-brand"),
+          "on-brand": c("text-on-brand"),
+          "on-color": c("text-on-color"),
         },
-        line: { subtle: v("border-subtle"), control: v("border-control"), focus: v("focus-ring") },
-        focus: v("focus-ring"),
-        action: { DEFAULT: v("action-primary"), primary: v("action-primary"), pressed: v("action-primary-pressed"), danger: v("action-danger") },
-        success: { DEFAULT: v("success-text"), bg: v("success-bg") },
-        warning: { DEFAULT: v("warning-text"), strong: v("warning-text-strong"), bg: v("warning-bg"), subtle: v("warning-subtle") },
-        danger: { DEFAULT: v("danger-text"), strong: v("danger-text-strong"), bg: v("danger-bg") },
-        info: { DEFAULT: v("info-text"), bg: v("info-bg") },
+        line: { subtle: c("border-subtle"), control: c("border-control"), focus: c("focus-ring") },
+        focus: c("focus-ring"),
+        action: { DEFAULT: c("action-primary"), primary: c("action-primary"), pressed: c("action-primary-pressed"), danger: c("action-danger") },
+        success: { DEFAULT: c("success-text"), bg: c("success-bg") },
+        warning: { DEFAULT: c("warning-text"), strong: c("warning-text-strong"), bg: c("warning-bg"), subtle: c("warning-subtle") },
+        danger: { DEFAULT: c("danger-text"), strong: c("danger-text-strong"), bg: c("danger-bg") },
+        info: { DEFAULT: c("info-text"), bg: c("info-bg") },
         team: {
-          orange: v("team-orange"),
-          "orange-text": v("team-orange-text"),
-          red: v("team-red"),
-          "red-text": v("team-red-text"),
-          black: v("team-black"),
-          green: v("team-green"),
-          "green-text": v("team-green-text"),
+          orange: c("team-orange"),
+          "orange-text": c("team-orange-text"),
+          red: c("team-red"),
+          "red-text": c("team-red-text"),
+          black: c("team-black"),
+          green: c("team-green"),
+          "green-text": c("team-green-text"),
         },
-        podium: { gold: v("podium-gold"), silver: v("podium-silver"), bronze: v("podium-bronze") },
-        scrim: v("scrim"),
+        podium: { gold: c("podium-gold"), silver: c("podium-silver"), bronze: c("podium-bronze") },
+        scrim: c("scrim"),
       },
       fontFamily: {
         sans: ["var(--font-inter)", "system-ui", "sans-serif"],
@@ -60,6 +73,7 @@ const config: Config = {
         "display-score": ["47px", { lineHeight: "47px", fontWeight: "800" }],
         "display-screen": ["33px", { lineHeight: "34px", letterSpacing: "0.5px", fontWeight: "800" }],
         "display-card": ["23px", { lineHeight: "26px", letterSpacing: "1px", fontWeight: "700" }],
+        "display-section": ["19px", { lineHeight: "24px", letterSpacing: "0.6px", fontWeight: "700" }],
         "display-hero": ["32px", { lineHeight: "32px", letterSpacing: "0.5px", fontWeight: "800" }],
         "display-brand": ["21px", { lineHeight: "24px", letterSpacing: "2px", fontWeight: "800" }],
         "display-stat": ["26px", { lineHeight: "28px", fontWeight: "800" }],

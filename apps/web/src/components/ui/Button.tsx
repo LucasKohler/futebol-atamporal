@@ -23,7 +23,7 @@ export function buttonClass(variant: ButtonVariant = "primary", fullWidth = fals
 
 /** Par de botões secundários em uma linha (375 px), com colunas iguais e sem estouro de largura. */
 export function ButtonPair({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={["grid grid-cols-2 gap-2 [&>*]:min-w-0", className ?? ""].join(" ")}>{children}</div>;
+  return <div className={["grid grid-cols-2 gap-2 [&>*]:min-w-0 max-[359px]:[&_svg]:hidden", className ?? ""].join(" ")}>{children}</div>;
 }
 
 type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {

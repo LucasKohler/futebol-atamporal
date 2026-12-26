@@ -34,7 +34,7 @@ describe("sombras (revisão 27/11)", () => {
   it("cards elevados mantêm a borda sutil (decisão do Lucas)", () => {
     const home = src("app/(app)/page.tsx");
     expect(home).toContain('rounded-card border border-line-subtle bg-card p-4');
-    expect(src("components/pix/PaymentsLink.tsx")).toMatch(/border border-line-subtle[^"]*shadow-elevation-1/);
+    expect(src("components/ui/Card.tsx")).toMatch(/border border-line-subtle[^"]*shadow-elevation-1/);
   });
 
   it("barras fixas só ganham sombra com conteúdo rolando por baixo", () => {
@@ -70,9 +70,9 @@ describe("abas e tabelas", () => {
     expect(rail).toContain("overflow-x-auto");
     expect(rail).toContain("text-center");
     const rankings = src("app/(app)/rankings/page.tsx");
-    // Rankings usa chips que quebram linha (spec rankings-ui); o trilho fica no Admin.
-    expect(rankings).not.toContain("<TabRail");
-    expect(rankings).toContain('role="tablist" aria-label="Abas de ranking" className="flex flex-wrap gap-2"');
+    // Rankings, Mensalidades e as abas do dia usam o mesmo trilho segmentado (spec ui-design-system).
+    expect(rankings).toContain("<TabRail");
+    expect(src("app/(app)/admin/mensalistas/page.tsx")).toContain("<TabRail");
     expect(src("components/admin/AdminTabs.tsx")).toContain("<TabRail");
   });
 

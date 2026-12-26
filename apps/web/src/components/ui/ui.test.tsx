@@ -11,10 +11,10 @@ import {
   EmptyState,
   RankList,
   RankRow,
-  RoleBadge,
   ScreenTitle,
   Select,
   StatCard,
+  StatGrid,
   StatusBadge,
   StickyTable,
   TimeField,
@@ -87,7 +87,7 @@ describe("Button", () => {
 });
 
 describe("Chip", () => {
-  it("ativo é dourado com aria-pressed e mostra a contagem", () => {
+  it("ativo tem contorno e fundo dourado tingido, com aria-pressed, e mostra a contagem", () => {
     render(
       <Chip active count={5}>
         Mensalistas
@@ -95,7 +95,8 @@ describe("Chip", () => {
     );
     const chip = screen.getByRole("button");
     expect(chip.getAttribute("aria-pressed")).toBe("true");
-    expect(chip.className).toContain("bg-action");
+    expect(chip.className).toContain("bg-selected");
+    expect(chip.className).toContain("text-fg-brand");
     expect(chip.textContent).toContain("(5)");
   });
 
@@ -140,8 +141,12 @@ describe("Card, StatCard e ScreenTitle", () => {
     expect(cls).not.toContain("border-action/40");
   });
 
-  it("StatCard com rótulo em cima: rótulo overline acima do valor Barlow, com borda", () => {
-    render(<StatCard value="4" label="Gols no mês" />);
+  it("StatCard com rótulo em cima: rótulo overline acima do valor Barlow, com a borda na grade", () => {
+    render(
+      <StatGrid>
+        <StatCard value="4" label="Gols no mês" />
+      </StatGrid>,
+    );
     const label = screen.getByText("Gols no mês");
     const value = screen.getByText("4");
     expect(label.nextElementSibling).toBe(value);
@@ -149,8 +154,8 @@ describe("Card, StatCard e ScreenTitle", () => {
     expect(value.className).toContain("font-display");
     expect(value.className).toContain("tabular-nums");
     const card = label.parentElement!;
-    expect(card.className).toContain("border-line-subtle");
     expect(card.className).toContain("bg-card");
+    expect(card.parentElement!.className).toContain("border-line-subtle");
   });
 
   it("Título de tela sem destaque indevido: highlight não sai dourado por padrão", () => {
@@ -169,21 +174,8 @@ describe("Card, StatCard e ScreenTitle", () => {
   });
 });
 
-describe("RoleBadge", () => {
-  it("Selo de papel do jogador: contorno dourado, fundo tingido e ponto antes do texto", () => {
-    render(<RoleBadge>Jogador · Linha</RoleBadge>);
-    const badge = screen.getByText("Jogador · Linha");
-    expect(badge.className).toContain("var(--brand-deep)");
-    expect(badge.className).toContain("bg-selected");
-    expect(badge.className).toContain("text-fg-brand");
-    const dot = badge.firstElementChild as HTMLElement;
-    expect(dot.className).toContain("bg-action");
-    expect(dot.className).toContain("rounded-full");
-  });
-});
-
 describe("RankRow", () => {
-  it("Linhas de ranking em contêiner: surface-subtle, divisórias e posição em Barlow itálico", () => {
+  it("Linhas de ranking em contêiner: card, divisórias e posição em Barlow itálico", () => {
     render(
       <RankList aria-label="Artilharia">
         <RankRow position={1} name="Administrador" value={3} leader />
@@ -193,7 +185,7 @@ describe("RankRow", () => {
       </RankList>,
     );
     const list = screen.getByRole("list", { name: "Artilharia" });
-    expect(list.className).toContain("bg-subtle");
+    expect(list.className).toContain("bg-card");
     expect(list.className).toContain("divide-y");
     expect(list.className).toContain("divide-line-subtle");
     expect(list.className).toContain("border-line-subtle");

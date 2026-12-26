@@ -22,7 +22,7 @@ O Perfil SHALL mostrar o nome em Barlow, celular formatado, selo de função, o 
 - **THEN** o card explica como liberar nas configurações e continua "Desativado"
 
 ### Requirement: Estatísticas pessoais
-O Perfil SHALL mostrar partidas e última nota, e o bloco "Gols e prêmios" do mês e do ano no fuso do grupo: gols no mês, gols no ano, melhor jogador (mês), melhor goleiro (mês), pênaltis defendidos e vitórias nos pênaltis.
+O Perfil SHALL mostrar o bloco "Temporada" com partidas, última nota e os números do mês e do ano no fuso do grupo: gols no mês, gols no ano, melhor jogador (mês), melhor goleiro (mês), pênaltis defendidos e vitórias nos pênaltis.
 
 #### Scenario: Sem nota
 - **WHEN** o jogador ainda não tem nota

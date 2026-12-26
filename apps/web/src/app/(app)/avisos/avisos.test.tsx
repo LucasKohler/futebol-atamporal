@@ -110,7 +110,7 @@ describe("Central de avisos", () => {
     expect(screen.queryByRole("button", { name: "Ativar notificações" })).toBeNull();
   });
 
-  it("Destaque de não lido: borda dourada, ícone em círculo contornado e ponto dourado à direita", async () => {
+  it("Destaque de não lido: fundo dourado tingido, ícone em círculo contornado e ponto dourado à direita", async () => {
     api.myNotifications.mockResolvedValue({
       items: [item("a", "🎨 Times sorteados", 4, false), item("b", "⚽ Lista da pelada liberada", 10, false), item("c", "🏆 Pelada encerrada", 20, false)],
       unreadCount: 3,
@@ -123,7 +123,7 @@ describe("Central de avisos", () => {
     for (const title of ["Times sorteados", "Lista da pelada liberada", "Pelada encerrada"]) {
       const card = (await screen.findByText(title)).closest("button")!;
       expect(card.dataset.unread).toBe("true");
-      expect(card.className).toContain("border-action/50");
+      expect(card.className.split(" ")).toContain("bg-selected");
       expect(within(card).getByRole("img", { name: "Não lida" })).toBeTruthy();
       const circle = card.querySelector("span > svg")!.parentElement!;
       expect(circle.className).toContain("border-action/40");
@@ -131,7 +131,7 @@ describe("Central de avisos", () => {
       expect(circle.className).toContain("text-fg-brand");
     }
     const counter = screen.getByText("3 NÃO LIDOS");
-    expect(counter.closest("div")?.textContent).toContain("Últimas 24 horas");
+    expect(counter.closest("section")?.textContent).toContain("Últimas 24 horas");
   });
 
   it("Marcar lidas chama a API, zera o contador e remove o destaque de não lido", async () => {

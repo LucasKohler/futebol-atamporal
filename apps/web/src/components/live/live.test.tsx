@@ -103,17 +103,17 @@ describe("Pelada ao vivo (04s)", () => {
     expect(within(other).getAllByRole("cell")[5].querySelector(".text-fg-brand")).toBeNull();
   });
 
-  it("times da rodada: goleiro primeiro, borda na cor do time e aviso de rodízio", () => {
+  it("times da rodada: goleiro primeiro, faixa na cor do time e aviso de rodízio", () => {
     render(<ConfirmedTeams draw={draw} />);
 
     expect(screen.getByRole("heading", { name: "Times da rodada" })).toBeTruthy();
-    const orange = screen.getByRole("heading", { name: "Laranja" }).closest("[data-tone]") as HTMLElement;
-    expect(orange.className).toContain("border-team-orange");
+    const orange = screen.getByRole("heading", { name: "Laranja" }).closest("[data-team]") as HTMLElement;
+    expect(orange.querySelector(".bg-team-orange.w-1")).toBeTruthy();
     const orangePlayers = within(orange).getAllByRole("listitem");
     expect(orangePlayers[0].textContent).toContain("Muralha");
     expect(orangePlayers[0].textContent).toContain("· gol");
 
-    const black = screen.getByRole("heading", { name: "Preto" }).closest("[data-tone]") as HTMLElement;
+    const black = screen.getByRole("heading", { name: "Preto" }).closest("[data-team]") as HTMLElement;
     expect(black.textContent).toContain("Gol em rodízio");
   });
 });

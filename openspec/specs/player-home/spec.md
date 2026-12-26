@@ -7,7 +7,7 @@ Define a Home do jogador: o Hero com identidade e estatísticas do mês e o card
 ## Requirements
 
 ### Requirement: Hero do jogador
-A Home SHALL exibir o Hero com iniciais em círculo dourado, saudação por horário ("BOM DIA,", "BOA TARDE,", "BOA NOITE,"; "DIA DE JOGO," no dia da partida), nome em Barlow itálico, selo "Jogador · Linha" ou "Jogador · Goleiro", número da camisa como marca d'água e três estatísticas do mês no fuso do grupo.
+A Home SHALL exibir o Hero com iniciais em círculo dourado, saudação por horário ("BOM DIA,", "BOA TARDE,", "BOA NOITE,"; "DIA DE JOGO," no dia da partida), nome em Barlow itálico, papel "Jogador · Linha" ou "Jogador · Goleiro", número da camisa como marca d'água e três estatísticas do mês no fuso do grupo.
 
 #### Scenario: Estatísticas de jogador de linha
 - **WHEN** um jogador de linha com 4 gols, 3 presenças em 4 rodadas e 8º na artilharia do mês abre a Home
@@ -26,7 +26,7 @@ A Home SHALL mostrar um card principal conforme a etapa: inscrição aberta, dia
 
 #### Scenario: Inscrição aberta e confirmado
 - **WHEN** a lista está aberta e o jogador está confirmado
-- **THEN** o card mostra "INSCRIÇÕES ABERTAS", o selo de vagas e fila (ex.: "18/18 vagas · 2 na fila"), "Você está Confirmado", "Ver lista e fila" e "Sair da lista" como secundário
+- **THEN** o card mostra "INSCRIÇÕES ABERTAS", as vagas e a fila (ex.: "18/18 vagas" e "2 na fila") com barra de ocupação, "Você está Confirmado", "Ver lista e fila" e "Sair da lista" como secundário
 
 #### Scenario: Inscrição aberta e fora da lista
 - **WHEN** a lista está aberta, há vaga e o jogador não está inscrito

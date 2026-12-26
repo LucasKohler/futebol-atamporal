@@ -7,7 +7,7 @@ Define a tela Rankings em quatro abas (Artilharia, Cores e rodadas, Prêmios, Hi
 ## Requirements
 
 ### Requirement: Abas e filtros
-Rankings SHALL ter as abas Artilharia, Cores e rodadas, Prêmios e Histórico, exibidas como chips que quebram linha (todas visíveis em 375 px, sem rolagem horizontal). As abas Artilharia, Cores e rodadas e Prêmios SHALL mostrar acima das abas os filtros Mês (meses com dados) e Ano (anos com dados) como dois `select` lado a lado, com rótulos "Mês" e "Ano". A aba Histórico MUST NOT mostrar filtros. A aba e o filtro escolhidos SHALL ficar na URL.
+Rankings SHALL ter as abas Artilharia, Cores, Prêmios e Histórico num trilho segmentado (todas visíveis em 375 px). As abas Artilharia, Cores e Prêmios SHALL mostrar, na linha do título, os filtros Mês (meses com dados) e Ano (anos com dados) como dois `select` lado a lado, com rótulos "Mês" e "Ano". A aba Histórico MUST NOT mostrar filtros. A aba e o filtro escolhidos SHALL ficar na URL.
 
 #### Scenario: Link direto
 - **WHEN** o usuário abre `/rankings?aba=premios&mes=2026-11`
@@ -15,7 +15,7 @@ Rankings SHALL ter as abas Artilharia, Cores e rodadas, Prêmios e Histórico, e
 
 #### Scenario: Todas as abas visíveis
 - **WHEN** Rankings é exibido em 375 px
-- **THEN** os 4 chips de aba aparecem inteiros, em até duas linhas, e "Histórico" não fica cortado
+- **THEN** as 4 abas aparecem inteiras, numa linha só, e "Histórico" não fica cortado
 
 #### Scenario: Filtros em select
 - **WHEN** a aba Artilharia é exibida
@@ -41,22 +41,22 @@ A aba Artilharia SHALL mostrar o título "ARTILHEIRO DE <MÊS>", a frase de lide
 - **THEN** a linha dele tem o selo "Você"
 
 ### Requirement: Pódio
-Os três primeiros SHALL aparecer em pódio com ouro, prata e bronze; o líder SHALL ter faixa dourada à esquerda e fundo com degradê suave. O pódio entra em cascata de 40 ms só na primeira exibição da aba.
+No ranking do mês, com 3 ou mais jogadores, os três primeiros SHALL aparecer em pódio com ouro, prata e bronze, com o líder no centro e maior; os demais SHALL aparecer em linhas com barra proporcional ao líder. Sem pódio, a linha do líder SHALL ter faixa dourada à esquerda. O pódio entra em cascata de 40 ms só na primeira exibição da aba.
 
 #### Scenario: Troca de filtro sem animação
 - **WHEN** o usuário troca o mês
 - **THEN** o pódio e os números atualizam sem cascata nem contagem
 
 ### Requirement: Cores e rodadas
-A aba SHALL mostrar "CORES EM <MÊS>" com uma linha por cor, com borda na cor do time, ponto da cor, nome e "<percentual>% · <n> vitórias" à direita, sem barra de progresso. Também SHALL mostrar a lista das últimas rodadas com data, "Campeão do dia" e selo "Fechada".
+A aba SHALL mostrar "CORES EM <MÊS>" com uma linha por cor, da maior para a menor: ponto da cor, nome, "<n> vitórias", "<percentual>%" à direita e uma barra de proporção na cor do time. Também SHALL mostrar a lista das últimas rodadas com data, "Campeão do dia" e selo "Fechada".
 
 #### Scenario: Sem rodadas no período
 - **WHEN** o filtro não tem rodadas
 - **THEN** a aba mostra estado vazio com ícone e texto
 
-#### Scenario: Linha da cor com borda do time
+#### Scenario: Linha da cor com barra do time
 - **WHEN** Laranja tem 62% e 14 vitórias
-- **THEN** a linha do Laranja tem borda laranja e mostra "62% · 14 vitórias", sem barra de progresso
+- **THEN** a linha do Laranja mostra "14 vitórias", "62%" e a barra laranja em 62%
 
 ### Requirement: Prêmios
 A aba SHALL mostrar "CRAQUES DE <MÊS>" (melhor jogador da pelada, contagem por jogador) e "Melhor Goleiro do mês", com as mesmas regras de empate.

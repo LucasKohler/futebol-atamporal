@@ -113,7 +113,7 @@ export function LiveTab({
     const lastWinner = [...day.games].sort((a, b) => b.order - a.order)[0]?.winnerTeamId;
     return (
       <section aria-labelledby="iniciar-titulo" className="flex flex-col gap-md">
-        <h1 id="iniciar-titulo" className="font-display text-display-card uppercase tracking-wide text-fg">
+        <h1 id="iniciar-titulo" className="font-display text-display-card uppercase italic text-fg">
           Partida #{nextOrder}
         </h1>
         {lastWinner ? (
@@ -178,7 +178,7 @@ export function LiveTab({
   return (
     <section aria-labelledby="ao-vivo-titulo" className="flex flex-col gap-md">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 id="ao-vivo-titulo" className="font-display text-display-card uppercase tracking-wide text-fg">
+        <h1 id="ao-vivo-titulo" className="font-display text-display-card uppercase italic text-fg">
           Partida #{game.order} · <span className="text-fg-brand">ao vivo</span>
         </h1>
         <span className="text-caption text-fg-muted">{dateLabel}</span>
@@ -195,7 +195,7 @@ export function LiveTab({
       </div>
 
       {/* Desfazer em linha própria, como no 16b: mostra o último evento e o autor do gol a remover. */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line-subtle bg-subtle px-3 py-2">
+      <div className="flex items-center justify-between gap-2 rounded-control border border-line-subtle bg-subtle py-1 pl-3 pr-1">
         <div className="flex min-w-0 items-center gap-2">
           <Icon name="sports_soccer" size={18} className="shrink-0 text-fg-brand" />
           <span className="min-w-0 text-caption text-fg-secondary">
@@ -218,7 +218,7 @@ export function LiveTab({
           className={`press inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-line-control bg-card px-3 py-2 text-label text-fg transition-colors duration-instant ease-standard hover:bg-raised disabled:cursor-not-allowed disabled:opacity-40 ${focusRing}`}
         >
           <Icon name="undo" size={18} />
-          Desfazer{lastGoal ? ` · ${playerDisplayName(lastGoal.displayName)}` : ""}
+          Desfazer
         </button>
       </div>
 
@@ -231,20 +231,26 @@ export function LiveTab({
           const armed = ownGoalTeam === teamId;
           const headerText = team?.color === "Preto" ? "text-fg-secondary" : style?.text ?? "text-fg-secondary";
           const chipTone =
-            team?.color === "Verde" ? "border-team-green bg-success-bg" : team?.color === "Preto" ? "border-line-control bg-card" : "border-team-orange bg-warning-bg";
+            team?.color === "Verde"
+              ? "border-team-green bg-success-bg"
+              : team?.color === "Vermelho"
+                ? "border-team-red bg-danger-bg"
+                : team?.color === "Preto"
+                  ? "border-line-control bg-card"
+                  : "border-team-orange bg-warning-bg";
           return (
             <section key={teamId} aria-label={`Marcar gol para o time ${colorOf(teamId)}`} className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span aria-hidden="true" className={`inline-block h-4 w-1 shrink-0 rounded-full ${style?.swatch ?? "bg-raised"}`} />
-                  <h2 className={`text-overline uppercase tracking-wider ${headerText}`}>{colorOf(teamId).toUpperCase()} · TOQUE EM QUEM MARCOU</h2>
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                  <h2 className={`font-display text-display-section uppercase italic ${headerText}`}>{colorOf(teamId)}</h2>
+                  <span className="text-caption text-fg-muted">quem marcou?</span>
                 </div>
                 <button
                   type="button"
                   aria-pressed={armed}
                   aria-label={`+ Gol contra (${colorOf(teamId)})`}
                   onClick={() => setOwnGoalTeam((v) => (v === teamId ? null : teamId))}
-                  className={`press min-h-8 shrink-0 rounded-full border px-2.5 py-1 text-caption transition-colors duration-instant ease-standard ${
+                  className={`press min-h-touch shrink-0 rounded-full border px-3 py-1 text-caption transition-colors duration-instant ease-standard ${
                     armed ? "border-danger bg-danger-bg text-danger" : "border-line-subtle bg-subtle text-fg-muted hover:text-fg"
                   } ${focusRing}`}
                 >
@@ -263,12 +269,14 @@ export function LiveTab({
                       aria-label={`${armed ? "Gol contra de" : "Gol de"} ${name} (${colorOf(teamId)})`}
                       key={flash?.id === p.playerProfileId ? `${p.playerProfileId}-${flash.tick}` : p.playerProfileId}
                       style={{ ["--team-flash" as string]: style?.cssColor }}
-                      className={`${gameButton} min-w-0 justify-between gap-2 border text-fg ${
+                      className={`${gameButton} !rounded-control min-w-0 justify-between gap-1 border !px-3 text-fg ${
                         armed ? "border-danger bg-danger-bg" : chipTone
                       } ${flash?.id === p.playerProfileId ? "fa-team-flash" : ""}`}
                     >
                       <span className="flex min-w-0 items-center gap-2">
-                        <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${style?.swatch ?? "bg-raised"}`} />
+                        <span className="contents max-[359px]:hidden">
+                          <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${style?.swatch ?? "bg-raised"}`} />
+                        </span>
                         <span className="min-w-0 break-words text-left text-body-strong">{name}</span>
                       </span>
                       <Icon name="add" size={20} className={armed ? "text-danger" : team?.color === "Preto" ? "text-fg-secondary" : style?.text ?? "text-fg-secondary"} />
@@ -289,12 +297,9 @@ export function LiveTab({
 
       {tied ? (
         <fieldset aria-label="Empate · disputa de pênaltis" className="fa-stage-in flex flex-col gap-3 rounded-card border border-action/50 bg-card p-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Icon name="sports" size={18} className="text-fg-brand" />
-              <span className="text-overline uppercase tracking-wider text-fg-brand">Empate · disputa de pênaltis</span>
-            </div>
-            <span className="text-caption text-fg-muted">Toque para marcar</span>
+          <div className="flex items-center gap-2">
+            <Icon name="sports" size={18} className="shrink-0 text-fg-brand" />
+            <span className="text-overline uppercase tracking-wider text-fg-brand">Empate · disputa de pênaltis</span>
           </div>
           <p className="text-body text-fg-secondary">Quem ganhou nos pênaltis? Não conta no placar nem na artilharia.</p>
           <div className="grid grid-cols-2 gap-3">

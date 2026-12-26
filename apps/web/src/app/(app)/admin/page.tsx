@@ -7,7 +7,7 @@ import { MatchControls } from "@/components/admin/MatchControls";
 import { RoundStepper } from "@/components/admin/RoundStepper";
 import { focusRing } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
-import { Button, ButtonPair, Card, ScreenTitle, Sheet, Skeleton, SkeletonScreen, StatCard, StatusBadge, type StatusTone } from "@/components/ui";
+import { Button, ButtonPair, Card, ScreenTitle, SectionTitle, Sheet, Skeleton, SkeletonScreen, StatCard, StatGrid, StatusBadge, type StatusTone } from "@/components/ui";
 import { formatMoney, summarizePayments } from "@/lib/adminFilters";
 import { adminHubSections } from "@/lib/adminModules";
 import { AdminPixOverview, api, Draw, GroupPlayer, MatchDetail, Payment } from "@/lib/api";
@@ -81,7 +81,7 @@ function statValue(value: string, hint?: string): ReactNode {
   return (
     <span className="flex flex-col gap-1">
       <span className="tabular-nums">{value}</span>
-      {hint ? <span className="font-sans text-caption font-normal text-fg-secondary">{hint}</span> : null}
+      {hint ? <span className="font-sans text-caption font-normal text-fg-muted">{hint}</span> : null}
     </span>
   );
 }
@@ -197,9 +197,9 @@ export default function AdminHubPage() {
         ) : (
           <>
             <Card as="section" tone="hero" aria-labelledby="partida-titulo" className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <h2 id="partida-titulo" className="text-subtitle text-fg">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <h2 id="partida-titulo" className="break-words font-display text-display-card text-fg">
                     {data.match ? `${matchToday ? "Hoje: " : ""}${peladaName(data.match.match)}` : "Partida da rodada"}
                   </h2>
                   <p className="text-caption text-fg-muted">
@@ -272,9 +272,9 @@ function AdminHubSkeleton() {
         </div>
       </div>
 
-      <section className="grid grid-cols-2 gap-3">
+      <section className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-line-subtle bg-line-subtle">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="flex flex-col gap-2 rounded-card border border-line-subtle bg-card p-3">
+          <div key={i} className="flex flex-col gap-2 bg-card p-3">
             <Skeleton className="h-3 w-16" />
             <Skeleton className="h-7 w-20" />
             <Skeleton className="h-3 w-24 max-w-full" />
@@ -290,7 +290,7 @@ function AdminHubSkeleton() {
             <div className="flex flex-col overflow-hidden rounded-card border border-line-subtle bg-card">
               {[0, 1, 2].map((i) => (
                 <div key={i} className="flex items-center gap-3 border-b border-line-subtle px-4 py-3 last:border-b-0">
-                  <Skeleton className="h-6 w-6 shrink-0" rounded="rounded-full" />
+                  <Skeleton className="h-10 w-10 shrink-0" rounded="rounded-control" />
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <Skeleton className="h-4 w-1/3" />
                     <Skeleton className="h-3 w-2/3" />
@@ -320,7 +320,9 @@ function Indicators({ data }: { data: HubData }) {
   const matchDayHint = !data.pix ? "Pix indisponível" : simulated ? "Modo simulador" : "por jogador avulso";
 
   return (
-    <section aria-label="Indicadores da rodada" className="grid grid-cols-2 gap-3">
+    <section aria-label="Indicadores da rodada" className="flex flex-col gap-3">
+      <SectionTitle aside={match ? undefined : "sem partida aberta"}>Resumo da semana</SectionTitle>
+      <StatGrid columns={2}>
       <StatCard
         label="Vagas"
         value={statValue(match ? `${match.confirmedCount}/${match.playerLimit}` : "—", match ? `${match.waitlistCount} na fila` : "Sem partida aberta")}
@@ -331,6 +333,7 @@ function Indicators({ data }: { data: HubData }) {
         label="Diária avulsa"
         value={statValue(data.pix ? money(data.pix.gateway.defaultMatchDayFee) : "—", matchDayHint)}
       />
+      </StatGrid>
     </section>
   );
 }
@@ -338,12 +341,10 @@ function Indicators({ data }: { data: HubData }) {
 /** Navegação entre módulos do admin: linhas de cada grupo, sem cabeçalho extra acima dos grupos. */
 function Modules({ pendingPix, sections }: { pendingPix: number; sections: ReturnType<typeof adminHubSections> }) {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       {sections.map((section) => (
-        <section key={section.group} aria-labelledby={`modulos-${section.group}`} className="flex flex-col gap-2">
-          <h2 id={`modulos-${section.group}`} className="text-overline uppercase tracking-wider text-fg-muted">
-            {section.title.toUpperCase()}
-          </h2>
+        <section key={section.group} aria-labelledby={`modulos-${section.group}`} className="flex flex-col gap-3">
+          <SectionTitle id={`modulos-${section.group}`}>{section.title.toUpperCase()}</SectionTitle>
           <ul className="divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
             {section.modules.map((m) => (
               <li key={m.id}>
@@ -352,15 +353,15 @@ function Modules({ pendingPix, sections }: { pendingPix: number; sections: Retur
                   className={`press flex min-h-[56px] items-center justify-between gap-3 px-4 py-3 transition-colors duration-fast ease-standard hover:bg-raised ${focusRing}`}
                 >
                   <span className="flex min-w-0 items-center gap-3">
-                    <Icon name={m.icon} className="shrink-0 text-fg-brand" />
+                    <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-control border border-line-subtle bg-subtle text-fg-brand">
+                      <Icon name={m.icon} />
+                    </span>
                     <span className="min-w-0">
                       <span className="block break-words text-body-strong text-fg">{m.title}</span>
                       <span className="block break-words text-caption text-fg-muted">{m.description}</span>
                       {m.id === "mensalidades" && pendingPix > 0 ? (
-                        <span className="mt-1 block">
-                          <StatusBadge tone="warning">
-                            {pendingPix} {pendingPix === 1 ? "pendente" : "pendentes"}
-                          </StatusBadge>
+                        <span className="block text-caption text-warning">
+                          {pendingPix} {pendingPix === 1 ? "pendente" : "pendentes"}
                         </span>
                       ) : null}
                     </span>
