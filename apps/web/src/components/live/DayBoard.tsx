@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import type { LiveDay, LiveGame, LiveStanding } from "@/lib/api";
-import { gameResultText, sortedStandings } from "@/lib/live";
+import { gameKeepersText, gameResultText, sortedStandings } from "@/lib/live";
 import { playerDisplayName } from "@/lib/playerDisplayName";
 import { teamStyle } from "@/lib/teams";
 import { Icon } from "@/components/icons/Icon";
@@ -28,10 +28,14 @@ export function normalizeLiveDay(day: LiveDay): LiveDay {
   };
 }
 
+/** teamId dos goleiros do rodízio na API: não são de nenhuma cor. */
+const NO_TEAM_ID = "00000000-0000-0000-0000-000000000000";
+
 export function colorResolver(day: LiveDay) {
   return (teamId: string) => {
     const t = day.teams.find((x) => x.id === teamId);
-    return t ? teamStyle(t).label : "?";
+    if (t) return teamStyle(t).label;
+    return teamId === NO_TEAM_ID ? "Rodízio" : "?";
   };
 }
 
@@ -164,6 +168,7 @@ export function DayGamesList({ day, action }: { day: LiveDay; action?: (game: Li
           .filter((s) => s.count > 0)
           .map((s) => `${playerDisplayName(s.displayName)} (${s.count})`)
           .join(", ");
+        const keepers = gameKeepersText(day, g, colorOf, playerDisplayName);
         const home = day.teams.find((t) => t.id === g.homeTeamId);
         return (
           <Card as="li" key={g.id} tone="subtle" className="flex flex-wrap items-start justify-between gap-2">
@@ -182,6 +187,7 @@ export function DayGamesList({ day, action }: { day: LiveDay; action?: (game: Li
                   {g.decidedByPenalties ? " (pênaltis alternados)" : ""}
                 </p>
               ) : null}
+              {keepers ? <p className="text-body text-fg-secondary">{keepers}</p> : null}
               {scorers.length > 0 ? <p className="text-body text-fg-secondary">Gols: {scorers.join(", ")}</p> : null}
               {saves ? <p className="text-body text-fg-secondary">Defesas de pênalti: {saves}</p> : null}
             </div>

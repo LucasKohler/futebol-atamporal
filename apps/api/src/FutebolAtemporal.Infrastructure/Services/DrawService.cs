@@ -88,6 +88,8 @@ public sealed class DrawService : IDrawService
             }
             draw.Teams.Add(mt);
         }
+        foreach (var pair in BuildGoalkeeperPairs(draw.Id, result.RotatingGoalkeepers))
+            draw.Teams.Add(pair);
 
         _db.TeamDraws.Add(draw);
         // A prévia nova ainda não vale: a lista fica encerrada aguardando confirmação. Só o fechamento de
@@ -134,7 +136,8 @@ public sealed class DrawService : IDrawService
             .Where(p => confirmedIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, ct);
         var names = await AccessHelper.DisplayNamesForProfilesAsync(_db, confirmed, ct);
-        var parsed = ValidateManualTeams(request.Teams, confirmedIds, profiles, names, validateColors: true);
+        var rotating = RotatingCandidates(confirmedRegistrations.Select(r => (r.PlayerProfileId, r.Slot)).ToList(), profiles, names);
+        var parsed = ValidateManualTeams(request.Teams, confirmedIds, profiles, names, rotating, validateColors: true);
 
         var previous = await _db.TeamDraws.Where(d => d.MatchId == matchId && d.Status != TeamDrawStatus.Superseded).ToListAsync(ct);
         foreach (var p in previous)
@@ -177,6 +180,8 @@ public sealed class DrawService : IDrawService
             }
             draw.Teams.Add(mt);
         }
+        foreach (var pair in BuildGoalkeeperPairs(draw.Id, rotating))
+            draw.Teams.Add(pair);
 
         _db.TeamDraws.Add(draw);
         var closedRegistrations = match.Status == MatchStatus.RegistrationOpen;
@@ -204,7 +209,7 @@ public sealed class DrawService : IDrawService
         DrawRosterGuard.EnsureEditable(match);
         if (draw.Status == TeamDrawStatus.Superseded)
             throw new DomainException("Este sorteio foi substituído por outro.");
-        var orderedTeams = draw.Teams.OrderBy(t => t.SortOrder).ToList();
+        var orderedTeams = draw.ColorTeams();
         if (orderedTeams.Count != ThreeColorDraw.TeamNames.Count)
             throw new DomainException("Este sorteio não tem 3 times para editar o elenco.");
         if (request?.Teams is null || request.Teams.Count != ThreeColorDraw.TeamNames.Count)
@@ -229,20 +234,28 @@ public sealed class DrawService : IDrawService
             resolved.Add((target, input));
         }
 
-        var confirmed = await _db.MatchRegistrations.AsNoTracking()
+        var confirmedRegistrations = await _db.MatchRegistrations.AsNoTracking()
             .Where(r => r.MatchId == matchId && r.Status == RegistrationStatus.Confirmed)
-            .Select(r => r.PlayerProfileId)
+            .Select(r => new { r.PlayerProfileId, r.Slot })
             .ToListAsync(ct);
+        var confirmed = confirmedRegistrations.Select(r => r.PlayerProfileId).ToList();
         var confirmedIds = confirmed.ToHashSet();
         var profiles = await _db.PlayerProfiles.AsNoTracking()
             .Where(p => confirmedIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, ct);
         var names = await AccessHelper.DisplayNamesForProfilesAsync(_db, confirmed, ct);
-        var validated = ValidateManualTeams(request.Teams, confirmedIds, profiles, names, validateColors: false);
+        var rotating = RotatingCandidates(confirmedRegistrations.Select(r => (r.PlayerProfileId, r.Slot)).ToList(), profiles, names);
+        var rotatingIds = rotating.Select(k => k.PlayerProfileId).ToHashSet();
+        var validated = ValidateManualTeams(request.Teams, confirmedIds, profiles, names, rotating, validateColors: false);
+
+        // Mesmos 4 goleiros: as duplas já montadas ficam como estão.
+        var savedPairs = draw.GoalkeeperPairs();
+        var keepPairs = rotating.Count > 0
+            && rotatingIds.SetEquals(savedPairs.SelectMany(t => t.Members).Select(m => m.PlayerProfileId));
 
         var allMembers = draw.Teams.SelectMany(t => t.Members).ToList();
         var membersByPlayer = allMembers.ToDictionary(m => m.PlayerProfileId);
-        var keptPlayerIds = new HashSet<Guid>();
+        var keptPlayerIds = keepPairs ? new HashSet<Guid>(rotatingIds) : [];
 
         for (var i = 0; i < resolved.Count; i++)
         {
@@ -290,6 +303,16 @@ public sealed class DrawService : IDrawService
             _db.MatchTeamMembers.Remove(member);
         }
 
+        if (!keepPairs)
+        {
+            foreach (var pair in savedPairs)
+            {
+                draw.Teams.Remove(pair);
+                _db.MatchTeams.Remove(pair);
+            }
+            _db.MatchTeams.AddRange(BuildGoalkeeperPairs(draw.Id, rotating));
+        }
+
         var wasConfirmed = draw.Status == TeamDrawStatus.Confirmed;
         draw.Status = TeamDrawStatus.Draft;
         draw.ConfirmedAt = null;
@@ -310,6 +333,7 @@ public sealed class DrawService : IDrawService
             }).ToList(),
             roster = validated.SelectMany(t => t.Members)
                 .Select(m => new { playerProfileId = m.Candidate.PlayerProfileId, slot = m.Role.ToString() })
+                .Concat(rotating.Select(k => new { playerProfileId = k.PlayerProfileId, slot = nameof(TeamRole.Goalkeeper) }))
                 .ToArray(),
             invalidatedConfirmation = wasConfirmed
         });
@@ -328,7 +352,7 @@ public sealed class DrawService : IDrawService
         if (request?.Teams is null || request.Teams.Count == 0)
             throw new DomainException("Informe ao menos uma cor de time para atualizar.");
 
-        var orderedTeams = draw.Teams.OrderBy(t => t.SortOrder).ToList();
+        var orderedTeams = draw.ColorTeams();
         var pending = new Dictionary<Guid, string?>();
         foreach (var assignment in request.Teams)
         {
@@ -366,6 +390,73 @@ public sealed class DrawService : IDrawService
         await _db.SaveChangesAsync(ct);
         return (await MapAsync(userId, match, draw.Id, ct))!;
     }
+
+    /// <summary>
+    /// Troca quem forma cada dupla de goleiros. Como as cores, é acerto de última hora: não desfaz a confirmação
+    /// e pode ser feito até o dia ser encerrado. Partidas já lançadas guardam os próprios goleiros.
+    /// </summary>
+    public async Task<DrawDto> UpdateGoalkeeperPairsAsync(Guid userId, Guid matchId, Guid drawId, UpdateGoalkeeperPairsRequest request, CancellationToken ct = default)
+    {
+        var (match, draw) = await LoadForAdminAsync(userId, matchId, drawId, ct);
+        if (match.Status is MatchStatus.Completed or MatchStatus.Cancelled)
+            throw new DomainException("Partida encerrada ou cancelada: as duplas de goleiros não podem ser alteradas.");
+        if (draw.Status == TeamDrawStatus.Superseded)
+            throw new DomainException("Este sorteio foi substituído por outro.");
+        var pairs = draw.GoalkeeperPairs();
+        if (pairs.Count != GoalkeeperRotation.PairNames.Count)
+            throw new DomainException("Este sorteio não tem rodízio de goleiros. As duplas existem só com 4 goleiros na lista.");
+        if (request?.Pairs is null || request.Pairs.Count != pairs.Count || request.Pairs.Any(p => p is null || p.Count != 2))
+            throw new DomainException("Informe 2 duplas com 2 goleiros cada.");
+        var members = pairs.SelectMany(t => t.Members).ToDictionary(m => m.PlayerProfileId);
+        var requested = request.Pairs.SelectMany(p => p).ToList();
+        if (!members.Keys.ToHashSet().SetEquals(requested) || requested.Distinct().Count() != requested.Count)
+            throw new DomainException("As duplas devem ter os 4 goleiros do sorteio, sem repetir.");
+
+        for (var i = 0; i < pairs.Count; i++)
+            foreach (var playerId in request.Pairs[i])
+                members[playerId].MatchTeamId = pairs[i].Id;
+
+        match.UpdatedAt = DateTimeOffset.UtcNow;
+        match.Version++;
+        Audit(match, userId, "draw.goalkeeper_pairs", draw.Id, new { pairs = request.Pairs });
+        await _db.SaveChangesAsync(ct);
+        return (await MapAsync(userId, match, draw.Id, ct))!;
+    }
+
+    private static IReadOnlyList<DrawCandidate> RotatingCandidates(
+        IReadOnlyCollection<(Guid PlayerProfileId, TeamRole Slot)> confirmed,
+        IReadOnlyDictionary<Guid, PlayerProfile> profiles,
+        IReadOnlyDictionary<Guid, string> names)
+        => GoalkeeperRotation.Select(confirmed, c => c.Slot)
+            .Select(c => profiles[c.PlayerProfileId])
+            .Select(p => new DrawCandidate(p.Id, names.GetValueOrDefault(p.Id, "Jogador"), p.SkillRating, p.CanPlayGoalkeeper, p.GoalkeeperRating, TeamRole.Goalkeeper))
+            .ToList();
+
+    /// <summary>Duplas iniciais, em ordem alfabética; o admin troca na hora com UpdateGoalkeeperPairsAsync.</summary>
+    private static List<MatchTeam> BuildGoalkeeperPairs(Guid drawId, IReadOnlyList<DrawCandidate> keepers)
+        => keepers.OrderBy(k => k.DisplayName, StringComparer.OrdinalIgnoreCase).ThenBy(k => k.PlayerProfileId).Chunk(2)
+            .Select((pair, i) =>
+            {
+                var team = new MatchTeam
+                {
+                    Id = Guid.NewGuid(),
+                    TeamDrawId = drawId,
+                    Name = GoalkeeperRotation.PairNames[i],
+                    SortOrder = ThreeColorDraw.TeamNames.Count + i
+                };
+                foreach (var keeper in pair)
+                    team.Members.Add(new MatchTeamMember
+                    {
+                        Id = Guid.NewGuid(),
+                        MatchTeamId = team.Id,
+                        PlayerProfileId = keeper.PlayerProfileId,
+                        Role = TeamRole.Goalkeeper,
+                        SkillRatingSnapshot = keeper.LineRating,
+                        CanPlayGoalkeeperSnapshot = keeper.CanPlayGoalkeeper,
+                        GoalkeeperRatingSnapshot = keeper.GoalkeeperRating
+                    });
+                return team;
+            }).ToList();
 
     public async Task<TeamColorsDto> GetTeamColorsAsync(Guid userId, Guid groupId, CancellationToken ct = default)
     {
@@ -436,6 +527,7 @@ public sealed class DrawService : IDrawService
         IReadOnlySet<Guid> confirmedIds,
         IReadOnlyDictionary<Guid, PlayerProfile> profiles,
         IReadOnlyDictionary<Guid, string> names,
+        IReadOnlyList<DrawCandidate> rotating,
         bool validateColors)
     {
         if (teams is null || teams.Count != ThreeColorDraw.TeamNames.Count)
@@ -462,6 +554,10 @@ public sealed class DrawService : IDrawService
                 if (!usedPlayers.Add(member.PlayerProfileId))
                     throw new DomainException("Jogador repetido no sorteio manual.");
                 var displayName = names.GetValueOrDefault(profile.Id, "Jogador");
+                if (rotating.Any(k => k.PlayerProfileId == profile.Id))
+                    throw new DomainException($"{displayName} está no rodízio de goleiros e não entra em um time.");
+                if (rotating.Count > 0 && member.Role == TeamRole.Goalkeeper)
+                    throw new DomainException("Com 4 goleiros em rodízio, os times têm só jogadores de linha.");
                 if (member.Role == TeamRole.Goalkeeper && !profile.CanPlayGoalkeeper)
                     throw new DomainException($"{displayName} não está marcado como apto para o gol.");
                 var candidate = new DrawCandidate(
@@ -474,6 +570,7 @@ public sealed class DrawService : IDrawService
             }
             result.Add(new ParsedManualTeam(color, members));
         }
+        usedPlayers.UnionWith(rotating.Select(k => k.PlayerProfileId));
         if (usedPlayers.Count != confirmedIds.Count || confirmedIds.Any(id => !usedPlayers.Contains(id)))
             throw new DomainException("Todos os jogadores confirmados devem ser alocados nos times.");
         return result;
@@ -514,7 +611,7 @@ public sealed class DrawService : IDrawService
         if (_notifications is not null)
         {
             var assignments = draw.Teams
-                .SelectMany(t => t.Members.Select(m => (m.PlayerProfileId, t.Name)))
+                .SelectMany(t => t.Members.Select(m => (m.PlayerProfileId, GoalkeeperRotation.IsPair(t) ? "rodízio de goleiros" : t.Name)))
                 .ToList();
             await _notifications.EnqueueDrawPublishedAsync(match.GroupId, match.Id, draw.Id, draw.ConfirmedAt!.Value, assignments, ct);
         }
@@ -560,6 +657,9 @@ public sealed class DrawService : IDrawService
             ?? throw new DomainException("O primeiro jogador não está no sorteio.");
         var mb = members.FirstOrDefault(m => m.PlayerProfileId == playerB)
             ?? throw new DomainException("O segundo jogador não está no sorteio.");
+        var pairIds = draw.GoalkeeperPairs().Select(t => t.Id).ToHashSet();
+        if (pairIds.Contains(ma.MatchTeamId) || pairIds.Contains(mb.MatchTeamId))
+            throw new DomainException("Goleiro do rodízio não troca com jogador de time. Ajuste as duplas de goleiros.");
         if (ma.MatchTeamId == mb.MatchTeamId && ma.Role == mb.Role)
             throw new DomainException("Os dois jogadores já estão no mesmo time e na mesma função.");
 
@@ -660,13 +760,14 @@ public sealed class DrawService : IDrawService
         string Name(Guid id) => names.GetValueOrDefault(id, "Jogador");
 
         var legacy = draw.AlgorithmVersion is null;
-        var colorTeams = draw.Teams.OrderBy(t => t.SortOrder).Select(t => new ColorTeam(
+        var pairs = draw.GoalkeeperPairs();
+        var colorTeams = draw.ColorTeams().Select(t => new ColorTeam(
             t.Name, t.SortOrder,
             t.Members
                 .OrderByDescending(m => m.Role).ThenByDescending(m => m.SkillRatingSnapshot).ThenBy(m => Name(m.PlayerProfileId), StringComparer.OrdinalIgnoreCase)
                 .Select(m => new ColorTeamMember(m.PlayerProfileId, Name(m.PlayerProfileId), m.Role, m.SkillRatingSnapshot,
                     m.CanPlayGoalkeeperSnapshot, m.GoalkeeperRatingSnapshot)).ToList())).ToList();
-        var balance = ThreeColorDraw.Evaluate(colorTeams);
+        var balance = ThreeColorDraw.Evaluate(colorTeams, rotatingGoalkeepers: pairs.Count > 0);
 
         var drawSlots = await DrawRosterGuard.ResolveRosterSlotsAsync(_db, draw, ct);
         var (rosterChanged, changes) = DrawRosterGuard.Compare(memberIds, confirmed, drawSlots, Name);
@@ -676,7 +777,7 @@ public sealed class DrawService : IDrawService
         var canConfirm = draw.Status == TeamDrawStatus.Draft && !rosterChanged && blockers.Count == 0 && !locked;
 
         // Evaluate preserva a ordem por SortOrder: time i, entidade i e métrica i são o mesmo time.
-        var entities = draw.Teams.OrderBy(t => t.SortOrder).ToList();
+        var entities = draw.ColorTeams();
         var teams = colorTeams.Select((ct2, i) =>
         {
             var entity = entities[i];
@@ -711,7 +812,14 @@ public sealed class DrawService : IDrawService
             isAdmin ? changes : [],
             isAdmin && canConfirm,
             locked,
-            teams);
+            teams,
+            pairs.Select(p => new GoalkeeperPairDto(
+                p.Id, p.Name,
+                p.Members.OrderBy(m => Name(m.PlayerProfileId), StringComparer.OrdinalIgnoreCase)
+                    .Select(m => new DrawMemberDto(
+                        m.PlayerProfileId, Name(m.PlayerProfileId), m.Role.ToString(),
+                        isAdmin ? m.SkillRatingSnapshot : null,
+                        isAdmin ? m.GoalkeeperRatingSnapshot : null)).ToList())).ToList());
     }
 }
 

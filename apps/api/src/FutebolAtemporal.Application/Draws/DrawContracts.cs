@@ -24,6 +24,9 @@ public sealed record DrawTeamDto(
     IReadOnlyList<DrawMemberDto> Members,
     decimal? TotalSkill);
 
+/// <summary>Dupla de goleiros do rodízio (só existe quando há 4 goleiros, que ficam fora dos times).</summary>
+public sealed record GoalkeeperPairDto(Guid Id, string Name, IReadOnlyList<DrawMemberDto> Members);
+
 /// <summary>
 /// Prévia/escalação com métricas em dois eixos separados (linha e goleiro).
 /// RosterChanged: a lista de confirmados mudou depois do sorteio e ele precisa ser refeito ou revisado.
@@ -52,7 +55,8 @@ public sealed record DrawDto(
     IReadOnlyList<string> RosterChanges,
     bool CanConfirm,
     bool IsLocked,
-    IReadOnlyList<DrawTeamDto> Teams);
+    IReadOnlyList<DrawTeamDto> Teams,
+    IReadOnlyList<GoalkeeperPairDto> GoalkeeperPairs);
 
 public interface IDrawService
 {
@@ -63,6 +67,7 @@ public interface IDrawService
     Task<DrawDto> SwapPlayersAsync(Guid userId, Guid matchId, Guid drawId, Guid playerA, Guid playerB, CancellationToken ct = default);
     Task<DrawDto> UpdateRosterAsync(Guid userId, Guid matchId, Guid drawId, UpdateDrawRosterRequest request, CancellationToken ct = default);
     Task<DrawDto> UpdateColorsAsync(Guid userId, Guid matchId, Guid drawId, UpdateDrawColorsRequest request, CancellationToken ct = default);
+    Task<DrawDto> UpdateGoalkeeperPairsAsync(Guid userId, Guid matchId, Guid drawId, UpdateGoalkeeperPairsRequest request, CancellationToken ct = default);
     Task<TeamColorsDto> GetTeamColorsAsync(Guid userId, Guid groupId, CancellationToken ct = default);
     Task<TeamColorsDto> UpdateTeamColorsAsync(Guid userId, Guid groupId, UpdateTeamColorsRequest request, CancellationToken ct = default);
 }
@@ -80,6 +85,9 @@ public sealed record UpdateDrawRosterRequest(IReadOnlyList<ManualDrawTeam> Teams
 public sealed record DrawColorAssignment(Guid? TeamId, string? TeamName, int? SortOrder, string? Color);
 
 public sealed record UpdateDrawColorsRequest(IReadOnlyList<DrawColorAssignment> Teams);
+
+/// <summary>As duas duplas do rodízio, com os 4 goleiros do sorteio.</summary>
+public sealed record UpdateGoalkeeperPairsRequest(IReadOnlyList<IReadOnlyList<Guid>>? Pairs);
 
 public sealed record TeamColorsDto(IReadOnlyList<string> AvailableColors, IReadOnlyList<string> ActiveColors);
 

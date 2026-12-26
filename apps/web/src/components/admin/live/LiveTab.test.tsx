@@ -249,3 +249,82 @@ describe("Súmula ao vivo (16b)", () => {
     expect(radio.className).toContain("min-h-touch-game");
   });
 });
+
+describe("rodízio de 4 goleiros", () => {
+  const NONE = "00000000-0000-0000-0000-000000000000";
+  const keeper = (id: string, name: string) => ({ ...player(id, name, NONE, true), rotatingGoalkeeper: true });
+  const rotationDay = (o: Partial<LiveDay> = {}): LiveDay => ({
+    ...day(),
+    players: [player("joao", "João", "V"), player("fabio", "Fábio", "P"), keeper("k1", "Costela"), keeper("k2", "Wallace"), keeper("k3", "Labu"), keeper("k4", "Marcelo")],
+    ...o,
+  });
+  const run = (d: LiveDay) =>
+    vi.fn<Mutate>(async (fn) => {
+      await fn(7, d);
+      return true;
+    });
+
+  it("sugere a dupla da vez e deixa trocar antes de iniciar", async () => {
+    api.startLiveGame.mockClear();
+    const d = rotationDay({ games: [], suggestedNext: { homeTeamId: "V", awayTeamId: "P", homeGoalkeeperId: "k1", awayGoalkeeperId: "k2" } });
+    setup(run(d), d);
+    expect(screen.getByRole("combobox", { name: "Goleiro do Verde" }).textContent).toContain("Costela");
+    // Escolher o goleiro do outro lado inverte os dois.
+    fireEvent.click(screen.getByRole("combobox", { name: "Goleiro do Verde" }));
+    fireEvent.click(within(screen.getByRole("listbox", { name: "Goleiro do Verde" })).getByRole("option", { name: /Wallace/ }));
+    expect(screen.getByRole("combobox", { name: "Goleiro do Preto" }).textContent).toContain("Costela");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Iniciar Partida #1" }));
+    });
+    expect(api.startLiveGame).toHaveBeenCalledWith("m1", { homeTeamId: "V", awayTeamId: "P", homeGoalkeeperId: "k2", awayGoalkeeperId: "k1", expectedVersion: 7 });
+  });
+
+  it("na partida só aparecem os dois goleiros escolhidos, cada um na sua cor", async () => {
+    api.updateLiveGame.mockClear();
+    const d = rotationDay({ games: [game({ homeGoalkeeperId: "k3", awayGoalkeeperId: "k1" })] });
+    setup(run(d), d);
+    expect(screen.getByRole("button", { name: "Gol de Labu (Verde)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Gol de Costela (Preto)" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Gol de Wallace/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Mais uma defesa de pênalti de Labu" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /defesa de pênalti de Marcelo/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Goleiro do Preto" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("listbox", { name: "Goleiro do Preto" })).getByRole("option", { name: /Marcelo/ }));
+    });
+    expect(api.updateLiveGame).toHaveBeenCalledWith("m1", "g3", expect.objectContaining({ homeGoalkeeperId: "k3", awayGoalkeeperId: "k4", status: "InProgress" }));
+  });
+
+  it("só um goleiro presente: mudar de lado manda null no lado vazio, não texto vazio", async () => {
+    api.startLiveGame.mockClear();
+    const d = rotationDay({ games: [], suggestedNext: { homeTeamId: "V", awayTeamId: "P", homeGoalkeeperId: "k1", awayGoalkeeperId: null } });
+    setup(run(d), d);
+    fireEvent.click(screen.getByRole("combobox", { name: "Goleiro do Preto" }));
+    fireEvent.click(within(screen.getByRole("listbox", { name: "Goleiro do Preto" })).getByRole("option", { name: /Costela/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Iniciar Partida #1" }));
+    });
+    expect(api.startLiveGame).toHaveBeenCalledWith("m1", expect.objectContaining({ homeGoalkeeperId: null, awayGoalkeeperId: "k1" }));
+  });
+
+  it("trocar o goleiro que já defendeu pênalti tira só as defesas dele", async () => {
+    api.updateLiveGame.mockClear();
+    const penaltySaves = [
+      { goalkeeperProfileId: "k3", displayName: "Labu", count: 1 },
+      { goalkeeperProfileId: "k1", displayName: "Costela", count: 2 },
+    ];
+    const d = rotationDay({ games: [game({ homeGoalkeeperId: "k3", awayGoalkeeperId: "k1", penaltySaves })] });
+    setup(run(d), d);
+    fireEvent.click(screen.getByRole("combobox", { name: "Goleiro do Verde" }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("listbox", { name: "Goleiro do Verde" })).getByRole("option", { name: /Wallace/ }));
+    });
+    expect(api.updateLiveGame).toHaveBeenCalledWith("m1", "g3", expect.objectContaining({ homeGoalkeeperId: "k2", penaltySaves: [{ goalkeeperProfileId: "k1", count: 2 }] }));
+  });
+
+  it("sem rodízio não há seletor de goleiro", () => {
+    setup(vi.fn(() => Promise.resolve(true)));
+    expect(screen.queryByRole("combobox", { name: /Goleiro do/ })).toBeNull();
+  });
+});

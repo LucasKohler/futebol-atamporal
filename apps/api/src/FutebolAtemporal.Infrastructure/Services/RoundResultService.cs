@@ -105,6 +105,7 @@ public sealed class RoundResultService : IRoundResultService
             if (games.Any(g => g.Status == RoundGameStatus.InProgress))
                 throw new ConflictException("Já existe uma partida em andamento neste dia.", "game_in_progress");
 
+            var (homeKeeper, awayKeeper) = ResolveGoalkeepers(request, draw, games, participants, games.Count + 1);
             var newGame = new RoundGame(
                 Order: games.Count + 1,
                 HomeTeamId: request.HomeTeamId,
@@ -114,7 +115,9 @@ public sealed class RoundResultService : IRoundResultService
                 Id: Guid.NewGuid(),
                 Status: RoundGameStatus.InProgress,
                 PenaltyWinnerTeamId: null,
-                PenaltySaves: []);
+                PenaltySaves: [],
+                HomeGoalkeeperId: homeKeeper,
+                AwayGoalkeeperId: awayKeeper);
             games.Add(newGame);
         }
         else
@@ -122,6 +125,7 @@ public sealed class RoundResultService : IRoundResultService
             var pos = request.InsertAt.Value;
             if (pos < 1 || pos > games.Count + 1)
                 throw new DomainException($"Posição de inserção inválida ({pos}).", "invalid_game");
+            var (homeKeeper, awayKeeper) = ResolveGoalkeepers(request, draw, games, participants, pos);
 
             for (var i = 0; i < games.Count; i++)
             {
@@ -145,7 +149,9 @@ public sealed class RoundResultService : IRoundResultService
                 Id: Guid.NewGuid(),
                 Status: RoundGameStatus.Finished,
                 PenaltyWinnerTeamId: request.PenaltyWinnerTeamId,
-                PenaltySaves: NormalizePenaltySaves(request.PenaltySaves));
+                PenaltySaves: NormalizePenaltySaves(request.PenaltySaves),
+                HomeGoalkeeperId: homeKeeper,
+                AwayGoalkeeperId: awayKeeper);
 
             var (homeScore, awayScore) = ComputeScoresSafe(tempGame, insertedGoals, byPlayer);
             tempGame = tempGame with { HomeScore = homeScore, AwayScore = awayScore };
@@ -324,13 +330,16 @@ public sealed class RoundResultService : IRoundResultService
         var goals = sheet.Goals.Where(g => g.GameOrder != currentGame.Order).ToList();
         goals.AddRange(updatedGameGoals);
 
+        var (homeKeeper, awayKeeper) = KeepOrReplaceGoalkeepers(request.HomeGoalkeeperId, request.AwayGoalkeeperId, currentGame);
         var updatedGame = currentGame with
         {
             HomeTeamId = request.HomeTeamId,
             AwayTeamId = request.AwayTeamId,
             Status = request.Status,
             PenaltyWinnerTeamId = request.PenaltyWinnerTeamId,
-            PenaltySaves = NormalizePenaltySaves(request.PenaltySaves)
+            PenaltySaves = NormalizePenaltySaves(request.PenaltySaves),
+            HomeGoalkeeperId = homeKeeper,
+            AwayGoalkeeperId = awayKeeper
         };
         var (homeScore, awayScore) = ComputeScoresSafe(updatedGame, updatedGameGoals, byPlayer);
         games[gameIndex] = updatedGame with { HomeScore = homeScore, AwayScore = awayScore };
@@ -461,7 +470,7 @@ public sealed class RoundResultService : IRoundResultService
         }
         else
         {
-            sheet = BuildSheet(request, draw);
+            sheet = BuildSheet(request, draw, savedGames: []);
         }
 
         RoundRules.Validate(sheet, TeamIds(draw));
@@ -530,7 +539,7 @@ public sealed class RoundResultService : IRoundResultService
             ?? throw new DomainException("Rodada antiga (Time A/B) ou sem súmula de três cores: correção indisponível.");
 
         var draw = await LoadColorDrawAsync(matchId, ct);
-        var sheet = BuildSheet(request, draw);
+        var sheet = BuildSheet(request, draw, DeserializeSheet(current.SheetJson).Games);
         RoundRules.Validate(sheet, TeamIds(draw));
 
         var next = await _db.MatchResultRevisions.Where(r => r.MatchId == matchId).MaxAsync(r => r.Revision, ct) + 1;
@@ -603,13 +612,14 @@ public sealed class RoundResultService : IRoundResultService
         var teamIds = TeamIds(draw);
         var names = await AccessHelper.DisplayNamesForProfilesAsync(_db, sheet.Participants.Select(p => p.PlayerProfileId), ct);
         string Name(Guid id) => names.GetValueOrDefault(id, "Jogador");
-        var teamById = draw.Teams.ToDictionary(t => t.Id);
+        var orderedTeams = draw.ColorTeams();
+        var teamOrder = orderedTeams.ToDictionary(t => t.Id, t => t.SortOrder);
         var byPlayer = sheet.Participants.ToDictionary(p => p.PlayerProfileId);
 
         var standings = RoundRules.Standings(sheet, teamIds);
         var lines = RoundRules.PlayerLines(sheet, teamIds).ToDictionary(l => l.PlayerProfileId);
 
-        var teams = draw.Teams.OrderBy(t => t.SortOrder).Select(t =>
+        var teams = orderedTeams.Select(t =>
         {
             var s = standings.First(x => x.TeamId == t.Id);
             return new RoundTeamDto(t.Id, t.Name, ColorOf(t), s.Played, s.Wins, s.Draws, s.Losses, s.GoalsFor, s.GoalsAgainst, s.Points, s.IsRoundWinner,
@@ -638,7 +648,7 @@ public sealed class RoundResultService : IRoundResultService
                 .Select(x => new RoundGoalDto(
                     x.PlayerProfileId,
                     Name(x.PlayerProfileId),
-                    byPlayer[x.PlayerProfileId].TeamId,
+                    RoundRules.TeamInGame(g, byPlayer[x.PlayerProfileId]) ?? Guid.Empty,
                     x.OwnGoal,
                     Id: x.Id,
                     TeamCreditedId: RoundRules.CreditedTeamId(g, x, byPlayer)))
@@ -651,17 +661,19 @@ public sealed class RoundResultService : IRoundResultService
                 DecidedByPenalties: g.DecidedByPenalties,
                 PenaltyWinnerTeamId: g.PenaltyWinnerTeamId,
                 WinnerTeamId: g.WinnerTeamId,
-                PenaltySaves: saves);
+                PenaltySaves: saves,
+                HomeGoalkeeperId: g.HomeGoalkeeperId,
+                AwayGoalkeeperId: g.AwayGoalkeeperId);
         }).ToList();
 
         var participants = sheet.Participants
-            .OrderBy(p => teamById[p.TeamId].SortOrder).ThenByDescending(p => p.PlayedGoalkeeper).ThenBy(p => Name(p.PlayerProfileId), StringComparer.OrdinalIgnoreCase)
+            .OrderBy(p => teamOrder.GetValueOrDefault(p.TeamId, int.MaxValue)).ThenByDescending(p => p.PlayedGoalkeeper).ThenBy(p => Name(p.PlayerProfileId), StringComparer.OrdinalIgnoreCase)
             .Select(p =>
             {
                 var line = lines[p.PlayerProfileId];
                 return new RoundParticipantDto(
                     p.PlayerProfileId, Name(p.PlayerProfileId), p.TeamId, p.Present, p.PlayedGoalkeeper,
-                    line.Goals, line.OwnGoals, line.GamesWon, line.GamesWonOnPenalties, line.PenaltySaves);
+                    line.Goals, line.OwnGoals, line.GamesWon, line.GamesWonOnPenalties, line.PenaltySaves, p.RotatingGoalkeeper);
             }).ToList();
 
         var history = isAdmin
@@ -743,7 +755,7 @@ public sealed class RoundResultService : IRoundResultService
             if (r.Sheet is not null && r.Draw is not null)
             {
                 var teamIds = TeamIds(r.Draw);
-                var colorOf = r.Draw.Teams.ToDictionary(t => t.Id, ColorOf);
+                var colorOf = r.Draw.ColorTeams().ToDictionary(t => t.Id, ColorOf);
                 foreach (var s in RoundRules.Standings(r.Sheet, teamIds))
                 {
                     if (colorOf[s.TeamId] is not { } c || !colors.TryGetValue(c, out var acc)) continue;
@@ -770,7 +782,7 @@ public sealed class RoundResultService : IRoundResultService
                 {
                     var row = Row(reg.PlayerProfileId);
                     row[0]++;
-                    var team = r.Draw?.Teams.FirstOrDefault(t => t.Members.Any(mm => mm.PlayerProfileId == reg.PlayerProfileId));
+                    var team = r.Draw?.ColorTeams().FirstOrDefault(t => t.Members.Any(mm => mm.PlayerProfileId == reg.PlayerProfileId));
                     if (team is not null && result?.WinnerTeamId == team.Id) row[1]++;
                 }
                 foreach (var a in legacyAwards.Where(x => x.MatchId == r.Match.Id))
@@ -788,7 +800,7 @@ public sealed class RoundResultService : IRoundResultService
             var local = r.Local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             if (r.Sheet is null || r.Draw is null)
                 return new SeasonRoundDto(r.Match.Id, r.Match.Title, local, true, [], []);
-            var colorOf = r.Draw.Teams.ToDictionary(t => t.Id, t => ColorOf(t) ?? t.Name);
+            var colorOf = r.Draw.ColorTeams().ToDictionary(t => t.Id, t => ColorOf(t) ?? t.Name);
             var winners = RoundRules.Standings(r.Sheet, TeamIds(r.Draw)).Where(s => s.IsRoundWinner).Select(s => colorOf[s.TeamId]).ToList();
             var games = r.Sheet.Games.OrderBy(g => g.Order).Select(g =>
             {
@@ -819,8 +831,8 @@ public sealed class RoundResultService : IRoundResultService
 
     private static RoundSheet CreateInitialLiveSheet(TeamDraw draw)
     {
-        var participants = draw.Teams
-            .SelectMany(t => t.Members.Select(m => new RoundParticipant(m.PlayerProfileId, t.Id, true, m.Role == TeamRole.Goalkeeper)))
+        var participants = SheetMembers(draw)
+            .Select(m => new RoundParticipant(m.Member.PlayerProfileId, m.TeamId, true, m.Member.Role == TeamRole.Goalkeeper))
             .ToList();
         return new RoundSheet(participants, [], [], null, null, null, RoundRules.CurrentRulesVersion);
     }
@@ -902,9 +914,9 @@ public sealed class RoundResultService : IRoundResultService
         RoundSheet sheet,
         CancellationToken ct)
     {
-        var orderedTeams = draw.Teams.OrderBy(t => t.SortOrder).ToList();
+        var orderedTeams = draw.ColorTeams();
         var teamIds = orderedTeams.Select(t => t.Id).ToList();
-        var teamById = orderedTeams.ToDictionary(t => t.Id);
+        var teamOrder = orderedTeams.ToDictionary(t => t.Id, t => t.SortOrder);
         var byPlayer = sheet.Participants.ToDictionary(p => p.PlayerProfileId);
 
         var participantIds = sheet.Participants.Select(p => p.PlayerProfileId).Distinct().ToList();
@@ -949,7 +961,9 @@ public sealed class RoundResultService : IRoundResultService
                 gameGoals,
                 g.PenaltyWinnerTeamId,
                 g.WinnerTeamId,
-                saves);
+                saves,
+                g.HomeGoalkeeperId,
+                g.AwayGoalkeeperId);
         }).ToList();
 
         var standingDtos = orderedTeams.Select(t =>
@@ -959,14 +973,18 @@ public sealed class RoundResultService : IRoundResultService
         }).ToList();
 
         var playerDtos = sheet.Participants
-            .OrderBy(p => teamById[p.TeamId].SortOrder)
+            .OrderBy(p => teamOrder.GetValueOrDefault(p.TeamId, int.MaxValue))
             .ThenByDescending(p => p.PlayedGoalkeeper)
             .ThenBy(p => Name(p.PlayerProfileId), StringComparer.OrdinalIgnoreCase)
             .Select(p =>
             {
                 var line = lines[p.PlayerProfileId];
-                var teamStanding = standingsByTeam[p.TeamId];
-                var soleKeeper = p.Present && p.PlayedGoalkeeper && activeKeepersByTeam.GetValueOrDefault(p.TeamId, 0) == 1;
+                // Goleiro do rodízio: sofridos são só os das partidas encerradas em que ele atuou.
+                var (played, conceded) = p.RotatingGoalkeeper
+                    ? KeeperGames(sheet, p)
+                    : (standingsByTeam[p.TeamId].Played, standingsByTeam[p.TeamId].GoalsAgainst);
+                var soleKeeper = p.Present && p.PlayedGoalkeeper
+                    && (p.RotatingGoalkeeper || activeKeepersByTeam.GetValueOrDefault(p.TeamId, 0) == 1);
                 return new LivePlayerDto(
                     p.PlayerProfileId,
                     Name(p.PlayerProfileId),
@@ -978,9 +996,10 @@ public sealed class RoundResultService : IRoundResultService
                     line.GamesWon,
                     line.GamesWonOnPenalties,
                     line.PenaltySaves,
-                    teamStanding.Played > 0 ? teamStanding.GoalsAgainst : null,
+                    played > 0 ? conceded : null,
                     soleKeeper,
-                    photos.GetValueOrDefault(p.PlayerProfileId));
+                    photos.GetValueOrDefault(p.PlayerProfileId),
+                    p.RotatingGoalkeeper);
             }).ToList();
 
         SuggestedNextGameDto? suggestedNext = null;
@@ -988,7 +1007,10 @@ public sealed class RoundResultService : IRoundResultService
         {
             var next = RoundRules.SuggestNextMatchup(sheet, teamIds);
             if (next is { } pair)
-                suggestedNext = new SuggestedNextGameDto(pair.HomeTeamId, pair.AwayTeamId);
+            {
+                var (homeKeeper, awayKeeper) = NextGoalkeepers(draw, sheet.Games, sheet.Participants, sheet.Games.Count + 1);
+                suggestedNext = new SuggestedNextGameDto(pair.HomeTeamId, pair.AwayTeamId, homeKeeper, awayKeeper);
+            }
         }
 
         return new LiveDayDto(
@@ -1028,7 +1050,38 @@ public sealed class RoundResultService : IRoundResultService
         return draw;
     }
 
-    private static IReadOnlyCollection<Guid> TeamIds(TeamDraw draw) => draw.Teams.Select(t => t.Id).ToList();
+    private static IReadOnlyCollection<Guid> TeamIds(TeamDraw draw) => draw.ColorTeams().Select(t => t.Id).ToList();
+
+    /// <summary>Quem entra na súmula: jogadores dos times e goleiros do rodízio, estes sem time (Guid vazio).</summary>
+    private static List<(MatchTeamMember Member, Guid TeamId)> SheetMembers(TeamDraw draw)
+        => draw.Teams.OrderBy(t => t.SortOrder)
+            .SelectMany(t => t.Members.Select(m => (m, GoalkeeperRotation.IsPair(t) ? Guid.Empty : t.Id)))
+            .ToList();
+
+    private static (int Played, int Conceded) KeeperGames(RoundSheet sheet, RoundParticipant keeper)
+    {
+        var games = sheet.Games
+            .Where(g => g.Status == RoundGameStatus.Finished && RoundRules.TeamInGame(g, keeper) is not null).ToList();
+        return (games.Count, games.Sum(g => g.HomeGoalkeeperId == keeper.PlayerProfileId ? g.AwayScore : g.HomeScore));
+    }
+
+    private static (Guid? Home, Guid? Away) NextGoalkeepers(
+        TeamDraw draw, IReadOnlyList<RoundGame> games, IReadOnlyList<RoundParticipant> participants, int order)
+        => GoalkeeperRotation.Next(
+            draw.GoalkeeperPairs().Select(t => t.Members.Select(m => m.PlayerProfileId).Order().ToList()).ToList(),
+            games.Where(g => g.Order < order).MaxBy(g => g.Order),
+            participants.Where(p => p.Present).Select(p => p.PlayerProfileId).ToHashSet());
+
+    /// <summary>Goleiros escolhidos no pedido ou, sem escolha, a próxima dupla. Sem rodízio, os dois ficam nulos.</summary>
+    private static (Guid? Home, Guid? Away) ResolveGoalkeepers(
+        StartLiveGameRequest request, TeamDraw draw, IReadOnlyList<RoundGame> games, IReadOnlyList<RoundParticipant> participants, int order)
+        => request.HomeGoalkeeperId is null && request.AwayGoalkeeperId is null
+            ? NextGoalkeepers(draw, games, participants, order)
+            : (request.HomeGoalkeeperId, request.AwayGoalkeeperId);
+
+    /// <summary>Edição e correção: os dois nulos mantêm os goleiros gravados; com um só, o outro lado fica sem goleiro.</summary>
+    private static (Guid? Home, Guid? Away) KeepOrReplaceGoalkeepers(Guid? home, Guid? away, RoundGame? saved)
+        => home is null && away is null ? (saved?.HomeGoalkeeperId, saved?.AwayGoalkeeperId) : (home, away);
 
     private static string? ColorOf(MatchTeam team) => ThreeColorDraw.ColorOf(team);
 
@@ -1064,10 +1117,9 @@ public sealed class RoundResultService : IRoundResultService
         {
             if (!byPlayer.TryGetValue(goal.PlayerProfileId, out var scorer))
                 throw new DomainException("Gol atribuído a quem não está escalado na rodada.", "invalid_game");
-            if (scorer.TeamId != game.HomeTeamId && scorer.TeamId != game.AwayTeamId)
+            if (RoundRules.TeamInGame(game, scorer) is null)
                 throw new DomainException($"Confronto {game.Order}: o autor do gol não joga em nenhum dos dois times.", "invalid_game");
-            var forHome = goal.OwnGoal ? scorer.TeamId == game.AwayTeamId : scorer.TeamId == game.HomeTeamId;
-            if (forHome) home++; else away++;
+            if (RoundRules.CreditedTeamId(game, goal, byPlayer) == game.HomeTeamId) home++; else away++;
         }
         return (home, away);
     }
@@ -1077,7 +1129,7 @@ public sealed class RoundResultService : IRoundResultService
         IReadOnlyList<RoundPresenceInput> updates,
         TeamDraw draw)
     {
-        var members = draw.Teams.SelectMany(t => t.Members.Select(m => (Member: m, TeamId: t.Id))).ToList();
+        var members = SheetMembers(draw);
         var memberIds = members.Select(m => m.Member.PlayerProfileId).ToHashSet();
         if (updates.Any(p => !memberIds.Contains(p.PlayerProfileId)))
             throw new DomainException("Presença informada para quem não está no sorteio confirmado.", "invalid_game");
@@ -1093,14 +1145,16 @@ public sealed class RoundResultService : IRoundResultService
             var existing = currentByPlayer.GetValueOrDefault(pid);
             var upd = updateByPlayer.GetValueOrDefault(pid);
             var present = upd?.Present ?? existing?.Present ?? true;
-            var playedGk = upd?.PlayedGoalkeeper ?? existing?.PlayedGoalkeeper ?? (m.Member.Role == TeamRole.Goalkeeper);
+            // Goleiro do rodízio sempre atua no gol; a marca só faz sentido para quem é de uma cor.
+            var playedGk = m.TeamId == Guid.Empty || (upd?.PlayedGoalkeeper ?? existing?.PlayedGoalkeeper ?? (m.Member.Role == TeamRole.Goalkeeper));
             return new RoundParticipant(pid, m.TeamId, present, playedGk);
         }).ToList();
     }
 
-    private static RoundSheet BuildSheet(RoundSheetRequest request, TeamDraw draw)
+    /// <summary>savedGames: revisão vigente, de onde saem os goleiros da partida quando o pedido não os informa.</summary>
+    private static RoundSheet BuildSheet(RoundSheetRequest request, TeamDraw draw, IReadOnlyList<RoundGame> savedGames)
     {
-        var members = draw.Teams.SelectMany(t => t.Members.Select(m => (Member: m, TeamId: t.Id))).ToList();
+        var members = SheetMembers(draw);
         var memberIds = members.Select(m => m.Member.PlayerProfileId).ToHashSet();
         var presence = request.Presence ?? [];
         if (presence.Any(p => !memberIds.Contains(p.PlayerProfileId)))
@@ -1114,9 +1168,11 @@ public sealed class RoundResultService : IRoundResultService
             return new RoundParticipant(
                 m.Member.PlayerProfileId, m.TeamId,
                 input?.Present ?? true,
-                input?.PlayedGoalkeeper ?? m.Member.Role == TeamRole.Goalkeeper);
+                m.TeamId == Guid.Empty || (input?.PlayedGoalkeeper ?? m.Member.Role == TeamRole.Goalkeeper));
         }).ToList();
 
+        var savedById = savedGames.Where(g => g.Id != Guid.Empty).ToDictionary(g => g.Id);
+        RoundGame? Saved(RoundGameInput g) => g.Id is { } id ? savedById.GetValueOrDefault(id) : null;
         var games = (request.Games ?? []).Select((g, i) => new RoundGame(
             Order: i + 1,
             HomeTeamId: g.HomeTeamId,
@@ -1126,7 +1182,9 @@ public sealed class RoundResultService : IRoundResultService
             Id: g.Id is { } gid && gid != Guid.Empty ? gid : Guid.NewGuid(),
             Status: RoundGameStatus.Finished,
             PenaltyWinnerTeamId: g.PenaltyWinnerTeamId,
-            PenaltySaves: NormalizePenaltySaves(g.PenaltySaves))).ToList();
+            PenaltySaves: NormalizePenaltySaves(g.PenaltySaves),
+            HomeGoalkeeperId: KeepOrReplaceGoalkeepers(g.HomeGoalkeeperId, g.AwayGoalkeeperId, Saved(g)).Home,
+            AwayGoalkeeperId: KeepOrReplaceGoalkeepers(g.HomeGoalkeeperId, g.AwayGoalkeeperId, Saved(g)).Away)).ToList();
 
         var goals = (request.Goals ?? []).Select(g => new RoundGoal(
             g.Game,

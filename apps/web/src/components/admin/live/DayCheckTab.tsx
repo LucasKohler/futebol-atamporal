@@ -22,6 +22,7 @@ import {
   defaultMatchup,
   draftFromGame,
   finishedGames,
+  gameKeepersText,
   gameResultText,
   penaltyWinnerFor,
   savesToInput,
@@ -71,7 +72,6 @@ export function DayCheckTab({
   const [edits, setEdits] = useState<Record<string, GameDraft | "deleted">>({});
   const [reason, setReason] = useState("");
   const [deleting, setDeleting] = useState<LiveGame | null>(null);
-  const teamOf = teamLookup(day);
   const pending = Object.keys(edits).length;
   const games = [...day.games].sort((a, b) => a.order - b.order);
   const rows = sortedStandings(day);
@@ -82,7 +82,7 @@ export function DayCheckTab({
   });
 
   async function saveLive(gameId: string, d: GameDraft) {
-    const { home, away } = scoreFromGoals(d.goals, d.homeTeamId, d.awayTeamId, teamOf);
+    const { home, away } = scoreFromGoals(d.goals, d.homeTeamId, d.awayTeamId, teamLookup(day, d));
     const ok = await mutate(
       (v) =>
         api.updateLiveGame(day.matchId, gameId, {
@@ -92,6 +92,8 @@ export function DayCheckTab({
           goals: d.goals,
           penaltyWinnerTeamId: penaltyWinnerFor(home, away, d.penaltyWinnerTeamId),
           penaltySaves: savesToInput(d.saves),
+          homeGoalkeeperId: d.homeGoalkeeperId,
+          awayGoalkeeperId: d.awayGoalkeeperId,
           expectedVersion: v,
         }),
       "Partida corrigida.",
@@ -100,7 +102,7 @@ export function DayCheckTab({
   }
 
   async function insertLive(d: GameDraft) {
-    const { home, away } = scoreFromGoals(d.goals, d.homeTeamId, d.awayTeamId, teamOf);
+    const { home, away } = scoreFromGoals(d.goals, d.homeTeamId, d.awayTeamId, teamLookup(day, d));
     const ok = await mutate(
       (v) =>
         api.startLiveGame(day.matchId, {
@@ -110,6 +112,8 @@ export function DayCheckTab({
           goals: d.goals,
           penaltyWinnerTeamId: penaltyWinnerFor(home, away, d.penaltyWinnerTeamId),
           penaltySaves: savesToInput(d.saves),
+          homeGoalkeeperId: d.homeGoalkeeperId,
+          awayGoalkeeperId: d.awayGoalkeeperId,
           expectedVersion: v,
         }),
       `Partida inserida na posição #${insertAt}.`,
@@ -261,6 +265,9 @@ export function DayCheckTab({
                 {g.status === "Finished" && g.winnerTeamId ? <span aria-hidden="true">·</span> : null}
                 <span>Gols: {scorersText(g)}</span>
               </p>
+              {g.homeGoalkeeperId || g.awayGoalkeeperId ? (
+                <p className="text-caption text-fg-secondary">{gameKeepersText(day, g, colorOf, playerDisplayName)}</p>
+              ) : null}
             </Card>
           );
         })}

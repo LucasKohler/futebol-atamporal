@@ -193,6 +193,10 @@ public sealed class DrawEditingController : ControllerBase
     [HttpPut("colors")]
     public async Task<ActionResult> UpdateColors(Guid matchId, Guid drawId, [FromBody] JsonElement body, CancellationToken ct)
         => Ok(await _draws.UpdateColorsAsync(User.GetUserId(), matchId, drawId, DrawRequestJson.ParseColors(body), ct));
+
+    [HttpPut("goalkeeper-pairs")]
+    public async Task<ActionResult> UpdateGoalkeeperPairs(Guid matchId, Guid drawId, [FromBody] UpdateGoalkeeperPairsRequest body, CancellationToken ct)
+        => Ok(await _draws.UpdateGoalkeeperPairsAsync(User.GetUserId(), matchId, drawId, body, ct));
 }
 
 [ApiController]

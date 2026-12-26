@@ -16,7 +16,9 @@ public sealed record RoundGameInput(
     int AwayScore,
     Guid? PenaltyWinnerTeamId = null,
     IReadOnlyList<RoundPenaltySaveInput>? PenaltySaves = null,
-    Guid? Id = null);
+    Guid? Id = null,
+    Guid? HomeGoalkeeperId = null,
+    Guid? AwayGoalkeeperId = null);
 
 /// <summary>Game = número do confronto (1, 2, 3...). OwnGoal = gol contra (conta para o adversário, fora da artilharia).</summary>
 public sealed record RoundGoalInput(int Game, Guid PlayerProfileId, bool OwnGoal, Guid? Id = null);
@@ -41,6 +43,7 @@ public sealed record RoundSheetRequest(
 
 public sealed record LiveGoalInput(Guid GoalId, Guid PlayerProfileId, bool OwnGoal);
 
+/// <summary>Home/AwayGoalkeeperId só valem no rodízio de 4 goleiros; os dois nulos = a dupla que não jogou a partida anterior.</summary>
 public sealed record StartLiveGameRequest(
     Guid HomeTeamId,
     Guid AwayTeamId,
@@ -48,7 +51,9 @@ public sealed record StartLiveGameRequest(
     int? InsertAt = null,
     IReadOnlyList<LiveGoalInput>? Goals = null,
     Guid? PenaltyWinnerTeamId = null,
-    IReadOnlyList<RoundPenaltySaveInput>? PenaltySaves = null);
+    IReadOnlyList<RoundPenaltySaveInput>? PenaltySaves = null,
+    Guid? HomeGoalkeeperId = null,
+    Guid? AwayGoalkeeperId = null);
 
 public sealed record AddLiveGoalRequest(
     Guid GoalId,
@@ -61,6 +66,7 @@ public sealed record FinishLiveGameRequest(
     IReadOnlyList<RoundPenaltySaveInput>? PenaltySaves,
     int ExpectedVersion);
 
+/// <summary>Home/AwayGoalkeeperId: os dois nulos mantêm os goleiros já gravados na partida; com um só, o outro lado fica sem goleiro.</summary>
 public sealed record UpdateLiveGameRequest(
     Guid HomeTeamId,
     Guid AwayTeamId,
@@ -68,7 +74,9 @@ public sealed record UpdateLiveGameRequest(
     IReadOnlyList<LiveGoalInput> Goals,
     Guid? PenaltyWinnerTeamId,
     IReadOnlyList<RoundPenaltySaveInput>? PenaltySaves,
-    int ExpectedVersion);
+    int ExpectedVersion,
+    Guid? HomeGoalkeeperId = null,
+    Guid? AwayGoalkeeperId = null);
 
 public sealed record UpdateLivePresenceRequest(
     int ExpectedVersion,
@@ -94,7 +102,9 @@ public sealed record LiveGameDto(
     IReadOnlyList<LiveGoalDto> Goals,
     Guid? PenaltyWinnerTeamId,
     Guid? WinnerTeamId,
-    IReadOnlyList<RoundPenaltySaveDto> PenaltySaves);
+    IReadOnlyList<RoundPenaltySaveDto> PenaltySaves,
+    Guid? HomeGoalkeeperId = null,
+    Guid? AwayGoalkeeperId = null);
 
 public sealed record LiveStandingDto(
     Guid TeamId,
@@ -107,6 +117,7 @@ public sealed record LiveStandingDto(
     int GoalsAgainst,
     bool IsDayLeader);
 
+/// <summary>RotatingGoalkeeper: goleiro do rodízio, sem cor (TeamId vazio); o lado dele está em cada partida.</summary>
 public sealed record LivePlayerDto(
     Guid PlayerProfileId,
     string DisplayName,
@@ -120,9 +131,11 @@ public sealed record LivePlayerDto(
     int PenaltySaves,
     int? TeamGoalsConceded,
     bool SoleGoalkeeperForTeam,
-    string? PhotoUrl = null);
+    string? PhotoUrl = null,
+    bool RotatingGoalkeeper = false);
 
-public sealed record SuggestedNextGameDto(Guid HomeTeamId, Guid AwayTeamId);
+public sealed record SuggestedNextGameDto(
+    Guid HomeTeamId, Guid AwayTeamId, Guid? HomeGoalkeeperId = null, Guid? AwayGoalkeeperId = null);
 
 public sealed record LiveDayDto(
     Guid MatchId,
@@ -149,11 +162,12 @@ public sealed record RoundGoalDto(
 public sealed record RoundGameDto(
     int Order, Guid HomeTeamId, Guid AwayTeamId, int HomeScore, int AwayScore, string Outcome, IReadOnlyList<RoundGoalDto> Goals,
     Guid Id = default, string Status = "Finished", bool DecidedByPenalties = false,
-    Guid? PenaltyWinnerTeamId = null, Guid? WinnerTeamId = null, IReadOnlyList<RoundPenaltySaveDto>? PenaltySaves = null);
+    Guid? PenaltyWinnerTeamId = null, Guid? WinnerTeamId = null, IReadOnlyList<RoundPenaltySaveDto>? PenaltySaves = null,
+    Guid? HomeGoalkeeperId = null, Guid? AwayGoalkeeperId = null);
 
 public sealed record RoundParticipantDto(
     Guid PlayerProfileId, string DisplayName, Guid TeamId, bool Present, bool PlayedGoalkeeper, int Goals, int OwnGoals,
-    int GamesWon = 0, int GamesWonOnPenalties = 0, int PenaltySaves = 0);
+    int GamesWon = 0, int GamesWonOnPenalties = 0, int PenaltySaves = 0, bool RotatingGoalkeeper = false);
 
 public sealed record RoundRevisionInfoDto(int Revision, bool IsCurrent, DateTimeOffset CreatedAt, string? Reason);
 

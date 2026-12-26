@@ -1,6 +1,6 @@
 import type { Draw } from "@/lib/api";
 import { playerDisplayName } from "@/lib/playerDisplayName";
-import { isGoalkeeper, orderedMembers, teamStyle } from "@/lib/teams";
+import { goalkeeperPairsText, isGoalkeeper, orderedMembers, teamStyle } from "@/lib/teams";
 import { Card, TeamDot } from "@/components/ui";
 
 /**
@@ -9,6 +9,7 @@ import { Card, TeamDot } from "@/components/ui";
  */
 export function ConfirmedTeams({ draw }: { draw: Draw }) {
   const teams = (Array.isArray(draw.teams) ? [...draw.teams] : []).sort((a, b) => a.sortOrder - b.sortOrder);
+  const pairs = goalkeeperPairsText(draw);
   return (
     <section aria-labelledby="times-titulo" className="flex flex-col gap-3">
       <h2 id="times-titulo" className="text-subtitle text-fg">
@@ -31,13 +32,14 @@ export function ConfirmedTeams({ draw }: { draw: Draw }) {
                   </li>
                 ))}
               </ul>
-              {!draw.isLegacy && !members.some(isGoalkeeper) ? (
+              {!draw.isLegacy && !pairs && !members.some(isGoalkeeper) ? (
                 <p className="text-caption text-fg-muted">Gol em rodízio</p>
               ) : null}
             </Card>
           );
         })}
       </div>
+      {pairs ? <p className="text-body text-fg-secondary">Goleiros em rodízio, uma dupla por partida: {pairs}</p> : null}
     </section>
   );
 }

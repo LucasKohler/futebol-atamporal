@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons/Icon";
 import { Button, CustomSelect, PlayerSelect, type CustomSelectOption, type PlayerOption } from "@/components/ui";
 import type { LiveDay } from "@/lib/api";
-import { clampSaves, draftIssues, goalkeepersForGame, newGoalId, scoreFromGoals, teamLookup, type GameDraft } from "@/lib/live";
+import { clampSaves, draftIssues, goalkeepersForGame, newGoalId, playersInGame, savesAfterKeeperChange, scoreFromGoals, teamLookup, type GameDraft } from "@/lib/live";
 import { playerDisplayName } from "@/lib/playerDisplayName";
 import { teamStyle } from "@/lib/teams";
+import { KeeperSelects } from "./KeeperSelects";
 import { SavesCounter } from "./SavesCounter";
 
 /** Edição completa de uma partida encerrada: cores, gols (autor/gol contra), vencedor nos pênaltis e 🧤. */
@@ -31,7 +32,7 @@ export function GameEditor({
   const rootRef = useRef<HTMLFieldSetElement>(null);
   useEffect(() => rootRef.current?.focus(), []);
 
-  const teamOf = teamLookup(day);
+  const teamOf = teamLookup(day, draft);
   const colorOf = (id: string) => {
     const t = day.teams.find((x) => x.id === id);
     return t ? teamStyle(t).label : "?";
@@ -39,7 +40,7 @@ export function GameEditor({
   const { home, away } = scoreFromGoals(draft.goals, draft.homeTeamId, draft.awayTeamId, teamOf);
   const tied = home === away;
   const issues = draftIssues(draft, day);
-  const authors = day.players.filter((p) => p.teamId === draft.homeTeamId || p.teamId === draft.awayTeamId);
+  const authors = playersInGame(day, draft);
   const teamOptions: CustomSelectOption[] = day.teams.map((t) => {
     const style = teamStyle(t);
     return { id: t.id, label: style.label, teamColor: t.color, teamName: style.label };
@@ -77,6 +78,14 @@ export function GameEditor({
           />
         ))}
       </div>
+
+      <KeeperSelects
+        day={day}
+        game={draft}
+        onChange={(next) =>
+          setDraft((d) => ({ ...d, ...next, saves: savesAfterKeeperChange(d.saves, d, next) }))
+        }
+      />
 
       <div className="rounded-control bg-subtle p-3">
         <p className="font-display text-display-card text-fg" aria-live="polite">

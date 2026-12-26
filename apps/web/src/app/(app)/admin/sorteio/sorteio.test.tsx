@@ -21,6 +21,7 @@ const api = vi.hoisted(() => ({
   createManualDraw: vi.fn(),
   updateDrawRoster: vi.fn(),
   updateDrawColors: vi.fn(),
+  updateGoalkeeperPairs: vi.fn(),
   getTeamColors: vi.fn(),
   updateTeamColors: vi.fn(),
   confirmDraw: vi.fn(),
@@ -1320,5 +1321,80 @@ describe("Sorteio 3 cores", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     await waitFor(() => expect(screen.queryByRole("heading", { level: 2, name: "Montar times manualmente" })).toBeNull());
+  });
+});
+
+describe("rodízio de 4 goleiros", () => {
+  const gk = (id: string, name: string) => member(id, name, "Goalkeeper", 7);
+  const pair = (n: number, ...members: Member[]) => ({ id: `dupla${n}`, name: `Dupla ${n}`, members });
+  const keepers = [gk("g1", "Costela"), gk("g2", "João"), gk("g3", "Labu"), gk("g4", "Wallace")];
+  const lineTeams = () => teams().map((team) => ({ ...team, goalkeeperName: null, goalkeeperRating: null, members: team.members.filter((m) => m.role === "Line") }));
+  const rotationDraw = (first = [keepers[0], keepers[1]], second = [keepers[2], keepers[3]], overrides = {}) =>
+    makeDraw({ teams: lineTeams(), goalkeeperPairs: [pair(1, ...first), pair(2, ...second)], ...overrides });
+  const rotationMatch = (count = 4) => {
+    const base = makeMatch("RegistrationClosed", 11);
+    return {
+      ...base,
+      goalkeeperConfirmed: keepers.slice(0, count).map((k) => ({ ...base.confirmed[0], registrationId: `rg-${k.playerProfileId}`, playerProfileId: k.playerProfileId, displayName: k.displayName, slot: "Goalkeeper" })),
+    };
+  };
+
+  it("mostra as duplas e, ao escolher alguém da outra, troca os dois de lugar", async () => {
+    api.upcomingMatch.mockResolvedValue(rotationMatch());
+    api.getMatch.mockResolvedValue(rotationMatch());
+    api.getDraw.mockResolvedValue(rotationDraw());
+    api.updateGoalkeeperPairs.mockResolvedValue(rotationDraw([keepers[0], keepers[2]], [keepers[1], keepers[3]]));
+    render(<SorteioPage />);
+
+    const card = await screen.findByRole("region", { name: "Duplas de goleiros" });
+    expect(within(card).getByRole("combobox", { name: "Goleiro 2 da Dupla 1" }).textContent).toContain("João");
+    chooseOption("Goleiro 2 da Dupla 1", "Labu");
+
+    await waitFor(() => expect(api.updateGoalkeeperPairs).toHaveBeenCalledWith("m1", "d1", [["g1", "g3"], ["g2", "g4"]]));
+    expect(await screen.findByText("Duplas de goleiros atualizadas.")).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Goleiro 1 da Dupla 2" }).textContent).toContain("João");
+  });
+
+  it("dá para mudar as duplas com a pelada em andamento, mas não depois de encerrada", async () => {
+    const at = (status: string) => ({ ...rotationMatch(), match: { ...rotationMatch().match, status } });
+    api.getDraw.mockResolvedValue(rotationDraw(undefined, undefined, { status: "Confirmed", isLocked: true }));
+    api.upcomingMatch.mockResolvedValue(at("InProgress"));
+    const { unmount } = render(<SorteioPage />);
+    expect((await screen.findByRole("combobox", { name: "Goleiro 1 da Dupla 1" })).getAttribute("aria-disabled")).toBeNull();
+    unmount();
+
+    api.upcomingMatch.mockResolvedValue(at("Completed"));
+    render(<SorteioPage />);
+    expect((await screen.findByRole("combobox", { name: "Goleiro 1 da Dupla 1" })).getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("editar escalação ao entrar o 4º goleiro: quem estava no gol de um time volta para a linha", async () => {
+    // Sorteio antigo, com goleiro em cada time; agora os jogadores dele estão todos na lista da linha.
+    const match = { ...rotationMatch(), confirmed: confirmedFromDraw().confirmed };
+    api.upcomingMatch.mockResolvedValue(match);
+    api.getMatch.mockResolvedValue(match);
+    render(<SorteioPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar escalação" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await waitFor(() => expect(api.updateDrawRoster).toHaveBeenCalled());
+    const body = api.updateDrawRoster.mock.calls[0][2] as { teams: { members: { role: string }[] }[] };
+    expect(new Set(body.teams.flatMap((team) => team.members.map((m) => m.role)))).toEqual(new Set(["Line"]));
+  });
+
+  it("montagem manual: com 4 goleiros lista só a linha; com 3, os goleiros entram nos times", async () => {
+    api.getDraw.mockResolvedValue(null);
+    api.upcomingMatch.mockResolvedValue(rotationMatch());
+    const { unmount } = render(<SorteioPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Montar times manualmente" }));
+    expect(screen.getByRole("combobox", { name: "Time de Jogador 1" })).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Time de Costela" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Jogador 1 como goleiro" })).toBeNull();
+    unmount();
+
+    api.upcomingMatch.mockResolvedValue(rotationMatch(3));
+    render(<SorteioPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Montar times manualmente" }));
+    expect(screen.getByRole("combobox", { name: "Time de Costela" })).toBeTruthy();
+    expect((screen.getByRole("checkbox", { name: "Costela como goleiro" }) as HTMLInputElement).checked).toBe(true);
   });
 });
