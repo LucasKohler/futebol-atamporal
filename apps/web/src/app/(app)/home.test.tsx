@@ -19,7 +19,13 @@ vi.mock("@/lib/push", () => ({
   currentPlatform: () => ({ isIos: false, isAndroid: false, isIosSafari: false }),
   isStandaloneDisplay: () => false,
 }));
-vi.mock("@/lib/useRegistrationWindowRefresh", () => ({ useRegistrationWindowRefresh: () => undefined }));
+/** Releitura que a Home registra para a abertura da janela e para a volta ao app. */
+const windowRefresh = vi.hoisted(() => ({ current: null as null | ((matchId: string) => Promise<void>) }));
+vi.mock("@/lib/useRegistrationWindowRefresh", () => ({
+  useRegistrationWindowRefresh: (_detail: unknown, refresh: (matchId: string) => Promise<void>) => {
+    windowRefresh.current = refresh;
+  },
+}));
 
 const api = vi.hoisted(() => ({
   upcomingMatch: vi.fn(),
@@ -132,8 +138,7 @@ describe("Home do jogador", () => {
   it("Hero com nome, papel e estatísticas do mês", async () => {
     render(<HomePage />);
     expect(screen.getByRole("heading", { level: 1, name: "Lucas 7" })).toBeTruthy();
-    const role = await screen.findByText("Jogador · Linha");
-    expect(role.className).toContain("border-[color:var(--brand-deep)]");
+    expect(await screen.findByText("Jogador · Linha")).toBeTruthy();
     expect(await screen.findByText("#8")).toBeTruthy();
     expect(screen.getByText("3/4")).toBeTruthy();
   });
@@ -146,10 +151,11 @@ describe("Home do jogador", () => {
     expect(await screen.findByText("Pelada de sábado")).toBeTruthy();
   });
 
-  it("inscrição aberta e confirmado: selo de vagas, papel, Ver lista e fila primário e Sair da lista", async () => {
+  it("inscrição aberta e confirmado: vagas e fila, papel, Ver lista e fila primário e Sair da lista", async () => {
     render(<HomePage />);
     expect(await screen.findByText("Inscrições abertas")).toBeTruthy();
-    expect(screen.getByText("18/18 vagas · 2 na fila")).toBeTruthy();
+    expect(screen.getByText("18/18 vagas")).toBeTruthy();
+    expect(screen.getByText("2 na fila")).toBeTruthy();
     expect(screen.getByText("Você está Confirmado")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Ver lista e fila" }).className).toContain("bg-action");
     expect(screen.getByRole("button", { name: "Sair da lista" }).getAttribute("data-variant")).toBe("ghost");
@@ -403,6 +409,21 @@ describe("Home do jogador", () => {
 
     expect(await screen.findByText("Jogador · Linha")).toBeTruthy();
     expect(screen.queryByText("Jogador · Goleiro")).toBeNull();
+  });
+
+  it("volta ao app: quem foi promovido da fila vê Confirmado, e não a cópia guardada", async () => {
+    const waitlisted = detail({ myStatus: "Waitlisted", myWaitlistPosition: 1 });
+    api.upcomingMatch.mockResolvedValue(waitlisted);
+    api.getMatch.mockImplementation(async (_id: string, options?: { awaitRevalidation?: boolean }) =>
+      options?.awaitRevalidation ? detail({ version: 2 }) : waitlisted,
+    );
+    render(<HomePage />);
+    expect(await screen.findByText(/Na fila · posição #1/)).toBeTruthy();
+
+    await act(async () => windowRefresh.current?.("m1"));
+
+    expect(screen.getByText("Você está Confirmado")).toBeTruthy();
+    expect(screen.queryByText(/Na fila · posição #1/)).toBeNull();
   });
 
   it("troca de grupo: diária do grupo antigo não pinta a ação do novo", async () => {

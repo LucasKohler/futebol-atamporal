@@ -30,7 +30,7 @@ public class MatchesIntegrationTests : IClassFixture<WebApplicationFactory<Progr
             builder.UseSetting("Database:UseSqlite", "true");
             builder.UseSetting("ConnectionStrings:Default", $"Data Source=matches-integration-{Guid.NewGuid():N}.db");
             builder.UseSetting("Seed:AdminPhone", AdminPhone);
-            builder.ConfigureTestServices(services => services.Replace(ServiceDescriptor.Singleton<TimeProvider>(_clock)));
+            builder.ConfigureTestServices(services => services.UseTestClock(_clock));
         });
     }
 

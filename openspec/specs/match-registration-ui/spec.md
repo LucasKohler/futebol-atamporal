@@ -7,7 +7,7 @@ Define as telas de lista e fila da partida para o jogador (`04s`) e para o admin
 ## Requirements
 
 ### Requirement: Partida do jogador
-A tela Partida SHALL mostrar "LISTA DA PARTIDA", o card da próxima pelada, "Atualizar lista", a fila de espera e, após os times serem confirmados (sorteados ou montados), os times da rodada e a tabela da pelada ao vivo. Quando os times já estiverem confirmados, a tela MUST NOT exibir novamente a lista geral expandida de confirmados do dia; antes da confirmação dos times, a lista de confirmados SHALL ser exibida normalmente.
+A tela Partida SHALL mostrar "LISTA DA PARTIDA", o card da próxima pelada, "Atualizar lista", a fila de espera e, após os times serem confirmados (sorteados ou montados), a pelada ao vivo com a tabela do dia e os times da rodada, nesta ordem. Quando os times já estiverem confirmados, a tela MUST NOT exibir novamente a lista geral expandida de confirmados do dia; antes da confirmação dos times, a lista de confirmados SHALL ser exibida normalmente.
 
 #### Scenario: Elenco congelado
 - **WHEN** a partida está em andamento

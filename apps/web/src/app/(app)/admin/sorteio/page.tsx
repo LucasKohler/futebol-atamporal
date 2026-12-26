@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 import { AdminShell } from "@/components/admin/AdminShell";
 import { focusRing, inputClass } from "@/components/admin/ui";
 import { Icon, type IconName } from "@/components/icons/Icon";
-import { Button, ButtonPair, buttonClass, Card, ConfirmDialog, EmptyState, ScreenTitle, Select, Skeleton, SkeletonScreen, StatusBadge, TeamDot, useToast } from "@/components/ui";
+import { Avatar, Button, ButtonPair, buttonClass, Card, ConfirmDialog, EmptyState, ScreenTitle, Select, Skeleton, SkeletonScreen, StatusBadge, TeamDot, useToast } from "@/components/ui";
 import { api, type Draw, type DrawTeam, type GoalkeeperPair, type MatchDetail } from "@/lib/api";
 import { buildWhatsAppSummary } from "@/lib/matchSummary";
 import { cascadeDelays } from "@/lib/motion";
@@ -656,30 +656,28 @@ export default function SorteioPage() {
                         </p>
                       ) : null}
                       {activeDraw ? (
-                        <div className="flex flex-col gap-2">
-                          <ButtonPair>
-                            <Button variant="secondary-compact" icon="content_copy" disabled={busy} onClick={copyList}>
-                              Copiar lista
-                            </Button>
-                            <Button variant="secondary-compact" icon="shuffle" disabled={busy || locked || drawLoading || drawError !== null} onClick={openRedoDialog}>
-                              Refazer
-                            </Button>
-                          </ButtonPair>
+                        <ButtonPair className="[&>*:last-child:nth-child(odd)]:col-span-2">
+                          <Button variant="secondary-compact" icon="content_copy" disabled={busy} onClick={copyList}>
+                            Copiar lista
+                          </Button>
+                          <Button variant="secondary-compact" icon="shuffle" disabled={busy || locked || drawLoading || drawError !== null} onClick={openRedoDialog}>
+                            Refazer
+                          </Button>
                           {!locked ? (
-                            <Button variant="secondary" fullWidth icon="edit" disabled={busy} onClick={openManualEdit}>
+                            <Button variant="secondary-compact" icon="edit" disabled={busy} onClick={openManualEdit}>
                               Editar escalação
                             </Button>
                           ) : null}
                           <Button
-                            variant="secondary"
-                            fullWidth
+                            variant="secondary-compact"
                             icon="sync"
+                            aria-label="Aplicar cores padrão"
                             disabled={busy || !canEditColors || savedActiveColors.length !== 3}
                             onClick={applyDefaultColors}
                           >
-                            Aplicar cores padrão
+                            Cores padrão
                           </Button>
-                        </div>
+                        </ButtonPair>
                       ) : (
                         <Button variant="secondary" fullWidth icon="groups" disabled={busy || drawError !== null || confirmedCount < MIN_PLAYERS_TO_DRAW} onClick={openManualCreate}>
                           Montar times manualmente
@@ -896,7 +894,7 @@ function BalanceCard({ draw, teams }: { draw: Draw; teams: DrawTeam[] }) {
   return (
     <Card className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-subtitle text-fg">Equilíbrio da linha</h2>
+        <h2 className="font-display text-display-section uppercase italic text-fg">Equilíbrio da linha</h2>
         <span className="text-caption text-success">Dif. médias: {formatScore(draw.lineAverageSpread, 2)}</span>
       </div>
       <ul className="flex flex-col gap-2">
@@ -906,7 +904,7 @@ function BalanceCard({ draw, teams }: { draw: Draw; teams: DrawTeam[] }) {
           return (
             <li key={team.id} className="flex items-center gap-3">
               <span aria-hidden="true" data-team-dot className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${style.swatch}`} />
-              <span className="w-16 shrink-0 text-label text-fg">{name}</span>
+              <span className="w-16 shrink-0 text-label text-fg">{team.color ? style.label : name}</span>
               <div
                 role="meter"
                 aria-label={`Média de linha do ${name}`}
@@ -950,35 +948,35 @@ function TeamCard({
   // O Preto usa a borda sutil do card; as demais cores ganham a borda na cor do time.
   const border = team.color && team.color !== "Preto" ? style.border : "";
   return (
-    <Card as="article" aria-label={name} className={`fa-cascade-item flex flex-col gap-3 ${border}`} style={{ animationDelay: `${delay}ms` }}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-subtitle text-fg">
-          <span aria-hidden="true">
-            <TeamDot team={team} size={12} showLabel={false} />
+    <Card as="article" aria-label={name} className={`fa-cascade-item overflow-hidden !p-0 ${border}`} style={{ animationDelay: `${delay}ms` }}>
+      <div className="flex items-center justify-between gap-3 px-4 py-3">
+        <div className="min-w-0">
+          <h3 className="flex items-center gap-2 text-subtitle text-fg">
+            <span aria-hidden="true">
+              <TeamDot team={team} size={12} showLabel={false} />
+            </span>
+            {name}
+          </h3>
+          <span className="text-caption text-fg-muted tabular-nums">
+            {team.lineCount} na linha · média {formatScore(team.lineAverage, 2)}
           </span>
-          {name}
-        </h3>
-        <span className="text-caption text-fg-muted tabular-nums">
-          {team.lineCount} na linha · média {formatScore(team.lineAverage, 2)}
-        </span>
-        <div className="flex items-center gap-2 text-caption text-fg-secondary">
-          <span>Cor do colete</span>
-          <Select
-            aria-label={`Cor do ${name}`}
-            value={team.color ?? ""}
-            disabled={colorDisabled}
-            onChange={(e) => onColorChange(team, e.target.value || null)}
-          >
-            <option value="">Sem cor</option>
-            {TEAM_COLORS.map((color) => (
-              <option key={color} value={color} disabled={usedColors.includes(color)}>
-                {color}
-              </option>
-            ))}
-          </Select>
         </div>
+        <Select
+          aria-label={`Cor do ${name}`}
+          className="shrink-0"
+          value={team.color ?? ""}
+          disabled={colorDisabled}
+          onChange={(e) => onColorChange(team, e.target.value || null)}
+        >
+          <option value="">Sem cor</option>
+          {TEAM_COLORS.map((color) => (
+            <option key={color} value={color} disabled={usedColors.includes(color)}>
+              {color}
+            </option>
+          ))}
+        </Select>
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="flex flex-col divide-y divide-line-subtle border-t border-line-subtle">
         {orderedMembers(team).map((m) => {
           const isSelected = selectedId === m.playerProfileId;
           const playerName = playerDisplayName(m.displayName);
@@ -990,11 +988,12 @@ function TeamCard({
               aria-pressed={isSelected}
               aria-label={`${playerName}, ${isGoalkeeper(m) ? "goleiro" : "linha"} do ${name}${isSelected ? ", selecionado para troca" : ""}`}
               onClick={() => onPick(team, m.playerProfileId, m.role, m.displayName)}
-              className={`flex min-h-touch w-full items-center justify-between gap-2 rounded-control border px-3 py-2 text-left transition-colors duration-fast ease-standard disabled:cursor-default disabled:opacity-60 ${
-                isSelected ? "border-action bg-selected" : "border-line-subtle bg-subtle hover:bg-raised"
-              } ${focusRing}`}
+              className={`flex min-h-12 w-full items-center gap-3 px-4 py-1.5 text-left transition-colors duration-fast ease-standard disabled:cursor-default ${
+                isSelected ? "bg-selected" : "hover:bg-raised"
+              } ${focusRing} focus-visible:-outline-offset-2`}
             >
-              <span className="min-w-0 text-body-strong text-fg">{playerName}</span>
+              <Avatar name={playerName} size="sm" />
+              <span className={`min-w-0 flex-1 break-words text-body-strong ${isSelected ? "text-fg-brand" : "text-fg"}`}>{playerName}</span>
               <span className={`shrink-0 tabular-nums ${isGoalkeeper(m) ? "text-overline uppercase text-fg-brand" : "text-caption text-fg-muted"}`}>
                 {isGoalkeeper(m) ? `GOL ${formatScore(m.goalkeeperRating)}` : formatScore(m.skillRating)}
               </span>
@@ -1269,12 +1268,12 @@ function SwapBanner({ selected, onCancel }: { selected: NonNullable<Selected>; o
 
 function SeedAudit({ draw, seed, onSeedChange }: { draw: Draw | null; seed: string; onSeedChange: (value: string) => void }) {
   return (
-    <details className="rounded-card border border-line-subtle bg-subtle px-4 py-3">
+    <details className="group rounded-control border border-line-subtle bg-subtle px-4">
       <summary className={`flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-label text-fg-secondary ${focusRing}`}>
         <span>Semente do sorteio ({draw?.seed ?? "opcional"})</span>
         <Icon name="expand_more" className="text-fg-muted" />
       </summary>
-      <div className="flex flex-col gap-2 pt-3">
+      <div className="flex flex-col gap-2 pb-4">
         <label className="flex flex-col gap-1 text-label text-fg-secondary">
           Semente (opcional, para repetir um sorteio)
           <input

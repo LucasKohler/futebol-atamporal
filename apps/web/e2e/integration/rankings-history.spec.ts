@@ -211,8 +211,8 @@ async function createRankingsMatch(admin: APIRequestContext, groupId: string): P
   return response.json() as Promise<MatchCreated>;
 }
 
-async function joinViaApi(client: APIRequestContext, matchId: string) {
-  const response = await client.post(`/api/matches/${matchId}/join`);
+async function joinViaApi(client: APIRequestContext, matchId: string, slot: 'Line' | 'Goalkeeper' = 'Line') {
+  const response = await client.post(`/api/matches/${matchId}/join`, { data: { slot } });
   await requireOk(response, 'Entrar na lista da rodada de rankings');
 }
 
@@ -330,15 +330,15 @@ const rankRow = (page: Page, name: string) => page.locator('ol > li').filter({ h
 async function expectRankRow(page: Page, name: string, position: string, value: string) {
   const row = rankRow(page, name);
   await expect(row, `linha de ${name}`).toBeVisible();
-  await expect(row.locator('span').first(), `posição de ${name}`).toHaveText(position);
+  await expect(row.getByText(position, { exact: true }), `posição de ${name}`).toBeVisible();
   await expect(row.locator('span').last(), `valor de ${name}`).toHaveText(value);
 }
 
-/** StatCard: o rótulo fica no segundo span do card e o número no primeiro. */
+/** StatCard: rótulo em cima e número no último span da célula. */
 async function expectStat(page: Page, label: string, value: number) {
   const labelNode = page.getByText(label, { exact: true }).first();
   await expect(labelNode, `rótulo ${label}`).toBeVisible();
-  await expect(labelNode.locator('..').locator('span').first(), `valor de ${label}`).toHaveText(String(value));
+  await expect(labelNode.locator('..').locator('span').last(), `valor de ${label}`).toHaveText(String(value));
 }
 
 /** StatCard do Perfil: rótulo em cima e valor no último span do card. */
@@ -373,7 +373,7 @@ test.describe('Rankings: período sem rodadas', () => {
         page.getByText(`Fuso ${group.timeZoneId} · Gol contra não conta · Empate divide a liderança.`, { exact: true }),
       ).toBeVisible();
 
-      await page.getByRole('tab', { name: 'Cores e rodadas' }).click();
+      await page.getByRole('tab', { name: 'Cores' }).click();
       await expect(page).toHaveURL(new RegExp(`aba=cores.*mes=${emptyMonthQuery}`));
       await expect(page.getByRole('heading', { name: new RegExp(`CORES EM\\s+${emptyMonthLabel}`) })).toBeVisible();
       await expect(page.getByText('Sem rodadas no período', { exact: true })).toBeVisible();
@@ -421,11 +421,11 @@ test.describe('Rankings e histórico: partida concluída', () => {
         const label = index < 3 ? `Ranking Goleiro ${index + 1}` : `Ranking Jogador ${index + 1}`;
         const handle = await playerClient(label);
         players.push(handle);
-        await joinViaApi(handle.client, match.id);
-        handles.push({ handle, me: await meOf(handle.client) });
-      }
-      for (let index = 0; index < 3; index += 1) {
-        await setGoalkeeperRating(admin, group.id, handles[index].me.playerProfileId, 9 - index);
+        const me = await meOf(handle.client);
+        // A lista de goleiros só aceita quem o admin já marcou como apto para o gol.
+        if (index < 3) await setGoalkeeperRating(admin, group.id, me.playerProfileId, 9 - index);
+        await joinViaApi(handle.client, match.id, index < 3 ? 'Goalkeeper' : 'Line');
+        handles.push({ handle, me });
       }
 
       const draw = await createConfirmedDraw(admin, match.id, 'integracao-rankings-historico', [
@@ -590,14 +590,16 @@ test.describe('Rankings e histórico: partida concluída', () => {
       await expectRankRow(page, scorerC.displayName, '3º', '1');
 
       // Cores e rodadas: as 4 cores aparecem e o Vermelho venceu o único jogo como campeão do dia.
-      await page.getByRole('tab', { name: 'Cores e rodadas' }).click();
+      await page.getByRole('tab', { name: 'Cores' }).click();
       await expect(page).toHaveURL(new RegExp(`aba=cores.*mes=${roundMonthQuery}`));
       await expect(page.getByRole('heading', { name: /CORES EM\s+MARÇO/ })).toBeVisible();
       await expect(page.locator('[data-color-row]')).toHaveCount(4);
       const redShare = page.locator('[data-color-row="Vermelho"]');
-      await expect(redShare).toContainText('100% · 1 vitória');
+      await expect(redShare).toContainText('1 vitória');
+      await expect(redShare).toContainText('100%');
       const orangeShare = page.locator('[data-color-row="Laranja"]');
-      await expect(orangeShare).toContainText('0% · 0 vitórias');
+      await expect(orangeShare).toContainText('0 vitórias');
+      await expect(orangeShare).toContainText('0%');
       await expect(page.locator('[data-color-row="Verde"]')).toBeVisible();
       await expect(page.locator('[data-color-row="Preto"]')).toBeVisible();
       await expect(page.getByText(`12/03/2025 · ${roundTitle}`, { exact: true })).toBeVisible();

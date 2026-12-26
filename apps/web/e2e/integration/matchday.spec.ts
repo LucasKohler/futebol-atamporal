@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
-import { adminClient, adminPhone, playerClient, testPassword } from './fixtures';
+import { adminClient, adminPhone, chooseByLabel, chooseByValue, openSelect, playerClient, testPassword } from './fixtures';
 
 /**
  * Dia de jogo (task 3.2 / MATCHDAY-ADMIN-UI): o admin inicia a partida, lança e desfaz gols,
@@ -163,8 +163,8 @@ async function createMatchdayMatch(admin: APIRequestContext, groupId: string, ti
   return response.json() as Promise<MatchCreated>;
 }
 
-async function joinViaApi(client: APIRequestContext, matchId: string) {
-  const response = await client.post(`/api/matches/${matchId}/join`);
+async function joinViaApi(client: APIRequestContext, matchId: string, slot: 'Line' | 'Goalkeeper' = 'Line') {
+  const response = await client.post(`/api/matches/${matchId}/join`, { data: { slot } });
   await requireOk(response, 'Entrar na lista do dia de jogo');
 }
 
@@ -245,27 +245,20 @@ async function login(page: Page, phone: string) {
 
 const colorLabel = (team: DrawTeam) => team.color ?? team.name;
 
-/** Abre o PlayerSelect (single ou multi) e devolve o listbox em portal. */
-async function openPlayerSelect(page: Page, trigger: Locator) {
-  await trigger.click();
-  const listbox = page.getByRole('listbox');
-  await expect(listbox).toBeVisible();
-  return listbox;
-}
-
 async function pickSinglePlayer(page: Page, trigger: Locator, name: string) {
-  const listbox = await openPlayerSelect(page, trigger);
+  const listbox = await openSelect(page, trigger);
   await listbox.getByRole('option', { name }).click();
   await expect(page.getByRole('listbox')).toHaveCount(0);
 }
 
 async function pickMultiplePlayers(page: Page, label: string, names: string[]) {
-  const trigger = page.getByRole('button', { name: `${label}:` });
-  const listbox = await openPlayerSelect(page, trigger);
+  const trigger = page.getByRole('combobox', { name: label });
+  const listbox = await openSelect(page, trigger);
   for (const name of names) {
     await listbox.getByRole('option', { name }).click();
   }
-  await page.keyboard.press('Escape');
+  // A seleção múltipla fica em rascunho até confirmar; fechar com Esc descarta.
+  await page.getByRole('button', { name: `Confirmar (${names.length})`, exact: true }).click();
   await expect(page.getByRole('listbox')).toHaveCount(0);
   return trigger;
 }
@@ -290,14 +283,15 @@ test.describe('Dia de jogo e súmula', () => {
       for (let index = 0; index < 6; index += 1) {
         const player = await playerClient(`Dia de jogo ${index + 1}`);
         players.push(player);
-        await joinViaApi(player.client, match.id);
+        // Os três primeiros são goleiros (um por cor): a lista de goleiros só aceita quem já está apto.
+        if (index < 3) {
+          const me = await meOf(player.client);
+          await setGoalkeeperRating(admin, group.id, me.playerProfileId, 9 - index);
+        }
+        await joinViaApi(player.client, match.id, index < 3 ? 'Goalkeeper' : 'Line');
       }
 
-      // Três goleiros com nota (um por cor) e a sexta jogadora mensalista: ela não paga diária.
-      for (let index = 0; index < 3; index += 1) {
-        const me = await meOf(players[index].client);
-        await setGoalkeeperRating(admin, group.id, me.playerProfileId, 9 - index);
-      }
+      // A sexta jogadora é mensalista: ela não paga diária.
       const monthlyMe = await meOf(players[5].client);
       const membership = await admin.post(`/api/groups/${group.id}/memberships`, {
         data: { playerProfileId: monthlyMe.playerProfileId },
@@ -337,11 +331,11 @@ test.describe('Dia de jogo e súmula', () => {
       await page.goto('/admin/registro');
       const daySelect = page.getByLabel('Dia da pelada');
       await expect(daySelect).toBeVisible();
-      await daySelect.selectOption(match.id);
+      await chooseByValue(page, daySelect, match.id);
       await expect(page.getByRole('button', { name: 'Iniciar Partida #1' })).toBeVisible();
 
-      await page.getByLabel('Cor 1').selectOption({ label: 'Laranja' });
-      await page.getByLabel('Cor 2').selectOption({ label: 'Preto' });
+      await chooseByLabel(page, page.getByLabel('Cor 1'), 'Laranja');
+      await chooseByLabel(page, page.getByLabel('Cor 2'), 'Preto');
       const startResponsePromise = page.waitForResponse(
         (response) =>
           response.request().method() === 'POST' && response.url().endsWith(`/api/matches/${match!.id}/live/games`),
@@ -461,7 +455,7 @@ test.describe('Dia de jogo e súmula', () => {
       // Recarga no meio do dia: o placar e o vencedor continuam os mesmos.
       await page.reload();
       await expect(daySelect).toBeVisible();
-      await daySelect.selectOption(match.id);
+      await chooseByValue(page, daySelect, match.id);
       await expect(page.getByRole('heading', { name: /Partida #2/ })).toBeVisible();
       await expect(page.getByText(/Quem ganha fica: Laranja venceu a anterior/)).toBeVisible();
       await page.getByRole('tab', { name: /Checagem/ }).click();
@@ -479,11 +473,11 @@ test.describe('Dia de jogo e súmula', () => {
       const editor = page.getByRole('group', { name: 'Editar Partida #1' });
       await editor.getByRole('button', { name: 'Adicionar gol' }).click();
       const newGoalNumber = live.games[0].goals.length + 1;
-      const authorTrigger = editor.getByRole('button', {
+      const authorTrigger = editor.getByRole('combobox', {
         name: `Autor do gol ${newGoalNumber}:`,
       });
       await pickSinglePlayer(page, authorTrigger, scoredByBlack.displayName);
-      await expect(editor.getByRole('button', { name: `Autor do gol ${newGoalNumber}:` })).toContainText(
+      await expect(editor.getByRole('combobox', { name: `Autor do gol ${newGoalNumber}:` })).toContainText(
         scoredByBlack.displayName,
       );
       const editResponsePromise = page.waitForResponse(
@@ -542,7 +536,7 @@ test.describe('Dia de jogo e súmula', () => {
       // Recarga: a ausência continua marcada e o resumo de diárias usa o estado real.
       await page.reload();
       await expect(daySelect).toBeVisible();
-      await daySelect.selectOption(match.id);
+      await chooseByValue(page, daySelect, match.id);
       await page.getByRole('tab', { name: 'Fim' }).click();
       await expect(page.getByText(`${presentAfterAbsence} presentes · ${keepersAfterAbsence} no gol`, { exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Ver todos os 6 jogadores' }).click();
@@ -635,7 +629,7 @@ test.describe('Dia de jogo e súmula', () => {
       // Recarga depois do fechamento: a checagem e o resultado da rodada continuam iguais.
       await page.reload();
       await expect(daySelect).toBeVisible();
-      await daySelect.selectOption(match.id);
+      await chooseByValue(page, daySelect, match.id);
       await expect(page.getByText('Dia concluído', { exact: true })).toBeVisible();
       await page.getByRole('tab', { name: 'Fim' }).click();
       await expect(page.getByText(/Rodada concluída/)).toBeVisible();

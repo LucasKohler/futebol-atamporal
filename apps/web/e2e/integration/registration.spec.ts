@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { adminClient, adminPhone, playerClient, testPassword } from './fixtures';
+import { adminClient, adminPhone, chooseByValue, playerClient, selectedValue, testPassword } from './fixtures';
 
 /**
  * Abertura da lista (task 2.3): agenda semanal, "Abrir agora", elegibilidade mensalista/avulso,
@@ -234,11 +234,11 @@ async function fillSchedule(
     matchTime: string;
   },
 ) {
-  await page.getByLabel('Mensalistas abrem: dia da semana', { exact: true }).selectOption(String(options.monthlyDay));
+  await chooseByValue(page, page.getByLabel('Mensalistas abrem: dia da semana', { exact: true }), String(options.monthlyDay));
   await page.getByLabel('Mensalistas abrem: horário', { exact: true }).fill(options.monthlyTime);
-  await page.getByLabel('Avulsos abrem: dia da semana', { exact: true }).selectOption(String(options.casualDay));
+  await chooseByValue(page, page.getByLabel('Avulsos abrem: dia da semana', { exact: true }), String(options.casualDay));
   await page.getByLabel('Avulsos abrem: horário', { exact: true }).fill(options.casualTime);
-  await page.getByLabel('Partida: dia da semana', { exact: true }).selectOption(String(options.matchDay));
+  await chooseByValue(page, page.getByLabel('Partida: dia da semana', { exact: true }), String(options.matchDay));
   await page.getByLabel('Partida: horário', { exact: true }).fill(options.matchTime);
 }
 
@@ -334,16 +334,17 @@ test.describe('Abertura da lista', () => {
       });
       expect(persisted.nextMonthlyOpensAt).toBe(saved.nextMonthlyOpensAt);
 
+      // Na recarga, a próxima partida chega junto com os outros dados da abertura do app.
       const upcomingAfterReload = page.waitForResponse(
-        (response) => response.url().includes('/api/matches/upcoming') && response.request().method() === 'GET',
+        (response) => response.url().includes('/api/home/bootstrap') && response.request().method() === 'GET',
       );
       await page.reload();
       await expect(page.getByRole('button', { name: 'Abertura automática' })).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.getByLabel('Mensalistas abrem: dia da semana', { exact: true })).toHaveValue('2');
+      expect(await selectedValue(page, page.getByLabel('Mensalistas abrem: dia da semana', { exact: true }))).toBe('2');
       await expect(page.getByLabel('Mensalistas abrem: horário', { exact: true })).toHaveValue('12:00');
-      await expect(page.getByLabel('Avulsos abrem: dia da semana', { exact: true })).toHaveValue('3');
-      await expect(page.getByLabel('Partida: dia da semana', { exact: true })).toHaveValue('4');
-      await upcomingAfterReload;
+      expect(await selectedValue(page, page.getByLabel('Avulsos abrem: dia da semana', { exact: true }))).toBe('3');
+      expect(await selectedValue(page, page.getByLabel('Partida: dia da semana', { exact: true }))).toBe('4');
+      expect((await upcomingAfterReload).status()).toBe(200);
       await expect(page.getByText(expectedOpening, { exact: true })).toBeVisible();
     } finally {
       try {
@@ -493,7 +494,7 @@ test.describe('Abertura da lista', () => {
       await page.goto('/partida');
       await expect(page.getByRole('heading', { name: created.title, exact: true })).toBeVisible();
 
-      const join = page.getByRole('button', { name: 'Entrar na lista' });
+      const join = page.getByRole('button', { name: 'Entrar na lista', exact: true });
       await expect(join).toBeEnabled();
       await join.click();
       await expect(page.locator('p').filter({ hasText: 'Inscrição registrada.' })).toBeVisible();
@@ -554,7 +555,7 @@ test.describe('Abertura da lista', () => {
       expect(monthlyDetail.registrationWindows.myEligibility).toBe('Monthly');
       expect(monthlyDetail.registrationWindows.canJoinNow).toBe(true);
 
-      const monthlyJoin = page.getByRole('button', { name: 'Entrar na lista' });
+      const monthlyJoin = page.getByRole('button', { name: 'Entrar na lista', exact: true });
       await expect(monthlyJoin).toBeEnabled();
       await monthlyJoin.click();
       await expect(page.locator('p').filter({ hasText: 'Inscrição registrada.' })).toBeVisible();
@@ -565,7 +566,7 @@ test.describe('Abertura da lista', () => {
       await page.goto('/partida');
       await expect(page.getByRole('heading', { name: created.title, exact: true })).toBeVisible();
       await expect(page.getByText(/A inscrição de diaristas abre em/)).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Entrar na lista' })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Entrar na lista', exact: true })).toBeDisabled();
 
       const casualDetail = await getJson<MatchDetail>(casual.client, `/api/matches/${created.id}`);
       expect(casualDetail.registrationWindows.myEligibility).toBe('Casual');
@@ -615,13 +616,13 @@ test.describe('Abertura da lista', () => {
         await login(page, phone);
         await page.goto('/partida');
         await expect(page.getByRole('heading', { name: created.title, exact: true })).toBeVisible();
-        await page.getByRole('button', { name: 'Entrar na lista' }).click();
+        await page.getByRole('button', { name: 'Entrar na lista', exact: true }).click();
         await expect(page.locator('p').filter({ hasText: 'Inscrição registrada.' })).toBeVisible();
       };
 
       await enter(first.phone);
       await expect(page.getByText('1/2 vagas · fila 0', { exact: true })).toBeVisible();
-      await expect(page.getByText('Confirmado', { exact: true })).toBeVisible();
+      await expect(page.getByText('Você está na lista de linha · Avulso', { exact: true })).toBeVisible();
 
       await enter(second.phone);
       await expect(page.getByText('2/2 vagas · fila 0', { exact: true })).toBeVisible();
@@ -737,7 +738,7 @@ test.describe('Abertura da lista', () => {
       await page.goto('/partida');
       await expect(page.getByRole('heading', { name: created.title, exact: true })).toBeVisible();
       await expect(page.getByText('Elenco fechado após o início. Não vai jogar? Avise o admin.')).toBeVisible();
-      await expect(page.getByText('Confirmado', { exact: true })).toBeVisible();
+      await expect(page.getByText('Você está na lista de linha · Avulso', { exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Sair da lista' })).toHaveCount(0);
 
       const leave = await confirmedOne.client.post(`/api/matches/${created.id}/leave`);
@@ -754,7 +755,7 @@ test.describe('Abertura da lista', () => {
       await page.goto('/partida');
       await expect(page.getByRole('heading', { name: created.title, exact: true })).toBeVisible();
       await expect(page.getByText('As inscrições estão fechadas.')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Entrar na lista' })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Entrar na lista', exact: true })).toBeDisabled();
 
       const observerDetail = await getJson<MatchDetail>(observer.client, `/api/matches/${created.id}`);
       expect(observerDetail.myStatus).toBeNull();

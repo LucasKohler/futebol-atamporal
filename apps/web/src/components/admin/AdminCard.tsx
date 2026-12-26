@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Icon } from "@/components/icons/Icon";
+import { SectionTitle } from "@/components/ui/Section";
 import { focusRing } from "./ui";
 
 /** Cartão-base das seções do admin: título opcional, ações à direita e conteúdo. */
@@ -32,9 +33,7 @@ export function AdminCard({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
             {title ? (
-              <h2 id={titleId} className="text-title text-fg">
-                {title}
-              </h2>
+              <SectionTitle id={titleId}>{title}</SectionTitle>
             ) : null}
             {description ? <p className="mt-1 text-body text-fg-secondary">{description}</p> : null}
           </div>
@@ -50,17 +49,17 @@ export type BadgeTone = "success" | "warning" | "danger" | "neutral" | "info";
 
 /** Tons do StatusBadge = pares de tokens do DS (texto/fundo tingido). */
 const BADGE: Record<BadgeTone, string> = {
-  success: "bg-success-bg text-success",
-  warning: "bg-warning-bg text-warning",
-  danger: "bg-danger-bg text-danger",
-  neutral: "bg-subtle text-fg-secondary",
-  info: "bg-info-bg text-info",
+  success: "border-success/30 bg-success-bg text-success",
+  warning: "border-warning/30 bg-warning-bg text-warning",
+  danger: "border-danger/30 bg-danger-bg text-danger",
+  neutral: "border-line-subtle bg-subtle text-fg-secondary",
+  info: "border-line-subtle bg-info-bg text-info",
 };
 
 /** Selo de estado: sempre com texto (a cor não é a única pista). */
 export function StatusBadge({ tone = "neutral", children }: { tone?: BadgeTone; children: ReactNode }) {
   return (
-    <span className={`inline-flex min-h-6 items-center gap-1 whitespace-nowrap rounded-badge px-2 py-0.5 text-label ${BADGE[tone]}`}>
+    <span className={`inline-flex min-h-6 items-center gap-1 whitespace-nowrap rounded-badge border px-2 py-0.5 text-label ${BADGE[tone]}`}>
       {children}
     </span>
   );

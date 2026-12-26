@@ -1,25 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { asList } from "@/components/admin/collections";
 import { AdminPixPanel, GatewaySettingsCard, MatchFeesPanel, PixTransactionsPanel } from "@/components/admin/pix/PixAdmin";
+import { TabRail } from "@/components/TabRail";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { RowMenu } from "@/components/admin/RowMenu";
 import { focusRing } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
 import {
+  Avatar,
   Button,
   buttonClass,
+  Card,
   Chip,
   ChipGroup,
   ConfirmDialog,
   EmptyState,
+  Meter,
+  SectionTitle,
   Select,
   Skeleton,
   SkeletonScreen,
   StatCard,
-  StatusBadge,
+  StatGrid,
+  STATUS_TEXT,
   type StatusTone,
 } from "@/components/ui";
 import {
@@ -44,22 +50,11 @@ import { useSession } from "@/lib/useSession";
 type Tab = "mensalidades" | "diarias" | "pix" | "vinculos";
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: "mensalidades", label: "Cobranças mensais" },
+  { id: "mensalidades", label: "Mensais" },
   { id: "diarias", label: "Diárias" },
   { id: "pix", label: "Pix" },
   { id: "vinculos", label: "Vínculos" },
 ];
-
-/** Chips do segmentado financeiro: ativo em dourado escuro, inativo em surface (Stitch 10). */
-function tabChipClass(active: boolean) {
-  return [
-    "press inline-flex min-h-touch items-center rounded-full border px-3 text-label transition-colors duration-fast ease-standard",
-    active
-      ? "border-action/40 bg-selected text-fg-brand"
-      : "border-line-subtle bg-card text-fg-secondary hover:bg-raised hover:text-fg",
-    focusRing,
-  ].join(" ");
-}
 
 const PAYMENT_TONE: Record<string, StatusTone> = { Paid: "success", Pending: "warning", Overdue: "danger", Exempt: "info", Cancelled: "info" };
 
@@ -94,7 +89,6 @@ export default function MensalidadesPage() {
   const [memberFilter, setMemberFilter] = useState<MemberFilter>("active");
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
-  const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const { remember, restore } = usePixFocusReturn();
 
   useEffect(() => {
@@ -160,18 +154,6 @@ export default function MensalidadesPage() {
     }
   }
 
-  function onTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
-    let next = -1;
-    if (e.key === "ArrowRight") next = (index + 1) % TABS.length;
-    else if (e.key === "ArrowLeft") next = (index - 1 + TABS.length) % TABS.length;
-    else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = TABS.length - 1;
-    if (next < 0) return;
-    e.preventDefault();
-    setTab(TABS[next].id);
-    tabRefs.current[TABS[next].id]?.focus();
-  }
-
   /** Admin gera/vê o Pix da mensalidade para enviar ao jogador (mesma rota do jogador; a API autoriza admin). */
   async function openPix(paymentId: string, name: string) {
     setBusyId(paymentId);
@@ -211,39 +193,40 @@ export default function MensalidadesPage() {
     () => [...(payments ?? [])].sort((a, b) => playerDisplayName(a.playerName).localeCompare(playerDisplayName(b.playerName), "pt-BR")),
     [payments],
   );
+  const paymentGroups = useMemo(() => {
+    const settled = sortedPayments.filter((p) => !isOpenPayment(p));
+    return [
+      { title: "Pendentes", items: sortedPayments.filter(isOpenPayment) },
+      { title: settled.every((p) => p.status === "Paid") ? "Pagos" : "Pagos e isentos", items: settled },
+    ].filter((g) => g.items.length > 0);
+  }, [sortedPayments]);
   const visibleMembers = useMemo(() => (members ? filterMembers(members, memberQuery, memberFilter) : []), [members, memberQuery, memberFilter]);
-  const activeMembers = members?.filter((m) => m.status === "Active").length ?? 0;
   const label = period ? `${monthName(period.month)} de ${period.year}` : "";
+
+  const periodSelect = (
+    <Select
+      id="competencia"
+      label="Competência"
+      value={period ? periodKey(period) : ""}
+      onChange={(e) => {
+        const [y, m] = e.target.value.split("-").map(Number);
+        setPeriod({ year: y, month: m });
+      }}
+    >
+      {options.map((o) => (
+        <option key={periodKey(o)} value={periodKey(o)}>
+          {monthName(o.month)} de {o.year}
+          {current && samePeriod(o, current) ? " (atual)" : ""}
+        </option>
+      ))}
+    </Select>
+  );
 
   return (
     // O AdminShell cuida da trilha, do título e dos módulos (10–12).
     <AdminShell moduleId="mensalistas" title="Mensalidades & Pix">
       <div className="flex flex-col gap-4">
-        <div role="tablist" aria-label="Visão financeira" className="flex flex-wrap gap-2">
-          {TABS.map((t, index) => {
-            const active = tab === t.id;
-            return (
-              <button
-                key={t.id}
-                ref={(el) => {
-                  tabRefs.current[t.id] = el;
-                }}
-                type="button"
-                role="tab"
-                id={`fin-tab-${t.id}`}
-                aria-selected={active}
-                aria-controls={`fin-panel-${t.id}`}
-                tabIndex={active ? 0 : -1}
-                onClick={() => setTab(t.id)}
-                onKeyDown={(e) => onTabKeyDown(e, index)}
-                className={tabChipClass(active)}
-              >
-                {t.label}
-                {t.id === "vinculos" && members ? <span className="ml-1">({activeMembers})</span> : null}
-              </button>
-            );
-          })}
-        </div>
+        <TabRail label="Visão financeira" tabs={TABS} value={tab} onChange={setTab} idFor={(id) => `fin-tab-${id}`} controls={(id) => `fin-panel-${id}`} />
 
         {error ? (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-danger/40 bg-danger-bg p-3 text-danger">
@@ -265,28 +248,18 @@ export default function MensalidadesPage() {
         <div id={`fin-panel-${tab}`} role="tabpanel" aria-labelledby={`fin-tab-${tab}`} className="focus-visible:outline-none">
           {tab === "mensalidades" ? (
             <div className="flex flex-col gap-4">
-              <div className="sm:max-w-xs">
-                <Select
-                  id="competencia"
-                  label="Competência"
-                  value={period ? periodKey(period) : ""}
-                  onChange={(e) => {
-                    const [y, m] = e.target.value.split("-").map(Number);
-                    setPeriod({ year: y, month: m });
-                  }}
-                >
-                  {options.map((o) => (
-                    <option key={periodKey(o)} value={periodKey(o)}>
-                      {monthName(o.month)} de {o.year}
-                      {current && samePeriod(o, current) ? " (atual)" : ""}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-
               {payments === null || !summary ? (
-                error ? null : <MensalidadesSkeleton />
+                error ? (
+                  periodSelect
+                ) : (
+                  <>
+                    <Card>{periodSelect}</Card>
+                    <MensalidadesSkeleton />
+                  </>
+                )
               ) : summary.total === 0 ? (
+                <>
+                <Card>{periodSelect}</Card>
                 <EmptyState icon="calendar_month" title={`Nenhuma cobrança em ${label}`}>
                   <div className="flex flex-col items-center gap-3">
                     <p>
@@ -313,32 +286,28 @@ export default function MensalidadesPage() {
                     ) : null}
                   </div>
                 </EmptyState>
+                </>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 gap-3">
-                    <StatCard
-                      label="Pagos"
-                      value={
-                        <span className="flex flex-col">
-                          <span>{summary.paid}</span>
-                          <span className="font-sans text-caption font-normal text-fg-muted">de {summary.total} mensalistas</span>
-                        </span>
-                      }
-                    />
-                    <StatCard
-                      label="Pendentes"
-                      value={
-                        <span className="flex flex-col">
-                          <span>{summary.open}</span>
-                          <span className="font-sans text-caption font-normal text-warning">{formatMoney(pendingAmount)} previstos</span>
-                        </span>
-                      }
-                    />
-                  </div>
-
-                  <Button fullWidth icon="notifications_active" loading={busyId === "reminder"} disabled={pendingPayments.length === 0} onClick={chargePending}>
-                    Cobrar pendentes ({pendingPayments.length})
-                  </Button>
+                  <Card tone="hero" className="flex flex-col gap-4">
+                    {periodSelect}
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-end justify-between gap-3">
+                        <p className="text-body text-fg-muted">
+                          <span className="font-display text-display-card tabular-nums text-fg">{summary.paid}</span> de {summary.total} pagos
+                        </p>
+                        <span className="font-display text-subtitle tabular-nums text-fg-secondary">{Math.round((summary.paid / summary.total) * 100)}%</span>
+                      </div>
+                      <Meter value={summary.paid} max={summary.total} barClassName="bg-success" />
+                    </div>
+                    <StatGrid columns={2} className="!rounded-control">
+                      <StatCard label="Recebido" value={formatMoney(summary.received)} />
+                      <StatCard label="Pendente" value={formatMoney(pendingAmount)} />
+                    </StatGrid>
+                    <Button fullWidth icon="notifications_active" loading={busyId === "reminder"} disabled={pendingPayments.length === 0} onClick={chargePending}>
+                      Cobrar pendentes ({pendingPayments.length})
+                    </Button>
+                  </Card>
 
                   {pixOpen ? (
                     <AdminPixPanel
@@ -355,38 +324,43 @@ export default function MensalidadesPage() {
                     />
                   ) : null}
 
-                  <ul className="overflow-hidden rounded-card border border-line-subtle bg-card">
-                    {sortedPayments.map((p) => (
-                      <PaymentRow
-                        key={p.id}
-                        payment={p}
-                        timeZone={group?.timeZoneId}
-                        busy={busyId === p.id}
-                        onAsk={setConfirm}
-                        onPix={() => {
-                          remember();
-                          openPix(p.id, playerDisplayName(p.playerName));
-                        }}
-                        onSync={() =>
-                          p.latestPix &&
-                          act(
-                            p.id,
-                            () => api.verifyPix(p.latestPix!.id),
-                            `Pix de ${playerDisplayName(p.playerName)} sincronizado com o Mercado Pago.`,
-                            () => loadPayments(period!),
-                          )
-                        }
-                        onSet={(status, success) =>
-                          act(
-                            p.id,
-                            () => api.upsertPayment(group!.id, p.monthlyMembershipId, p.billingPeriodId, p.amount, status),
-                            success,
-                            () => loadPayments(period!),
-                          )
-                        }
-                      />
-                    ))}
-                  </ul>
+                  {paymentGroups.map((g) => (
+                    <section key={g.title} aria-label={g.title} className="flex flex-col gap-3">
+                      <SectionTitle aside={String(g.items.length)}>{g.title}</SectionTitle>
+                      <ul className="overflow-hidden rounded-card border border-line-subtle bg-card">
+                        {g.items.map((p) => (
+                          <PaymentRow
+                            key={p.id}
+                            payment={p}
+                            timeZone={group?.timeZoneId}
+                            busy={busyId === p.id}
+                            onAsk={setConfirm}
+                            onPix={() => {
+                              remember();
+                              openPix(p.id, playerDisplayName(p.playerName));
+                            }}
+                            onSync={() =>
+                              p.latestPix &&
+                              act(
+                                p.id,
+                                () => api.verifyPix(p.latestPix!.id),
+                                `Pix de ${playerDisplayName(p.playerName)} sincronizado com o Mercado Pago.`,
+                                () => loadPayments(period!),
+                              )
+                            }
+                            onSet={(status, success) =>
+                              act(
+                                p.id,
+                                () => api.upsertPayment(group!.id, p.monthlyMembershipId, p.billingPeriodId, p.amount, status),
+                                success,
+                                () => loadPayments(period!),
+                              )
+                            }
+                          />
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
                 </>
               )}
             </div>
@@ -399,7 +373,7 @@ export default function MensalidadesPage() {
               {group ? <GatewaySettingsCard groupId={group.id} gateway={gateway} onSaved={setGateway} /> : null}
 
               <div className="flex flex-col gap-1">
-                <h2 className="text-title text-fg">Vínculos de mensalistas</h2>
+                <SectionTitle>Vínculos de mensalistas</SectionTitle>
                 <p className="text-body text-fg-muted">Quem paga mensalidade em vez de diária por rodada.</p>
               </div>
 
@@ -458,19 +432,22 @@ export default function MensalidadesPage() {
                       <li
                         key={m.id}
                         aria-labelledby={`vinculo-${m.id}`}
-                        className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle p-4 last:border-0"
+                        className="flex items-center gap-3 border-b border-line-subtle px-4 py-3 last:border-0"
                       >
-                        <div className="min-w-0">
+                        <Avatar name={name} />
+                        <div className="min-w-0 flex-1">
                           <p id={`vinculo-${m.id}`} className="break-words text-body-strong text-fg">
                             {name}
                           </p>
-                          <p className="text-caption text-fg-muted">Desde {new Date(m.startedAt).toLocaleDateString("pt-BR")}</p>
+                          <p className="text-caption text-fg-muted">
+                            <span className={active ? "text-success" : "text-fg-secondary"}>{MEMBER_STATUS_LABEL[m.status] ?? m.status}</span> · desde{" "}
+                            {new Date(m.startedAt).toLocaleDateString("pt-BR")}
+                          </p>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <StatusBadge tone={active ? "success" : "info"}>{MEMBER_STATUS_LABEL[m.status] ?? m.status}</StatusBadge>
+                        <div className="flex shrink-0 items-center gap-2">
                           {active ? (
                             <Button
-                              variant="secondary"
+                              variant="secondary-compact"
                               disabled={busyId === m.id}
                               onClick={() =>
                                 setConfirm({
@@ -494,7 +471,7 @@ export default function MensalidadesPage() {
                             </Button>
                           ) : (
                             <Button
-                              variant="secondary"
+                              variant="secondary-compact"
                               disabled={busyId === m.id}
                               onClick={() =>
                                 act(
@@ -556,32 +533,37 @@ function PaymentRow({
 }) {
   const name = playerDisplayName(p.playerName);
   const actions = obligationActions(p.status, p.paymentSource, p.latestPix, Date.now());
+  const open = isOpenPayment(p);
   const hasSecondary = actions.pix || actions.sync || actions.revertPending || actions.exempt;
   return (
     <li
       data-pix-item={`m:${p.id}`}
       tabIndex={-1}
       aria-labelledby={`mensalidade-${p.id}`}
-      className="border-b border-line-subtle p-4 last:border-0"
+      className="border-b border-line-subtle py-3 pl-4 pr-3 last:border-0"
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <p id={`mensalidade-${p.id}`} className="break-words text-body-strong text-fg">
-              {name}
-            </p>
-            <StatusBadge tone={PAYMENT_TONE[p.status] ?? "info"}>{PAYMENT_STATUS_LABEL[p.status] ?? p.status}</StatusBadge>
-          </div>
+          <p id={`mensalidade-${p.id}`} className="break-words text-body-strong text-fg">
+            {name}
+          </p>
           <p className="text-caption tabular-nums text-fg-muted">
             {formatMoney(p.amount)}
-            {p.paidAt ? ` · pago em ${new Date(p.paidAt).toLocaleDateString("pt-BR", { timeZone })}` : ""}
+            {/* "Pendente" já é o título da seção: visível só o que foge dela (atrasado, isento). */}
+            <span className={p.status === "Pending" ? "sr-only" : undefined}>
+              {" · "}
+              <span className={STATUS_TEXT[PAYMENT_TONE[p.status] ?? "info"]}>{PAYMENT_STATUS_LABEL[p.status] ?? p.status}</span>
+            </span>
+            {p.paidAt ? ` em ${new Date(p.paidAt).toLocaleDateString("pt-BR", { timeZone })}` : ""}
           </p>
-          <p className="text-caption text-fg-muted">{pixSummaryText(p.latestPix, p.paymentSource, Date.now(), timeZone)}</p>
+          {open || p.latestPix ? (
+            <p className="text-caption text-fg-muted">{pixSummaryText(p.latestPix, p.paymentSource, Date.now(), timeZone)}</p>
+          ) : null}
         </div>
         {actions.markPaid || hasSecondary ? (
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {actions.markPaid ? (
-              <Button variant="secondary" disabled={busy} onClick={() => onSet("Paid", `Pagamento de ${name} registrado.`)}>
+              <Button variant="secondary-compact" className="!px-2.5" disabled={busy} onClick={() => onSet("Paid", `Pagamento de ${name} registrado.`)}>
                 Marcar pago
               </Button>
             ) : null}
@@ -641,27 +623,24 @@ function PaymentRow({
 }
 
 /**
- * Financeiro carregando (aba Cobranças mensais): resumo em dois cartões, ação de cobrança e
+ * Financeiro carregando (aba Mensais): resumo em dois cartões, ação de cobrança e
  * linhas de mensalidade no mesmo formato de `PaymentRow` — sem o card genérico de linhas.
  */
 function MensalidadesSkeleton() {
   return (
     <SkeletonScreen label="Carregando mensalidades" className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3">
-        {[0, 1].map((i) => (
-          <div
-            key={i}
-            data-skeleton-summary
-            className="flex min-w-0 flex-col gap-1 rounded-control border border-line-subtle bg-card p-3"
-          >
-            <Skeleton className="h-3 w-16" />
-            <Skeleton className="h-7 w-10" />
-            <Skeleton className="h-4 w-24 max-w-full" />
-          </div>
-        ))}
+      <div className="flex flex-col gap-4 rounded-card border border-line-subtle bg-card p-4">
+        <Skeleton className="h-7 w-32" />
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-control border border-line-subtle bg-line-subtle">
+          {[0, 1].map((i) => (
+            <div key={i} data-skeleton-summary className="flex min-w-0 flex-col gap-2 bg-card p-3">
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className="h-6 w-24 max-w-full" />
+            </div>
+          ))}
+        </div>
+        <Skeleton className="h-11 w-full" rounded="rounded-full" />
       </div>
-
-      <Skeleton className="h-11 w-full" rounded="rounded-control" />
 
       <ul className="overflow-hidden rounded-card border border-line-subtle bg-card">
         {Array.from({ length: 5 }, (_, i) => (

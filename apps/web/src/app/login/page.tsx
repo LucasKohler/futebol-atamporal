@@ -91,7 +91,7 @@ export default function LoginPage() {
           </div>
         </header>
 
-        <Card className="flex flex-col gap-5 p-5">
+        <Card tone="hero" className="flex flex-col gap-5 p-5">
           <h2 className="text-center font-display text-display-card uppercase italic text-fg">Entrar</h2>
 
           <form className="flex flex-col gap-4" onSubmit={onSubmit} noValidate aria-describedby={error ? "login-erro" : undefined}>
@@ -137,7 +137,7 @@ export default function LoginPage() {
                   aria-expanded={forgotOpen}
                   aria-controls="login-esqueceu"
                   onClick={() => setForgotOpen((open) => !open)}
-                  className="-m-1 p-1 text-label font-semibold text-fg-brand hover:underline"
+                  className="-my-3 inline-flex min-h-touch items-center text-label text-fg-secondary underline-offset-4 hover:text-fg hover:underline"
                 >
                   Esqueceu a senha?
                 </button>
@@ -169,7 +169,7 @@ export default function LoginPage() {
 
           <div className="flex items-center justify-center gap-2 border-t border-line-subtle/60 pt-3">
             <span className="text-body text-fg-muted">Não tem conta?</span>
-            <Link href="/cadastro" className="text-body-strong text-fg-brand hover:underline">
+            <Link href="/cadastro" className="-my-3 inline-flex min-h-touch items-center text-body-strong text-fg-brand hover:underline">
               Cadastre-se
             </Link>
           </div>

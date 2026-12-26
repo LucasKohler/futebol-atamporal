@@ -11,7 +11,7 @@ import { formatRegistrationTime, registrationWindowMessage } from "@/lib/registr
 import { useRegistrationWindowRefresh } from "@/lib/useRegistrationWindowRefresh";
 import { AdminSearch } from "@/components/admin/AdminSearch";
 import { RowMenu } from "@/components/admin/RowMenu";
-import { focusRing, inputClass, secondaryButton } from "@/components/admin/ui";
+import { focusRing, inputClass } from "@/components/admin/ui";
 import { filterRegistrations, formatMoney } from "@/lib/adminFilters";
 import { api, Draw, MatchDetail, MatchSummary, type RegistrationPlayer, type WaitlistPlacement } from "@/lib/api";
 import { Icon } from "@/components/icons/Icon";
@@ -22,16 +22,22 @@ import {
   Card,
   ConfirmDialog,
   EmptyState,
+  DateBlock,
+  Meter,
   Overline,
-  RoleBadge,
+  PersonList,
+  PersonRow,
   ScreenTitle,
+  SectionTitle,
   Select,
   Skeleton,
   SkeletonScreen,
   StatCard,
+  StatGrid,
   StatusBadge,
   type StatusTone,
 } from "@/components/ui";
+import { TabRail } from "@/components/TabRail";
 import { playerDisplayName } from "@/lib/playerDisplayName";
 import { formatRating } from "@/lib/ratings";
 import { deriveRoundStep, MIN_PLAYERS_TO_DRAW } from "@/lib/roundStep";
@@ -269,7 +275,7 @@ export default function PartidaPage() {
   }, [isAdmin]);
 
   const refreshWindow = useCallback(async (matchId: string) => {
-    const updated = withRegistrationLists(await api.getMatch(matchId));
+    const updated = withRegistrationLists(await api.getMatch(matchId, { awaitRevalidation: true }));
     setDetail((current) => current?.match.id === matchId && (current.version ?? 0) <= (updated.version ?? 0) ? updated : current);
   }, []);
   useRegistrationWindowRefresh(detail, refreshWindow);
@@ -352,7 +358,7 @@ export default function PartidaPage() {
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
         {!isAdmin || !detail ? <ScreenTitle overline="LISTA DA PARTIDA" title="PRÓXIMA PELADA" /> : null}
 
         {isAdmin && matchChoices.length > 0 ? <Select
@@ -507,18 +513,21 @@ export default function PartidaPage() {
           </>
         ) : (
           <>
-            <Card className="flex flex-col gap-3">
-              <div className="flex flex-col gap-1">
-                <h2 className="break-words text-balance text-subtitle text-fg">{match.title || "Partida"}</h2>
-                <p className="text-body text-fg-muted">
-                  {formatWhen(match.startsAt, zone)} · {match.location}
-                </p>
+            <Card tone="hero" className="flex flex-col gap-4">
+              <div className="flex items-center gap-3">
+                <DateBlock iso={match.startsAt} timeZone={zone} />
+                <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+                  <h2 className="break-words text-balance font-display text-display-card text-fg">{match.title || "Partida"}</h2>
+                  <p className="text-body text-fg-muted">
+                    {formatWhen(match.startsAt, zone)} · {match.location}
+                  </p>
+                  <StatusBadge tone={statusTone(match.status)}>{matchStatusLabel(match.status)}</StatusBadge>
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2" aria-label="Resumo da partida">
-                <StatusBadge tone={statusTone(match.status)}>{matchStatusLabel(match.status)}</StatusBadge>
+              <div className="flex flex-wrap items-center gap-2 empty:hidden" aria-label="Sua situação">
                 {detail.myStatus === "Confirmed" ? (
-                  <StatusBadge tone={mySlot === "Goalkeeper" ? "brand" : "success"}>
+                  <StatusBadge tone={mySlot === "Goalkeeper" ? "brand" : "success"} className="!whitespace-normal">
                     <Icon name={mySlot === "Goalkeeper" ? "sports_handball" : "check_circle"} size={14} />
                     {mySlot === "Goalkeeper"
                       ? `Você está na lista de goleiros · ${myBond ?? "Avulso"}`
@@ -533,7 +542,6 @@ export default function PartidaPage() {
                 ) : (
                   <StatusBadge tone="info">Fora da lista</StatusBadge>
                 )}
-                {myBond ? <RoleBadge>{myBond}</RoleBadge> : null}
               </div>
 
               {frozen ? (
@@ -575,7 +583,8 @@ export default function PartidaPage() {
                     Entrar na lista
                   </Button>
                 ) : null}
-                <Button variant="secondary" fullWidth disabled={busy} onClick={() => {
+                <div className={!canJoin && !frozen ? "grid grid-cols-2 gap-2 [&>*]:min-w-0" : "grid"}>
+                <Button variant="secondary-compact" disabled={busy} onClick={() => {
                   setRefreshKey((key) => key + 1);
                   void run(async () => undefined, "Lista atualizada.");
                 }}>
@@ -594,12 +603,13 @@ export default function PartidaPage() {
                     variant="ghost"
                     fullWidth
                     disabled={busy}
-                    className="justify-center rounded-full hover:bg-danger-bg/40 hover:text-danger"
+                    className="justify-center rounded-full !text-label hover:bg-danger-bg/40 hover:text-danger"
                     onClick={() => setLeaveOpen(true)}
                   >
                     Sair da lista
                   </Button>
                 ) : null}
+                </div>
               </div>
 
               {canPlayGoalkeeper && mySlot === "Line" ? (
@@ -610,7 +620,7 @@ export default function PartidaPage() {
 
               {windows?.isConfigured && windows.monthlyOpensAt && windows.casualOpensAt ? (
                 <p className="text-caption text-fg-muted">
-                  Mensalistas: {formatRegistrationTime(windows.monthlyOpensAt, zone)} · Geral: {formatRegistrationTime(windows.casualOpensAt, zone)} ({zone})
+                  Mensalistas: {formatRegistrationTime(windows.monthlyOpensAt, zone)} · Geral: {formatRegistrationTime(windows.casualOpensAt, zone)}
                 </p>
               ) : null}
               {(canJoin || (!frozen && ((mySlot === "Line" && canPlayGoalkeeper) || mySlot === "Goalkeeper"))) && windowNotice ? (
@@ -624,31 +634,30 @@ export default function PartidaPage() {
               {notice ? <p className="text-label text-fg-muted">{notice}</p> : null}
             </Card>
 
-            {activeDraw ? <ConfirmedTeams draw={activeDraw} /> : null}
-
             {["Drawn", "InProgress", "AwaitingClose"].includes(match.status) ? <PublicLiveDay matchId={match.id} matchStatus={match.status} /> : null}
+
+            {activeDraw ? <ConfirmedTeams draw={activeDraw} meId={user?.playerProfileId ?? undefined} /> : null}
 
             {detail.myStatus === "Confirmed" ? (
               <Card
                 as={Link}
                 href="/pagamentos"
-                className={`press flex min-h-touch items-center justify-between gap-3 transition-colors duration-fast ease-standard hover:bg-raised ${focusRing}`}
+                className={`press flex min-h-touch items-center gap-3 transition-colors duration-fast ease-standard hover:bg-raised ${focusRing}`}
               >
-                <span className="flex min-w-0 flex-col gap-1">
-                  <span className="text-subtitle text-fg">Pagamentos &amp; Pix</span>
-                  <span className="text-body text-fg-muted">A diária desta pelada é lançada quando o admin fecha a rodada.</span>
+                <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-control border border-line-subtle bg-subtle text-fg-secondary">
+                  <Icon name="qr_code_2" />
                 </span>
-                <Icon name="arrow_forward" className="text-fg-brand" />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-subtitle text-fg">Pagamentos &amp; Pix</span>
+                  <span className="text-body text-fg-muted">A diária é lançada quando o admin fecha a rodada.</span>
+                </span>
+                <Icon name="chevron_right" className="shrink-0 text-fg-muted" />
               </Card>
             ) : null}
 
             <section aria-label="Lista de linha" className="flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-overline uppercase tracking-wider text-fg-brand">LISTA DE LINHA</h2>
-                <StatusBadge tone="info" className="border border-line-subtle tabular-nums">
-                  {match.confirmedCount}/{match.playerLimit} vagas · fila {match.waitlistCount}
-                </StatusBadge>
-              </div>
+              <SectionTitle aside={`${match.confirmedCount}/${match.playerLimit} vagas · fila ${match.waitlistCount}`}>LISTA DE LINHA</SectionTitle>
+              <Meter value={match.confirmedCount} max={match.playerLimit} barClassName={match.confirmedCount >= match.playerLimit ? "bg-action" : "bg-success"} />
 
               {activeDraw === null ? (
                 <PlayerList
@@ -783,71 +792,66 @@ function PlayerList({
   meId?: string;
 }) {
   return (
-    <section aria-label={`${title} (${players.length})`} className="flex flex-col gap-3">
+    <section aria-label={`${title} (${players.length})`} className="flex flex-col gap-2">
       {waitlist && players.length === 0 ? (
-        // 04s: fila vazia é um card compacto com o estado à direita, não um bloco de estado vazio.
-        <Card as="div" className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-subtitle text-fg">
-            {title} <span className="text-body text-fg-muted">({players.length})</span>
-          </h2>
+        // 04s: fila vazia é uma linha compacta com o estado à direita, não um bloco de estado vazio.
+        <Card as="div" className="flex flex-wrap items-center justify-between gap-2 !py-3">
+          <ListHeading title={title} count={players.length} />
           <span className="text-caption text-fg-muted">{emptyTitle}</span>
         </Card>
       ) : (
         <>
-          <h2 className="text-subtitle text-fg">
-            {title} <span className="text-body text-fg-muted">({players.length})</span>
-          </h2>
+          <ListHeading title={title} count={players.length} />
           {players.length === 0 ? (
             <EmptyState icon={waitlist ? "hourglass_top" : "group"} title={emptyTitle}>
               {waitlist ? "Quem entrar agora fica no fim da fila." : "A lista ainda está vazia."}
             </EmptyState>
           ) : (
-            <ol className="overflow-hidden rounded-card border border-line-subtle bg-card">
+            <PersonList>
               {players.map((p, i) => {
                 const name = playerDisplayName(p.displayName);
                 const position = waitlist ? (p.waitlistPosition ?? i + 1) : (positionOf?.(p) ?? i + 1);
                 return (
-                  <li
+                  <PersonRow
                     key={p.registrationId}
-                    className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle px-4 py-3 last:border-0"
+                    name={name}
+                    position={waitlist ? `${position}º` : `${position}.`}
+                    waiting={waitlist}
+                    isMe={p.playerProfileId === meId}
+                    detail={isAdmin && p.skillRating !== null ? `Linha ${formatRating(p.skillRating)}` : undefined}
                   >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span
-                        className={`w-8 shrink-0 font-display text-subtitle tabular-nums ${waitlist ? "text-fg-brand" : "text-fg-muted"}`}
-                      >
-                        {waitlist ? `${position}º` : `${position}.`}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="break-words text-body-strong text-fg">{name}</p>
-                        {isAdmin && p.skillRating !== null ? (
-                          <p className="text-caption text-fg-muted">Linha {formatRating(p.skillRating)}</p>
+                    {isAdmin || canRemove ? (
+                      <>
+                        {isAdmin ? <StatusBadge tone="info">{p.priorityClass === "Monthly" ? "Mensalista" : "Avulso"}</StatusBadge> : null}
+                        {canRemove ? (
+                          <AdminConfirmButton
+                            label="Remover"
+                            question={`Remover ${name}?`}
+                            confirmLabel="Remover"
+                            disabled={busy}
+                            className={`min-h-11 px-2 text-label text-danger underline disabled:opacity-50 ${focusRing}`}
+                            onConfirm={() => onRemove(p)}
+                          />
                         ) : null}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                      {p.playerProfileId === meId ? <StatusBadge tone="brand">Você</StatusBadge> : null}
-                      {isAdmin ? (
-                        <StatusBadge tone="info">{p.priorityClass === "Monthly" ? "Mensalista" : "Avulso"}</StatusBadge>
-                      ) : null}
-                      {canRemove ? (
-                        <AdminConfirmButton
-                          label="Remover"
-                          question={`Remover ${name}?`}
-                          confirmLabel="Remover"
-                          disabled={busy}
-                          className={`min-h-11 px-2 text-label text-danger underline disabled:opacity-50 ${focusRing}`}
-                          onConfirm={() => onRemove(p)}
-                        />
-                      ) : null}
-                    </div>
-                  </li>
+                      </>
+                    ) : null}
+                  </PersonRow>
                 );
               })}
-            </ol>
+            </PersonList>
           )}
         </>
       )}
     </section>
+  );
+}
+
+/** Subtítulo de lista dentro de uma seção: "Confirmados (15)". */
+function ListHeading({ title, count }: { title: string; count: number }) {
+  return (
+    <h3 className="text-label text-fg-secondary">
+      {title} <span className="tabular-nums text-fg-muted">({count})</span>
+    </h3>
   );
 }
 
@@ -881,54 +885,36 @@ function GoalkeeperSection({
 }) {
   const canRequest = canPlayGoalkeeper && canJoin && !frozen;
   return (
-    <section aria-label="Lista de goleiros" className="flex flex-col gap-3 rounded-card border border-action/40 bg-card p-4">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Icon name="sports_handball" size={20} className="text-fg-brand" />
-          <h2 className="text-overline uppercase tracking-wider text-fg-brand">LISTA DE GOLEIROS</h2>
-        </div>
-        <StatusBadge tone="brand" className="border border-action/30 tabular-nums">
-          {confirmedCount}/{limit} vagas · fila {waitlistCount}
-        </StatusBadge>
-      </div>
-
+    <section aria-label="Lista de goleiros" className="flex flex-col gap-3">
+      <SectionTitle aside={`${confirmedCount}/${limit} vagas · fila ${waitlistCount}`}>LISTA DE GOLEIROS</SectionTitle>
+      <Meter value={confirmedCount} max={limit} barClassName={confirmedCount >= limit ? "bg-action" : "bg-success"} />
       <p className="text-caption text-fg-muted text-pretty">
         Uma vaga de goleiro por time (Time 1, 2 e 3). Só entra quem está apto para o gol.
       </p>
 
       <div className="flex flex-col gap-2">
-        <h3 className="text-subtitle text-fg">Goleiros confirmados ({confirmedCount})</h3>
+        <ListHeading title="Goleiros confirmados" count={confirmedCount} />
         {confirmed.length === 0 ? (
-          <p className="rounded-control border border-line-subtle bg-subtle px-3 py-3 text-caption text-fg-muted">
-            Nenhum goleiro confirmado ainda.
-          </p>
+          <Card className="!py-3 text-caption text-fg-muted">Nenhum goleiro confirmado ainda.</Card>
         ) : (
-          <ol className="overflow-hidden rounded-control border border-line-subtle bg-subtle">
+          <PersonList>
             {confirmed.map((p, index) => (
               <GoalkeeperRow key={p.registrationId} player={p} position={`${index + 1}.`} meId={meId} />
             ))}
-          </ol>
+          </PersonList>
         )}
       </div>
 
       <div className="flex flex-col gap-2">
-        <h3 className="text-subtitle text-fg">Fila de goleiros ({waitlistCount})</h3>
+        <ListHeading title="Fila de goleiros" count={waitlistCount} />
         {waitlist.length === 0 ? (
-          <p className="rounded-control border border-line-subtle bg-subtle px-3 py-3 text-caption text-fg-muted">
-            Fila de goleiros vazia.
-          </p>
+          <Card className="!py-3 text-caption text-fg-muted">Fila de goleiros vazia.</Card>
         ) : (
-          <ol className="overflow-hidden rounded-control border border-line-subtle bg-subtle">
+          <PersonList>
             {waitlist.map((p, index) => (
-              <GoalkeeperRow
-                key={p.registrationId}
-                player={p}
-                position={`${p.waitlistPosition ?? index + 1}`}
-                waitlist
-                meId={meId}
-              />
+              <GoalkeeperRow key={p.registrationId} player={p} position={`${p.waitlistPosition ?? index + 1}º`} waitlist meId={meId} />
             ))}
-          </ol>
+          </PersonList>
         )}
       </div>
 
@@ -972,27 +958,14 @@ function GoalkeeperRow({
   waitlist?: boolean;
   meId?: string;
 }) {
-  const name = playerDisplayName(player.displayName);
-  const primary = player.primaryRole === "Goalkeeper";
   return (
-    <li className="flex items-center justify-between gap-2 border-b border-line-subtle/60 px-3 py-3 last:border-0">
-      <div className={`flex min-w-0 items-center ${waitlist ? "gap-2" : "gap-3"}`}>
-        <span className={`shrink-0 text-label tabular-nums ${waitlist ? "text-fg-brand" : "w-5 text-fg-muted"}`}>
-          {position}
-        </span>
-        {waitlist ? <span aria-hidden="true" className="text-label text-fg-muted">·</span> : null}
-        <span className="min-w-0 break-words text-body-strong text-fg">
-          {name}
-          {player.playerProfileId === meId ? <span className="ml-2 text-caption text-fg-brand">(Você)</span> : null}
-        </span>
-      </div>
-      <StatusBadge
-        tone={primary ? "brand" : "success"}
-        className={`shrink-0 ${primary ? "border border-action/40" : "border border-success/30"}`}
-      >
-        {primary ? "Goleiro principal" : "Apto para o gol"}
-      </StatusBadge>
-    </li>
+    <PersonRow
+      name={playerDisplayName(player.displayName)}
+      position={position}
+      waiting={waitlist}
+      isMe={player.playerProfileId === meId}
+      detail={player.primaryRole === "Goalkeeper" ? "Goleiro principal" : "Apto para o gol"}
+    />
   );
 }
 
@@ -1093,17 +1066,23 @@ function AdminMatchView({
   const gkTabId = `tab-goleiros-${match.id}`;
   const linePanelId = `panel-linha-${match.id}`;
   const gkPanelId = `panel-goleiros-${match.id}`;
-  function switchTabWithKey(event: { key: string; preventDefault: () => void }, current: "Linha" | "Goleiros") {
-    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-    event.preventDefault();
-    const next = current === "Linha" ? "Goleiros" : "Linha";
-    setTab(next);
-    document.getElementById(next === "Linha" ? lineTabId : gkTabId)?.focus();
-  }
+  const rowMenu = (player: RegistrationPlayer, name: string, slot: "Line" | "Goalkeeper", canMove: boolean) =>
+    locked ? null : (
+      <RowMenu label={`Ações para ${name}`} disabled={busy} closeOnSelect>
+        {canMove ? (
+          <MenuAction icon="swap_vert" disabled={busy} onClick={() => setPending({ kind: "move", player, slot })}>
+            Mover para a fila
+          </MenuAction>
+        ) : null}
+        <MenuAction icon="delete" danger disabled={busy} onClick={() => setPending({ kind: "remove", player, slot })}>
+          Remover
+        </MenuAction>
+      </RowMenu>
+    );
   const confirmedSection = (
       <section aria-label={`Confirmados (${confirmed.length})`} className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-subtitle text-fg">Confirmados ({confirmed.length})</h2>
+          <SectionTitle>Confirmados ({confirmed.length})</SectionTitle>
           <RegistrationControls
             key={`enroll-${match.id}`}
             detail={detail}
@@ -1119,38 +1098,17 @@ function AdminMatchView({
             A lista ainda está vazia.
           </EmptyState>
         ) : (
-          <ol className="flex flex-col divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
+          <PersonList>
             {confirmed.map((player, index) => {
               const name = playerDisplayName(player.displayName);
               const position = allConfirmed.findIndex((x) => x.registrationId === player.registrationId) + 1 || index + 1;
               return (
-                <li key={player.registrationId} className="flex min-h-[56px] items-center justify-between gap-2 px-4 py-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="w-5 shrink-0 text-label tabular-nums text-fg-muted">{position}.</span>
-                    <div className="min-w-0">
-                      <p className="break-words text-body-strong text-fg">
-                        {name}
-                        {player.playerProfileId === meId ? (
-                          <span className="ml-2 rounded-badge bg-selected px-1.5 py-0.5 text-label text-fg-brand">Você</span>
-                        ) : null}
-                      </p>
-                      <p className="text-caption text-fg-muted">{registrationDetail(player)}</p>
-                    </div>
-                  </div>
-                  {!locked ? (
-                    <RowMenu label={`Ações para ${name}`} disabled={busy} closeOnSelect>
-                      <MenuAction icon="swap_vert" disabled={busy} onClick={() => setPending({ kind: "move", player, slot: "Line" })}>
-                        Mover para a fila
-                      </MenuAction>
-                      <MenuAction icon="delete" danger disabled={busy} onClick={() => setPending({ kind: "remove", player, slot: "Line" })}>
-                        Remover
-                      </MenuAction>
-                    </RowMenu>
-                  ) : null}
-                </li>
+                <PersonRow key={player.registrationId} name={name} position={`${position}.`} isMe={player.playerProfileId === meId} detail={registrationDetail(player)}>
+                  {rowMenu(player, name, "Line", true)}
+                </PersonRow>
               );
             })}
-          </ol>
+          </PersonList>
         )}
       </section>
   );
@@ -1172,15 +1130,14 @@ function AdminMatchView({
         </p>
       </section>
 
-      <Card className="flex flex-col gap-3">
-        {/* Flex sem piso fixo: `[&&>*]:min-w-max` vence o `min-w-0` do StatCard e dá a cada
-            cartão a largura intrínseca do rótulo; sem espaço para os três, `flex-wrap` quebra a linha. */}
-        <div className="flex flex-wrap gap-2 [&>*]:flex-1 [&&>*]:min-w-max max-sm:[&>*]:px-1.5">
+      <Card tone="hero" className="flex flex-col gap-3">
+        {/* Cada célula tem no mínimo a largura do rótulo; com fonte ampliada, a grade quebra a linha. */}
+        <StatGrid className="!flex flex-wrap !rounded-control [&>*]:flex-1 [&&>*]:min-w-max">
           {/* 04a: só a fila usa o dourado; confirmados e vagas ficam no texto primário. */}
-          <StatCard value={<span className="text-fg">{totalConfirmed}</span>} label="CONFIRMADOS" />
-          <StatCard value={<span className="text-fg">{totalFree}</span>} label="LIVRES" />
-          <StatCard value={totalWaitlist} label="NA FILA" />
-        </div>
+          <StatCard value={totalConfirmed} label="CONFIRMADOS" className="max-sm:!px-2" />
+          <StatCard value={totalFree} label="LIVRES" className="max-sm:!px-2" />
+          <StatCard value={totalWaitlist} label="NA FILA" brand className="max-sm:!px-2" />
+        </StatGrid>
 
         {canDraw ? (
           <Link href="/admin/sorteio" className={buttonClass("primary", true)}>
@@ -1208,35 +1165,17 @@ function AdminMatchView({
         </ButtonPair>
       </Card>
 
-      <div role="tablist" aria-label="Listas da partida" className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          id={lineTabId}
-          role="tab"
-          aria-selected={tab === "Linha"}
-          aria-controls={linePanelId}
-          tabIndex={tab === "Linha" ? 0 : -1}
-          onClick={() => setTab("Linha")}
-          onKeyDown={(event) => switchTabWithKey(event, "Linha")}
-          className={`btn-tactile inline-flex min-h-touch items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-label tabular-nums ${tab === "Linha" ? "border-action bg-action text-fg-on-brand shadow-glow-primary" : "border-line-subtle bg-card text-fg-secondary hover:bg-raised"} ${focusRing}`}
-        >
-          Linha {lineConfirmedCount}/{match.playerLimit} · fila {lineWaitlistCount}
-        </button>
-        <button
-          type="button"
-          id={gkTabId}
-          role="tab"
-          aria-selected={tab === "Goleiros"}
-          aria-controls={gkPanelId}
-          tabIndex={tab === "Goleiros" ? 0 : -1}
-          onClick={() => setTab("Goleiros")}
-          onKeyDown={(event) => switchTabWithKey(event, "Goleiros")}
-          className={`btn-tactile inline-flex min-h-touch items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-label tabular-nums ${tab === "Goleiros" ? "border-action bg-action text-fg-on-brand shadow-glow-primary" : "border-line-subtle bg-card text-fg-secondary hover:bg-raised"} ${focusRing}`}
-        >
-          <Icon name="sports_handball" size={16} />
-          <span>Goleiros {goalkeeperConfirmedCount}/{goalkeeperLimit} · fila {goalkeeperWaitlistCount}</span>
-        </button>
-      </div>
+      <TabRail
+        label="Listas da partida"
+        tabs={[
+          { id: "Linha", label: `Linha ${lineConfirmedCount}/${match.playerLimit} · fila ${lineWaitlistCount}` },
+          { id: "Goleiros", label: `Goleiros ${goalkeeperConfirmedCount}/${goalkeeperLimit} · fila ${goalkeeperWaitlistCount}` },
+        ]}
+        value={tab}
+        onChange={setTab}
+        idFor={(id) => (id === "Linha" ? lineTabId : gkTabId)}
+        controls={(id) => (id === "Linha" ? linePanelId : gkPanelId)}
+      />
 
       <AdminSearch
         label="Buscar na lista ou fila"
@@ -1265,41 +1204,29 @@ function AdminMatchView({
         )}
 
         <section aria-label={`Fila de espera (${waitlist.length})`} className="flex flex-col gap-2">
-          <h2 className="text-subtitle text-fg">Fila de espera ({waitlist.length})</h2>
+          <SectionTitle>Fila de espera ({waitlist.length})</SectionTitle>
           {waitlist.length === 0 ? (
             <EmptyState icon="hourglass_top" title="Fila vazia">
               Quem entrar agora fica no fim da fila.
             </EmptyState>
           ) : (
-            <ol className="flex flex-col divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
+            <PersonList>
               {waitlist.map((player, index) => {
                 const name = playerDisplayName(player.displayName);
-                const position = player.waitlistPosition ?? index + 1;
                 return (
-                  <li key={player.registrationId} className="flex min-h-[56px] items-center justify-between gap-2 px-4 py-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="w-5 shrink-0 text-label tabular-nums text-fg-brand">{position}º</span>
-                      <div className="min-w-0">
-                        <p className="break-words text-body-strong text-fg">
-                          {name}
-                          {player.playerProfileId === meId ? (
-                            <span className="ml-2 rounded-badge bg-selected px-1.5 py-0.5 text-label text-fg-brand">Você</span>
-                          ) : null}
-                        </p>
-                        <p className="text-caption text-fg-muted">{registrationDetail(player)}</p>
-                      </div>
-                    </div>
-                    {!locked ? (
-                      <RowMenu label={`Ações para ${name}`} disabled={busy} closeOnSelect>
-                        <MenuAction icon="delete" danger disabled={busy} onClick={() => setPending({ kind: "remove", player, slot: "Line" })}>
-                          Remover
-                        </MenuAction>
-                      </RowMenu>
-                    ) : null}
-                  </li>
+                  <PersonRow
+                    key={player.registrationId}
+                    name={name}
+                    position={`${player.waitlistPosition ?? index + 1}º`}
+                    waiting
+                    isMe={player.playerProfileId === meId}
+                    detail={registrationDetail(player)}
+                  >
+                    {rowMenu(player, name, "Line", false)}
+                  </PersonRow>
                 );
               })}
-            </ol>
+            </PersonList>
           )}
         </section>
       </div>
@@ -1315,84 +1242,54 @@ function AdminMatchView({
         ) : null}
 
         <section aria-label={`Goleiros confirmados (${goalkeeperConfirmed.length})`} className="flex flex-col gap-2">
-          <h2 className="text-subtitle text-fg">Goleiros confirmados ({goalkeeperConfirmed.length})</h2>
+          <SectionTitle>Goleiros confirmados ({goalkeeperConfirmed.length})</SectionTitle>
           {goalkeeperConfirmed.length === 0 ? (
             <EmptyState icon="sports_handball" title="Nenhum goleiro confirmado ainda.">
               Só entra quem é apto para o gol.
             </EmptyState>
           ) : (
-            <ol className="flex flex-col divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
+            <PersonList>
               {goalkeeperConfirmed.map((player, index) => {
                 const name = playerDisplayName(player.displayName);
                 const position = allGoalkeeperConfirmed.findIndex((x) => x.registrationId === player.registrationId) + 1 || index + 1;
                 const roleLabel = player.primaryRole === "Goalkeeper" ? "Goleiro principal" : "Apto para o gol";
                 return (
-                  <li key={player.registrationId} className="flex min-h-[56px] items-center justify-between gap-2 px-4 py-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="w-5 shrink-0 text-label tabular-nums text-fg-muted">{position}.</span>
-                      <div className="min-w-0">
-                        <p className="break-words text-body-strong text-fg">
-                          {name}
-                          {player.playerProfileId === meId ? (
-                            <span className="ml-2 rounded-badge bg-selected px-1.5 py-0.5 text-label text-fg-brand">Você</span>
-                          ) : null}
-                        </p>
-                        <p className="text-caption text-fg-muted">
-                          {roleLabel}
-                          {player.goalkeeperRating !== null && player.goalkeeperRating !== undefined ? ` · Nota ${formatRating(player.goalkeeperRating)}` : ""}
-                        </p>
-                      </div>
-                    </div>
-                    {!locked ? (
-                      <RowMenu label={`Ações para ${name}`} disabled={busy} closeOnSelect>
-                        <MenuAction icon="swap_vert" disabled={busy} onClick={() => setPending({ kind: "move", player, slot: "Goalkeeper" })}>
-                          Mover para a fila
-                        </MenuAction>
-                        <MenuAction icon="delete" danger disabled={busy} onClick={() => setPending({ kind: "remove", player, slot: "Goalkeeper" })}>
-                          Remover
-                        </MenuAction>
-                      </RowMenu>
-                    ) : null}
-                  </li>
+                  <PersonRow
+                    key={player.registrationId}
+                    name={name}
+                    position={`${position}.`}
+                    isMe={player.playerProfileId === meId}
+                    detail={`${roleLabel}${player.goalkeeperRating !== null && player.goalkeeperRating !== undefined ? ` · Nota ${formatRating(player.goalkeeperRating)}` : ""}`}
+                  >
+                    {rowMenu(player, name, "Goalkeeper", true)}
+                  </PersonRow>
                 );
               })}
-            </ol>
+            </PersonList>
           )}
         </section>
 
         <section aria-label={`Fila de goleiros (${goalkeeperWaitlist.length})`} className="flex flex-col gap-2">
-          <h2 className="text-subtitle text-fg">Fila de goleiros ({goalkeeperWaitlist.length})</h2>
+          <SectionTitle>Fila de goleiros ({goalkeeperWaitlist.length})</SectionTitle>
           {goalkeeperWaitlist.length === 0 ? (
-            <p className="rounded-control border border-line-subtle bg-subtle px-3 py-3 text-caption text-fg-muted">
-              Fila de goleiros vazia.
-            </p>
+            <Card className="!py-3 text-caption text-fg-muted">Fila de goleiros vazia.</Card>
           ) : (
-            <ol className="flex flex-col divide-y divide-line-subtle overflow-hidden rounded-card border border-line-subtle bg-card">
-              {goalkeeperWaitlist.map((player, index) => {
-                const name = playerDisplayName(player.displayName);
-                const position = player.waitlistPosition ?? index + 1;
-                return (
-                  <li key={player.registrationId} className="flex min-h-[56px] items-center justify-between gap-2 px-4 py-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="w-5 shrink-0 text-label tabular-nums text-fg-brand">{position}</span>
-                      <div className="min-w-0">
-                        <p className="break-words text-body-strong text-fg">
-                          {name}
-                          {player.playerProfileId === meId ? (
-                            <span className="ml-2 rounded-badge bg-selected px-1.5 py-0.5 text-label text-fg-brand">Você</span>
-                          ) : null}
-                        </p>
-                        <p className="text-caption text-fg-muted">
-                          {player.goalkeeperRating !== null && player.goalkeeperRating !== undefined
-                            ? `Nota ${formatRating(player.goalkeeperRating)} · Apto para o gol`
-                            : "Apto para o gol"}
-                        </p>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
+            <PersonList>
+              {goalkeeperWaitlist.map((player, index) => (
+                <PersonRow
+                  key={player.registrationId}
+                  name={playerDisplayName(player.displayName)}
+                  position={`${player.waitlistPosition ?? index + 1}º`}
+                  waiting
+                  isMe={player.playerProfileId === meId}
+                  detail={
+                    player.goalkeeperRating !== null && player.goalkeeperRating !== undefined
+                      ? `Nota ${formatRating(player.goalkeeperRating)} · Apto para o gol`
+                      : "Apto para o gol"
+                  }
+                />
+              ))}
+            </PersonList>
           )}
         </section>
 
@@ -1576,26 +1473,21 @@ function AdminRoundBar({ match, draw }: { match: MatchSummary; draw: Draw | null
   const step = deriveRoundStep({ status: match.status, confirmedCount: match.confirmedCount, draw });
   const sheet = SHEET_STATUSES.includes(match.status);
   return (
-    <nav
-      aria-label="Atalhos do admin"
-      className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-line-subtle bg-card p-2"
-    >
-      <p className="min-w-0 px-1 text-body">
-        <span className="text-label uppercase text-fg-muted">Etapa {step.current} de 4 · </span>
-        <span className="font-semibold">{step.headline}</span>
-        {step.blocker ? <span className="block text-caption text-danger">{step.blocker}</span> : null}
+    <nav aria-label="Atalhos do admin" className="flex items-center gap-2 rounded-control border border-line-subtle bg-subtle py-1 pl-3 pr-1">
+      <p className="min-w-0 flex-1 text-caption text-fg-secondary">
+        <span className="sr-only">Etapa {step.current} de 4 · </span>
+        {step.headline}
+        {step.blocker ? <span className="block text-danger">{step.blocker}</span> : null}
       </p>
-      <div className="flex flex-wrap gap-2">
-        {sheet ? (
-          <Link href="/admin/registro" className={secondaryButton}>
-            Súmula
-          </Link>
-        ) : null}
-        <Link href="/admin" className={secondaryButton}>
-          Gerenciar rodada
-          <Icon name="arrow_forward" className="h-4 w-4" />
+      {sheet ? (
+        <Link href="/admin/registro" className={buttonClass("secondary-compact")}>
+          Súmula
         </Link>
-      </div>
+      ) : null}
+      <Link href="/admin" className={buttonClass("ghost", false, "!text-label !text-fg-brand")}>
+        Gerenciar rodada
+        <Icon name="chevron_right" size={18} />
+      </Link>
     </nav>
   );
 }

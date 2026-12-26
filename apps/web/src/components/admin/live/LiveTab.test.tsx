@@ -71,12 +71,14 @@ function setup(mutate: Mutate, d = day()) {
 }
 
 describe("Súmula ao vivo (16b)", () => {
-  it("placar em Barlow 47, último autor por cor e Desfazer com o nome sempre visível", () => {
+  it("placar em Barlow 47, último autor por cor e o nome sempre visível ao lado de Desfazer", () => {
     setup(vi.fn(() => Promise.resolve(true)));
     expect(screen.getByLabelText("Verde 2 gols").className).toContain("text-display-score");
     expect(screen.getByText("Último: João")).toBeTruthy();
     expect(screen.getByText("Último: Fábio")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Desfazer o último gol de João/ }).textContent).toContain("Desfazer · João");
+    const undo = screen.getByRole("button", { name: /Desfazer o último gol de João/ });
+    expect(undo.textContent).toContain("Desfazer");
+    expect(undo.parentElement?.textContent).toContain("Último: João");
   });
 
   it("título da partida, Desfazer em linha própria e Finalizar no fluxo normal, sem cobrir os cards", () => {

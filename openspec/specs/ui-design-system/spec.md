@@ -54,7 +54,7 @@ Cada tela SHALL ter no máximo um botão primário dourado visível por vez, apo
 - **THEN** há exatamente um botão com estilo primário na tela e "Sair da lista" é um botão secundário que abre confirmação
 
 ### Requirement: Componentes base do design system
-O app SHALL oferecer componentes reutilizáveis para: botão (primário pílula com `glow-primary`, secundário com contorno, fantasma, perigo só em confirmação; altura mínima 44 px), chip/filtro (ativo dourado com `glow-active`, pode quebrar linha), selo de status (raio 8, fundo tingido), card, StatCard, linha de lista/ranking (líder com faixa dourada à esquerda), tabela com primeira coluna fixa e rolagem horizontal, folha inferior e diálogo.
+O app SHALL oferecer componentes reutilizáveis para: botão (primário pílula com `glow-primary`, secundário com contorno, fantasma, perigo só em confirmação; altura mínima 44 px), chip/filtro (ativo com contorno e fundo dourado tingido, em uma linha com rolagem horizontal), trilho de abas segmentado (aba ativa em placa `surface-raised` com texto dourado), selo de status (raio 8, fundo tingido), card, título de seção, grade de estatísticas, barra de proporção, lista de pessoas, linha de lista/ranking (líder com faixa dourada à esquerda), tabela com primeira coluna fixa e rolagem horizontal, folha inferior e diálogo.
 
 #### Scenario: Botão abaixo do alvo mínimo é rejeitado
 - **WHEN** o teste de componentes renderiza cada variante de botão
@@ -70,11 +70,11 @@ O app SHALL oferecer componentes reutilizáveis para: botão (primário pílula 
 
 #### Scenario: StatCard com rótulo em cima
 - **WHEN** um StatCard de grade é exibido (Perfil, Central do admin, Notificações do admin)
-- **THEN** o rótulo aparece acima do valor, o card tem borda `border-subtle` e o valor usa Barlow
+- **THEN** o rótulo aparece acima do valor, o valor usa Barlow e as células ficam num card só, com borda e divisórias `border-subtle`
 
 #### Scenario: Linhas de ranking em contêiner
 - **WHEN** um ranking com 4 jogadores é exibido
-- **THEN** as linhas ficam num contêiner interno de fundo `surface-subtle` com divisórias entre elas, e a posição aparece em Barlow itálico ("1º")
+- **THEN** as linhas ficam num card só, com divisórias entre elas, e a posição aparece em Barlow itálico ("1º")
 
 #### Scenario: Par de botões secundários em uma linha
 - **WHEN** dois botões secundários ficam lado a lado em 375 px ("Copiar resumo" e "Editar partida")
@@ -94,12 +94,12 @@ As telas SHALL ser desenhadas para 375 px com margem lateral de 24 px, padding d
 - **WHEN** qualquer rota é aberta em 320 px de largura
 - **THEN** `document.documentElement.scrollWidth` não excede a largura da janela
 
-### Requirement: Selo de papel do jogador
-O selo de papel ("Jogador · Linha", "Jogador · Goleiro", "Admin") SHALL ter contorno dourado, fundo dourado tingido e ponto dourado antes do texto.
+### Requirement: Papel do jogador
+O papel ("Jogador · Linha", "Jogador · Goleiro") SHALL aparecer como texto curto logo abaixo do nome na Home e no Perfil, e só depois que o papel real estiver carregado.
 
-#### Scenario: Selo no Perfil
-- **WHEN** o Perfil de um jogador de linha é exibido
-- **THEN** o selo "Jogador · Linha" aparece com contorno dourado e ponto à esquerda
+#### Scenario: Papel no Perfil
+- **WHEN** o Perfil de um jogador de linha termina de carregar
+- **THEN** "Jogador · Linha" aparece abaixo do nome, em dourado, e nunca mostra outro papel antes
 
 ### Requirement: Controles de formulário com aparência do tema
 Campos `select` e de horário SHALL usar a aparência do tema (fundo `surface-subtle`, borda `border-control`, raio 12, seta e ícone de relógio do tema). Valor numérico ou textual ausente SHALL aparecer como campo vazio com placeholder e MUST NOT aparecer como "undefined" ou "null".

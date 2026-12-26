@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, type LiveDay } from "@/lib/api";
 import { currentGame } from "@/lib/live";
 import { Icon } from "@/components/icons/Icon";
-import { TeamDot } from "@/components/ui";
+import { Card, SectionTitle, TeamDot } from "@/components/ui";
 import { colorResolver, DayGamesList, normalizeLiveDay, PublicStandings } from "./DayBoard";
 
 const POLL_MS = 15_000;
@@ -48,53 +48,61 @@ export function PublicLiveDay({ matchId, matchStatus }: { matchId: string; match
   const colorOf = colorResolver(day);
   const now = currentGame(day);
   return (
-    <section aria-labelledby="ao-vivo-publico" className="flex flex-col gap-3 rounded-card border border-line-subtle bg-card p-4">
-      <div className="flex flex-col gap-1">
-        <h2 id="ao-vivo-publico" className="text-subtitle text-fg">
-          {day.matchStatus === "Completed" ? "Resultado do dia" : "Pelada ao vivo"}
-        </h2>
-        <p className="text-caption text-fg-muted">Vitória no tempo normal ou nos pênaltis vale 1.</p>
-      </div>
+    <section aria-labelledby="ao-vivo-publico" className="flex flex-col gap-3">
+      <SectionTitle
+        id="ao-vivo-publico"
+        aside={
+          now ? (
+            <span className="inline-flex items-center gap-1.5 text-overline uppercase text-success">
+              <span aria-hidden="true" className="fa-verify-dot h-2 w-2 rounded-full bg-team-green" />
+              Ao vivo
+            </span>
+          ) : null
+        }
+      >
+        {day.matchStatus === "Completed" ? "Resultado do dia" : "Pelada ao vivo"}
+      </SectionTitle>
       {now ? (
-        <div role="status" aria-live="polite" className="rounded-control border border-line-subtle bg-subtle p-4 text-center">
-          <p className="text-label text-fg-muted">Partida #{now.order} em andamento</p>
+        <Card as="div" role="status" aria-live="polite" className="!border-team-green text-center">
+          <p className="text-caption text-fg-muted">Partida #{now.order} em andamento</p>
           <p className="sr-only">
             {colorOf(now.homeTeamId)} {now.homeScore} x {now.awayScore} {colorOf(now.awayTeamId)}
           </p>
-          <div aria-hidden="true" className="mt-1 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-            {[now.homeTeamId, "x", now.awayTeamId].map((id, i) => {
-              if (id === "x") {
-                return (
-                  <span key="x" className="font-display text-title text-fg-muted">
-                    x
-                  </span>
-                );
-              }
-              const t = day.teams.find((x) => x.id === id);
-              return (
-                <div key={id} className="flex flex-col items-center gap-1">
-                  <span className="flex items-center gap-1 text-body-strong text-fg">
-                    {t ? <TeamDot team={t} /> : colorOf(id)}
-                  </span>
-                  <span className="font-display text-display-stat tabular-nums text-fg">
-                    {i === 0 ? now.homeScore : now.awayScore}
-                  </span>
-                </div>
-              );
-            })}
+          <div aria-hidden="true" className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+            <LiveTeam day={day} teamId={now.homeTeamId} />
+            <p className="flex items-center gap-3 font-display text-display-score tabular-nums text-fg">
+              {now.homeScore}
+              <span className="text-display-card text-fg-muted">x</span>
+              {now.awayScore}
+            </p>
+            <LiveTeam day={day} teamId={now.awayTeamId} />
           </div>
-        </div>
+        </Card>
       ) : null}
-      <PublicStandings day={day} caption="Pelada ao vivo" />
-      <details className="group">
-        <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-label text-fg">
-          Partidas do dia ({day.games.length})
-          <Icon name="expand_more" className="text-fg-muted transition-transform duration-fast ease-standard group-open:rotate-180" />
-        </summary>
-        <div className="mt-2">
-          <DayGamesList day={day} />
-        </div>
-      </details>
+      <Card as="div" className="flex flex-col gap-2 !pb-1">
+        <PublicStandings day={day} caption="Pelada ao vivo" />
+        <p className="text-caption text-fg-muted">Vitória no tempo normal ou nos pênaltis vale 1.</p>
+        <details className="group border-t border-line-subtle">
+          <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-label text-fg">
+            Partidas do dia ({day.games.length})
+            <Icon name="expand_more" className="text-fg-muted transition-transform duration-fast ease-standard group-open:rotate-180" />
+          </summary>
+          <div className="pb-3">
+            <DayGamesList day={day} />
+          </div>
+        </details>
+      </Card>
     </section>
+  );
+}
+
+/** Ponto da cor + nome do time em Barlow, ao lado do placar. */
+function LiveTeam({ day, teamId }: { day: LiveDay; teamId: string }) {
+  const team = day.teams.find((t) => t.id === teamId);
+  return (
+    <span className="flex min-w-0 flex-col items-center gap-2">
+      {team ? <TeamDot team={team} size={14} showLabel={false} /> : null}
+      <span className="break-words font-display text-display-card uppercase italic text-fg">{colorResolver(day)(teamId)}</span>
+    </span>
   );
 }

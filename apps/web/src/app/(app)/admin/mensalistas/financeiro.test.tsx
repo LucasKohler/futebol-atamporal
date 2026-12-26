@@ -322,21 +322,21 @@ function primaries() {
 }
 
 describe("Financeiro do admin", () => {
-  it("mostra o título e as abas em pílula, com mensalidades, resumo e cobrança dos pendentes", async () => {
+  it("mostra o título e as abas no trilho, com mensalidades, resumo e cobrança dos pendentes", async () => {
     render(<MensalidadesPage />);
 
     expect(await screen.findByRole("heading", { level: 1, name: "MENSALIDADES & PIX" })).toBeTruthy();
     expect(screen.getByRole("tablist", { name: "Visão financeira" })).toBeTruthy();
 
-    const mensalidades = screen.getByRole("tab", { name: "Cobranças mensais" });
+    const mensalidades = screen.getByRole("tab", { name: "Mensais" });
     expect(mensalidades.getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("tab", { name: "Diárias" }).getAttribute("aria-selected")).toBe("false");
     expect(screen.getByRole("tab", { name: "Pix" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: /Vínculos/ })).toBeTruthy();
 
     expect(await screen.findByText("Bruno Lima")).toBeTruthy();
-    expect(screen.getByText("de 4 mensalistas")).toBeTruthy();
-    expect(screen.getByText("R$ 450,00 previstos")).toBeTruthy();
+    expect(screen.getByText(/de 4 pagos/).textContent).toBe("1 de 4 pagos");
+    expect(screen.getByText("Pendente", { selector: ".text-overline" }).parentElement?.textContent).toMatch(/R\$\s450,00/);
     expect(screen.getAllByText("Sem Pix gerado")).toHaveLength(3);
     expect(screen.getByText("Aprovado via Mercado Pago #mp-ana (simulado)")).toBeTruthy();
 
@@ -353,12 +353,11 @@ describe("Financeiro do admin", () => {
     expect(await screen.findByText("Pagamento de Bruno Lima registrado.")).toBeTruthy();
   });
 
-  it("Chips depois do título", async () => {
+  it("Abas depois do título", async () => {
     render(<MensalidadesPage />);
 
     const title = await screen.findByRole("heading", { level: 1, name: "MENSALIDADES & PIX" });
     const tablist = screen.getByRole("tablist", { name: "Visão financeira" });
-    await waitFor(() => expect(screen.getByRole("tab", { name: /Vínculos/ }).textContent).toContain("(2)"));
 
     // Trilha, título, descrição do catálogo e só então as abas internas do Financeiro (tela 10).
     const trail = screen.getByRole("navigation", { name: "Trilha" });
@@ -369,16 +368,15 @@ describe("Financeiro do admin", () => {
     expect(comesBefore(description, tablist)).toBe(true);
     const labels = within(tablist)
       .getAllByRole("tab")
-      .map((t) => t.textContent?.replace(/\(\d+\)/, "").trim());
-    expect(labels).toEqual(["Cobranças mensais", "Diárias", "Pix", "Vínculos"]);
+      .map((t) => t.textContent?.trim());
+    expect(labels).toEqual(["Mensais", "Diárias", "Pix", "Vínculos"]);
     for (const moduleTitle of ["Lista & Presença", "Sorteio 3 Cores", "Súmula do dia", "Elenco & Notas", "Notificações"]) {
       expect(screen.queryByRole("link", { name: moduleTitle })).toBeNull();
     }
 
-    // Quebram linha sem rolagem horizontal.
-    expect(tablist.className).toContain("flex-wrap");
-    expect(tablist.className).not.toContain("overflow-x-auto");
-    for (const tab of within(tablist).getAllByRole("tab")) expect(tab.className).toContain("rounded-full");
+    // Uma fileira só, com as quatro abas do mesmo tamanho.
+    expect(tablist.className).not.toContain("flex-wrap");
+    for (const tab of within(tablist).getAllByRole("tab")) expect(tab.className).toContain("flex-1");
   });
 
   it("mostra diárias e multas na mesma lista, confirma devolução e dispensa multa com motivo", async () => {
@@ -387,7 +385,7 @@ describe("Financeiro do admin", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Diárias" }));
     expect(screen.getByRole("tab", { name: "Diárias" }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("tab", { name: "Cobranças mensais" }).getAttribute("aria-selected")).toBe("false");
+    expect(screen.getByRole("tab", { name: "Mensais" }).getAttribute("aria-selected")).toBe("false");
     // Diárias seguem o padrão da tela 10: mesmo título e mesmas abas do Financeiro.
     expect(screen.getByRole("heading", { level: 1, name: "MENSALIDADES & PIX" })).toBeTruthy();
     expect(screen.getByRole("tablist", { name: "Visão financeira" })).toBeTruthy();
@@ -395,7 +393,7 @@ describe("Financeiro do admin", () => {
     expect(await screen.findByText("Devolução pendente")).toBeTruthy();
     expect(screen.getByText("corrigido para ausente")).toBeTruthy();
     expect(screen.getByText("Pagas via Pix")).toBeTruthy();
-    expect(screen.getByText("Baixa manual")).toBeTruthy();
+    expect(screen.getAllByText("Baixa manual").length).toBeGreaterThan(0);
     expect(screen.getByText("Pendentes")).toBeTruthy();
     expect(screen.getByText("Recebido")).toBeTruthy();
     expect(screen.getAllByText("Multa")).toHaveLength(2);

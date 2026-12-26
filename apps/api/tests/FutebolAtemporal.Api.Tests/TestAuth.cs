@@ -1,6 +1,9 @@
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace FutebolAtemporal.Api.Tests;
 
@@ -18,6 +21,16 @@ internal static class TestAuth
     {
         using var _ = await client.PostAsJsonAsync("/api/auth/admin-setup", new { setupCode = SetupCode, phone, password = Password });
         return await client.PostAsJsonAsync("/api/auth/login", new { phone, password = Password });
+    }
+
+    /// <summary>
+    /// Relógio simulado para as regras do app. O cookie de sessão segue no relógio real: o cliente HTTP do teste
+    /// descarta cookies pela data de hoje, então um login com data simulada venceria 28 dias depois dela.
+    /// </summary>
+    public static void UseTestClock(this IServiceCollection services, TimeProvider clock)
+    {
+        services.Replace(ServiceDescriptor.Singleton(clock));
+        services.ConfigureAll<CookieAuthenticationOptions>(options => options.TimeProvider = TimeProvider.System);
     }
 
     /// <summary>

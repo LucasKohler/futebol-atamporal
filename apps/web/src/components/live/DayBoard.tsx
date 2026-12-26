@@ -6,7 +6,7 @@ import { gameKeepersText, gameResultText, sortedStandings } from "@/lib/live";
 import { playerDisplayName } from "@/lib/playerDisplayName";
 import { teamStyle } from "@/lib/teams";
 import { Icon } from "@/components/icons/Icon";
-import { Card, StickyTable, TeamDot, type Column } from "@/components/ui";
+import { StickyTable, TeamDot, type Column } from "@/components/ui";
 
 /**
  * A API pode devolver coleção nula ou objeto no lugar de lista. Normaliza o dia na entrada
@@ -161,7 +161,7 @@ export function DayGamesList({ day, action }: { day: LiveDay; action?: (game: Li
   const games = [...day.games].sort((a, b) => a.order - b.order);
   if (games.length === 0) return <p className="text-body text-fg-muted">Nenhuma partida lançada ainda.</p>;
   return (
-    <ol className="flex flex-col gap-2">
+    <ol className="flex flex-col divide-y divide-line-subtle">
       {games.map((g) => {
         const scorers = g.goals.map((x) => `${playerDisplayName(x.displayName)}${x.ownGoal ? " (contra)" : ""}`);
         const saves = g.penaltySaves
@@ -171,7 +171,7 @@ export function DayGamesList({ day, action }: { day: LiveDay; action?: (game: Li
         const keepers = gameKeepersText(day, g, colorOf, playerDisplayName);
         const home = day.teams.find((t) => t.id === g.homeTeamId);
         return (
-          <Card as="li" key={g.id} tone="subtle" className="flex flex-wrap items-start justify-between gap-2">
+          <li key={g.id} className="flex flex-wrap items-start justify-between gap-2 py-3 first:pt-0 last:pb-0">
             <div className="flex min-w-0 flex-col gap-1">
               <p className="text-label uppercase text-fg-muted">
                 Partida #{g.order}
@@ -192,7 +192,7 @@ export function DayGamesList({ day, action }: { day: LiveDay; action?: (game: Li
               {saves ? <p className="text-body text-fg-secondary">Defesas de pênalti: {saves}</p> : null}
             </div>
             {action ? <div className="flex flex-wrap gap-2">{action(g)}</div> : null}
-          </Card>
+          </li>
         );
       })}
     </ol>

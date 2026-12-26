@@ -166,7 +166,7 @@ function statText(label: string) {
 
 async function renderPerfil() {
   render(<PerfilPage />);
-  await screen.findByText("Gols e prêmios");
+  await screen.findByRole("heading", { name: "Temporada" });
 }
 
 beforeEach(() => {
@@ -212,16 +212,14 @@ describe("Perfil", () => {
 
     const title = screen.getByRole("heading", { level: 1 });
     expect(title.textContent).toBe("Lucas 7");
-    for (const cls of ["font-display", "text-display-screen", "italic", "uppercase"]) expect(title.className).toContain(cls);
+    for (const cls of ["font-display", "text-display-hero", "italic", "uppercase"]) expect(title.className).toContain(cls);
     expect(screen.getByText("(11) 98888-0000")).toBeTruthy();
     const role = screen.getByText("Jogador · Linha");
-    expect(role.className).toContain("border");
     expect(role.className).toContain("text-fg-brand");
-    expect(role.querySelector("span")?.getAttribute("aria-hidden")).toBe("true");
 
     const payments = screen.getByRole("link", { name: /Pagamentos & Pix/ });
     expect(payments.getAttribute("href")).toBe("/pagamentos");
-    expect(payments.textContent).toContain("Mensalidade e diárias da pelada. Pague com Pix pelo app.");
+    expect(payments.textContent).toContain("Mensalidade e diárias da pelada");
 
     expect(screen.getByText("App no celular")).toBeTruthy();
     expect(screen.getByText(/Chrome \(Android\)/)).toBeTruthy();
@@ -233,11 +231,12 @@ describe("Perfil", () => {
     expect(statText("PARTIDAS")).toContain("2");
     expect(statText("ÚLTIMA NOTA")).toContain("7,5");
 
-    expect(screen.getByText("Novembro de 2026 · fuso America/Sao_Paulo")).toBeTruthy();
-    expect(statText("GOLS EM NOVEMBRO")).toContain("3");
+    expect(screen.getByText("Novembro de 2026")).toBeTruthy();
+    expect(screen.getByText("Mês e ano no fuso America/Sao_Paulo.")).toBeTruthy();
+    expect(statText("GOLS EM NOV")).toContain("3");
     expect(statText("GOLS EM 2026")).toContain("9");
-    expect(statText("MELHOR JOGADOR (MÊS)")).toContain("1");
-    expect(statText("MELHOR GOLEIRO (MÊS)")).toContain("0");
+    expect(statText("MELHOR JOG. (MÊS)")).toContain("1");
+    expect(statText("MELHOR GOL. (MÊS)")).toContain("0");
     expect(statText("PÊNALTIS DEFENDIDOS")).toContain("4");
     expect(statText("VITÓRIAS PÊNALTIS")).toContain("2");
 

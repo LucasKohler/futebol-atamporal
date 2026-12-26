@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
-import { adminClient, adminPhone, playerClient, testPassword } from './fixtures';
+import { adminClient, adminPhone, chooseByValue, playerClient, selectedValue, testPassword } from './fixtures';
 
 /**
  * Central administrativa (task 4.3 / admin-hub-ui): etapa da rodada no hub, cópia do resumo,
@@ -404,7 +404,7 @@ test.describe('Central administrativa', () => {
       await expect(page).toHaveURL(/\/admin\/registro$/);
       const daySelect = page.getByLabel('Dia da pelada');
       await expect(daySelect).toBeVisible();
-      await daySelect.selectOption(match.id);
+      await chooseByValue(page, daySelect, match.id);
       const startLive = page.getByRole('button', { name: 'Iniciar Partida #1' });
       await expect(startLive).toBeVisible();
       const startResponse = page.waitForResponse(
@@ -558,11 +558,11 @@ test.describe('Central administrativa', () => {
       await expect(autoPromote).toHaveAttribute('aria-pressed', String(autoPromoteAfter));
 
       // Janelas válidas e local preenchido: o formulário exige local e ordem mensalistas < avulsos < partida.
-      await page.getByLabel('Mensalistas abrem: dia da semana', { exact: true }).selectOption('2');
+      await chooseByValue(page, page.getByLabel('Mensalistas abrem: dia da semana', { exact: true }), '2');
       await page.getByLabel('Mensalistas abrem: horário', { exact: true }).fill('12:00');
-      await page.getByLabel('Avulsos abrem: dia da semana', { exact: true }).selectOption('3');
+      await chooseByValue(page, page.getByLabel('Avulsos abrem: dia da semana', { exact: true }), '3');
       await page.getByLabel('Avulsos abrem: horário', { exact: true }).fill('12:00');
-      await page.getByLabel('Partida: dia da semana', { exact: true }).selectOption('4');
+      await chooseByValue(page, page.getByLabel('Partida: dia da semana', { exact: true }), '4');
       await page.getByLabel('Partida: horário', { exact: true }).fill('20:00');
       await page.getByLabel('Local', { exact: true }).fill('Arena das configurações integradas');
 
@@ -602,7 +602,7 @@ test.describe('Central administrativa', () => {
         'aria-pressed',
         String(autoPromoteAfter),
       );
-      await expect(page.getByLabel('Mensalistas abrem: dia da semana', { exact: true })).toHaveValue('2');
+      expect(await selectedValue(page, page.getByLabel('Mensalistas abrem: dia da semana', { exact: true }))).toBe('2');
       await expect(page.getByLabel('Partida: horário', { exact: true })).toHaveValue('20:00');
       await expect(page.locator('span[aria-live="polite"]')).toHaveText(String(beforeLimit + 1));
 
@@ -649,7 +649,7 @@ test.describe('Central administrativa', () => {
       await page.setViewportSize({ width: 375, height: 420 });
       await page.goto('/admin/mensalistas');
       await expect(page.getByRole('tablist', { name: 'Visão financeira' })).toBeVisible();
-      await expect(page.getByRole('tab', { name: 'Cobranças mensais' })).toHaveAttribute('aria-selected', 'true');
+      await expect(page.getByRole('tab', { name: 'Mensais' })).toHaveAttribute('aria-selected', 'true');
 
       const row = page.locator('li[data-pix-item^="m:"]').filter({ hasText: player.name });
       await expect(row).toBeVisible({ timeout: 20_000 });

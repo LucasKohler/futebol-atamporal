@@ -136,16 +136,15 @@ function chooseOption(name: string, optionName: string) {
 }
 
 describe("Rankings em 4 abas", () => {
-  it("mostra o título, as abas em chips que quebram linha e os selects de mês e ano", async () => {
+  it("mostra o título, as abas num trilho segmentado e os selects de mês e ano", async () => {
     render(<RankingsPage />);
 
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("RANKINGS");
     const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["Artilharia", "Cores e rodadas", "Prêmios", "Histórico"]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Artilharia", "Cores", "Prêmios", "Histórico"]);
     expect(tabs[0].getAttribute("aria-selected")).toBe("true");
     const tablist = screen.getByRole("tablist", { name: "Abas de ranking" });
-    expect(tablist.className).toContain("flex-wrap");
-    expect(tablist.className).not.toContain("overflow-x-auto");
+    expect(tablist.className).not.toContain("flex-wrap");
 
     expect(await screen.findByRole("combobox", { name: "Mês" })).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "Ano" })).toBeTruthy();
@@ -169,11 +168,10 @@ describe("Rankings em 4 abas", () => {
     expect(screen.getByRole("combobox", { name: "Ano" })).toBeTruthy();
   });
 
-  it("Artilharia: título com o mês em dourado, frase de liderança, pódio em cascata e selo Você", async () => {
+  it("Artilharia: título com o mês, frase de liderança, pódio em cascata e selo Você", async () => {
     render(<RankingsPage />);
 
     expect(await screen.findByRole("heading", { level: 2, name: /ARTILHEIRO DE NOVEMBRO/ })).toBeTruthy();
-    expect(screen.getByText("NOVEMBRO").className).toContain("text-fg-brand");
     expect(screen.getByText("Administrador e Fábio dividem a liderança · 3 gols")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "Artilheiro de 2026" })).toBeTruthy();
     expect(screen.getAllByText("Você").length).toBeGreaterThan(0);
@@ -231,17 +229,17 @@ describe("Rankings em 4 abas", () => {
     await waitFor(() => expect(document.querySelectorAll(".fa-cascade-item")).toHaveLength(3));
   });
 
-  it("Cores e rodadas: aproveitamento por cor com borda do time, campeão do dia e selo Fechada", async () => {
+  it("Cores e rodadas: aproveitamento por cor com barra na cor do time, campeão do dia e selo Fechada", async () => {
     h.search = new URLSearchParams("aba=cores&mes=2026-11");
     render(<RankingsPage />);
 
     expect(await screen.findByRole("heading", { level: 2, name: /CORES EM NOVEMBRO/ })).toBeTruthy();
-    expect(screen.getByText("61% · 14 vitórias")).toBeTruthy();
-    expect(screen.getByText("55% · 12 vitórias")).toBeTruthy();
-    expect(screen.getByText("45% · 10 vitórias")).toBeTruthy();
-    const laranja = document.querySelector('[data-color-row="Laranja"]');
-    expect(laranja?.className).toContain("border-team-orange");
-    expect(laranja?.querySelector('[role="progressbar"], [role="presentation"]')).toBeNull();
+    const rows = [...document.querySelectorAll("[data-color-row]")].map((row) => row.textContent);
+    expect(rows).toHaveLength(3);
+    for (const [wins, percent] of [["14 vitórias", "61%"], ["12 vitórias", "55%"], ["10 vitórias", "45%"]]) {
+      expect(rows.some((text) => text?.includes(wins) && text.includes(percent))).toBe(true);
+    }
+    expect(document.querySelector('[data-color-row="Laranja"] .bg-team-orange')).toBeTruthy();
     expect(screen.getByText("29/11/2026 · Quinta")).toBeTruthy();
     expect(screen.getByText("Campeão do dia: Laranja")).toBeTruthy();
     expect(screen.getAllByText("Fechada")).toHaveLength(2);
@@ -307,9 +305,6 @@ describe("Rankings em 4 abas", () => {
     expect(screen.getByText("RODADAS").parentElement?.textContent).toContain("4");
     expect(screen.getByText("GOLS").parentElement?.textContent).toContain("97");
     expect(screen.getByText("ATLETAS").parentElement?.textContent).toContain("3");
-    expect(screen.getByText("RODADAS").parentElement?.className).toContain("items-center");
-    expect(screen.getByText("RODADAS").parentElement?.firstElementChild?.className).toContain("text-fg-brand");
-    expect(screen.getByText("GOLS").parentElement?.firstElementChild?.className).not.toContain("text-fg-brand");
 
     const rows = within(region).getAllByRole("row");
     expect(rows.slice(1).map((row) => within(row).getAllByRole("rowheader")[0]?.textContent?.replace("Você", ""))).toEqual([

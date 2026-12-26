@@ -85,7 +85,7 @@ export default function RegisterPage() {
           </h1>
         </header>
 
-        <Card className="flex flex-col gap-5 p-5">
+        <Card tone="hero" className="flex flex-col gap-5 p-5">
           <h2 className="text-center font-display text-display-card uppercase italic text-fg">Criar conta</h2>
 
           <form className="flex flex-col gap-4" onSubmit={onSubmit} noValidate aria-describedby={error ? "cadastro-erro" : undefined}>
@@ -179,7 +179,7 @@ export default function RegisterPage() {
 
           <div className="flex items-center justify-center gap-2 border-t border-line-subtle pt-3">
             <span className="text-body text-fg-muted">Já tem conta?</span>
-            <Link href="/login" className="text-body-strong text-fg-brand hover:underline">
+            <Link href="/login" className="-my-3 inline-flex min-h-touch items-center text-body-strong text-fg-brand hover:underline">
               Entrar
             </Link>
           </div>

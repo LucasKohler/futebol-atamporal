@@ -37,7 +37,7 @@ Telas autenticadas, exceto as subpáginas, SHALL exibir barra inferior fixa com 
 - **THEN** "Partida" fica ativo e "Início" não tem `aria-current`
 
 ### Requirement: Trilha e abas do admin
-Telas de admin que não são subpáginas SHALL mostrar, nesta ordem: trilha "Admin › <módulo>" (ou "← Admin / ETAPA n DE 4 · <etapa>" nas etapas do dia, com o selo na mesma linha), título e descrição. Chips com a lista de módulos MUST NOT aparecer; a navegação entre módulos é a lista "MÓDULOS DO GRUPO" da Central. Chips sem ícone só para abas internas que a tela do Stitch mostra (ex.: Cobranças mensais, Diárias, Pix, Vínculos). A Central SHALL ter só sobretítulo e título.
+Telas de admin que não são subpáginas SHALL mostrar, nesta ordem: trilha "Admin › <módulo>" (ou "← Admin / ETAPA n DE 4 · <etapa>" nas etapas do dia, com o selo na mesma linha), título e descrição. Chips com a lista de módulos MUST NOT aparecer; a navegação entre módulos é a lista "MÓDULOS DO GRUPO" da Central. Abas internas SHALL usar o trilho segmentado, sem ícone (ex.: Mensais, Diárias, Pix, Vínculos). A Central SHALL ter só sobretítulo e título.
 
 #### Scenario: Voltar à Central pela trilha
 - **WHEN** o admin toca em "Admin" na trilha de Elenco & Notas
@@ -47,9 +47,9 @@ Telas de admin que não são subpáginas SHALL mostrar, nesta ordem: trilha "Adm
 - **WHEN** o admin abre Elenco & Notas em 375 px
 - **THEN** a trilha aparece acima do título "ELENCO & NOTAS", a descrição logo abaixo e nenhum chip com Central, Lista, Sorteio ou outros módulos é exibido
 
-#### Scenario: Chips depois do título
+#### Scenario: Abas depois do título
 - **WHEN** o admin abre o Financeiro
-- **THEN** os chips Cobranças mensais, Diárias, Pix e Vínculos aparecem depois da descrição e quebram linha sem rolagem horizontal
+- **THEN** as abas Mensais, Diárias, Pix e Vínculos aparecem depois da descrição, inteiras e numa linha só em 375 px
 
 #### Scenario: Etapa do dia na trilha
 - **WHEN** o admin abre o Sorteio com o sorteio confirmado
@@ -76,7 +76,7 @@ O sino SHALL abrir a Central de avisos como subpágina, agrupando avisos por per
 
 #### Scenario: Destaque de não lido
 - **WHEN** há 3 avisos não lidos
-- **THEN** os 3 têm borda dourada e ponto dourado à direita, e o contador "3 NÃO LIDOS" aparece na mesma linha de "Últimas 24 horas"
+- **THEN** os 3 têm fundo dourado tingido e ponto dourado à direita, e o contador "3 NÃO LIDOS" aparece na mesma linha de "Últimas 24 horas"
 
 ### Requirement: Cabeçalho de subpágina
 A Central de avisos, Aberturas da lista e Reordenar fila SHALL ser subpáginas: no lugar do cabeçalho do app, mostram um cabeçalho com botão voltar redondo, o título em display e, à direita, um selo ou uma ação. Subpáginas MUST NOT exibir a barra inferior nem os chips de navegação do admin.

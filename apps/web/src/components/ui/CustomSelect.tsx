@@ -430,7 +430,7 @@ export function CustomSelect(props: CustomSelectProps) {
             event.preventDefault();
             if (!disabled) triggerRef.current?.focus();
           }}
-          className="text-label uppercase tracking-wider text-fg-secondary"
+          className="text-label text-fg-secondary"
         >
           {label}
         </label>
@@ -462,7 +462,7 @@ export function CustomSelect(props: CustomSelectProps) {
               {selectedSingle.photoUrl !== undefined ? (
                 <Avatar name={selectedSingle.label} photoUrl={selectedSingle.photoUrl} small />
               ) : null}
-              <span className="min-w-0 flex-1 truncate text-fg">{selectedSingle.label}</span>
+              <span className="min-w-0 flex-1 break-words text-fg">{selectedSingle.label}</span>
               <OptionTeam option={selectedSingle} />
               {selectedSingle.icon ? <Icon name={selectedSingle.icon} size={16} className="shrink-0 text-fg-muted" /> : null}
             </span>
@@ -480,7 +480,7 @@ export function CustomSelect(props: CustomSelectProps) {
                 {option.photoUrl !== undefined ? (
                   <Avatar name={option.label} photoUrl={option.photoUrl} small />
                 ) : null}
-                <span className="max-w-[10rem] truncate">{option.label}</span>
+                <span className="min-w-0 break-words">{option.label}</span>
                 <OptionTeam option={option} size={8} />
                 {option.icon ? <Icon name={option.icon} size={14} className="shrink-0 text-fg-muted" /> : null}
                 <button

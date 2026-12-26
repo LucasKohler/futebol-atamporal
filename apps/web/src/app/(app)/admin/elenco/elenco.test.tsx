@@ -228,11 +228,11 @@ describe("Elenco & Notas", () => {
     const diegoRow = screen.getByRole("listitem", { name: "Diego Alves" });
 
     const anaBadge = within(anaRow).getByText("Goleiro");
-    expect(anaBadge.getAttribute("data-tone")).toBe("brand");
+    expect(anaBadge.className).toContain("text-fg-brand");
     expect(within(anaRow).queryByText("Apto p/ gol")).toBeNull();
 
     const carlaBadge = within(carlaRow).getByText("Apto p/ gol");
-    expect(carlaBadge.getAttribute("data-tone")).toBe("success");
+    expect(carlaBadge.className).toContain("text-success");
     expect(within(carlaRow).queryByText("Goleiro")).toBeNull();
 
     expect(within(diegoRow).getByText("Apto p/ gol")).toBeTruthy();
@@ -272,7 +272,7 @@ describe("Elenco & Notas", () => {
     fireEvent.click(within(brunoRow).getAllByRole("button", { name: "Fechar" })[0]);
     expect(within(brunoRow).queryByRole("form")).toBeNull();
     const gkBadge = within(brunoRow).getByText("Goleiro");
-    expect(gkBadge.getAttribute("data-tone")).toBe("brand");
+    expect(gkBadge.className).toContain("text-fg-brand");
   });
 
   it("desmarcar Apto para o gol redefine a Função principal para Linha", async () => {
@@ -327,7 +327,7 @@ describe("Elenco & Notas", () => {
     );
     fireEvent.click(within(anaRow).getAllByRole("button", { name: "Fechar" })[0]);
     const aptBadge = within(anaRow).getByText("Apto p/ gol");
-    expect(aptBadge.getAttribute("data-tone")).toBe("success");
+    expect(aptBadge.className).toContain("text-success");
     expect(within(anaRow).queryByText("Goleiro")).toBeNull();
   });
 

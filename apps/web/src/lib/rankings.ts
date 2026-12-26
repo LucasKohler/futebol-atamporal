@@ -5,7 +5,7 @@ import { plural } from "./season";
 /** Abas da tela de Rankings, na ordem exibida. */
 export const RANKING_TABS = [
   { id: "artilharia", label: "Artilharia" },
-  { id: "cores", label: "Cores e rodadas" },
+  { id: "cores", label: "Cores" },
   { id: "premios", label: "Prêmios" },
   { id: "historico", label: "Histórico" },
 ] as const;

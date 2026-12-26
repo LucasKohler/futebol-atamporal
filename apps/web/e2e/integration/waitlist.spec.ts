@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { adminClient, adminPhone, playerClient, testPassword } from './fixtures';
+import { adminClient, adminPhone, chooseByLabel, playerClient, testPassword } from './fixtures';
 
 /**
  * Fila e promoção (task 2.4): entrada e posição, promoção automática e manual, reordenação pela
@@ -216,7 +216,7 @@ async function openMatchAs(page: Page, phone: string, title: string) {
 
 async function joinAs(page: Page, phone: string, title: string) {
   await openMatchAs(page, phone, title);
-  await page.getByRole('button', { name: 'Entrar na lista' }).click();
+  await page.getByRole('button', { name: 'Entrar na lista', exact: true }).click();
   await expect(page.locator('p').filter({ hasText: 'Inscrição registrada.' })).toBeVisible();
 }
 
@@ -313,7 +313,7 @@ test.describe('Fila e promoção', () => {
 
       await joinAs(page, second.phone, created.title);
       await expect(page.getByText('2/2 vagas · fila 0', { exact: true })).toBeVisible();
-      await expect(page.getByText('Confirmado', { exact: true })).toBeVisible();
+      await expect(page.getByText('Você está na lista de linha · Avulso', { exact: true })).toBeVisible();
 
       await joinAs(page, third.phone, created.title);
       await expect(page.getByText('Na fila · 1º', { exact: true })).toBeVisible();
@@ -400,11 +400,11 @@ test.describe('Fila e promoção', () => {
 
       // O estado persistido aparece para o jogador promovido, inclusive após recarga.
       await openMatchAs(page, promoted.phone, created.title);
-      await expect(page.getByText('Confirmado', { exact: true })).toBeVisible();
+      await expect(page.getByText('Você está na lista de linha · Avulso', { exact: true })).toBeVisible();
       await expect(page.getByText('2/2 vagas · fila 0', { exact: true })).toBeVisible();
       await page.reload();
       await expect(page.getByText(created.title, { exact: true })).toBeVisible();
-      await expect(page.getByText('Confirmado', { exact: true })).toBeVisible();
+      await expect(page.getByText('Você está na lista de linha · Avulso', { exact: true })).toBeVisible();
 
       const again = await leaving.client.post(`/api/matches/${created.id}/leave`);
       expect(again.status()).toBe(400);
@@ -458,7 +458,7 @@ test.describe('Fila e promoção', () => {
       await page.getByRole('button', { name: 'Mover entre lista e fila' }).click();
       const dialog = page.getByRole('dialog', { name: 'Mover entre lista e fila' });
       await expect(dialog).toBeVisible();
-      await dialog.getByLabel('Inscrição').selectOption({ label: `${firstInQueue.name} · Na fila` });
+      await chooseByLabel(page, dialog.getByRole('combobox', { name: 'Inscrição' }), `${firstInQueue.name} · Na fila`);
       await expect(dialog.getByText('Promover para a lista de confirmados.')).toBeVisible();
       await dialog.getByLabel('Motivo (5 a 300 caracteres)').fill('Promoção manual pela jornada de integração.');
 
@@ -793,9 +793,9 @@ test.describe('Fila e promoção', () => {
 
       // A tela do jogador confirma o estado final depois da recarga.
       await openMatchAs(page, monthly.phone, created.title);
-      await expect(page.getByText('Confirmado', { exact: true })).toBeVisible();
+      await expect(page.getByText('Você está na lista de linha · Mensalista', { exact: true })).toBeVisible();
       await page.reload();
-      await expect(page.getByText('Confirmado', { exact: true })).toBeVisible();
+      await expect(page.getByText('Você está na lista de linha · Mensalista', { exact: true })).toBeVisible();
     } finally {
       try {
         if (autoPromoteBefore) await putSchedule(admin, group.id, schedulePayload(autoPromoteBefore));
