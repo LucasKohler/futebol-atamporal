@@ -50,12 +50,14 @@ public sealed record ThreeColorDrawResult(
     IReadOnlyList<ColorTeam> Teams,
     DrawBalance Balance,
     int DistinctCandidates,
-    int FinalistCandidates);
+    int FinalistCandidates,
+    IReadOnlyList<DrawCandidate> RotatingGoalkeepers);
 
 /// <summary>
 /// Sorteio de Laranja, Preto e Verde (SO-2/SO-3).
 /// 1) Até um goleiro titular por time, escolhido exclusivamente entre os inscritos no slot de goleiro
 ///    (sem fallback para aptos da linha); excedentes jogam na linha com a nota de linha.
+///    Exceção: com exatamente 4 goleiros eles ficam fora dos times e se revezam em duplas (GoalkeeperRotation).
 /// 2) Tamanhos: total por time difere em até 1; goleiros vão para os times maiores, então a linha também difere em até 1.
 /// 3) Gera candidatas distintas (busca local a partir de embaralhamentos com a semente).
 /// 4) Filtra primeiro pela faixa de equilíbrio da LINHA (amplitude das médias), depois pela faixa dos GOLEIROS.
@@ -66,6 +68,8 @@ public sealed record ThreeColorDrawResult(
 public static class ThreeColorDraw
 {
     public const string AlgorithmVersion = "3cores-v1";
+    /// <summary>Versão gravada quando os 4 goleiros ficam fora dos times.</summary>
+    public const string RotationAlgorithmVersion = "3cores-v1-rodizio";
     public static readonly IReadOnlyList<string> Colors = ["Laranja", "Preto", "Verde"];
     public static readonly IReadOnlyList<string> AvailableColors = ["Vermelho", "Verde", "Laranja", "Preto"];
     public static readonly IReadOnlyList<string> DefaultActiveColors = ["Vermelho", "Verde", "Laranja"];
@@ -119,10 +123,12 @@ public static class ThreeColorDraw
             throw new DomainException("Jogador repetido na lista do sorteio.");
 
         seed = string.IsNullOrWhiteSpace(seed) ? Guid.NewGuid().ToString("N") : seed.Trim();
-        var rng = new Random(StableHash($"{AlgorithmVersion}|{seed}"));
+        var rotating = GoalkeeperRotation.Select(players, p => p.RegisteredSlot);
+        var version = rotating.Count > 0 ? RotationAlgorithmVersion : AlgorithmVersion;
+        var rng = new Random(StableHash($"{version}|{seed}"));
 
         // Ordem canônica: a saída não depende da ordem em que a lista chegou.
-        var roster = players.OrderBy(p => p.PlayerProfileId).ToList();
+        var roster = players.Except(rotating).OrderBy(p => p.PlayerProfileId).ToList();
         var n = roster.Count;
         var sizes = Enumerable.Range(0, 3).Select(i => n / 3 + (i < n % 3 ? 1 : 0)).ToArray();
 
@@ -199,12 +205,12 @@ public static class ThreeColorDraw
             result.Add(new ColorTeam(labels[c], c, members));
         }
 
-        var balance = Evaluate(result);
-        return new ThreeColorDrawResult(seed, AlgorithmVersion, result, balance, candidates.Count, finalists.Count);
+        var balance = Evaluate(result, rotatingGoalkeepers: rotating.Count > 0);
+        return new ThreeColorDrawResult(seed, version, result, balance, candidates.Count, finalists.Count, rotating);
     }
 
     /// <summary>Métricas, avisos e bloqueios de qualquer escalação (prévia, após troca ou sorteio salvo).</summary>
-    public static DrawBalance Evaluate(IReadOnlyList<ColorTeam> teams)
+    public static DrawBalance Evaluate(IReadOnlyList<ColorTeam> teams, bool rotatingGoalkeepers = false)
     {
         var metrics = teams.OrderBy(t => t.SortOrder).Select(t =>
         {
@@ -221,7 +227,10 @@ public static class ThreeColorDraw
         foreach (var m in metrics)
         {
             if (m.LineCount == 0) blockers.Add($"{m.Color} está sem jogador de linha.");
-            if (m.Goalkeeper is null) warnings.Add($"{m.Color} sem goleiro apto");
+            if (m.Goalkeeper is null)
+            {
+                if (!rotatingGoalkeepers) warnings.Add($"{m.Color} sem goleiro apto");
+            }
             else if (m.Goalkeeper.GoalkeeperRating is null) warnings.Add($"Goleiro do {m.Color} ({m.Goalkeeper.DisplayName}) está sem nota de goleiro.");
         }
         if (metrics.Sum(m => m.LineCount) < 3) blockers.Add("Menos de três jogadores de linha para os três times.");

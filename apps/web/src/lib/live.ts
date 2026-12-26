@@ -1,7 +1,23 @@
-import { ApiError, type LiveDay, type LiveGame, type LiveGoalInput, type PenaltySaveInput, type RoundSheetV2 } from "./api";
+import { ApiError, type LiveDay, type LiveGame, type LiveGoalInput, type LivePlayer, type PenaltySaveInput, type RoundSheetV2 } from "./api";
 
 /** Defesas de pênalti por goleiro num jogo: 1 a 10 (regra D4). */
 export const MAX_SAVES_PER_GAME = 10;
+
+/** Cores em campo e, no rodízio de 4 goleiros, quem defende cada uma. */
+export type GameSides = Pick<LiveGame, "homeTeamId" | "awayTeamId" | "homeGoalkeeperId" | "awayGoalkeeperId">;
+
+/** Goleiros do rodízio presentes; vazio quando os goleiros são dos times. */
+export function rotatingKeepers(day: LiveDay): LivePlayer[] {
+  return day.players.filter((p) => p.rotatingGoalkeeper && p.present);
+}
+
+/** Quem joga a partida, com o goleiro do rodízio já na cor que ele defende nela. */
+export function playersInGame(day: LiveDay, game: GameSides): LivePlayer[] {
+  const teamOf = teamLookup(day, game);
+  return day.players
+    .map((p) => ({ ...p, teamId: teamOf(p.playerProfileId) ?? "" }))
+    .filter((p) => p.teamId !== "" && (p.teamId === game.homeTeamId || p.teamId === game.awayTeamId));
+}
 
 export function currentGame(day: LiveDay): LiveGame | null {
   return day.games.find((g) => g.status === "InProgress") ?? null;
@@ -12,7 +28,7 @@ export function finishedGames(day: LiveDay): LiveGame[] {
 }
 
 /** Próximo confronto: sugestão do servidor ("quem ganha fica") ou as duas primeiras cores. */
-export function defaultMatchup(day: LiveDay): { homeTeamId: string; awayTeamId: string } {
+export function defaultMatchup(day: LiveDay): GameSides {
   if (day.suggestedNext) return day.suggestedNext;
   return { homeTeamId: day.teams[0]?.id ?? "", awayTeamId: day.teams[1]?.id ?? "" };
 }
@@ -29,8 +45,8 @@ export function lastGoalForSide(game: LiveGame, teamId: string) {
 }
 
 /** Goleiros elegíveis a defesa de pênalti no jogo: presentes, que atuaram no gol, de uma das duas cores. */
-export function goalkeepersForGame(day: LiveDay, game: Pick<LiveGame, "homeTeamId" | "awayTeamId">) {
-  return day.players.filter((p) => p.present && p.playedGoalkeeper && (p.teamId === game.homeTeamId || p.teamId === game.awayTeamId));
+export function goalkeepersForGame(day: LiveDay, game: GameSides) {
+  return playersInGame(day, game).filter((p) => p.present && p.playedGoalkeeper);
 }
 
 export function clampSaves(n: number): number {
@@ -109,9 +125,7 @@ export function invalidGoals(goals: LiveGoalInput[], homeTeamId: string, awayTea
   });
 }
 
-export type GameDraft = {
-  homeTeamId: string;
-  awayTeamId: string;
+export type GameDraft = GameSides & {
   goals: LiveGoalInput[];
   penaltyWinnerTeamId: string | null;
   saves: Record<string, number>;
@@ -121,6 +135,8 @@ export function draftFromGame(game: LiveGame): GameDraft {
   return {
     homeTeamId: game.homeTeamId,
     awayTeamId: game.awayTeamId,
+    homeGoalkeeperId: game.homeGoalkeeperId,
+    awayGoalkeeperId: game.awayGoalkeeperId,
     goals: game.goals.map((g) => ({ goalId: g.id, playerProfileId: g.playerProfileId, ownGoal: g.ownGoal })),
     penaltyWinnerTeamId: game.penaltyWinnerTeamId,
     saves: savesFromGame(game),
@@ -131,7 +147,7 @@ export function draftFromGame(game: LiveGame): GameDraft {
 export function draftIssues(draft: GameDraft, day: LiveDay): string[] {
   const issues: string[] = [];
   if (!draft.homeTeamId || !draft.awayTeamId || draft.homeTeamId === draft.awayTeamId) issues.push("Escolha duas cores diferentes.");
-  const teamOf = teamLookup(day);
+  const teamOf = teamLookup(day, draft);
   if (invalidGoals(draft.goals, draft.homeTeamId, draft.awayTeamId, teamOf).length > 0) issues.push("Todo gol precisa de autor de uma das duas cores.");
   const { home, away } = scoreFromGoals(draft.goals, draft.homeTeamId, draft.awayTeamId, teamOf);
   const pen = finishIssue(home, away, draft, draft.penaltyWinnerTeamId);
@@ -141,9 +157,22 @@ export function draftIssues(draft: GameDraft, day: LiveDay): string[] {
   return issues;
 }
 
-export function teamLookup(day: LiveDay) {
-  const map = new Map(day.players.map((p) => [p.playerProfileId, p.teamId]));
+/** Cor de cada jogador na partida. O goleiro do rodízio só tem cor nas partidas em que foi escolhido. */
+export function teamLookup(day: LiveDay, game: GameSides) {
+  const map = new Map(day.players.filter((p) => !p.rotatingGoalkeeper).map((p) => [p.playerProfileId, p.teamId]));
+  if (game.homeGoalkeeperId) map.set(game.homeGoalkeeperId, game.homeTeamId);
+  if (game.awayGoalkeeperId) map.set(game.awayGoalkeeperId, game.awayTeamId);
   return (id: string) => map.get(id);
+}
+
+/** "Goleiros: Ana (Verde) e Caio (Preto)"; vazio fora do rodízio. */
+export function gameKeepersText(day: LiveDay, game: GameSides, colorOf: (id: string) => string, nameOf: (name: string) => string = (n) => n): string {
+  const keeper = (id: string | null | undefined, teamId: string) => {
+    const player = id ? day.players.find((p) => p.playerProfileId === id) : undefined;
+    return player ? `${nameOf(player.displayName)} (${colorOf(teamId)})` : null;
+  };
+  const list = [keeper(game.homeGoalkeeperId, game.homeTeamId), keeper(game.awayGoalkeeperId, game.awayTeamId)].filter(Boolean);
+  return list.length === 0 ? "" : `Goleiros: ${list.join(" e ")}`;
 }
 
 /** Lista de vencedores da rodada (múltiplos) com fallback para o campo escalar legado. */
@@ -170,7 +199,6 @@ export function buildCorrectionSheet(
   reason: string,
 ): RoundSheetV2 {
   if (!round) throw new Error("Súmula da rodada indisponível para correção.");
-  const teamOf = teamLookup(day);
   const bestPlayerIds = resolveAwardIds(round?.bestPlayerProfileIds, round?.bestPlayerProfileId);
   const bestGoalkeeperIds = resolveAwardIds(round?.bestGoalkeeperProfileIds, round?.bestGoalkeeperProfileId);
   const games = finishedGames(day)
@@ -182,7 +210,7 @@ export function buildCorrectionSheet(
   return {
     presence: day.players.map((p) => ({ playerProfileId: p.playerProfileId, present: p.present, playedGoalkeeper: p.playedGoalkeeper })),
     games: games.map(({ id, draft }) => {
-      const { home, away } = scoreFromGoals(draft.goals, draft.homeTeamId, draft.awayTeamId, teamOf);
+      const { home, away } = scoreFromGoals(draft.goals, draft.homeTeamId, draft.awayTeamId, teamLookup(day, draft));
       return {
         id,
         homeTeamId: draft.homeTeamId,
@@ -191,6 +219,8 @@ export function buildCorrectionSheet(
         awayScore: away,
         penaltyWinnerTeamId: penaltyWinnerFor(home, away, draft.penaltyWinnerTeamId),
         penaltySaves: savesToInput(draft.saves),
+        homeGoalkeeperId: draft.homeGoalkeeperId,
+        awayGoalkeeperId: draft.awayGoalkeeperId,
       };
     }),
     goals: games.flatMap(({ draft }, i) => draft.goals.map((g) => ({ game: i + 1, playerProfileId: g.playerProfileId, ownGoal: g.ownGoal, id: g.goalId }))),

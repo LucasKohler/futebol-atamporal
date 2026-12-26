@@ -377,6 +377,9 @@ export type DrawTeam = {
   totalSkill: number | null;
 };
 
+/** Dupla do rodízio de 4 goleiros, que ficam fora dos três times. */
+export type GoalkeeperPair = { id: string; name: string; members: DrawMember[] };
+
 export type Draw = {
   id: string;
   matchId: string;
@@ -402,6 +405,8 @@ export type Draw = {
   canConfirm: boolean;
   isLocked: boolean;
   teams: DrawTeam[];
+  /** Vazio (ou ausente) quando não há rodízio de goleiros. */
+  goalkeeperPairs?: GoalkeeperPair[];
 };
 
 export type ManualDrawMemberInput = { playerProfileId: string; role: "Goalkeeper" | "Line" };
@@ -616,6 +621,9 @@ export type LiveGame = {
   /** Null só enquanto InProgress. */
   winnerTeamId: string | null;
   penaltySaves: PenaltySave[];
+  /** Só no rodízio de 4 goleiros: quem defendeu cada cor nesta partida. */
+  homeGoalkeeperId?: string | null;
+  awayGoalkeeperId?: string | null;
 };
 
 export type LiveStanding = {
@@ -644,6 +652,8 @@ export type LivePlayer = {
   teamGoalsConceded: number | null;
   soleGoalkeeperForTeam: boolean;
   photoUrl?: string | null;
+  /** Goleiro do rodízio: não é de nenhuma cor (teamId zerado); o lado está em cada partida. */
+  rotatingGoalkeeper?: boolean;
 };
 
 export type LiveDay = {
@@ -655,7 +665,7 @@ export type LiveDay = {
   games: LiveGame[];
   standings: LiveStanding[];
   players: LivePlayer[];
-  suggestedNext: { homeTeamId: string; awayTeamId: string } | null;
+  suggestedNext: { homeTeamId: string; awayTeamId: string; homeGoalkeeperId?: string | null; awayGoalkeeperId?: string | null } | null;
 };
 
 export type LiveGoalInput = { goalId: string; playerProfileId: string; ownGoal: boolean };
@@ -672,6 +682,8 @@ export type RoundSheetV2 = {
     awayScore: number;
     penaltyWinnerTeamId?: string | null;
     penaltySaves?: PenaltySaveInput[];
+    homeGoalkeeperId?: string | null;
+    awayGoalkeeperId?: string | null;
   }[];
   goals: { game: number; playerProfileId: string; ownGoal: boolean; id?: string }[];
   bestPlayerProfileId?: string | null;
@@ -1528,6 +1540,10 @@ export const api = {
   updateDrawColors(matchId: string, drawId: string, body: UpdateDrawColorsRequest) {
     return send<Draw>("PUT", `/api/matches/${matchId}/draws/${drawId}/colors`, body);
   },
+  /** As duas duplas do rodízio, com os ids dos 4 goleiros do sorteio. */
+  updateGoalkeeperPairs(matchId: string, drawId: string, pairs: string[][]) {
+    return send<Draw>("PUT", `/api/matches/${matchId}/draws/${drawId}/goalkeeper-pairs`, { pairs });
+  },
   getTeamColors(groupId: string) {
     return cachedGet(`/api/groups/${groupId}/team-colors`, (r) => parseJson<TeamColors>(r));
   },
@@ -1584,6 +1600,8 @@ export const api = {
       goals?: LiveGoalInput[];
       penaltyWinnerTeamId?: string | null;
       penaltySaves?: PenaltySaveInput[];
+      homeGoalkeeperId?: string | null;
+      awayGoalkeeperId?: string | null;
     },
   ) {
     return send<LiveDay>("POST", `/api/matches/${matchId}/live/games`, body);
@@ -1609,6 +1627,8 @@ export const api = {
       penaltyWinnerTeamId: string | null;
       penaltySaves: PenaltySaveInput[];
       expectedVersion: number;
+      homeGoalkeeperId?: string | null;
+      awayGoalkeeperId?: string | null;
     },
   ) {
     return send<LiveDay>("PUT", `/api/matches/${matchId}/live/games/${gameId}`, body);

@@ -1,4 +1,4 @@
-import type { Draw, DrawMember, DrawTeam } from "./api";
+import type { Draw, DrawMember, DrawTeam, MatchDetail, RegistrationPlayer } from "./api";
 import { playerDisplayName } from "./playerDisplayName";
 
 export type TeamStyle = {
@@ -63,6 +63,21 @@ export function orderedMembers(team: DrawTeam): DrawMember[] {
   return [...team.members].sort((a, b) => Number(isGoalkeeper(b)) - Number(isGoalkeeper(a)));
 }
 
+/** Espelha GoalkeeperRotation da API: com 4 goleiros (e ao menos 3 na linha) eles ficam fora dos times. */
+export function hasGoalkeeperRotation(match: Pick<MatchDetail, "confirmed" | "goalkeeperConfirmed">): boolean {
+  return (match.goalkeeperConfirmed?.length ?? 0) === 4 && match.confirmed.length >= 3;
+}
+
+/** Confirmados que entram nos três times: a linha e, sem rodízio, também os goleiros. */
+export function teamCandidates(match: Pick<MatchDetail, "confirmed" | "goalkeeperConfirmed">): RegistrationPlayer[] {
+  return hasGoalkeeperRotation(match) ? match.confirmed : [...match.confirmed, ...(match.goalkeeperConfirmed ?? [])];
+}
+
+/** "Ana e Caio · Edu e Fábio"; vazio quando o sorteio não tem rodízio de goleiros. */
+export function goalkeeperPairsText(draw: Pick<Draw, "goalkeeperPairs">): string {
+  return (draw.goalkeeperPairs ?? []).map((pair) => pair.members.map((m) => playerDisplayName(m.displayName)).join(" e ")).join(" · ");
+}
+
 /** Menor e maior nota de linha do time (amplitude); null quando não há notas (jogador comum ou time sem linha). */
 export function lineRange(team: Pick<DrawTeam, "members">): { min: number; max: number } | null {
   const ratings = team.members.filter((m) => !isGoalkeeper(m) && m.skillRating !== null).map((m) => m.skillRating as number);
@@ -87,12 +102,14 @@ export function formatScore(value: number | null | undefined, digits = 1): strin
 export function buildTeamsSummary(draw: Draw): string | null {
   if (draw.status !== "Confirmed" || draw.rosterChanged) return null;
   const lines = ["", "🎽 Times"];
+  const pairs = goalkeeperPairsText(draw);
   for (const team of [...draw.teams].sort((a, b) => a.sortOrder - b.sortOrder)) {
     const style = teamStyle(team);
     const members = orderedMembers(team).map((m) => `${playerDisplayName(m.displayName)}${isGoalkeeper(m) ? " (gol)" : ""}`);
-    const keeperNote = team.members.some(isGoalkeeper) || draw.isLegacy ? "" : " · gol em rodízio";
+    const keeperNote = team.members.some(isGoalkeeper) || draw.isLegacy || pairs ? "" : " · gol em rodízio";
     lines.push(`${style.emoji} ${style.label}: ${members.join(", ")}${keeperNote}`);
   }
+  if (pairs) lines.push(`🧤 Goleiros em rodízio: ${pairs}`);
   return lines.join("\n");
 }
 
