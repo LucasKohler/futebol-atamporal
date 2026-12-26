@@ -1069,7 +1069,7 @@ public sealed class RoundResultService : IRoundResultService
         TeamDraw draw, IReadOnlyList<RoundGame> games, IReadOnlyList<RoundParticipant> participants, int order)
         => GoalkeeperRotation.Next(
             draw.GoalkeeperPairs().Select(t => t.Members.Select(m => m.PlayerProfileId).Order().ToList()).ToList(),
-            games.Where(g => g.Order < order).MaxBy(g => g.Order),
+            games.Where(g => g.Order < order).ToList(),
             participants.Where(p => p.Present).Select(p => p.PlayerProfileId).ToHashSet());
 
     /// <summary>Goleiros escolhidos no pedido ou, sem escolha, a próxima dupla. Sem rodízio, os dois ficam nulos.</summary>

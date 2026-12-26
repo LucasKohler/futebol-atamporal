@@ -30,16 +30,34 @@ public class GoalkeeperRotationTests
     [Fact]
     public void Pairs_alternate_every_game_starting_with_the_first()
     {
-        Assert.Equal((P(1), P(2)), GoalkeeperRotation.Next(Pairs, null, Everyone));
-        Assert.Equal((P(3), P(4)), GoalkeeperRotation.Next(Pairs, Game(1, Orange, Black, 0, 0, 1, 2), Everyone));
-        Assert.Equal((P(1), P(2)), GoalkeeperRotation.Next(Pairs, Game(2, Orange, Green, 0, 0, 3, 4), Everyone));
+        Assert.Equal((P(1), P(2)), GoalkeeperRotation.Next(Pairs, [], Everyone));
+        Assert.Equal((P(3), P(4)), GoalkeeperRotation.Next(Pairs, [Game(1, Orange, Black, 0, 0, 1, 2)], Everyone));
+        Assert.Equal((P(1), P(2)), GoalkeeperRotation.Next(Pairs, [Game(1, Orange, Black, 0, 0, 1, 2), Game(2, Orange, Green, 0, 0, 3, 4)], Everyone));
     }
 
     [Fact]
-    public void Missing_goalkeeper_is_replaced_by_someone_of_the_other_pair()
+    public void With_one_goalkeeper_missing_the_other_three_take_turns()
     {
-        var next = GoalkeeperRotation.Next(Pairs, Game(1, Orange, Black, 0, 0, 1, 2), new HashSet<Guid> { P(1), P(2), P(3) });
-        Assert.Equal((P(3), P(1)), next);
+        foreach (var missing in Everyone)
+        {
+            var present = Everyone.Where(id => id != missing).ToHashSet();
+            var games = new List<RoundGame>();
+            for (var order = 1; order <= 6; order++)
+            {
+                var (home, away) = GoalkeeperRotation.Next(Pairs, games, present);
+                Assert.NotEqual(home, away);
+                games.Add(new RoundGame(order, Orange, Black, 0, 0, P(1000 + order), HomeGoalkeeperId: home, AwayGoalkeeperId: away));
+            }
+            Assert.All(present, id => Assert.Equal(4, games.Count(g => g.HomeGoalkeeperId == id || g.AwayGoalkeeperId == id)));
+        }
+    }
+
+    [Fact]
+    public void A_manual_choice_is_followed_by_who_stayed_out()
+    {
+        // O admin misturou as duplas na partida 1: a sugestão seguinte é quem ficou de fora.
+        var (home, away) = GoalkeeperRotation.Next(Pairs, [Game(1, Orange, Black, 0, 0, 1, 3)], Everyone);
+        Assert.Equal((P(2), P(4)), (home, away));
     }
 
     [Fact]
