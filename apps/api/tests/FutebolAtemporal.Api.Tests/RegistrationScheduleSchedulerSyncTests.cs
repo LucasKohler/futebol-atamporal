@@ -42,7 +42,7 @@ public sealed class RegistrationScheduleSchedulerSyncTests : IClassFixture<WebAp
             SchedulerContractDefaults.Apply(builder);
             builder.ConfigureTestServices(services =>
             {
-                services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
+                services.UseTestClock(clock);
                 services.AddSingleton<IHttpMessageHandlerBuilderFilter>(new SchedulerHandlerFilter(scheduler));
             });
         });

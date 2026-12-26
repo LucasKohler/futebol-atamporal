@@ -28,7 +28,7 @@ public class WaitlistWindowsApiTests : IClassFixture<WebApplicationFactory<Progr
         {
             builder.UseSetting("Database:UseSqlite", "true");
             builder.UseSetting("ConnectionStrings:Default", $"Data Source=waitlist-{Guid.NewGuid():N}.db");
-            builder.ConfigureTestServices(services => services.Replace(ServiceDescriptor.Singleton<TimeProvider>(_clock)));
+            builder.ConfigureTestServices(services => services.UseTestClock(_clock));
         });
     }
 
