@@ -593,9 +593,9 @@ function Hero({ name, greetingText, role, stats, animate }: { name: string; gree
       <dl className="grid grid-cols-3 divide-x divide-line-subtle border-t border-line-subtle py-3">
         {stats
           ? stats.map((s) => (
-              <div key={s.label} className="flex min-w-0 flex-col gap-1 px-4">
+              <div key={s.label} className="flex min-w-0 flex-col gap-1 px-3">
                 <dd className="font-display text-display-stat tabular-nums text-fg">{s.value}</dd>
-                <dt className="text-overline uppercase text-fg-muted">{s.label}</dt>
+                <dt className="text-overline uppercase text-fg-muted max-[359px]:min-h-6">{s.label}</dt>
               </div>
             ))
           : HERO_STAT_SKELETON}
@@ -605,11 +605,11 @@ function Hero({ name, greetingText, role, stats, animate }: { name: string; gree
 }
 
 const HERO_STAT_SKELETON = [0, 1, 2].map((i) => (
-  <div key={i} className="flex min-w-0 flex-col gap-1 px-4">
+  <div key={i} className="flex min-w-0 flex-col gap-1 px-3">
     <dd className="h-7">
       <Skeleton className="h-7 w-10" />
     </dd>
-    <dt>
+    <dt className="max-[359px]:min-h-6">
       <Skeleton className="h-3 w-16 max-w-full" />
     </dt>
   </div>
