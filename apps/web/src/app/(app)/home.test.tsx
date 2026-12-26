@@ -19,7 +19,13 @@ vi.mock("@/lib/push", () => ({
   currentPlatform: () => ({ isIos: false, isAndroid: false, isIosSafari: false }),
   isStandaloneDisplay: () => false,
 }));
-vi.mock("@/lib/useRegistrationWindowRefresh", () => ({ useRegistrationWindowRefresh: () => undefined }));
+/** Releitura que a Home registra para a abertura da janela e para a volta ao app. */
+const windowRefresh = vi.hoisted(() => ({ current: null as null | ((matchId: string) => Promise<void>) }));
+vi.mock("@/lib/useRegistrationWindowRefresh", () => ({
+  useRegistrationWindowRefresh: (_detail: unknown, refresh: (matchId: string) => Promise<void>) => {
+    windowRefresh.current = refresh;
+  },
+}));
 
 const api = vi.hoisted(() => ({
   upcomingMatch: vi.fn(),
@@ -403,6 +409,21 @@ describe("Home do jogador", () => {
 
     expect(await screen.findByText("Jogador · Linha")).toBeTruthy();
     expect(screen.queryByText("Jogador · Goleiro")).toBeNull();
+  });
+
+  it("volta ao app: quem foi promovido da fila vê Confirmado, e não a cópia guardada", async () => {
+    const waitlisted = detail({ myStatus: "Waitlisted", myWaitlistPosition: 1 });
+    api.upcomingMatch.mockResolvedValue(waitlisted);
+    api.getMatch.mockImplementation(async (_id: string, options?: { awaitRevalidation?: boolean }) =>
+      options?.awaitRevalidation ? detail({ version: 2 }) : waitlisted,
+    );
+    render(<HomePage />);
+    expect(await screen.findByText(/Na fila · posição #1/)).toBeTruthy();
+
+    await act(async () => windowRefresh.current?.("m1"));
+
+    expect(screen.getByText("Você está Confirmado")).toBeTruthy();
+    expect(screen.queryByText(/Na fila · posição #1/)).toBeNull();
   });
 
   it("troca de grupo: diária do grupo antigo não pinta a ação do novo", async () => {
