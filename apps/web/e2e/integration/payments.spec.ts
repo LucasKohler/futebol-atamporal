@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { adminClient, adminPhone, playerClient, testPassword } from './fixtures';
+import { adminClient, adminPhone, chooseByValue, playerClient, selectedValue, testPassword } from './fixtures';
 
 /**
  * Pagamentos e Pix (task 4.1 / payments-pix-ui / cancellation-fine): as jornadas de mensalidade,
@@ -388,9 +388,9 @@ async function openRoundForMatch(page: Page, groupId: string, matchId: string) {
   await page.getByRole('tab', { name: 'Diárias' }).click();
   const roundSelect = page.locator('#rodada');
   await expect(roundSelect).toBeVisible();
-  await expect(roundSelect).not.toHaveValue('');
+  await expect(roundSelect).toHaveAttribute('data-state', 'filled');
   const [initialFees, initialFines] = await Promise.all([initialFeesResponse, initialFinesResponse]);
-  const initialRound = await roundSelect.inputValue();
+  const initialRound = await selectedValue(page, roundSelect);
   expect(initialFees.status()).toBe(200);
   expect(initialFines.status()).toBe(200);
   expect(new URL(initialFees.url()).pathname).toBe(`/api/groups/${groupId}/matches/${initialRound}/fees`);
@@ -409,13 +409,13 @@ async function openRoundForMatch(page: Page, groupId: string, matchId: string) {
         response.request().method() === 'GET' &&
         new URL(response.url()).pathname === `/api/groups/${groupId}/matches/${matchId}/fines`,
     );
-    await roundSelect.selectOption(matchId);
+    await chooseByValue(page, roundSelect, matchId);
     const [targetFees, targetFines] = await Promise.all([targetFeesResponse, targetFinesResponse]);
     expect(targetFees.status()).toBe(200);
     expect(targetFines.status()).toBe(200);
     await expect(loading).toHaveCount(0);
   }
-  await expect(roundSelect).toHaveValue(matchId);
+  expect(await selectedValue(page, roundSelect)).toBe(matchId);
 }
 
 test.describe('Pagamentos e Pix', () => {
