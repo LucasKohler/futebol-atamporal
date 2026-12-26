@@ -13,20 +13,24 @@ import {
   clampSaves,
   currentGame,
   inProgressSavesBody,
+  savesAfterKeeperChange,
   savesFromGame,
   defaultMatchup,
   finishIssue,
   goalkeepersForGame,
+  playersInGame,
   lastGoalForSide,
   newGoalId,
   penaltyWinnerFor,
   savesToInput,
   waitingTeamId,
+  type GameSides,
 } from "@/lib/live";
 import { playerDisplayName } from "@/lib/playerDisplayName";
 import { vibrateGoal } from "@/lib/motion";
 import { teamStyle } from "@/lib/teams";
 import { AnimatedScore, useScoreChange } from "@/components/live/AnimatedScore";
+import { KeeperSelects } from "./KeeperSelects";
 import { SavesCounter } from "./SavesCounter";
 
 /**
@@ -67,6 +71,8 @@ export function LiveTab({
   });
   const [home, setHome] = useState(suggested.homeTeamId);
   const [away, setAway] = useState(suggested.awayTeamId);
+  // Rodízio de 4 goleiros: começa na dupla da vez e o admin troca antes de iniciar.
+  const [starters, setStarters] = useState<Pick<GameSides, "homeGoalkeeperId" | "awayGoalkeeperId">>({ homeGoalkeeperId: suggested.homeGoalkeeperId, awayGoalkeeperId: suggested.awayGoalkeeperId });
   // "Gol contra" fica armado na cor escolhida: o próximo toque no autor do time lança o gol contra (credita a outra cor).
   const [ownGoalTeam, setOwnGoalTeam] = useState<string | null>(null);
   // Só o vencedor nos pênaltis fica no aparelho até finalizar (a API o aceita apenas no encerramento).
@@ -77,7 +83,8 @@ export function LiveTab({
   useEffect(() => {
     setHome(suggested.homeTeamId);
     setAway(suggested.awayTeamId);
-  }, [suggested.homeTeamId, suggested.awayTeamId, day.games.length]);
+    setStarters({ homeGoalkeeperId: suggested.homeGoalkeeperId, awayGoalkeeperId: suggested.awayGoalkeeperId });
+  }, [suggested.homeTeamId, suggested.awayTeamId, suggested.homeGoalkeeperId, suggested.awayGoalkeeperId, day.games.length]);
 
   // Estado local de pênaltis/🧤 vale só para o jogo em andamento.
   useEffect(() => {
@@ -118,12 +125,13 @@ export function LiveTab({
           <CustomSelect mode="single" label="Cor 2" options={teamOptions} value={away} onChange={setAway} />
         </div>
         {waiting ? <p className="text-body text-fg-secondary">Fica de fora: {colorOf(waiting)}</p> : null}
+        <KeeperSelects day={day} game={{ homeTeamId: home, awayTeamId: away, ...starters }} disabled={busy} onChange={setStarters} />
         <button
           type="button"
           disabled={busy || !home || !away || home === away}
           className={`${primaryButton} min-h-14 text-body-lg`}
           onClick={() =>
-            mutate((v) => api.startLiveGame(day.matchId, { homeTeamId: home, awayTeamId: away, expectedVersion: v }), `Partida #${nextOrder} iniciada.`)
+            mutate((v) => api.startLiveGame(day.matchId, { homeTeamId: home, awayTeamId: away, ...starters, expectedVersion: v }), `Partida #${nextOrder} iniciada.`)
           }
         >
           Iniciar Partida #{nextOrder}
@@ -139,6 +147,7 @@ export function LiveTab({
   const tied = game.homeScore === game.awayScore;
   const issue = finishIssue(game.homeScore, game.awayScore, game, penWinner);
   const keepers = goalkeepersForGame(day, game);
+  const onField = playersInGame(day, game).filter((p) => p.present);
   const other = (teamId: string) => (teamId === game.homeTeamId ? game.awayTeamId : game.homeTeamId);
   // Desfazer global do Stitch (16b): remove o evento mais recente, qualquer que seja a cor.
   const lastGoal = game.goals.length > 0 ? game.goals[game.goals.length - 1] : null;
@@ -210,7 +219,7 @@ export function LiveTab({
       {/* Gol com 1 toque, separado por cor: cabeçalho na cor do time e "Gol contra" à direita. */}
       <div className="flex flex-col gap-4">
         {sides.map((teamId) => {
-          const players = day.players.filter((p) => p.teamId === teamId && p.present);
+          const players = onField.filter((p) => p.teamId === teamId);
           const team = day.teams.find((x) => x.id === teamId);
           const style = team ? teamStyle(team) : null;
           const armed = ownGoalTeam === teamId;
@@ -323,6 +332,20 @@ export function LiveTab({
           return team ? teamStyle(team).swatch : undefined;
         }}
         clamp={clampSaves}
+      />
+
+      <KeeperSelects
+        day={day}
+        game={game}
+        disabled={busy}
+        onChange={(next) =>
+          mutate((v, latest) => {
+            const fresh = latest.games.find((g) => g.id === game.id);
+            if (!fresh || fresh.status !== "InProgress") throw new Error(`A Partida #${game.order} não está mais em andamento.`);
+            const saves = savesToInput(savesAfterKeeperChange(savesFromGame(fresh), fresh, next));
+            return api.updateLiveGame(day.matchId, game.id, { ...inProgressSavesBody(fresh, saves, v), ...next });
+          }, "Goleiros da partida atualizados.")
+        }
       />
 
       {issue ? (

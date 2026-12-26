@@ -4,7 +4,11 @@ using FutebolAtemporal.Domain.Exceptions;
 namespace FutebolAtemporal.Domain.Services;
 
 /// <summary>Quem estava escalado, em qual time, se compareceu e se atuou no gol (PO-1).</summary>
-public sealed record RoundParticipant(Guid PlayerProfileId, Guid TeamId, bool Present, bool PlayedGoalkeeper);
+public sealed record RoundParticipant(Guid PlayerProfileId, Guid TeamId, bool Present, bool PlayedGoalkeeper)
+{
+    /// <summary>Goleiro do rodízio (4 goleiros): não é de nenhuma cor; o lado muda a cada partida.</summary>
+    public bool RotatingGoalkeeper => TeamId == Guid.Empty;
+}
 
 /// <summary>Defesas de pênalti de um goleiro em um confronto (1..10).</summary>
 public sealed record RoundPenaltySave(Guid GoalkeeperProfileId, int Count);
@@ -22,7 +26,9 @@ public sealed record RoundGame(
     Guid Id = default,
     RoundGameStatus Status = RoundGameStatus.Finished,
     Guid? PenaltyWinnerTeamId = null,
-    IReadOnlyList<RoundPenaltySave>? PenaltySaves = null)
+    IReadOnlyList<RoundPenaltySave>? PenaltySaves = null,
+    Guid? HomeGoalkeeperId = null,
+    Guid? AwayGoalkeeperId = null)
 {
     public bool DecidedByPenalties =>
         Status == RoundGameStatus.Finished && HomeScore == AwayScore && PenaltyWinnerTeamId.HasValue;
@@ -188,7 +194,7 @@ public static class RoundRules
             throw new DomainException("Informe a presença dos jogadores escalados.", "invalid_game");
         if (sheet.Participants.Select(p => p.PlayerProfileId).Distinct().Count() != sheet.Participants.Count)
             throw new DomainException("Jogador repetido na presença.", "invalid_game");
-        if (sheet.Participants.Any(p => !teamIds.Contains(p.TeamId)))
+        if (sheet.Participants.Any(p => !p.RotatingGoalkeeper && !teamIds.Contains(p.TeamId)))
             throw new DomainException("Jogador vinculado a um time que não pertence ao sorteio.", "invalid_game");
         if (!allowEmptyGames && sheet.Games.Count == 0)
             throw new DomainException("Registre ao menos um confronto da rodada.", "invalid_game");
@@ -243,6 +249,17 @@ public static class RoundRules
                 }
             }
 
+            foreach (var keeperId in new[] { game.HomeGoalkeeperId, game.AwayGoalkeeperId })
+            {
+                if (keeperId is not { } id) continue;
+                if (!byPlayer.TryGetValue(id, out var keeper) || !keeper.RotatingGoalkeeper)
+                    throw new DomainException($"Confronto {game.Order}: o goleiro escolhido não está no rodízio de goleiros.", "invalid_game");
+                if (!keeper.Present)
+                    throw new DomainException($"Confronto {game.Order}: o goleiro escolhido está marcado como ausente.", "invalid_game");
+            }
+            if (game.HomeGoalkeeperId is not null && game.HomeGoalkeeperId == game.AwayGoalkeeperId)
+                throw new DomainException($"Confronto {game.Order}: escolha um goleiro diferente para cada lado.", "invalid_game");
+
             if (game.PenaltySaves is { Count: > 0 } saves)
             {
                 if (saves.Select(s => s.GoalkeeperProfileId).Distinct().Count() != saves.Count)
@@ -257,8 +274,8 @@ public static class RoundRules
                         throw new DomainException($"Confronto {game.Order}: defesa de pênalti atribuída a jogador ausente.", "invalid_game");
                     if (!keeper.PlayedGoalkeeper)
                         throw new DomainException($"Confronto {game.Order}: defesa de pênalti exige jogador marcado como goleiro no dia.", "invalid_game");
-                    if (keeper.TeamId != game.HomeTeamId && keeper.TeamId != game.AwayTeamId)
-                        throw new DomainException($"Confronto {game.Order}: o goleiro da defesa não pertence a nenhuma das duas cores do jogo.", "invalid_game");
+                    if (TeamInGame(game, keeper) is null)
+                        throw new DomainException($"Confronto {game.Order}: o goleiro da defesa não jogou por nenhuma das duas cores do jogo.", "invalid_game");
                 }
             }
         }
@@ -271,7 +288,7 @@ public static class RoundRules
                 throw new DomainException("Gol atribuído a quem não está escalado na rodada.", "invalid_game");
             if (!scorer.Present)
                 throw new DomainException("Gol atribuído a jogador ausente.", "invalid_game");
-            if (scorer.TeamId != game.HomeTeamId && scorer.TeamId != game.AwayTeamId)
+            if (TeamInGame(game, scorer) is null)
                 throw new DomainException($"Confronto {game.Order}: o autor do gol não joga em nenhum dos dois times.", "invalid_game");
         }
 
@@ -313,9 +330,19 @@ public static class RoundRules
             throw new DomainException("O motivo deve ter no máximo 500 caracteres.", "invalid_game");
     }
 
+    /// <summary>Cor que o jogador defendeu na partida (o goleiro do rodízio muda de lado); null se não jogou nela.</summary>
+    public static Guid? TeamInGame(RoundGame game, RoundParticipant player)
+    {
+        if (player.RotatingGoalkeeper)
+            return player.PlayerProfileId == game.HomeGoalkeeperId ? game.HomeTeamId
+                : player.PlayerProfileId == game.AwayGoalkeeperId ? game.AwayTeamId
+                : null;
+        return player.TeamId == game.HomeTeamId || player.TeamId == game.AwayTeamId ? player.TeamId : null;
+    }
+
     public static Guid CreditedTeamId(RoundGame game, RoundGoal goal, IReadOnlyDictionary<Guid, RoundParticipant> byPlayer)
     {
-        var team = byPlayer[goal.PlayerProfileId].TeamId;
+        var team = TeamInGame(game, byPlayer[goal.PlayerProfileId]);
         var forHome = goal.OwnGoal ? team == game.AwayTeamId : team == game.HomeTeamId;
         return forHome ? game.HomeTeamId : game.AwayTeamId;
     }
@@ -328,9 +355,7 @@ public static class RoundRules
         int home = 0, away = 0;
         foreach (var goal in goals.Where(g => g.GameOrder == game.Order))
         {
-            var team = byPlayer[goal.PlayerProfileId].TeamId;
-            var forHome = goal.OwnGoal ? team == game.AwayTeamId : team == game.HomeTeamId;
-            if (forHome) home++; else away++;
+            if (CreditedTeamId(game, goal, byPlayer) == game.HomeTeamId) home++; else away++;
         }
         return (home, away);
     }
@@ -411,7 +436,10 @@ public static class RoundRules
             WinsPenalties: s.Value.WPen)).ToList();
     }
 
-    /// <summary>Linhas individuais da rodada: gols (sem gol contra), vitórias do time, defesas de pênalti e prêmios.</summary>
+    /// <summary>
+    /// Linhas individuais da rodada: gols (sem gol contra), vitórias do time, defesas de pênalti e prêmios.
+    /// O goleiro do rodízio soma as vitórias das partidas em que atuou e nunca vence a rodada, porque não é de uma cor.
+    /// </summary>
     public static IReadOnlyList<PlayerRoundLine> PlayerLines(RoundSheet sheet, IReadOnlyCollection<Guid> teamIds)
     {
         var standings = Standings(sheet, teamIds).ToDictionary(s => s.TeamId);
@@ -422,6 +450,18 @@ public static class RoundRules
             .GroupBy(s => s.GoalkeeperProfileId)
             .ToDictionary(g => g.Key, g => g.Sum(x => x.Count));
 
+        (int Wins, int OnPenalties, bool RoundWon) TeamResult(RoundParticipant p)
+        {
+            if (!p.Present) return (0, 0, false);
+            if (!p.RotatingGoalkeeper)
+            {
+                var standing = standings[p.TeamId];
+                return (standing.Wins, standing.WinsPenalties, standing.IsRoundWinner);
+            }
+            var won = sheet.Games.Where(g => g.WinnerTeamId is { } winner && TeamInGame(g, p) == winner).ToList();
+            return (won.Count, won.Count(g => g.DecidedByPenalties), false);
+        }
+
         var bestPlayers = sheet.BestPlayerIds.ToHashSet();
         var bestGoalkeepers = sheet.BestGoalkeeperIds.ToHashSet();
         return sheet.Participants.Select(p => new PlayerRoundLine(
@@ -431,11 +471,11 @@ public static class RoundRules
             p.PlayedGoalkeeper,
             p.Present ? sheet.Goals.Count(g => g.PlayerProfileId == p.PlayerProfileId && !g.OwnGoal && (sheet.RulesVersion < 2 || finishedOrders.Contains(g.GameOrder))) : 0,
             p.Present ? sheet.Goals.Count(g => g.PlayerProfileId == p.PlayerProfileId && g.OwnGoal && (sheet.RulesVersion < 2 || finishedOrders.Contains(g.GameOrder))) : 0,
-            p.Present ? standings[p.TeamId].Wins : 0,
-            p.Present && standings[p.TeamId].IsRoundWinner,
+            TeamResult(p).Wins,
+            TeamResult(p).RoundWon,
             bestPlayers.Contains(p.PlayerProfileId),
             bestGoalkeepers.Contains(p.PlayerProfileId),
-            p.Present ? standings[p.TeamId].WinsPenalties : 0,
+            TeamResult(p).OnPenalties,
             p.Present ? savesByKeeper.GetValueOrDefault(p.PlayerProfileId, 0) : 0)).ToList();
     }
 

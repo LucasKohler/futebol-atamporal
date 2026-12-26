@@ -6,7 +6,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { focusRing, inputClass } from "@/components/admin/ui";
 import { Icon, type IconName } from "@/components/icons/Icon";
 import { Button, ButtonPair, buttonClass, Card, ConfirmDialog, EmptyState, ScreenTitle, Select, Skeleton, SkeletonScreen, StatusBadge, TeamDot, useToast } from "@/components/ui";
-import { api, type Draw, type DrawTeam, type MatchDetail } from "@/lib/api";
+import { api, type Draw, type DrawTeam, type GoalkeeperPair, type MatchDetail } from "@/lib/api";
 import { buildWhatsAppSummary } from "@/lib/matchSummary";
 import { cascadeDelays } from "@/lib/motion";
 import { playerDisplayName } from "@/lib/playerDisplayName";
@@ -14,11 +14,13 @@ import { deriveRoundStep, MIN_PLAYERS_TO_DRAW } from "@/lib/roundStep";
 import {
   buildTeamsSummary,
   formatScore,
+  hasGoalkeeperRotation,
   isGoalkeeper,
   nextSwapSelection,
   orderedMembers,
   ratingBarPercent,
   swapPreview,
+  teamCandidates,
   teamStyle,
   TEAM_COLORS,
   type SwapPreview,
@@ -41,11 +43,13 @@ function canRestoreFocus(el: HTMLElement | null): el is HTMLElement {
   return true;
 }
 
-function syncManualDraft(draft: ManualDraft, confirmed: MatchDetail["confirmed"]): ManualDraft {
+function syncManualDraft(draft: ManualDraft, match: MatchDetail): ManualDraft {
+  const confirmed = teamCandidates(match);
+  const rotation = hasGoalkeeperRotation(match);
   const confirmedById = new Map(confirmed.map((player) => [player.playerProfileId, player]));
   const kept = draft.players
     .filter((player) => confirmedById.has(player.playerProfileId))
-    .map((player) => ({ ...player, displayName: confirmedById.get(player.playerProfileId)!.displayName }));
+    .map((player) => ({ ...player, displayName: confirmedById.get(player.playerProfileId)!.displayName, role: rotation ? "Line" : player.role }));
   const keptIds = new Set(kept.map((player) => player.playerProfileId));
   const added = confirmed
     .filter((player) => !keptIds.has(player.playerProfileId))
@@ -53,7 +57,7 @@ function syncManualDraft(draft: ManualDraft, confirmed: MatchDetail["confirmed"]
       playerProfileId: player.playerProfileId,
       displayName: player.displayName,
       teamIndex: null,
-      role: "Line",
+      role: player.slot ?? "Line",
     }));
   return { ...draft, players: [...kept, ...added] };
 }
@@ -112,7 +116,7 @@ export default function SorteioPage() {
         setSelected(null);
         setPending(null);
       } else if (m) {
-        setManual((prev) => (prev && prev.matchId === m.match.id ? syncManualDraft(prev, m.confirmed) : prev));
+        setManual((prev) => (prev && prev.matchId === m.match.id ? syncManualDraft(prev, m) : prev));
       }
       if (!m) {
         setDraw(null);
@@ -224,6 +228,7 @@ export default function SorteioPage() {
   const locked = activeDraw?.isLocked ?? false;
   const canEditColors = !!match && match.match.status !== "Completed" && match.match.status !== "Cancelled";
   const confirmedCount = match?.confirmed.length ?? 0;
+  const rotation = match ? hasGoalkeeperRotation(match) : false;
   const drawConfirmed = activeDraw?.status === "Confirmed";
   const step = match
     ? deriveRoundStep({ status: match.match.status, confirmedCount: match.match.confirmedCount, draw: activeDraw })
@@ -271,11 +276,11 @@ export default function SorteioPage() {
       mode: "create",
       drawId: null,
       teams: [{ name: "Time 1" }, { name: "Time 2" }, { name: "Time 3" }],
-      players: match.confirmed.map((player) => ({
+      players: teamCandidates(match).map((player) => ({
         playerProfileId: player.playerProfileId,
         displayName: player.displayName,
         teamIndex: null,
-        role: "Line" as ManualRole,
+        role: (player.slot ?? "Line") as ManualRole,
       })),
     });
   }
@@ -283,7 +288,7 @@ export default function SorteioPage() {
   function openManualEdit() {
     if (!activeDraw || !match || locked || busy || drawLoading || drawError) return;
     const ordered = [...activeDraw.teams].sort((a, b) => a.sortOrder - b.sortOrder);
-    const confirmedById = new Map(match.confirmed.map((player) => [player.playerProfileId, player]));
+    const confirmedById = new Map(teamCandidates(match).map((player) => [player.playerProfileId, player]));
     const players = ordered.flatMap((team, teamIndex): ManualDraftPlayer[] =>
       orderedMembers(team)
         .filter((member) => confirmedById.has(member.playerProfileId))
@@ -291,17 +296,18 @@ export default function SorteioPage() {
           playerProfileId: member.playerProfileId,
           displayName: member.displayName,
           teamIndex,
-          role: member.role === "Goalkeeper" ? "Goalkeeper" : "Line",
+          // No rodízio os times só têm linha: quem estava no gol de um sorteio anterior volta para a linha.
+          role: member.role === "Goalkeeper" && !hasGoalkeeperRotation(match) ? "Goalkeeper" : "Line",
         })),
     );
     const assignedIds = new Set(players.map((player) => player.playerProfileId));
-    const newcomers = match.confirmed
+    const newcomers = teamCandidates(match)
       .filter((player) => !assignedIds.has(player.playerProfileId))
       .map((player): ManualDraftPlayer => ({
         playerProfileId: player.playerProfileId,
         displayName: player.displayName,
         teamIndex: null,
-        role: "Line",
+        role: player.slot ?? "Line",
       }));
     setMsg(null);
     setNotice(null);
@@ -383,7 +389,7 @@ export default function SorteioPage() {
             setManual((prev) => {
               if (!prev) return prev;
               if (prev.matchId !== refreshed.match.id) return null;
-              return syncManualDraft(prev, refreshed.confirmed);
+              return syncManualDraft(prev, refreshed);
             });
           }
         }
@@ -416,6 +422,11 @@ export default function SorteioPage() {
         return `Cor do ${teamName(team)} atualizada.`;
       },
     );
+  }
+
+  function changeGoalkeeperPairs(pairs: string[][]) {
+    if (!activeDraw || !match || busy || !canEditColors) return;
+    void run(() => api.updateGoalkeeperPairs(match.match.id, activeDraw.id, pairs), "Duplas de goleiros atualizadas.");
   }
 
   function applyDefaultColors() {
@@ -546,7 +557,9 @@ export default function SorteioPage() {
         <header className="flex flex-col gap-2">
           <ScreenTitle title="SORTEIO" highlight="3 CORES" highlightBrand />
           <p className="text-caption text-fg-muted">
-            {confirmedCount} confirmados · Primeiro equilibra a linha, depois os goleiros. Toque em dois jogadores para trocar.
+            {rotation
+              ? `${confirmedCount} na linha · Os 4 goleiros ficam fora dos times e revezam em duplas. Toque em dois jogadores para trocar.`
+              : `${confirmedCount} confirmados · Primeiro equilibra a linha, depois os goleiros. Toque em dois jogadores para trocar.`}
           </p>
         </header>
 
@@ -596,6 +609,7 @@ export default function SorteioPage() {
                 {activeDraw ? <BalanceCard draw={activeDraw} teams={orderedTeams} /> : null}
                 <ManualEditor
                   draft={activeManual}
+                  rotation={rotation}
                   busy={busy}
                   saveDisabled={busy || drawLoading || drawError !== null}
                   onChangePlayer={updateManualPlayer}
@@ -689,6 +703,7 @@ export default function SorteioPage() {
                     onPick={pick}
                     onCancelSelection={() => setSelected(null)}
                     onColorChange={changeTeamColor}
+                    onPairsChange={changeGoalkeeperPairs}
                   />
                 )}
 
@@ -749,6 +764,7 @@ function DrawReview({
   onPick,
   onCancelSelection,
   onColorChange,
+  onPairsChange,
 }: {
   draw: Draw;
   selected: Selected;
@@ -758,6 +774,7 @@ function DrawReview({
   onPick: (team: DrawTeam, playerProfileId: string, role: string, name: string) => void;
   onCancelSelection: () => void;
   onColorChange: (team: DrawTeam, color: string | null) => void;
+  onPairsChange: (pairs: string[][]) => void;
 }) {
   const teams = [...draw.teams].sort((a, b) => a.sortOrder - b.sortOrder);
   const delays = cascadeDelays(teams.length);
@@ -800,6 +817,10 @@ function DrawReview({
 
       <BalanceCard draw={draw} teams={teams} />
 
+      {draw.goalkeeperPairs?.length ? (
+        <GoalkeeperPairsCard pairs={draw.goalkeeperPairs} disabled={!canEditColors || busy} onChange={onPairsChange} />
+      ) : null}
+
       {selected ? <SwapBanner selected={selected} onCancel={onCancelSelection} /> : null}
 
       <section aria-label="Times do sorteio" className="flex flex-col gap-3">
@@ -818,6 +839,55 @@ function DrawReview({
         ))}
       </section>
     </div>
+  );
+}
+
+/** Rodízio de 4 goleiros: escolher alguém da outra dupla troca os dois de lugar, então cada um fica sempre em uma só. */
+function GoalkeeperPairsCard({
+  pairs,
+  disabled,
+  onChange,
+}: {
+  pairs: GoalkeeperPair[];
+  disabled: boolean;
+  onChange: (pairs: string[][]) => void;
+}) {
+  const ids = pairs.map((pair) => pair.members.map((m) => m.playerProfileId));
+  const keepers = pairs.flatMap((pair) => pair.members);
+  const replace = (current: string, chosen: string) =>
+    onChange(ids.map((pair) => pair.map((id) => (id === current ? chosen : id === chosen ? current : id))));
+  return (
+    <Card as="section" aria-label="Duplas de goleiros" className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <Icon name="sports_handball" className="text-fg-brand" />
+        <h2 className="text-subtitle text-fg">Duplas de goleiros</h2>
+      </div>
+      <p className="text-caption text-fg-muted">Uma dupla por partida, em revezamento. A Dupla 1 começa. Dá para mudar até o fim da pelada.</p>
+      {pairs.map((pair) => (
+        <div key={pair.id} role="group" aria-label={pair.name} className="flex flex-col gap-2">
+          <h3 className="text-label text-fg-secondary">{pair.name}</h3>
+          <div className="grid grid-cols-2 gap-2">
+            {pair.members.map((member, index) => (
+              <Select
+                key={member.playerProfileId}
+                aria-label={`Goleiro ${index + 1} da ${pair.name}`}
+                value={member.playerProfileId}
+                disabled={disabled}
+                onChange={(e) => replace(member.playerProfileId, e.target.value)}
+              >
+                {keepers
+                  .filter((k) => k === member || !pair.members.includes(k))
+                  .map((k) => (
+                    <option key={k.playerProfileId} value={k.playerProfileId}>
+                      {playerDisplayName(k.displayName)}
+                    </option>
+                  ))}
+              </Select>
+            ))}
+          </div>
+        </div>
+      ))}
+    </Card>
   );
 }
 
@@ -938,6 +1008,7 @@ function TeamCard({
 
 function ManualEditor({
   draft,
+  rotation,
   busy,
   saveDisabled,
   onChangePlayer,
@@ -945,6 +1016,8 @@ function ManualEditor({
   onSave,
 }: {
   draft: ManualDraft;
+  /** Com 4 goleiros em rodízio, os times têm só jogadores de linha. */
+  rotation: boolean;
   busy: boolean;
   saveDisabled: boolean;
   onChangePlayer: (index: number, patch: Partial<Pick<ManualDraftPlayer, "teamIndex" | "role">>) => void;
@@ -960,8 +1033,9 @@ function ManualEditor({
     <Card as="section" aria-label={title} className="flex flex-col gap-3">
       <h2 ref={headingRef} tabIndex={-1} className="text-subtitle text-fg outline-none">{title}</h2>
       <p className="text-caption text-fg-muted">
+        {rotation ? "Os 4 goleiros ficam no rodízio, fora desta lista. " : ""}
         {draft.mode === "create"
-          ? "Aloque cada jogador confirmado em Time 1, Time 2 ou Time 3 e marque os goleiros."
+          ? `Aloque cada jogador confirmado em Time 1, Time 2 ou Time 3${rotation ? "" : " e marque os goleiros"}.`
           : "Mova jogadores entre os times ou altere a função de cada um. As cores atuais são preservadas."}
       </p>
       <ul className="flex flex-col gap-2">
@@ -986,7 +1060,7 @@ function ManualEditor({
                   ))}
                 </Select>
               </div>
-              <label className="inline-flex min-h-touch items-center gap-1.5 text-caption text-fg-secondary">
+              {rotation ? null : <label className="inline-flex min-h-touch items-center gap-1.5 text-caption text-fg-secondary">
                 <input
                   type="checkbox"
                   aria-label={`${name} como goleiro`}
@@ -995,7 +1069,7 @@ function ManualEditor({
                   onChange={(e) => onChangePlayer(index, { role: e.target.checked ? "Goalkeeper" : "Line" })}
                 />
                 Goleiro
-              </label>
+              </label>}
             </li>
           );
         })}

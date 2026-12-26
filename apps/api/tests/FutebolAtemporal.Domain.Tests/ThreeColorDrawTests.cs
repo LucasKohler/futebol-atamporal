@@ -110,11 +110,12 @@ public class ThreeColorDrawTests
             new(Id(2), "Gol8A", 1m, true, 8m, TeamRole.Goalkeeper),
             new(Id(3), "Gol8B", 1m, true, 8m, TeamRole.Goalkeeper),
             new(Id(4), "Gol1", 6m, true, 1m, TeamRole.Goalkeeper),
+            new(Id(5), "Gol0", 6m, true, 0m, TeamRole.Goalkeeper), // com 4 goleiros haveria rodízio
         };
-        for (var i = 5; i <= 16; i++)
+        for (var i = 6; i <= 17; i++)
             roster.Add(new DrawCandidate(Id(i), $"Linha{i}", 5m, false, null));
 
-        var r = ThreeColorDraw.Draw(roster, "four-keepers");
+        var r = ThreeColorDraw.Draw(roster, "five-keepers");
 
         Assert.Equal(3, r.Balance.GoalkeepersAssigned);
         Assert.Equal([8m, 8m, 9m], r.Teams
@@ -125,8 +126,38 @@ public class ThreeColorDrawTests
         Assert.Equal(TeamRole.Line, excess.Role);
         Assert.Equal(6m, excess.LineRating);
         Assert.Equal(1m, excess.GoalkeeperRating);
-        Assert.Equal(13, r.Balance.Teams.Sum(t => t.LineCount));
+        Assert.Equal(14, r.Balance.Teams.Sum(t => t.LineCount));
         Assert.Contains(r.Balance.Warnings, w => w.Contains("Gol1"));
+    }
+
+    [Fact]
+    public void Exactly_four_goalkeepers_stay_out_of_the_three_teams()
+    {
+        var r = ThreeColorDraw.Draw(Roster(25, keepers: 4), "rodizio");
+
+        Assert.Equal([Id(1), Id(2), Id(3), Id(4)], r.RotatingGoalkeepers.Select(k => k.PlayerProfileId).Order().ToList());
+        Assert.All(r.Teams, t =>
+        {
+            Assert.Equal(7, t.Members.Count);
+            Assert.All(t.Members, m => Assert.Equal(TeamRole.Line, m.Role));
+        });
+        Assert.DoesNotContain(r.Teams.SelectMany(t => t.Members), m => r.RotatingGoalkeepers.Any(k => k.PlayerProfileId == m.PlayerProfileId));
+        Assert.DoesNotContain(r.Balance.Warnings, w => w.Contains("sem goleiro"));
+        Assert.Empty(r.Balance.Blockers);
+        Assert.Equal(ThreeColorDraw.RotationAlgorithmVersion, r.AlgorithmVersion);
+        Assert.Equal(Fingerprint(r), Fingerprint(ThreeColorDraw.Draw(Roster(25, keepers: 4), "rodizio")));
+    }
+
+    [Theory]
+    [InlineData(15, 3)]
+    [InlineData(17, 5)]
+    [InlineData(6, 4)] // sobrariam só 2 na linha para 3 times
+    public void Other_goalkeeper_counts_keep_them_in_the_teams(int count, int keepers)
+    {
+        var r = ThreeColorDraw.Draw(Roster(count, keepers), "sem-rodizio");
+        Assert.Empty(r.RotatingGoalkeepers);
+        Assert.Equal(count, r.Teams.Sum(t => t.Members.Count));
+        Assert.Equal(ThreeColorDraw.AlgorithmVersion, r.AlgorithmVersion);
     }
 
     [Fact]
@@ -158,8 +189,8 @@ public class ThreeColorDrawTests
     [Fact]
     public void Goalkeeper_choice_is_filtered_after_line_balance()
     {
-        // 4 aptos: notas de gol 9, 8, 8 e 1. Com linha equilibrável, o trio escolhido deve ser o de menor amplitude (9,8,8).
-        var roster = Roster(16, keepers: 4, line: _ => 5m, gk: i => i switch { 1 => 9m, 2 => 8m, 3 => 8m, _ => 1m });
+        // 5 aptos: notas de gol 9, 8, 8, 1 e 1. Com linha equilibrável, o trio escolhido deve ser o de menor amplitude (9,8,8).
+        var roster = Roster(17, keepers: 5, line: _ => 5m, gk: i => i switch { 1 => 9m, 2 => 8m, 3 => 8m, _ => 1m });
         var r = ThreeColorDraw.Draw(roster, "gk-filter");
         var keepers = r.Teams.Select(t => t.Members.Single(m => m.Role == TeamRole.Goalkeeper).GoalkeeperRating).OrderBy(x => x).ToList();
         Assert.Equal([8m, 8m, 9m], keepers);

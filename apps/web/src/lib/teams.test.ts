@@ -131,6 +131,13 @@ describe("buildTeamsSummary", () => {
     expect(text).not.toMatch(/7,5|7\.5|9|sem goleiro apto/);
   });
 
+  it("com rodízio, lista as duplas no fim e não repete o aviso em cada time", () => {
+    const [paulo, ana] = draw.teams[0].members;
+    const text = buildTeamsSummary({ ...draw, goalkeeperPairs: [{ id: "d1", name: "Dupla 1", members: [paulo, ana] }, { id: "d2", name: "Dupla 2", members: [paulo] }] })!;
+    expect(text.split("\n").at(-1)).toMatch(/^🧤 Goleiros em rodízio: .+ e .+ · .+$/);
+    expect(text).not.toContain("gol em rodízio");
+  });
+
   it("returns nothing for drafts or stale lineups", () => {
     expect(buildTeamsSummary({ ...draw, status: "Draft" })).toBeNull();
     expect(buildTeamsSummary({ ...draw, rosterChanged: true })).toBeNull();

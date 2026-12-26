@@ -204,7 +204,7 @@ public sealed class StatsService : IStatsService
             if (draw is null) continue;
             var sheet = JsonSerializer.Deserialize<RoundSheet>(rev.SheetJson, SheetJsonOptions);
             if (sheet is null) continue;
-            var teamIds = draw.Teams.Select(t => t.Id).ToList();
+            var teamIds = draw.ColorTeams().Select(t => t.Id).ToList();
             foreach (var line in RoundRules.PlayerLines(sheet, teamIds))
             {
                 if (line.PenaltySaves > 0)
@@ -231,7 +231,7 @@ public sealed class StatsService : IStatsService
                 var result = results.FirstOrDefault(r => r.MatchId == reg.MatchId);
                 if (result?.WinnerTeamId is null) continue;
                 var draw = draws.FirstOrDefault(d => d.MatchId == reg.MatchId);
-                var team = draw?.Teams.FirstOrDefault(t => t.Members.Any(m => m.PlayerProfileId == pid));
+                var team = draw?.ColorTeams().FirstOrDefault(t => t.Members.Any(m => m.PlayerProfileId == pid));
                 if (team is null) continue;
                 if (team.Id == result.WinnerTeamId) wins++;
                 else losses++;
@@ -288,7 +288,7 @@ public sealed class StatsService : IStatsService
             if (draw is null) continue;
             var sheet = JsonSerializer.Deserialize<RoundSheet>(rev.SheetJson, SheetJsonOptions);
             if (sheet is null) continue;
-            var line = RoundRules.PlayerLines(sheet, draw.Teams.Select(t => t.Id).ToList())
+            var line = RoundRules.PlayerLines(sheet, draw.ColorTeams().Select(t => t.Id).ToList())
                 .FirstOrDefault(l => l.PlayerProfileId == playerProfileId);
             if (line is not null)
                 lineByMatch[rev.MatchId] = line;

@@ -215,7 +215,8 @@ export function CloseDayTab({
                     >
                       Veio
                     </button>
-                    <button
+                    {/* Goleiro do rodízio sempre atua no gol: não há o que marcar. */}
+                    {p.rotatingGoalkeeper ? null : <button
                       type="button"
                       aria-pressed={p.playedGoalkeeper}
                       aria-label={`${name} atuou no gol`}
@@ -226,7 +227,7 @@ export function CloseDayTab({
                       } ${focusRing}`}
                     >
                       Gol
-                    </button>
+                    </button>}
                   </div>
                 ) : null}
               </div>

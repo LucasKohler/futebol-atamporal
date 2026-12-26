@@ -499,3 +499,36 @@ describe("🧤 ao vivo grava na hora (regressão QA: defesa sumia ao recarregar 
     });
   });
 });
+
+describe("rodízio de 4 goleiros", () => {
+  const keeper = (id: string) => ({ ...player(id, "00000000-0000-0000-0000-000000000000", true), rotatingGoalkeeper: true });
+  const rotation = day({
+    players: [player("r2", "R"), player("b2", "B"), keeper("k1"), keeper("k2"), keeper("k3")],
+    games: [
+      game({
+        homeGoalkeeperId: "k1",
+        awayGoalkeeperId: "k2",
+        // k2 defende o Preto e marca; o gol contra de k1 (Vermelho) também conta para o Preto.
+        goals: [
+          { id: "x1", playerProfileId: "k2", displayName: "K2", ownGoal: false, teamCreditedId: "B" },
+          { id: "x2", playerProfileId: "k1", displayName: "K1", ownGoal: true, teamCreditedId: "B" },
+        ],
+        penaltyWinnerTeamId: null,
+        penaltySaves: [{ goalkeeperProfileId: "k1", displayName: "K1", count: 1 }],
+      }),
+    ],
+  });
+  const round = { bestPlayerProfileIds: [], bestGoalkeeperProfileIds: [] };
+
+  it("o goleiro conta para a cor que defendeu na partida", () => {
+    const draft = draftFromGame(rotation.games[0]);
+    expect(goalkeepersForGame(rotation, draft).map((k) => [k.playerProfileId, k.teamId])).toEqual([["k1", "R"], ["k2", "B"]]);
+    expect(draftIssues(draft, rotation)).toEqual([]);
+    expect(buildCorrectionSheet(rotation, {}, round, "ajuste").games[0]).toMatchObject({ homeScore: 0, awayScore: 2, homeGoalkeeperId: "k1", awayGoalkeeperId: "k2" });
+  });
+
+  it("recusa gol e defesa de goleiro que não jogou a partida", () => {
+    const draft = { ...draftFromGame(rotation.games[0]), homeGoalkeeperId: "k3" };
+    expect(draftIssues(draft, rotation)).toEqual(["Todo gol precisa de autor de uma das duas cores.", "Defesa de pênalti só para quem atuou no gol nessas cores."]);
+  });
+});
