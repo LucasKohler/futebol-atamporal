@@ -23,17 +23,17 @@ jobs:
           docker images api
       - name: Comparar a partida
         run: |
-          docker network create r
-          docker run -d --name pg --network r -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine >/dev/null
+          set -o pipefail; docker network create rede
+          docker run -d --name pg --network rede -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine >/dev/null
           until docker exec pg pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; do sleep 1; done
-          E="--network r -e ASPNETCORE_ENVIRONMENT=Development -e Database__UseSqlite=false -e RegistrationSchedule__WorkerEnabled=false -e PORT=8080"
+          E="--network rede -e ASPNETCORE_ENVIRONMENT=Development -e Database__UseSqlite=false -e RegistrationSchedule__WorkerEnabled=false -e PORT=8080"
           C="ConnectionStrings__Default=Host=pg;Username=postgres;Database=postgres"
           docker run --rm $E -e "$C" api:depois --migrate-only 2>&1 | tail -3
           medir() {
             t0=$(date +%s%3N)
-            docker run -d --name x --cpus=$2 -p 8080:8080 $E -e "$C" -e Database__InitializeOnStartup=false api:$1 >/dev/null
+            docker run -d --name partida --cpus=$2 -p 8080:8080 $E -e "$C" -e Database__InitializeOnStartup=false api:$1 >/dev/null
             until curl -fs -m 5 -o /dev/null http://127.0.0.1:8080/health; do
-              [ $(( $(date +%s%3N) - t0 )) -lt 60000 ] || { docker logs x; exit 1; }
+              [ $(( $(date +%s%3N) - t0 )) -lt 60000 ] || { docker logs partida; exit 1; }
               sleep 0.02
             done
             t1=$(date +%s%3N)
@@ -41,7 +41,7 @@ jobs:
             c=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"phone":"11988887777","password":"errada"}' http://127.0.0.1:8080/api/auth/login)
             t2=$(date +%s%3N)
             echo "$1 cpu=$2 ligar=$((t1-t0)) primeira=$((t2-t1)) login=$c"
-            docker rm -f x >/dev/null
+            docker rm -f partida >/dev/null
           }
           for cpu in 1 0.25; do for i in 1 2 3 4 5; do medir antes $cpu; medir depois $cpu; done; done | tee r.txt
           for v in antes depois; do for cpu in 1 0.25; do
