@@ -338,6 +338,10 @@ public sealed class LiveWebPushSender : IWebPushSender
     }
 }
 
+/// <summary>
+/// Acorda o despachante e informa quando a passada seguinte terminou. Quem sinaliza pode esperar essa passada
+/// com a requisição ainda aberta, porque no Cloud Run a CPU quase para depois da resposta.
+/// </summary>
 public sealed class NotificationWakeupSignal
 {
     private readonly Channel<bool> _channel = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
@@ -346,9 +350,32 @@ public sealed class NotificationWakeupSignal
         SingleReader = true,
         SingleWriter = false
     });
+    private readonly Lock _gate = new();
+    private TaskCompletionSource _nextPass = NewPass();
 
-    public void Signal() => _channel.Writer.TryWrite(true);
+    /// <summary>Acorda o despachante; a tarefa termina no fim da primeira passada que começar depois daqui.</summary>
+    public Task Signal()
+    {
+        lock (_gate)
+        {
+            _channel.Writer.TryWrite(true);
+            return _nextPass.Task;
+        }
+    }
 
+    /// <summary>Abre uma passada: os sinais dados até aqui são dela; os próximos ficam para a seguinte.</summary>
+    internal TaskCompletionSource BeginPass()
+    {
+        lock (_gate)
+        {
+            while (_channel.Reader.TryRead(out _)) { }
+            var pass = _nextPass;
+            _nextPass = NewPass();
+            return pass;
+        }
+    }
+
+    /// <summary>Espera um sinal ou o prazo, o que vier antes.</summary>
     public async Task WaitAsync(TimeSpan timeout, CancellationToken ct)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -356,12 +383,37 @@ public sealed class NotificationWakeupSignal
         try
         {
             await _channel.Reader.WaitToReadAsync(cts.Token);
-            while (_channel.Reader.TryRead(out _)) { }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            // Timeout periódico de segurança (30s)
+            // Prazo do próximo aviso pendente ou da passada de segurança.
         }
+    }
+
+    private static TaskCompletionSource NewPass() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+}
+
+/// <summary>
+/// Envio pedido durante a requisição atual. A API espera por ele antes de encerrar a requisição, com limite:
+/// o que passar do limite segue em segundo plano.
+/// </summary>
+public sealed class RequestedDispatch
+{
+    /// <summary>Limite quando há alguém esperando a resposta na tela.</summary>
+    public static readonly TimeSpan InteractiveLimit = TimeSpan.FromSeconds(2);
+
+    /// <summary>Limite da chamada do Cloud Scheduler, em que ninguém espera (prazo do job: 120 s).</summary>
+    public static readonly TimeSpan ScheduledLimit = TimeSpan.FromSeconds(60);
+
+    private Task? _pass;
+
+    public void Track(Task pass) => _pass = pass;
+
+    public async Task WaitAsync(TimeSpan limit)
+    {
+        if (_pass is not { } pass) return;
+        _pass = null;
+        await Task.WhenAny(pass, Task.Delay(limit));
     }
 }
 
@@ -715,6 +767,23 @@ public sealed class NotificationDispatchRunner : INotificationDispatchRunner
         return processed;
     }
 
+    public async Task<DateTimeOffset?> NextPendingAtAsync(CancellationToken ct = default)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        // ADR-011: comparação de DateTimeOffset em memória no SQLite.
+        var pending = await db.UserNotifications.AsNoTracking()
+            .Where(n => n.PushState == NotificationPushState.Pending)
+            .Select(n => new { n.CreatedAt, n.NextPushAt, n.ClaimedUntil })
+            .ToListAsync(ct);
+        if (pending.Count == 0) return null;
+        return pending.Min(n =>
+        {
+            var due = n.NextPushAt ?? n.CreatedAt;
+            return n.ClaimedUntil is { } claimed && claimed > due ? claimed : due;
+        });
+    }
+
     /// <summary>Tempo de reserva de um aviso por um despachante (reenvios só depois disso, se o processo cair).</summary>
     internal static readonly TimeSpan ClaimDuration = TimeSpan.FromMinutes(2);
 
@@ -732,8 +801,19 @@ public sealed class NotificationDispatchRunner : INotificationDispatchRunner
     private static string Truncate(string s, int max) => s.Length <= max ? s : s[..max];
 }
 
+/// <summary>
+/// Envia os avisos pendentes quando há algo a enviar: ao iniciar, a cada sinal e no horário da próxima
+/// retentativa. Não consulta o banco em intervalo curto: a API fica ligada entre as chamadas do keep-warm, e uma
+/// consulta periódica impediria o Neon de dormir e gastaria a cota grátis do mês.
+/// </summary>
 public sealed class NotificationDispatcher : BackgroundService
 {
+    /// <summary>Passada de segurança para aviso deixado por outra instância que caiu, e para limpar sessões.</summary>
+    public static readonly TimeSpan SafetyInterval = TimeSpan.FromHours(6);
+
+    /// <summary>Piso entre passadas, para um aviso já vencido não virar laço contínuo.</summary>
+    public static readonly TimeSpan MinimumWait = TimeSpan.FromSeconds(1);
+
     private readonly NotificationWakeupSignal _signal;
     private readonly INotificationDispatchRunner _runner;
     private readonly IServiceScopeFactory _scopeFactory;
@@ -754,12 +834,17 @@ public sealed class NotificationDispatcher : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var nextCleanupAt = DateTimeOffset.MinValue;
+        var failures = 0;
         // Ao reiniciar, retoma imediatamente o que ficou pendente no banco (D1).
         while (!stoppingToken.IsCancellationRequested)
         {
+            TimeSpan wait;
+            var pass = _signal.BeginPass();
             try
             {
                 await _runner.ProcessPendingAsync(stoppingToken);
+                wait = NextWait(DateTimeOffset.UtcNow, await _runner.NextPendingAtAsync(stoppingToken));
+                failures = 0;
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -768,6 +853,11 @@ public sealed class NotificationDispatcher : BackgroundService
             catch (Exception ex)
             {
                 _logger.LogError("Erro no ciclo do NotificationDispatcher ({ErrorType}).", ex.GetType().Name);
+                wait = FailureWait(++failures);
+            }
+            finally
+            {
+                pass.TrySetResult();
             }
 
             var now = DateTimeOffset.UtcNow;
@@ -789,7 +879,20 @@ public sealed class NotificationDispatcher : BackgroundService
                 }
             }
 
-            await _signal.WaitAsync(TimeSpan.FromSeconds(30), stoppingToken);
+            await _signal.WaitAsync(wait, stoppingToken);
         }
+    }
+
+    /// <summary>1 min depois do primeiro erro, dobrando a cada repetição: erro permanente não segura o banco ligado.</summary>
+    public static TimeSpan FailureWait(int failures) =>
+        TimeSpan.FromMinutes(Math.Min(Math.Pow(2, failures - 1), SafetyInterval.TotalMinutes));
+
+    /// <summary>Sem pendência, dorme até o próximo sinal; com pendência, até o horário dela.</summary>
+    public static TimeSpan NextWait(DateTimeOffset now, DateTimeOffset? nextPendingAt)
+    {
+        if (nextPendingAt is not { } at) return SafetyInterval;
+        var wait = at - now;
+        if (wait < MinimumWait) return MinimumWait;
+        return wait > SafetyInterval ? SafetyInterval : wait;
     }
 }

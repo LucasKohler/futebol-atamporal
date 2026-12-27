@@ -361,14 +361,16 @@ build() {
 
 # Matriz de fases do serviço (spec production-deployment, "Referências e ciclo
 # de vida dos segredos"). O Job fica fora daqui: recebe só a conexão Direct.
-#   bootstrap            Pooled, PFX, senha do PFX, código de setup
-#   remove-admin-setup   Pooled, PFX e senha do PFX, sem código de setup
+#   bootstrap            Pooled, certificado, código de setup
+#   remove-admin-setup   Pooled e certificado, sem código de setup
 #   production           igual à remoção do setup, com Mercado Pago quando houver
 # O segredo do Scheduler é comum às três fases e mantém o POST dedicado ativo.
 # O bundle do Mercado Pago só entra em production: no setup e na remoção do
 # setup o Pix continua sem credenciais de produção.
-# O par VAPID do Web Push é opcional nas três fases: presente, entra como
-# segredo versionado e liga WebPush__Mode=Live; ausente, o serviço recebe
+# O certificado ocupa um segredo (SECRET_PFX_BUNDLE) ou dois (PFX e senha).
+# O par VAPID do Web Push é opcional nas três fases: presente, a privada entra
+# como segredo versionado, a pública como variável comum, e o deploy liga
+# WebPush__Mode=Live; ausente, o serviço recebe
 # WebPush__Mode=Disabled explicitamente. Par parcial falha aqui, antes de
 # qualquer comando do release (o workflow também confere antes do build).
 # Com o par, WEBPUSH_SUBJECT (variável comum não sensível) é obrigatória e
@@ -405,15 +407,29 @@ validate_webpush_subject() {
   esac
 }
 
+# A chave pública VAPID não é segredo (RFC 8292): vai como variável comum, para
+# não ocupar uma das seis versões grátis do Secret Manager. Formato: ponto P-256
+# sem compressão em base64url, 65 bytes, começando em 0x04 (letra B).
+validate_webpush_public_key() {
+  if [[ ! "${WEBPUSH_PUBLIC_KEY}" =~ ^B[A-Za-z0-9_-]{86}$ ]]; then
+    fail "WEBPUSH_PUBLIC_KEY_INVALID" "WEBPUSH_PUBLIC_KEY deve ser a chave pública VAPID P-256 em base64url (87 caracteres, começando em B). Nenhum comando de deploy foi executado."
+  fi
+}
+
 build_service_secrets() {
   require_secret_ref SECRET_DB_POOLED
-  require_secret_ref SECRET_PFX
-  require_secret_ref SECRET_PFX_PASSWORD
-  local entries=(
-    "ConnectionStrings__Default=$(secret_ref_to_cli "${SECRET_DB_POOLED}")"
-    "DataProtection__CertificateBase64=$(secret_ref_to_cli "${SECRET_PFX}")"
-    "DataProtection__CertificatePassword=$(secret_ref_to_cli "${SECRET_PFX_PASSWORD}")"
-  )
+  local entries=("ConnectionStrings__Default=$(secret_ref_to_cli "${SECRET_DB_POOLED}")")
+  # Certificado e senha num segredo só (SECRET_PFX_BUNDLE) ou, na forma antiga,
+  # em dois. Só a forma nova deixa vaga grátis para a chave privada do Web Push.
+  if [ -n "${SECRET_PFX_BUNDLE:-}" ]; then
+    require_secret_ref SECRET_PFX_BUNDLE
+    entries+=("DataProtection__CertificateJson=$(secret_ref_to_cli "${SECRET_PFX_BUNDLE}")")
+  else
+    require_secret_ref SECRET_PFX
+    require_secret_ref SECRET_PFX_PASSWORD
+    entries+=("DataProtection__CertificateBase64=$(secret_ref_to_cli "${SECRET_PFX}")")
+    entries+=("DataProtection__CertificatePassword=$(secret_ref_to_cli "${SECRET_PFX_PASSWORD}")")
+  fi
   if [ "${PHASE}" = "bootstrap" ]; then
     require_secret_ref SECRET_SETUP_CODE
     entries+=("Seed__AdminSetupCode=$(secret_ref_to_cli "${SECRET_SETUP_CODE}")")
@@ -429,31 +445,24 @@ build_service_secrets() {
       log "Fase ${PHASE}: a referência do Mercado Pago é ignorada; o bundle só entra em production."
     fi
   fi
-  # Web Push opt-in: só o par completo (pública + privada VAPID) configura o
-  # serviço; uma referência sozinha é configuração parcial e aborta antes da
-  # migração e da promoção. As referências seguem o mesmo padrão versionado
-  # dos demais segredos e são associadas aos nomes .NET WebPush__*.
-  local webpush_public="${SECRET_WEBPUSH_PUBLIC:-}"
-  local webpush_private="${SECRET_WEBPUSH_PRIVATE:-}"
-  if [ -n "${webpush_public}" ] || [ -n "${webpush_private}" ]; then
-    if [ -z "${webpush_public}" ] || [ -z "${webpush_private}" ]; then
-      fail "WEBPUSH_CONFIG_INCOMPLETE" "configuração parcial do Web Push: SECRET_WEBPUSH_PUBLIC e SECRET_WEBPUSH_PRIVATE devem ser definidas juntas (par VAPID público e privado) ou nenhuma das duas; corrija as variáveis do workflow e repita. Nenhum comando de deploy foi executado."
+  # Web Push opt-in: só o par completo (chave pública em variável comum e
+  # privada em segredo versionado) liga o modo Live; metade sozinha é
+  # configuração parcial e falha antes da migração e da promoção.
+  if [ -n "${WEBPUSH_PUBLIC_KEY:-}" ] || [ -n "${SECRET_WEBPUSH_PRIVATE:-}" ]; then
+    if [ -z "${WEBPUSH_PUBLIC_KEY:-}" ] || [ -z "${SECRET_WEBPUSH_PRIVATE:-}" ]; then
+      fail "WEBPUSH_CONFIG_INCOMPLETE" "configuração parcial do Web Push: WEBPUSH_PUBLIC_KEY e SECRET_WEBPUSH_PRIVATE devem ser definidas juntas (par VAPID público e privado) ou nenhuma das duas; corrija as variáveis do workflow e repita. Nenhum comando de deploy foi executado."
     fi
     validate_webpush_subject
-    require_secret_ref SECRET_WEBPUSH_PUBLIC
+    validate_webpush_public_key
     require_secret_ref SECRET_WEBPUSH_PRIVATE
-    entries+=("WebPush__PublicKey=$(secret_ref_to_cli "${SECRET_WEBPUSH_PUBLIC}")")
     entries+=("WebPush__PrivateKey=$(secret_ref_to_cli "${SECRET_WEBPUSH_PRIVATE}")")
     WEBPUSH_MODE="Live"
   else
     WEBPUSH_MODE="Disabled"
   fi
-  # Teto de sete referências SOMENTE do serviço (cinco da fase cheia + par
-  # VAPID); a Direct do Job é contada à parte. No total da instalação, ativar
-  # o par leva as versões ativas além do máximo de seis da spec vigente:
-  # exige decisão do Lucas e alinhamento da spec antes de produção (docs 0.3).
-  if [ "${#entries[@]}" -gt 7 ]; then
-    fail "SECRET_MATRIX_EXCEEDED" "a fase ${PHASE} levaria ${#entries[@]} referências ao serviço; o teto da instalação é sete."
+  # Seis versões ativas são grátis na conta: cinco do serviço e a Direct do Job.
+  if [ "${#entries[@]}" -gt 5 ]; then
+    fail "SECRET_MATRIX_EXCEEDED" "a fase ${PHASE} levaria ${#entries[@]} segredos ao serviço; o limite grátis é cinco, mais o do Job. Junte certificado e senha em SECRET_PFX_BUNDLE para liberar uma vaga. Nenhum comando de deploy foi executado."
   fi
   # Junta sem tocar em IFS (semgrep bash.lang.security.ifs-tampering): o printf
   # acrescenta uma vírgula por item e a remoção final preserva o formato da CLI.
@@ -614,11 +623,11 @@ deploy_candidate() {
     fi
     scheduler_env=",RegistrationSchedule__Scheduler__ProjectId=${scheduler_project},RegistrationSchedule__Scheduler__Location=${scheduler_region},RegistrationSchedule__Scheduler__JobName=${CLOUD_SCHEDULER_JOB}"
   fi
-  # WebPush__Subject só entra com o par (modo Live; a validação de formato já
+  # A chave pública e o WebPush__Subject só entram com o par (modo Live; a validação de formato já
   # ocorreu em prepare_release). Sem o par, só o modo Disabled é publicado.
   local webpush_env=""
   if [ "${WEBPUSH_MODE:-Disabled}" = "Live" ]; then
-    webpush_env=",WebPush__Subject=${WEBPUSH_SUBJECT}"
+    webpush_env=",WebPush__PublicKey=${WEBPUSH_PUBLIC_KEY},WebPush__Subject=${WEBPUSH_SUBJECT}"
   fi
 
   # gcloud run services update atualiza um serviço existente e é síncrono: sem

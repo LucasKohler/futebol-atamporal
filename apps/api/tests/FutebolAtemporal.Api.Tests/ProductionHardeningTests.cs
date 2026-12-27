@@ -1,15 +1,20 @@
 using FutebolAtemporal.Infrastructure;
+using FutebolAtemporal.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 
 namespace FutebolAtemporal.Api.Tests;
 
@@ -147,11 +152,92 @@ public sealed class ProductionHardeningTests
         Assert.DoesNotContain(certificateMarker, ex.Message, StringComparison.Ordinal);
     }
 
-    private static string TestCertificateBase64()
+    [Fact]
+    public void AddInfrastructure_InProduction_AcceptsCertificateAndPasswordInASingleSecret()
+    {
+        var builder = ProductionBuilder(JsonSerializer.Serialize(new
+        {
+            certificateBase64 = TestCertificateBase64("senha-de-teste"),
+            password = "senha-de-teste"
+        }));
+        builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
+
+        using var host = builder.Build();
+        var options = host.Services.GetRequiredService<IOptions<KeyManagementOptions>>().Value;
+        Assert.NotNull(options.XmlEncryptor);
+    }
+
+    [Theory]
+    [InlineData("PRIVATE_CERTIFICATE_VALUE")]
+    [InlineData("""{"certificateBase64":"PRIVATE_CERTIFICATE_VALUE"}""")]
+    [InlineData("""{"certificateBase64":"PRIVATE_CERTIFICATE_VALUE","password":"x"}""")]
+    [InlineData("""{"certificateBase64":"PRIVATE_CERTIFICATE_VALUE","password":"x","extra":"y"}""")]
+    public void AddInfrastructure_InProductionWithInvalidCertificateBundle_FailsWithoutEchoingIt(string bundle)
+    {
+        var builder = ProductionBuilder(bundle);
+
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            builder.Services.AddInfrastructure(builder.Configuration, builder.Environment));
+
+        Assert.Contains("DataProtection:CertificateJson", ex.Message);
+        Assert.DoesNotContain("PRIVATE_CERTIFICATE_VALUE", ex.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddInfrastructure_WithPostgres_ClosesIdleConnectionsBeforeNeonSleepsAndSkipsKerberos()
+    {
+        var services = new ServiceCollection();
+        services.AddInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Default"] = "Host=banco.example;Database=app;Username=u;Password=p;SSL Mode=Require"
+        }).Build());
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var used = new NpgsqlConnectionStringBuilder(
+            scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.GetConnectionString());
+
+        Assert.InRange(used.ConnectionIdleLifetime, 1, 240);
+        Assert.Equal(GssEncryptionMode.Disable, used.GssEncryptionMode);
+        Assert.Equal("banco.example", used.Host);
+        Assert.Equal(SslMode.Require, used.SslMode);
+    }
+
+    [Fact]
+    public void AddInfrastructure_WithPostgres_BuildsTheModelWithoutParsingTheConnection()
+    {
+        // O Dockerfile gera o modelo do EF assim: Postgres ligado e a conexão do SQLite de desenvolvimento.
+        var services = new ServiceCollection();
+        services.AddInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Default"] = "Data Source=futebol-atemporal.dev.db"
+        }).Build());
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        Assert.NotEmpty(scope.ServiceProvider.GetRequiredService<AppDbContext>().Model.GetEntityTypes());
+    }
+
+    private static HostApplicationBuilder ProductionBuilder(string certificateJson)
+    {
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            EnvironmentName = Environments.Production
+        });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Database:UseSqlite"] = "true",
+            ["ConnectionStrings:Default"] = "Data Source=:memory:",
+            ["DataProtection:CertificateJson"] = certificateJson
+        });
+        return builder;
+    }
+
+    private static string TestCertificateBase64(string? password = null)
     {
         using var rsa = RSA.Create(2048);
         var request = new CertificateRequest("CN=Futebol Atemporal test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
-        return Convert.ToBase64String(certificate.Export(X509ContentType.Pfx));
+        return Convert.ToBase64String(certificate.Export(X509ContentType.Pfx, password));
     }
 }

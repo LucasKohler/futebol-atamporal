@@ -168,7 +168,8 @@ limite, antes de qualquer build/push.
 | `PHASE` | `bootstrap`, `remove-admin-setup` ou `production` |
 | `SECRET_DB_POOLED` | referência `.../versions/N` do Neon Pooled |
 | `SECRET_DB_DIRECT` | referência do Neon Direct |
-| `SECRET_PFX`, `SECRET_PFX_PASSWORD` | referências do certificado e senha |
+| `SECRET_PFX_BUNDLE` | referência do JSON com certificado e senha; substitui as duas abaixo |
+| `SECRET_PFX`, `SECRET_PFX_PASSWORD` | referências do certificado e senha (forma antiga) |
 | `SECRET_SCHEDULER` | referência do segredo do gatilho do Scheduler (todas as fases) |
 | `SECRET_SETUP_CODE` | opcional; só usado em `bootstrap` |
 | `SECRET_MERCADOPAGO` | opcional; só em `production` |
@@ -203,25 +204,24 @@ Sequência obrigatória:
 As etapas `migrate`, `promote` e `cutover` permitem ao workflow reler a `main`
 entre a migração e o corte; sem argumento o `release` roda as três.
 
-Matriz de segredos do **serviço** (máximo sete referências; o par VAPID do Web Push é opt-in):
+Matriz de segredos do **serviço** (máximo cinco, senão `SECRET_MATRIX_EXCEEDED`; "certificado" é um segredo com `SECRET_PFX_BUNDLE` ou dois sem ele):
 
 | Fase | Segredos |
 | --- | --- |
-| `bootstrap` | Pooled, PFX, senha do PFX, `Seed__AdminSetupCode`, Scheduler; par VAPID se configurado |
-| `remove-admin-setup` | Pooled, PFX, senha do PFX, Scheduler; sem setup; par VAPID se configurado |
-| `production` | Pooled, PFX, senha do PFX, Scheduler; Mercado Pago se fornecido; par VAPID se configurado |
+| `bootstrap` | Pooled, certificado, `Seed__AdminSetupCode`, Scheduler; privada VAPID se configurada |
+| `remove-admin-setup` | Pooled, certificado, Scheduler; sem setup; privada VAPID se configurada |
+| `production` | Pooled, certificado, Scheduler; Mercado Pago se fornecido; privada VAPID se configurada |
 
-O par VAPID (`WebPush__PublicKey`/`WebPush__PrivateKey`) é tudo ou nada: uma
-referência só falha com `WEBPUSH_CONFIG_INCOMPLETE` antes de qualquer comando;
-com o par, o serviço recebe `WebPush__Mode=Live`, e sem ele recebe
-`WebPush__Mode=Disabled` explicitamente. O Job nunca recebe o par (a Direct
-deste é contada à parte das sete referências do serviço). Com o par,
-`WEBPUSH_SUBJECT` (variável comum não sensível) é obrigatória e validada —
-`mailto:` operacional sem `.local` ou `https://` válido, sem vírgula nem
-espaço — e mapeada para `WebPush__Subject`; ausente/inválida falha antes de
-qualquer comando (`WEBPUSH_SUBJECT_MISSING`/`WEBPUSH_SUBJECT_INVALID`).
-Ativar o par excede o máximo de seis versões da spec vigente (excedentes
-cobradas) e exige decisão do Lucas e alinhamento antes de produção.
+O par VAPID é tudo ou nada: `WEBPUSH_PUBLIC_KEY` (variável comum, vira
+`WebPush__PublicKey`) e `SECRET_WEBPUSH_PRIVATE` (segredo, vira
+`WebPush__PrivateKey`). Metade falha com `WEBPUSH_CONFIG_INCOMPLETE` e chave
+pública fora do formato com `WEBPUSH_PUBLIC_KEY_INVALID`, antes de qualquer
+comando. Com o par, o serviço recebe `WebPush__Mode=Live`; sem ele,
+`WebPush__Mode=Disabled` explicitamente. O Job nunca recebe a privada. Com o
+par, `WEBPUSH_SUBJECT` (variável comum) é obrigatória e validada — `mailto:`
+operacional sem `.local` ou `https://` válido, sem vírgula nem espaço — e
+mapeada para `WebPush__Subject`; ausente/inválida falha antes de qualquer
+comando (`WEBPUSH_SUBJECT_MISSING`/`WEBPUSH_SUBJECT_INVALID`).
 
 O **Job** recebe apenas `ConnectionStrings__Default` com a referência Direct.
 As variáveis de entrada usam a forma versionada completa
