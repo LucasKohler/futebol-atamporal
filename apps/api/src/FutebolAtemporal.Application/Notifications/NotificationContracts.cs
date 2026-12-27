@@ -128,6 +128,9 @@ public interface IWebPushSender
 public interface INotificationDispatchRunner
 {
     Task<int> ProcessPendingAsync(CancellationToken ct = default);
+
+    /// <summary>Quando o próximo aviso pendente pode ser enviado; nulo quando não há nenhum.</summary>
+    Task<DateTimeOffset?> NextPendingAtAsync(CancellationToken ct = default);
 }
 
 public interface INotificationService

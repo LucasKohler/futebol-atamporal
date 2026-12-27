@@ -1,6 +1,7 @@
 using FutebolAtemporal.Api;
 ﻿using FutebolAtemporal.Domain.Exceptions;
 using FutebolAtemporal.Infrastructure;
+using FutebolAtemporal.Infrastructure.Notifications;
 using FutebolAtemporal.Infrastructure.Persistence;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics;
@@ -43,6 +44,18 @@ builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>("database");
 
 var app = builder.Build();
+
+// Primeiro da fila: espera o push pedido pela requisição antes de encerrá-la. No Cloud Run a CPU quase para
+// depois da resposta, então o envio em segundo plano poderia atrasar até alguém abrir o app.
+var pushConfigured = app.Services.GetRequiredService<WebPushOptions>().IsConfigured;
+if (pushConfigured)
+{
+    app.Use(async (http, next) =>
+    {
+        await next(http);
+        await http.RequestServices.GetRequiredService<RequestedDispatch>().WaitAsync(RequestedDispatch.InteractiveLimit);
+    });
+}
 
 app.UseSerilogRequestLogging();
 

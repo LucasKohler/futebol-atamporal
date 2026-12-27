@@ -51,16 +51,20 @@ jobs:
       PHASE: ${{ inputs.phase || 'production' }}
       SECRET_DB_POOLED: ${{ vars.SECRET_DB_POOLED }}
       SECRET_DB_DIRECT: ${{ vars.SECRET_DB_DIRECT }}
+      # Certificado do Data Protection: um segredo com certificado e senha
+      # (bundle) ou, na forma antiga, dois. O bundle tem precedência.
+      SECRET_PFX_BUNDLE: ${{ vars.SECRET_PFX_BUNDLE }}
       SECRET_PFX: ${{ vars.SECRET_PFX }}
       SECRET_PFX_PASSWORD: ${{ vars.SECRET_PFX_PASSWORD }}
       SECRET_SCHEDULER: ${{ vars.SECRET_SCHEDULER }}
       SECRET_SETUP_CODE: ${{ vars.SECRET_SETUP_CODE }}
       SECRET_MERCADOPAGO: ${{ vars.SECRET_MERCADOPAGO }}
-      # Par VAPID do Web Push, opcional: referências versionadas (nunca os
-      # valores), configuradas juntas ou nenhuma das duas. Com o par, o
-      # serviço recebe WebPush__PublicKey/WebPush__PrivateKey e o modo Live;
-      # sem o par, o deploy mantém o Web Push desativado explicitamente.
-      SECRET_WEBPUSH_PUBLIC: ${{ vars.SECRET_WEBPUSH_PUBLIC }}
+      # Par VAPID do Web Push, opcional, configurado junto ou não configurado:
+      # a chave pública é variável comum (não é segredo) e a privada é uma
+      # referência versionada, nunca o valor. Com o par, o serviço recebe
+      # WebPush__PublicKey/WebPush__PrivateKey e o modo Live; sem o par, o
+      # deploy mantém o Web Push desativado explicitamente.
+      WEBPUSH_PUBLIC_KEY: ${{ vars.WEBPUSH_PUBLIC_KEY }}
       SECRET_WEBPUSH_PRIVATE: ${{ vars.SECRET_WEBPUSH_PRIVATE }}
       # Contato VAPID do remetente: variável comum não sensível, obrigatória
       # somente quando o par VAPID existe; vira WebPush__Subject no serviço.
@@ -118,7 +122,7 @@ jobs:
           missing=()
           # Os três identificadores públicos abaixo são necessários para o
           # serviço reconciliar o job do Scheduler; a ausência falha antes do build.
-          for name in GCP_PROJECT_ID GCP_REGION CLOUD_SCHEDULER_JOB SECRET_DB_POOLED SECRET_DB_DIRECT SECRET_PFX SECRET_PFX_PASSWORD SECRET_SCHEDULER SEED_ADMIN_PHONE; do
+          for name in GCP_PROJECT_ID GCP_REGION CLOUD_SCHEDULER_JOB SECRET_DB_POOLED SECRET_DB_DIRECT SECRET_SCHEDULER SEED_ADMIN_PHONE; do
             if [ -z "${!name:-}" ]; then
               missing+=("${name}")
             fi
@@ -126,17 +130,25 @@ jobs:
           if [ "${PHASE}" = "bootstrap" ] && [ -z "${SECRET_SETUP_CODE:-}" ]; then
             missing+=("SECRET_SETUP_CODE")
           fi
-          # Web Push opt-in: o par VAPID é tudo ou nada. Uma referência só é
+          # O certificado vem num segredo só (bundle) ou em dois (PFX e senha).
+          if [ -z "${SECRET_PFX_BUNDLE:-}" ]; then
+            for name in SECRET_PFX SECRET_PFX_PASSWORD; do
+              if [ -z "${!name:-}" ]; then
+                missing+=("${name}")
+              fi
+            done
+          fi
+          # Web Push opt-in: o par VAPID é tudo ou nada. Metade sozinha é
           # configuração parcial e falha aqui, antes do build e de qualquer
           # migração; o script de deploy repete a conferência antes do release.
-          if { [ -n "${SECRET_WEBPUSH_PUBLIC:-}" ] && [ -z "${SECRET_WEBPUSH_PRIVATE:-}" ]; } || { [ -z "${SECRET_WEBPUSH_PUBLIC:-}" ] && [ -n "${SECRET_WEBPUSH_PRIVATE:-}" ]; }; then
-            printf '::error::WEBPUSH_CONFIG_INCOMPLETE: configuração parcial do Web Push para a fase %s: SECRET_WEBPUSH_PUBLIC e SECRET_WEBPUSH_PRIVATE devem ser definidas juntas ou nenhuma das duas. Nenhuma migração foi executada.\n' "${PHASE}"
+          if { [ -n "${WEBPUSH_PUBLIC_KEY:-}" ] && [ -z "${SECRET_WEBPUSH_PRIVATE:-}" ]; } || { [ -z "${WEBPUSH_PUBLIC_KEY:-}" ] && [ -n "${SECRET_WEBPUSH_PRIVATE:-}" ]; }; then
+            printf '::error::WEBPUSH_CONFIG_INCOMPLETE: configuração parcial do Web Push para a fase %s: WEBPUSH_PUBLIC_KEY e SECRET_WEBPUSH_PRIVATE devem ser definidas juntas ou nenhuma das duas. Nenhuma migração foi executada.\n' "${PHASE}"
             exit 1
           fi
           # Com o par completo, o contato VAPID é obrigatório; o formato
           # (mailto operacional sem .local, ou HTTPS válido) é validado pelo
           # script de deploy antes de migrar/promover, sem tocar em valores reais.
-          if [ -n "${SECRET_WEBPUSH_PUBLIC:-}" ] && [ -n "${SECRET_WEBPUSH_PRIVATE:-}" ] && [ -z "${WEBPUSH_SUBJECT:-}" ]; then
+          if [ -n "${WEBPUSH_PUBLIC_KEY:-}" ] && [ -n "${SECRET_WEBPUSH_PRIVATE:-}" ] && [ -z "${WEBPUSH_SUBJECT:-}" ]; then
             printf '::error::WEBPUSH_SUBJECT_MISSING: WEBPUSH_SUBJECT é obrigatória quando o par VAPID do Web Push está configurado; defina a variável comum com um mailto operacional ou uma URI HTTPS de contato. Nenhuma migração foi executada.\n'
             exit 1
           fi

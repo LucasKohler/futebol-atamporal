@@ -32,14 +32,15 @@ O alerta de R$ 1 avisa sobre gasto, mas não bloqueia cobrança. O bloqueio prá
 - **Escala a zero, sempre:** `--min-instances=0` (e `--min=0` no serviço). Nunca use instância mínima ≥ 1.
 - **Cobrança por requisição** (padrão): use `--cpu-throttling`; não use `--no-cpu-throttling` (CPU sempre alocada).
 - **Teto de instâncias:** `--max-instances=2` (e `--max=2` no serviço), para limitar o custo se algo sair do controle.
-- **Por que importa:** a API mantém o `NotificationDispatcher` (ciclo a cada 30 s) e, em desenvolvimento, o `RegistrationScheduleWorker` (a cada 1 min). Em produção o worker da agenda fica desligado (`RegistrationSchedule__WorkerEnabled=false`) e o ciclo roda no POST do Scheduler; ainda assim, uma instância ligada o tempo todo mantém o dispatcher consultando o banco 24 horas por dia. Isso estoura a cota grátis (cerca de 180 mil vCPU-segundos por mês na cobrança por requisição) e impede o Neon de dormir.
-- Cota grátis de referência: 2 milhões de requisições, 180 mil vCPU-segundos e 360 mil GiB-segundos por mês, por conta de faturamento. A primeira requisição depois de um tempo parado espera o .NET subir (alguns segundos); isso é aceito.
+- **Por que importa:** instância mínima ligada é cobrada mesmo parada. O `NotificationDispatcher` só consulta o banco ao iniciar, quando há aviso a enviar, no horário de uma retentativa e numa passada de segurança a cada 6 horas; em desenvolvimento, o `RegistrationScheduleWorker` roda a cada 1 min e, em produção, fica desligado (`RegistrationSchedule__WorkerEnabled=false`), com o ciclo no POST do Scheduler. Não troque isso por consulta periódica: uma instância ligada o dia todo impediria o Neon de dormir.
+- Cota grátis de referência: 2 milhões de requisições, 180 mil vCPU-segundos e 360 mil GiB-segundos por mês, por conta de faturamento. A primeira requisição depois de mais de 15 minutos parado espera o .NET subir (cerca de 7 s com o login, medido em 27/12/2026); a chamada da seção "API acordada sem custo" evita essa espera.
 
 ### Neon (banco)
 
 - Plano Free: 100 CU-horas de computação por projeto por mês, 1 GB de armazenamento e 5 GB de transferência. O banco suspende depois de 5 minutos sem uso.
 - Ao estourar a cota, o Neon **suspende o banco até o mês seguinte** (o app sai do ar), sem cobrar. Um banco de 0,25 CU ligado o mês inteiro gasta cerca de 180 CU-horas: por isso a API precisa escalar a zero.
-- Não crie ping periódico para "manter acordado": isso reproduz o problema. O único disparo agendado é o job de abertura de inscrições, uma vez por janela efetiva.
+- Nunca agende chamada que consulte o banco, como `/health/ready`: ela impede o Neon de dormir. A chamada que mantém a API acordada usa `/health`, que não toca no banco.
+- A API fecha conexões ociosas depois de 60 s, antes de o Neon dormir, para não reaproveitar uma conexão já derrubada.
 - O serviço usa a conexão **Pooled**; o Cloud Run Job de migração usa a **Direct**, sem pooler. As duas strings ficam em segredos distintos.
 
 ### Quotas que limitam a instalação
@@ -50,17 +51,34 @@ O alerta de R$ 1 avisa sobre gasto, mas não bloqueia cobrança. O bloqueio prá
 | Cloud Run Jobs | franquia própria de instância; confira no Billing | um Job de migração por deploy, uma tarefa, sem retentativa automática |
 | Neon Free | 100 CU-horas, 1 GB de dados, 5 GB de transferência, suspensão após 5 min | um projeto, conexões Pooled e Direct |
 | Artifact Registry | 0,5 GB | política que mantém as 2 versões mais recentes por pacote |
-| Secret Manager | 6 versões ativas e 10 mil leituras por mês (franquia de referência) | serviço com no máximo 5 referências na fase cheia (7 com o par VAPID: 5+2) e a Direct do Job contada à parte; ativar o par excede o máximo de 6 versões da spec vigente, as excedentes são cobradas e a ativação exige decisão do Lucas e alinhamento antes de produção |
-| Cloud Scheduler | 3 jobs por conta de faturamento | um job HTTP único |
+| Secret Manager | 6 versões ativas e 10 mil leituras por mês (franquia de referência) | serviço com no máximo 5 referências, mais a Direct do Job; com o certificado e a senha num segredo só (`SECRET_PFX_BUNDLE`), o Web Push cabe nas 6 |
+| Cloud Scheduler | 3 jobs por conta de faturamento | dois jobs HTTP: abertura de inscrições e API acordada |
 | Vercel Hobby | uso pessoal não comercial; previews pela integração Git | produção e previews de PR |
 | GitHub Actions | minutos incluídos no plano; confira o saldo | deploy da API, testes e provisionamento não rodam aqui |
 
+### API acordada sem custo
+
+O Cloud Run mantém uma instância parada por até 15 minutos sem cobrar por ela. Uma chamada leve a cada 10 minutos renova esse prazo, e quem abre o app não espera a API ligar. Continua com mínimo 0: se a chamada falhar, a API só volta a dormir.
+
+Pré-requisito: a revisão em produção precisa ter o `NotificationDispatcher` sem consulta periódica. Com uma versão anterior, a API acordada consultaria o banco a cada 30 s e gastaria cerca de 180 CU-horas do Neon por mês, contra 100 grátis, e o banco seria suspenso. Antes de voltar para uma revisão antiga, pause o job.
+
+```bash
+gcloud scheduler jobs create http fa-keep-warm --project <projeto> --location us-east1 \
+  --schedule "*/10 * * * *" --time-zone "America/Sao_Paulo" \
+  --uri "https://<serviço-cloud-run>/health" --http-method GET \
+  --attempt-deadline 60s --max-retry-attempts 1
+```
+
+- **Gasto estimado:** cerca de 4.400 requisições e 450 vCPU-segundos por mês, das franquias de 2 milhões e 180 mil. É o segundo dos 3 jobs grátis do Scheduler.
+- **Conferência:** um dia depois, veja no Neon se o banco continua dormindo entre os usos. Se não estiver, pause o job (`gcloud scheduler jobs pause fa-keep-warm --location us-east1`) e investigue.
+
 ### Abertura de inscrições com a API dormindo
 
-Com escala a zero, o worker local da agenda não roda em produção. O provisionamento cria **um job HTTP único** no Cloud Scheduler, inicialmente pausado, e o app mantém o cron desse job alinhado à próxima janela efetiva de mensalistas e avulsos configurada no app, no fuso do grupo. O job é a única chamada agendada: não há polling nem `GET /health/ready` periódico.
+Com escala a zero, o worker local da agenda não roda em produção. O provisionamento cria **um job HTTP** no Cloud Scheduler, inicialmente pausado, e o app mantém o cron desse job alinhado à próxima janela efetiva de mensalistas e avulsos configurada no app, no fuso do grupo. Fora a chamada leve da seção anterior, é a única chamada agendada: não há polling nem `GET /health/ready` periódico.
 
 - **Destino:** `POST https://<serviço-cloud-run>/internal/registration-openings/run`, com o cabeçalho `X-Registration-Schedule-Secret`.
 - **Respostas:** `204` depois de materializar as partidas e persistir os avisos; `404` quando a integração está desligada (sem `RegistrationSchedule__TriggerSecret`); `401` para credencial ausente, incorreta ou duplicada; `503` com código `scheduler_sync_failed` quando a confirmação externa do Scheduler ficou pendente e a chamada pode ser repetida.
+- **Web Push:** com o push ligado, a chamada só responde depois do envio, ou após 60 s; o que faltar segue em segundo plano. Nas ações feitas no app, a espera máxima é de 2 s.
 - **Retentativa:** prazo de 120 s, até 3 tentativas em até 600 s. O ciclo é idempotente: a ocorrência e o aviso têm unicidade, então uma reentrega não duplica partida nem aviso.
 - **Fallback de leitura:** `GET /api/matches/upcoming` continua materializando a próxima partida quando alguém abre o app, mesmo sem o Scheduler. O aviso no app fica disponível com a gravação no banco, independentemente de o dispatcher de Web Push rodar.
 - **Configuração do cabeçalho:** é manual no Console, depois do provisionamento, e nunca é lida ou escrita pelo script. O job permanece pausado até a agenda ser configurada no app.
@@ -243,12 +261,13 @@ O gate `vars.DEPLOY_AUTOMATIC` mantém pushes automáticos desligados até o set
 | `WIF_PROVIDER` | Variable | nome completo do provider WIF |
 | `DEPLOY_SERVICE_ACCOUNT` | Variable | e-mail da service account de deploy |
 | `SECRET_DB_POOLED`, `SECRET_DB_DIRECT` | Variable | referências completas `projects/<projeto>/secrets/<nome>/versions/<N>` |
-| `SECRET_PFX`, `SECRET_PFX_PASSWORD` | Variable | referências completas do certificado e da senha |
+| `SECRET_PFX_BUNDLE` | Variable, opcional | referência do JSON com certificado e senha (seção 2); quando definida, substitui as duas abaixo |
+| `SECRET_PFX`, `SECRET_PFX_PASSWORD` | Variable | referências completas do certificado e da senha; dispensadas com `SECRET_PFX_BUNDLE` |
 | `SECRET_SCHEDULER` | Variable | referência do segredo do gatilho do Scheduler |
 | `SECRET_SETUP_CODE` | Variable | referência do `AdminSetupCode`; usada só em `bootstrap` |
 | `SECRET_MERCADOPAGO` | Variable, opcional | referência do bundle JSON; usada só em `production` |
-| `SECRET_WEBPUSH_PUBLIC` | Variable, opcional | referência completa da chave pública VAPID; só vale junto de `SECRET_WEBPUSH_PRIVATE` |
-| `SECRET_WEBPUSH_PRIVATE` | Variable, opcional | referência completa da chave privada VAPID; só vale junto de `SECRET_WEBPUSH_PUBLIC` |
+| `WEBPUSH_PUBLIC_KEY` | Variable comum, opcional | chave pública VAPID em base64url (87 caracteres); não é segredo; só vale junto de `SECRET_WEBPUSH_PRIVATE` |
+| `SECRET_WEBPUSH_PRIVATE` | Variable, opcional | referência completa da chave privada VAPID; só vale junto de `WEBPUSH_PUBLIC_KEY` |
 | `WEBPUSH_SUBJECT` | Variable comum, condicional | contato VAPID não sensível (`mailto:` operacional ou URI `https://`); obrigatória somente com o par VAPID completo |
 | `CLOUD_RUN_URL` | Variable | URL HTTPS do serviço, para o smoke |
 | `VERCEL_PRODUCTION_URL` | Variable | URL HTTPS de produção da Vercel, nunca um preview |
@@ -260,7 +279,14 @@ O gate `vars.DEPLOY_AUTOMATIC` mantém pushes automáticos desligados até o set
 
 As referências de segredo do workflow são completas (`projects/<projeto>/secrets/<nome>/versions/<N>`). O script valida que o projeto da referência é exatamente `PROJECT_ID`, recusa projetos externos e converte para a forma curta `<nome>:<N>` aceita pelo Cloud Run. Nenhuma variável acima contém o valor do segredo. `SEED_ADMIN_PHONE` fica em **Settings → Secrets and variables → Actions → Secrets**, não no Secret Manager, para não consumir a cota de seis versões.
 
-**Web Push opt-in (par VAPID).** As variáveis `SECRET_WEBPUSH_PUBLIC` e `SECRET_WEBPUSH_PRIVATE` seguem o mesmo padrão das demais: referências completas `projects/<projeto>/secrets/<nome>/versions/<N>` de variáveis do workflow, validadas pelo script (mesmo projeto, versão numérica) e convertidas para `<nome>:<N>` em `--set-secrets` como `WebPush__PublicKey` e `WebPush__PrivateKey` do serviço; o Job de migração nunca as recebe. O par é tudo ou nada: exatamente uma referência configurada é configuração parcial e falha com o marcador `WEBPUSH_CONFIG_INCOMPLETE` nos dois lugares — o workflow reprova na conferência da fase, antes do build, e o script reprova antes de migrar ou promover. Com o par completo, `WEBPUSH_SUBJECT` (variável comum não sensível) é obrigatória: ausente, falha com `WEBPUSH_SUBJECT_MISSING`; presente, precisa ser `mailto:` de endereço operacional (domínio público com TLD, nunca `.local`) ou URI `https://` válida de contato, sem vírgula nem espaço (quebrariam a lista de variáveis do deploy), senão falha com `WEBPUSH_SUBJECT_INVALID` — tudo antes de qualquer efeito, e o valor é mapeado para `WebPush__Subject` do serviço. Sem o par, o deploy define `WebPush__Mode=Disabled` explicitamente (o Subject é ignorado) e o endpoint continua respondendo `503` com `push_not_configured` (o aviso in-app segue funcionando). **IAM é ação manual, não provisionamento:** o `infra/provision-deploy.sh` não tem flags de VAPID e não concede bindings desses segredos (reexecutá-lo não os cria nem os remove); antes de publicar as variáveis, o operador cria as duas versões no Secret Manager e concede manualmente `roles/secretmanager.secretAccessor` da service account do runtime **nos dois recursos VAPID** — o deploy nunca lê os valores, só as referências. O par precisa ser um par P-256 VAPID válido e correspondente (pública da privada); como nenhum valor é lido no deploy, um par inválido ou descasado só aparece na tentativa de envio, não na publicação. **Spec e cobrança:** contando serviço e Job separados, o par leva o serviço a 5+2 referências na fase cheia, mais a Direct do Job à parte — a instalação passa das seis versões ativas que a spec de produção vigente exige no máximo, e as versões excedentes à franquia são cobradas. Este PR não altera a spec nem habilita infraestrutura alguma: qualquer ativação que ultrapasse o limite exige decisão do Lucas e alinhamento da spec antes de produção.
+**Web Push opt-in (par VAPID).** A chave pública é enviada a todo navegador que ativa o push e não é segredo ([RFC 8292](https://www.rfc-editor.org/rfc/rfc8292)): vai na variável comum `WEBPUSH_PUBLIC_KEY` e chega ao serviço como `WebPush__PublicKey`. Só a privada é segredo: `SECRET_WEBPUSH_PRIVATE` é uma referência versionada como as demais e vira `WebPush__PrivateKey`; o Job de migração nunca a recebe. Tudo é conferido antes de migrar ou promover:
+
+- Só uma das duas: `WEBPUSH_CONFIG_INCOMPLETE` (também na conferência da fase, antes do build).
+- Chave pública fora do formato: `WEBPUSH_PUBLIC_KEY_INVALID`.
+- Sem contato: `WEBPUSH_SUBJECT_MISSING`. O `WEBPUSH_SUBJECT` precisa ser `mailto:` de endereço operacional (domínio público com TLD, nunca `.local`) ou URI `https://` de contato, sem vírgula nem espaço, senão falha com `WEBPUSH_SUBJECT_INVALID`.
+- Mais de cinco segredos no serviço: `SECRET_MATRIX_EXCEEDED`. Com o Mercado Pago ativo, use `SECRET_PFX_BUNDLE` para abrir a vaga.
+
+Sem o par, o deploy define `WebPush__Mode=Disabled` e o endpoint responde `503` com `push_not_configured` (o aviso dentro do app continua). **IAM é ação manual:** o `infra/provision-deploy.sh` não conhece os segredos do VAPID nem do bundle do certificado; antes de publicar as variáveis, crie as versões e conceda `roles/secretmanager.secretAccessor` à service account do runtime em cada um. O deploy não lê valores: um par descasado só aparece na tentativa de envio.
 
 - **O que o `200` prova:** `GET /api/notifications/vapid-public-key` responder `200` prova apenas que a configuração chegou ao serviço (modo diferente de `Disabled` com as duas chaves presentes). Não prova entrega: ainda é preciso inscrição ativa de cada aparelho, sessão válida, aceite do serviço de push do navegador e uma tentativa real de envio.
 - **Background sem garantia:** com `--cpu-throttling`, a CPU é alocada durante o processamento da requisição e sofre *throttling* após a resposta, o que pode pausar o ciclo de fundo do `NotificationDispatcher` entre requisições; com `--min-instances=0`, a instância ociosa ainda pode escalar a zero. Um aviso criado enquanto o serviço está dormindo fica pendente no banco e só é processado quando uma requisição acordar a instância; a entrega em background pontual não é garantida neste desenho de custo zero.
@@ -279,13 +305,13 @@ As referências de segredo do workflow são completas (`projects/<projeto>/secre
 
 | Fase | Referências do serviço | Referência do Job | Contagem de versões (serviço; Job à parte) | Observação |
 | --- | --- | --- | --- | --- |
-| `bootstrap` (setup) | Pooled, PFX, senha do PFX, Scheduler e `AdminSetupCode`; par VAPID se configurado | Direct | serviço **5 (7 com o par VAPID, 5+2)**; Job **1** à parte — total 6 (8 com o par) | o serviço não recebe Direct; o Job não recebe Pooled nem VAPID |
-| `remove-admin-setup` | Pooled, PFX, senha do PFX e Scheduler; par VAPID se configurado | Direct | serviço **4 (6 com o par)**; Job **1** à parte — total 5 (7 com o par) depois de destruída a versão do setup | a versão do setup só sai da conta depois de ser destruída; até lá ela conta no total |
-| `production` | Pooled, PFX, senha do PFX e Scheduler; Mercado Pago e par VAPID se houver | Direct | serviço **4 ou 5** com Mercado Pago (**6 ou 7 com o par**); Job **1** à parte — total 5 ou 6 (7 ou 8 com o par) | o bundle do Mercado Pago só entra em `production`; o par VAPID é opt-in nas três fases |
+| `bootstrap` (setup) | Pooled, certificado, Scheduler e `AdminSetupCode`; privada VAPID se configurada | Direct | serviço **4** (**5** com o par VAPID); Job **1**; total 5 ou 6 | o serviço não recebe Direct; o Job não recebe Pooled nem VAPID |
+| `remove-admin-setup` | Pooled, certificado e Scheduler; privada VAPID se configurada | Direct | serviço **3** (**4** com o par); Job **1**; total 4 ou 5 depois de destruída a versão do setup | a versão do setup só sai da conta depois de ser destruída |
+| `production` | Pooled, certificado e Scheduler; Mercado Pago e privada VAPID se houver | Direct | serviço **3 a 5**; Job **1**; total 4 a **6** | o bundle do Mercado Pago só entra em `production` |
 
 As três fases usam o mesmo serviço Cloud Run com mínimo 0 e máximo 2; a migração soma uma execução do Job por deploy, com uma tarefa e sem retentativa automática. O Job não fica ligado entre deploys.
 
-- A spec de produção vigente (`openspec/specs/production-deployment/spec.md`) exige **no máximo seis versões ativas** por fase, incluindo o segredo do Scheduler, e a franquia de referência do Secret Manager também é de seis versões: **versões excedentes são cobradas**. Com serviço e Job contados separadamente, habilitar o Web Push (5+2 no serviço na fase cheia, mais a Direct do Job à parte) leva a instalação a 7–8 versões, acima da spec. Este PR não altera a spec nem habilita infraestrutura: qualquer ativação que ultrapasse o limite exige decisão do Lucas e alinhamento da spec antes de produção. Versões desativadas também contam; mantenha uma única versão ativa por segredo e destrua a anterior ao rotacionar.
+- A tabela conta o certificado em `SECRET_PFX_BUNDLE`; na forma antiga, com PFX e senha separados, some 1. A spec de produção exige **no máximo seis versões ativas** por fase, que é a franquia do Secret Manager, e o deploy recusa mais de cinco no serviço (`SECRET_MATRIX_EXCEEDED`). Versões desativadas também contam: mantenha uma única versão ativa por segredo e destrua a anterior ao rotacionar.
 - O Job recebe **somente** `ConnectionStrings__Default` com a referência Direct. O serviço recebe **somente** Pooled, nunca Direct.
 - O `AdminSetupCode` é temporário. Depois de configurar a senha do admin e confirmar a revisão sem a referência (M6), destrua a versão e remova `SECRET_SETUP_CODE` das variáveis.
 - O Mercado Pago usa **um** segredo JSON (`MercadoPago__CredentialsJson`) com `accessToken` e `webhookSecret`, não dois segredos separados. O bundle é a fonte autoritativa quando presente; JSON inválido ou incompleto impede a inicialização. Sem bundle, os bindings legados continuam valendo, mas a operação deve usar o bundle.
@@ -385,7 +411,7 @@ No `bootstrap`, o cutover move o tráfego para a candidata **antes** de abrir o 
 - O cookie de sessão (`fa_auth`) é `HttpOnly`, sem renovação deslizante (`SlidingExpiration = false`), com `SecurePolicy = Always` automático em `Production`.
 - `SameSite` é `Lax`. O frontend chama a API pelo rewrite do Next.js (`/api/*` → Cloud Run, em `next.config.ts`), no mesmo domínio da Vercel; por isso não há CORS nem `SameSite=None`. Chamada direta do navegador ao Cloud Run não é usada.
 - O Data Protection usa o banco compartilhado (`DataProtectionKeys`) com `SetApplicationName("FutebolAtemporal")`. Em Production, as chaves persistidas são criptografadas por certificado X.509 PFX carregado em memória; falta, corrupção, senha errada ou certificado inválido interrompe a inicialização antes de aceitar tráfego. Não há fallback para key ring efêmero ou XML em texto claro.
-- O PFX e sua senha são secretos distintos. Armazene-os no Google Secret Manager e injete-os como variáveis do Cloud Run; nunca versione, imprima em logs ou coloque seus valores em comandos/documentos compartilhados.
+- O PFX e sua senha são secretos. Armazene-os no Google Secret Manager, juntos num JSON (`SECRET_PFX_BUNDLE`) ou em dois segredos, e injete-os como variáveis do Cloud Run; nunca versione, imprima em logs ou coloque seus valores em comandos/documentos compartilhados.
 
 ## 2. Data Protection compartilhado (Cloud Run + Neon)
 
@@ -395,7 +421,8 @@ Configure todas as instâncias/revisões com o mesmo key ring, nome de aplicaç�
 
 | Variável de ambiente | Uso |
 | --- | --- |
-| `DataProtection__CertificateBase64` | Obrigatória em Production: conteúdo Base64 do PFX que contém certificado + chave privada RSA. É o certificado ativo que criptografa novas chaves. |
+| `DataProtection__CertificateJson` | Certificado ativo e senha num segredo só: `{"certificateBase64":"...","password":"..."}`. Tem precedência sobre as duas variáveis abaixo; JSON inválido impede a inicialização, sem mostrar o conteúdo. |
+| `DataProtection__CertificateBase64` | Obrigatória em Production sem o JSON acima: conteúdo Base64 do PFX que contém certificado + chave privada RSA. É o certificado ativo que criptografa novas chaves. |
 | `DataProtection__CertificatePassword` | Senha do PFX, se ele foi exportado com senha; mantenha como secret separado. |
 | `DataProtection__PreviousCertificates__0__CertificateBase64` | Certificado PFX anterior para descriptografar chaves já gravadas. Adicione índices `1`, `2` etc. ao acumular rotações. |
 | `DataProtection__PreviousCertificates__0__Password` | Senha do PFX anterior, quando aplicável. |
@@ -418,6 +445,14 @@ gcloud secrets create futebol-atemporal-dp-current-pfx-password --data-file=/cam
 ```
 
 O exemplo cria o segredo e não vincula acesso do serviço. Lucas/operador ainda deve conceder à service account do Cloud Run apenas `Secret Manager Secret Accessor` nos segredos necessários e mapear as referências de versão para as variáveis acima. Não passe valores de segredo como argumento `--set-env-vars`; use referências `--set-secrets`/Secret Manager. Remova com segurança os artefatos privados locais depois de conferir que o backup protegido foi feito.
+
+### Juntar certificado e senha num segredo
+
+Para liberar uma versão grátis sem trocar o certificado, monte o JSON com os dois valores atuais direto de um comando para o outro, sem imprimir nem gravar em arquivo:
+
+1. Crie o segredo novo (`gcloud secrets create ... --data-file=-`) e dê acesso à service account do runtime.
+2. Defina `SECRET_PFX_BUNDLE` no GitHub e publique. O certificado é o mesmo, então ninguém precisa entrar de novo.
+3. Confirme o login em produção e só então destrua as versões dos dois segredos antigos. Depois disso, as revisões anteriores não sobem mais: um rollback precisa usar uma revisão que já leia o JSON.
 
 ### Backup, rotação e perda
 
@@ -448,34 +483,31 @@ O serviço Cloud Run usa `ConnectionStrings__Default` com Neon pooled e `Databas
 - `Database__InitializeOnStartup=false` (padrão em `Production`; migrações rodam via Job explícito)
 - `ConnectionStrings__Default=<referência ao secret do Neon PostgreSQL com sslmode=require>` *(serviço web/API usa **Neon Pooled**; Job de migração usa **Neon Direct**, sem pooler)*
 - `Seed__AdminPhone=<telefone do admin>` (obrigatório em `Production`; falha na inicialização se ausente, sem fallback; chega pelo secret `SEED_ADMIN_PHONE` do GitHub Actions)
-- `DataProtection__CertificateBase64=<referência a secret do PFX em Base64>` (obrigatório para o serviço API em `Production`; a aplicação falha cedo se ausente/inválido)
-- `DataProtection__CertificatePassword=<referência a secret da senha do PFX>` (quando o PFX exigir senha)
+- `DataProtection__CertificateJson=<referência ao JSON com certificado e senha>` ou, na forma antiga, `DataProtection__CertificateBase64` e `DataProtection__CertificatePassword` (o serviço API falha cedo em `Production` se faltar ou for inválido)
 - `Seed__AdminSetupCode=<referência ao secret temporário com 20+ caracteres>` *(secret no Cloud Run apenas na fase `bootstrap`; `--migrate-only` não define senha)*
 - `RegistrationSchedule__TriggerSecret=<referência ao secret do cabeçalho do Scheduler>` *(comum às três fases; sem ele o POST interno responde `404`)*
 - `RegistrationSchedule__WorkerEnabled=false` (o ciclo agendado roda no POST do Scheduler, não no worker local)
 - `RegistrationSchedule__Scheduler__ProjectId`, `RegistrationSchedule__Scheduler__Location` e `RegistrationSchedule__Scheduler__JobName` (identificadores públicos do job; o deploy os define quando `CLOUD_SCHEDULER_JOB` está configurado)
 - `WebPush__Mode=Live` com o par VAPID configurado, ou `WebPush__Mode=Disabled` explícito sem o par (o deploy define nos dois casos)
-- `WebPush__PublicKey=<referência à chave pública VAPID>` e `WebPush__PrivateKey=<referência à chave privada VAPID>` (somente com o par completo; uma referência só é erro `WEBPUSH_CONFIG_INCOMPLETE`)
+- `WebPush__PublicKey=<valor da variável comum WEBPUSH_PUBLIC_KEY>` e `WebPush__PrivateKey=<referência à chave privada VAPID>` (somente com o par completo; metade é erro `WEBPUSH_CONFIG_INCOMPLETE`)
 - `WebPush__Subject=<valor da variável comum WEBPUSH_SUBJECT>` (somente com o par; `mailto:` operacional sem `.local` ou `https://` válido, sem vírgula nem espaço; ausente é `WEBPUSH_SUBJECT_MISSING`, inválido é `WEBPUSH_SUBJECT_INVALID`)
 - `MercadoPago__CredentialsJson=<referência ao bundle JSON>` (apenas em `production`, quando o Pix couber no custo zero; contém `accessToken` e `webhookSecret`)
 
 `Cors__Origins__0` e `Auth__CookieSameSite` não são definidas: o modo com rewrite usa o mesmo domínio e o padrão `Lax`. Não defina `MercadoPago__AccessToken` nem `MercadoPago__WebhookSecret` ao lado do bundle: o bundle é a fonte autoritativa e os bindings legados só existem para ambientes antigos.
 
-### Segredos no Secret Manager (6 versões na franquia de referência; 8 com o par VAPID)
+### Segredos no Secret Manager (6 versões na franquia)
 
 A matriz completa por fase está na seção 0.3. Os valores sensíveis são somente:
 
 1. `ConnectionStrings__Default` do serviço (Neon **Pooled**)
 2. `ConnectionStrings__Default` do Job de migração (Neon **Direct**)
-3. `DataProtection__CertificateBase64`
-4. `DataProtection__CertificatePassword`
-5. `RegistrationSchedule__TriggerSecret`
-6. `Seed__AdminSetupCode`: temporário. Depois de configurar a senha do admin, remova a variável do serviço e **destrua a versão** do segredo, voltando a 5.
-7. `MercadoPago__CredentialsJson`: opcional, só em `production`; o JSON tem `accessToken` e `webhookSecret`.
-8. `WebPush__PublicKey`: opcional, só com o par; chave pública VAPID.
-9. `WebPush__PrivateKey`: opcional, só com o par; chave privada VAPID, nunca no Job de migração.
+3. `DataProtection__CertificateJson` (certificado e senha; na forma antiga são dois segredos)
+4. `RegistrationSchedule__TriggerSecret`
+5. `Seed__AdminSetupCode`: temporário. Depois de configurar a senha do admin, remova a variável do serviço e **destrua a versão** do segredo.
+6. `MercadoPago__CredentialsJson`: opcional, só em `production`; o JSON tem `accessToken` e `webhookSecret`.
+7. `WebPush__PrivateKey`: opcional, só com o par; chave privada VAPID, nunca no Job de migração.
 
-Contando o serviço e o Job à parte: na fase `bootstrap` são 5 do serviço (itens 1, 3, 4, 5 e 6) + 1 do Job (item 2, Direct) = 6 no total. Na operação sem Mercado Pago, 4+1=5; com Mercado Pago, 5+1=6. Com o par VAPID (itens 8–9, só do serviço), o serviço vai a 5+2 na fase cheia e o total da instalação a 7–8, acima do máximo de seis versões da spec vigente; as versões excedentes à franquia são cobradas, e ativar esse caminho exige decisão do Lucas e alinhamento da spec antes de produção. Valores não sensíveis (`ASPNETCORE_ENVIRONMENT`, `Database__*`, `Seed__AdminPhone`, identificadores do Scheduler, `WebPush__Subject` quando houver par) vão como variáveis comuns. Mantenha uma única versão ativa por segredo: ao trocar um valor, destrua a versão anterior. Na rotação do certificado (seção 2), os segredos do certificado anterior passam da cota por alguns centavos por mês enquanto forem necessários.
+O código de setup e o Mercado Pago nunca estão ativos juntos, então a instalação completa usa 6: cinco no serviço e a Direct no Job. Valores não sensíveis (`ASPNETCORE_ENVIRONMENT`, `Database__*`, `Seed__AdminPhone`, identificadores do Scheduler, `WebPush__PublicKey` e `WebPush__Subject` quando houver par) vão como variáveis comuns. Mantenha uma única versão ativa por segredo: ao trocar um valor, destrua a versão anterior. Na rotação do certificado (seção 2), os segredos do certificado anterior passam da cota por alguns centavos por mês enquanto forem necessários.
 
 ### Frontend (Vercel)
 

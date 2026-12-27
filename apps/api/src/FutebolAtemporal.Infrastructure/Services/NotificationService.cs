@@ -19,17 +19,20 @@ public sealed class NotificationService : INotificationService, INotificationTri
     private readonly AppDbContext _db;
     private readonly WebPushOptions _options;
     private readonly NotificationWakeupSignal _wakeup;
+    private readonly RequestedDispatch _requested;
     private readonly ILogger<NotificationService> _logger;
 
     public NotificationService(
         AppDbContext db,
         WebPushOptions options,
         NotificationWakeupSignal wakeup,
+        RequestedDispatch requested,
         ILogger<NotificationService> logger)
     {
         _db = db;
         _options = options;
         _wakeup = wakeup;
+        _requested = requested;
         _logger = logger;
     }
 
@@ -390,7 +393,7 @@ public sealed class NotificationService : INotificationService, INotificationTri
                 throw new ConflictException("Não foi possível registrar o envio agora. Tente de novo.", "dispatch_conflict");
             }
 
-            _wakeup.Signal();
+            SignalDispatcher();
             return new CampaignDispatchResult(await MapCampaignAsync(campaign, ct), Created: true);
         }
         finally
@@ -505,7 +508,7 @@ public sealed class NotificationService : INotificationService, INotificationTri
 
     // ---------- Gatilhos automáticos (Seção 3, gravados na transação do evento) ----------
 
-    public void SignalDispatcher() => _wakeup.Signal();
+    public void SignalDispatcher() => _requested.Track(_wakeup.Signal());
 
     /// <summary>
     /// Aviso "Lista da pelada liberada" de uma janela da agenda, uma vez por usuário (dedupe compartilhado com a
