@@ -29,18 +29,22 @@ O Cloud Run Job SHALL executar `--migrate-only` com o mesmo digest da revisão e
 - **THEN** o workflow falha e mantém o destino atual do tráfego
 
 ### Requirement: Controles da franquia gratuita
-O Cloud Run em `us-east1` SHALL ter cobrança por requisição, mínimo zero e máximo dois por revisão e por serviço. O Neon em `aws-us-east-1` SHALL usar o plano Free, a Vercel SHALL usar Hobby e o Artifact Registry SHALL manter uma política de retenção das duas versões recentes. O Scheduler SHALL usar um job HTTP, acionado apenas por horários de abertura e tentativas limitadas.
+O Cloud Run em `us-east1` SHALL ter cobrança por requisição, mínimo zero e máximo dois por revisão e por serviço. O Neon em `aws-us-east-1` SHALL usar o plano Free, a Vercel SHALL usar Hobby e o Artifact Registry SHALL manter uma política de retenção das duas versões recentes. O Scheduler SHALL usar um job HTTP para as aberturas, acionado apenas por horários de abertura e tentativas limitadas, e MAY usar um segundo job que chama somente `GET /health` para manter a API acordada. Sem aviso pendente, a API MUST NOT consultar o banco em intervalo menor que uma hora, para o Neon poder suspender.
 
 #### Scenario: Configuração reconciliada duas vezes
 - **WHEN** Lucas repete o provisionamento com os mesmos parâmetros públicos
 - **THEN** existe um único conjunto de recursos, os parâmetros de custo são aplicados e a imagem ativa, o estado do Scheduler e seu cabeçalho continuam válidos
+
+#### Scenario: API acordada com o banco dormindo
+- **WHEN** o job de aquecimento chama `GET /health` e não há aviso pendente
+- **THEN** a API responde sem consultar o banco, e o Neon pode suspender por inatividade
 
 #### Scenario: Franquia insuficiente para publicar
 - **WHEN** a verificação prévia identifica que a imagem excederia a margem disponível do repositório ou que a instalação ultrapassaria as cotas gratuitas
 - **THEN** a publicação fica bloqueada até a regularização da franquia
 
 ### Requirement: Referências e ciclo de vida dos segredos
-Serviço e Job SHALL receber segredos por referências versionadas do Secret Manager com `--set-secrets`. O Job MUST ter acesso apenas à conexão Direct. A instalação SHALL consumir no máximo seis versões ativas em cada fase, incluindo o segredo do Scheduler. O código de setup MUST ser removido da revisão ativa e destruído após validação do login.
+Serviço e Job SHALL receber segredos por referências versionadas do Secret Manager com `--set-secrets`. O Job MUST ter acesso apenas à conexão Direct. A instalação SHALL consumir no máximo seis versões ativas em cada fase, incluindo o segredo do Scheduler, e o deploy MUST recusar mais de cinco no serviço. A chave pública VAPID SHALL ir como variável comum. O código de setup MUST ser removido da revisão ativa e destruído após validação do login.
 
 #### Scenario: Passagem do setup inicial para operação
 - **WHEN** Lucas confirma o login e o CI publica a revisão sem código de setup

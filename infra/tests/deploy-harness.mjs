@@ -346,6 +346,9 @@ function assertOrder(calls, kinds, label) {
   }
 }
 
+// Formato de chave pública VAPID (87 caracteres em base64url, começando em B); valor fictício.
+const VAPID_PUBLIC_KEY = `B${"a".repeat(86)}`;
+
 function releaseEnv(overrides = {}) {
   return {
     PROJECT_ID: "deploy-test",
@@ -1036,7 +1039,7 @@ test("release: matriz de segredos nas três fases", () => {
     assertEqual(secrets["ConnectionStrings__Default"], cliSecret(env.SECRET_DB_POOLED), `fase ${item.phase}: Pooled`);
     assert(secrets["DataProtection__CertificateBase64"], `fase ${item.phase}: PFX`);
     assert(secrets["DataProtection__CertificatePassword"], `fase ${item.phase}: senha do PFX`);
-    assert(Object.keys(secrets).length <= 7, `fase ${item.phase}: no máximo sete referências (seis atuais + par VAPID opcional)`);
+    assert(Object.keys(secrets).length <= 5, `fase ${item.phase}: no máximo cinco segredos no serviço (o sexto é o do Job)`);
     for (const [key, value] of Object.entries(secrets)) {
       assert(
         /^[A-Za-z0-9_-]+:[0-9]+$/.test(String(value)),
@@ -1056,8 +1059,8 @@ test("release: matriz de segredos nas três fases", () => {
 test("workflow: par VAPID opcional do Web Push chega ao release e parcial falha na conferência", () => {
   const jobEnv = deployJob().env ?? {};
   assert(
-    /vars\.SECRET_WEBPUSH_PUBLIC\b/.test(String(jobEnv.SECRET_WEBPUSH_PUBLIC ?? "")),
-    "env do job deve repassar vars.SECRET_WEBPUSH_PUBLIC (referência versionada, nunca o valor) ao release"
+    /vars\.WEBPUSH_PUBLIC_KEY\b/.test(String(jobEnv.WEBPUSH_PUBLIC_KEY ?? "")),
+    "env do job deve repassar vars.WEBPUSH_PUBLIC_KEY (chave pública, variável comum) ao release"
   );
   assert(
     /vars\.SECRET_WEBPUSH_PRIVATE\b/.test(String(jobEnv.SECRET_WEBPUSH_PRIVATE ?? "")),
@@ -1070,7 +1073,7 @@ test("workflow: par VAPID opcional do Web Push chega ao release e parcial falha 
   const list = steps();
   const matrix = list.find(
     (step) =>
-      runOf(step).includes("SECRET_WEBPUSH_PUBLIC") &&
+      runOf(step).includes("WEBPUSH_PUBLIC_KEY") &&
       runOf(step).includes("SECRET_WEBPUSH_PRIVATE") &&
       /missing/.test(runOf(step))
   );
@@ -1133,7 +1136,7 @@ test("release Web Push: sem o par fica desativado explicitamente e sem segredos 
 
 test("release Web Push: par parcial é erro antes de qualquer comando", () => {
   const partials = [
-    { SECRET_WEBPUSH_PUBLIC: "projects/deploy-test/secrets/vapid-public/versions/2" },
+    { WEBPUSH_PUBLIC_KEY: VAPID_PUBLIC_KEY },
     { SECRET_WEBPUSH_PRIVATE: "projects/deploy-test/secrets/vapid-private/versions/1" },
   ];
   for (const overrides of partials) {
@@ -1143,9 +1146,9 @@ test("release Web Push: par parcial é erro antes de qualquer comando", () => {
   }
 });
 
-test("release Web Push: par completo entra como segredo versionado e modo Live; referência inválida é recusada", () => {
+test("release Web Push: par completo liga o modo Live com a pública em variável e só a privada em segredo", () => {
   const env = releaseEnv({
-    SECRET_WEBPUSH_PUBLIC: "projects/deploy-test/secrets/vapid-public/versions/2",
+    WEBPUSH_PUBLIC_KEY: VAPID_PUBLIC_KEY,
     SECRET_WEBPUSH_PRIVATE: "projects/deploy-test/secrets/vapid-private/versions/1",
     WEBPUSH_SUBJECT: "mailto:alertas@exemplo.com",
   });
@@ -1154,9 +1157,9 @@ test("release Web Push: par completo entra como segredo versionado e modo Live; 
   const deploy = callsOf(result, "run.update")[0];
   assert(deploy, "a candidata deve ser publicada");
   assertEqual(
-    deploy.secrets?.["WebPush__PublicKey"],
-    cliSecret(env.SECRET_WEBPUSH_PUBLIC),
-    "WebPush__PublicKey deve usar a referência versionada convertida (<recurso>:<numero>)"
+    Object.hasOwn(deploy.secrets ?? {}, "WebPush__PublicKey"),
+    false,
+    "a chave pública não ocupa uma versão do Secret Manager"
   );
   assertEqual(
     deploy.secrets?.["WebPush__PrivateKey"],
@@ -1169,6 +1172,7 @@ test("release Web Push: par completo entra como segredo versionado e modo Live; 
     envVars.includes("WebPush__Subject=mailto:alertas@exemplo.com"),
     `com o par, o serviço deve receber WebPush__Subject a partir de WEBPUSH_SUBJECT; recebido: ${envVars}`
   );
+  assert(envVars.includes(`WebPush__PublicKey=${VAPID_PUBLIC_KEY}`), `a chave pública vai como variável comum; recebido: ${envVars}`);
   assert(!envVars.includes("WebPush__Mode=Disabled"), "com o par, o modo nunca pode ser Disabled");
   const job = callsOf(result, "jobs.deploy")[0];
   assertEqual(
@@ -1180,28 +1184,28 @@ test("release Web Push: par completo entra como segredo versionado e modo Live; 
   const invalidCases = [
     [
       {
-        SECRET_WEBPUSH_PUBLIC: "projects/deploy-test/secrets/vapid-public/versions/latest",
+        WEBPUSH_PUBLIC_KEY: "projects/deploy-test/secrets/vapid-public/versions/2",
         SECRET_WEBPUSH_PRIVATE: "projects/deploy-test/secrets/vapid-private/versions/1",
       },
-      "INVALID_SECRET_REF",
+      "WEBPUSH_PUBLIC_KEY_INVALID",
     ],
     [
       {
-        SECRET_WEBPUSH_PUBLIC: "projects/outro-projeto/secrets/vapid-public/versions/2",
-        SECRET_WEBPUSH_PRIVATE: "projects/deploy-test/secrets/vapid-private/versions/1",
+        WEBPUSH_PUBLIC_KEY: VAPID_PUBLIC_KEY,
+        SECRET_WEBPUSH_PRIVATE: "projects/outro-projeto/secrets/vapid-private/versions/1",
       },
       "INVALID_SECRET_PROJECT",
     ],
     [
       {
-        SECRET_WEBPUSH_PUBLIC: "projects/deploy-test/secrets/vapid-public/versions/2",
+        WEBPUSH_PUBLIC_KEY: VAPID_PUBLIC_KEY,
         SECRET_WEBPUSH_PRIVATE: "vapid-private:1",
       },
       "INVALID_SECRET_REF",
     ],
     [
       {
-        SECRET_WEBPUSH_PUBLIC: "projects/deploy-test/secrets/vapid-public/versions/2",
+        WEBPUSH_PUBLIC_KEY: VAPID_PUBLIC_KEY,
         SECRET_WEBPUSH_PRIVATE: "projects/deploy-test/secrets/vapid-private",
       },
       "INVALID_SECRET_REF",
@@ -1219,7 +1223,7 @@ test("release Web Push: par completo entra como segredo versionado e modo Live; 
 
 test("release Web Push: Subject ausente ou inválido com o par falha antes de qualquer comando; HTTPS válido configura", () => {
   const pair = {
-    SECRET_WEBPUSH_PUBLIC: "projects/deploy-test/secrets/vapid-public/versions/2",
+    WEBPUSH_PUBLIC_KEY: VAPID_PUBLIC_KEY,
     SECRET_WEBPUSH_PRIVATE: "projects/deploy-test/secrets/vapid-private/versions/1",
   };
   const missing = runDeploy(["release"], { env: releaseEnv({ ...pair }), scenario: basicScenario() });
@@ -1258,15 +1262,18 @@ test("release Web Push: Subject ausente ou inválido com o par falha antes de qu
   assert(httpsEnvVars.includes("WebPush__Mode=Live"), "Subject HTTPS válido mantém o modo Live");
 });
 
-test("release Web Push: máximos bootstrap+VAPID e production+Mercado Pago+VAPID têm sete referências do serviço", () => {
+test("release Web Push: fases cheias com o certificado em bundle usam cinco segredos no serviço e um no Job", () => {
   const pair = {
-    SECRET_WEBPUSH_PUBLIC: "projects/deploy-test/secrets/vapid-public/versions/2",
+    SECRET_PFX_BUNDLE: "projects/deploy-test/secrets/pfx-bundle/versions/1",
+    SECRET_PFX: "",
+    SECRET_PFX_PASSWORD: "",
+    WEBPUSH_PUBLIC_KEY: VAPID_PUBLIC_KEY,
     SECRET_WEBPUSH_PRIVATE: "projects/deploy-test/secrets/vapid-private/versions/1",
     WEBPUSH_SUBJECT: "mailto:alertas@exemplo.com",
   };
   const cases = [
     {
-      label: "bootstrap com par VAPID (5+2 no serviço)",
+      label: "bootstrap com par VAPID (5 no serviço)",
       env: releaseEnv({
         PHASE: "bootstrap",
         SECRET_SETUP_CODE: "projects/deploy-test/secrets/admin-setup/versions/4",
@@ -1274,16 +1281,14 @@ test("release Web Push: máximos bootstrap+VAPID e production+Mercado Pago+VAPID
       }),
       expectKeys: [
         "ConnectionStrings__Default",
-        "DataProtection__CertificateBase64",
-        "DataProtection__CertificatePassword",
+        "DataProtection__CertificateJson",
         "RegistrationSchedule__TriggerSecret",
         "Seed__AdminSetupCode",
         "WebPush__PrivateKey",
-        "WebPush__PublicKey",
       ],
     },
     {
-      label: "production com Mercado Pago e par VAPID (5+2 no serviço)",
+      label: "production com Mercado Pago e par VAPID (5 no serviço)",
       env: releaseEnv({
         PHASE: "production",
         SECRET_MERCADOPAGO: "projects/deploy-test/secrets/mercadopago/versions/1",
@@ -1291,12 +1296,10 @@ test("release Web Push: máximos bootstrap+VAPID e production+Mercado Pago+VAPID
       }),
       expectKeys: [
         "ConnectionStrings__Default",
-        "DataProtection__CertificateBase64",
-        "DataProtection__CertificatePassword",
+        "DataProtection__CertificateJson",
         "MercadoPago__CredentialsJson",
         "RegistrationSchedule__TriggerSecret",
         "WebPush__PrivateKey",
-        "WebPush__PublicKey",
       ],
     },
   ];
@@ -1307,7 +1310,7 @@ test("release Web Push: máximos bootstrap+VAPID e production+Mercado Pago+VAPID
     assertEqual(
       JSON.stringify(Object.keys(deploy.secrets ?? {}).sort()),
       JSON.stringify([...item.expectKeys].sort()),
-      `${item.label}: exatamente as sete referências do serviço`
+      `${item.label}: exatamente os cinco segredos do serviço`
     );
     const envVars = (deploy.envVars ?? []).join(",");
     assert(envVars.includes("WebPush__Mode=Live"), `${item.label}: modo Live`);
@@ -1319,6 +1322,21 @@ test("release Web Push: máximos bootstrap+VAPID e production+Mercado Pago+VAPID
       `${item.label}: a Direct do Job é contada à parte e é o único segredo do Job`
     );
   }
+});
+
+test("release: acima da franquia de segredos falha antes de qualquer comando", () => {
+  const result = runDeploy(["release"], {
+    env: releaseEnv({
+      SECRET_MERCADOPAGO: "projects/deploy-test/secrets/mercadopago/versions/1",
+      WEBPUSH_PUBLIC_KEY: VAPID_PUBLIC_KEY,
+      SECRET_WEBPUSH_PRIVATE: "projects/deploy-test/secrets/vapid-private/versions/1",
+      WEBPUSH_SUBJECT: "mailto:alertas@exemplo.com",
+    }),
+    scenario: basicScenario(),
+  });
+  requireNonZero(result, "PFX em dois segredos + Mercado Pago + Web Push", "SECRET_MATRIX_EXCEEDED");
+  assert(result.stderr.includes("SECRET_PFX_BUNDLE"), "a mensagem deve dizer como liberar a vaga");
+  assertEqual(result.calls.length, 0, "acima da franquia nenhum comando pode rodar");
 });
 
 test("workflow: conferência da fase executada isolada reprova par parcial e Subject ausente e aceita par completo", () => {
@@ -1338,7 +1356,7 @@ test("workflow: conferência da fase executada isolada reprova par parcial e Sub
     SECRET_PFX_PASSWORD: "ref",
     SECRET_SCHEDULER: "ref",
     SEED_ADMIN_PHONE: "11999999999",
-    SECRET_WEBPUSH_PUBLIC: "",
+    WEBPUSH_PUBLIC_KEY: "",
     SECRET_WEBPUSH_PRIVATE: "",
     WEBPUSH_SUBJECT: "",
   };
@@ -1352,14 +1370,18 @@ test("workflow: conferência da fase executada isolada reprova par parcial e Sub
     }
   };
   const pairRefs = {
-    SECRET_WEBPUSH_PUBLIC: "projects/deploy-test/secrets/vapid-public/versions/2",
+    WEBPUSH_PUBLIC_KEY: VAPID_PUBLIC_KEY,
     SECRET_WEBPUSH_PRIVATE: "projects/deploy-test/secrets/vapid-private/versions/1",
   };
   const noPair = runMatrix({});
   assertEqual(noPair.status, 0, `sem o par, a conferência deve passar (Disabled): ${noPair.stdout} ${noPair.stderr}`);
   const complete = runMatrix({ ...pairRefs, WEBPUSH_SUBJECT: "mailto:alertas@exemplo.com" });
   assertEqual(complete.status, 0, `par completo com Subject deve passar na conferência: ${complete.stdout} ${complete.stderr}`);
-  const partial = runMatrix({ SECRET_WEBPUSH_PUBLIC: pairRefs.SECRET_WEBPUSH_PUBLIC });
+  const bundle = runMatrix({ SECRET_PFX_BUNDLE: "ref", SECRET_PFX: "", SECRET_PFX_PASSWORD: "" });
+  assertEqual(bundle.status, 0, `certificado em bundle dispensa PFX e senha separados: ${bundle.stdout} ${bundle.stderr}`);
+  const noCertificate = runMatrix({ SECRET_PFX: "", SECRET_PFX_PASSWORD: "" });
+  assert(noCertificate.status !== 0, "sem nenhum certificado a conferência deve reprovar");
+  const partial = runMatrix({ WEBPUSH_PUBLIC_KEY: pairRefs.WEBPUSH_PUBLIC_KEY });
   assert(partial.status !== 0, "par parcial deve reprovar na conferência isolada");
   assert(
     (partial.stdout + partial.stderr).includes("WEBPUSH_CONFIG_INCOMPLETE"),

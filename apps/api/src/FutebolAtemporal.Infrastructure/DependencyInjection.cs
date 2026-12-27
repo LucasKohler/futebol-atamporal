@@ -37,7 +37,7 @@ public static class DependencyInjection
         if (useSqlite)
             services.AddDbContext<AppDbContext>(options => options.UseSqlite(connectionString));
         else
-            services.AddDbContext<AppDbContext, PostgresAppDbContext>(options => options.UseNpgsql(connectionString));
+            services.AddDbContext<AppDbContext, PostgresAppDbContext>(options => options.UseNpgsql(ForNeon(connectionString)));
 
         DataProtectionConfiguration.AddSharedDataProtection(
             services, configuration, environment, requireProductionDataProtectionCertificate);
@@ -155,6 +155,7 @@ public static class DependencyInjection
             sp.GetService<ILoggerFactory>()?.CreateLogger("WebPush")));
         services.AddSingleton<SimulatedWebPushStore>();
         services.AddSingleton<NotificationWakeupSignal>();
+        services.AddScoped<RequestedDispatch>();
         services.AddHttpClient<LiveWebPushSender>(client =>
         {
             client.Timeout = TimeSpan.FromSeconds(10);
@@ -324,4 +325,13 @@ public static class DependencyInjection
         if (!await userManager.HasPasswordAsync(admin))
             logger.LogInformation("Admin ainda sem senha: crie-a uma vez em POST /api/auth/admin-setup com o código de configuração.");
     }
+
+    /// <summary>
+    /// Ajustes para a API que fica ligada enquanto o Neon dorme (5 min sem consulta). A conexão ociosa sai do pool
+    /// antes disso, para a consulta seguinte não herdar uma conexão que o banco já derrubou. Sem a tentativa de
+    /// Kerberos, que o Neon não usa e cuja biblioteca não existe na imagem Alpine.
+    /// Só concatena, sem interpretar: o build da imagem gera o modelo do EF com a conexão do SQLite no lugar.
+    /// </summary>
+    private static string ForNeon(string connectionString) =>
+        connectionString + ";Connection Idle Lifetime=60;GSS Encryption Mode=Disable";
 }

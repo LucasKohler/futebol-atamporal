@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using FutebolAtemporal.Infrastructure.Notifications;
 using FutebolAtemporal.Infrastructure.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -47,6 +48,10 @@ public static class RegistrationOpeningsEndpoint
         // Uma falha de persistência sobe como falha recuperável e a retentativa grava o aviso uma única vez.
         var cycle = http.RequestServices.GetRequiredService<RegistrationScheduleCycle>();
         await cycle.RunOnceAsync(http.RequestAborted);
+
+        // Ninguém está com o app aberto nessa hora: o envio precisa caber nesta chamada para ter CPU.
+        if (http.RequestServices.GetRequiredService<WebPushOptions>().IsConfigured)
+            await http.RequestServices.GetRequiredService<RequestedDispatch>().WaitAsync(RequestedDispatch.ScheduledLimit);
 
         await Results.NoContent().ExecuteAsync(http);
     }
