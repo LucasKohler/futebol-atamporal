@@ -60,3 +60,21 @@ export function formatBr(digits: string): string {
   }
   return digits;
 }
+
+/**
+ * Máscara de digitação: até 11 dígitos, formatados como (11) 99999-9999. Número colado ou preenchido pelo
+ * aparelho com o +55 perde o código do país antes do corte; sem isso viraria outro celular válido.
+ * Com 12 dígitos sem "+", é um dígito a mais num celular de DDD 55.
+ */
+export function maskPhone(value: string): string {
+  let digits = value.replace(/\D/g, "");
+  if (digits.startsWith("55") && (digits.length === 13 || (digits.length === 12 && value.trim().startsWith("+")))) {
+    digits = digits.slice(2);
+  }
+  return formatBr(digits.slice(0, 11));
+}
+
+/** Celular provisório de conta pré-criada: DDD iniciado por zero não existe (mesma regra da API). */
+export function isPlaceholderPhone(phone: string): boolean {
+  return phone.startsWith("0");
+}

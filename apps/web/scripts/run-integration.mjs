@@ -390,6 +390,8 @@ try {
   const testSettings = {
     ASPNETCORE_ENVIRONMENT: 'Development',
     Database__UseSqlite: 'true',
+    // As fixtures criam jogadores pelo cadastro aberto, que é fechado por padrão.
+    Auth__AllowSelfRegistration: 'true',
     Database__InitializeOnStartup: 'true',
     MercadoPago__UseSandboxSimulator: 'true',
     WebPush__Mode: 'Simulator',

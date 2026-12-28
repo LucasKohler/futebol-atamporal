@@ -2,6 +2,25 @@ namespace FutebolAtemporal.Application.Auth;
 
 public sealed record RegisterRequest(string Phone, string DisplayName, string? Password);
 public sealed record LoginRequest(string Phone, string? Password);
+public sealed record PhoneLookupRequest(string? Phone);
+/// <param name="Status"><see cref="PhoneLookupStatus"/>.</param>
+public sealed record PhoneLookupResponse(string Status);
+
+/// <summary>Próximo passo do login para um celular.</summary>
+public static class PhoneLookupStatus
+{
+    /// <summary>Conta já ativada (ou de admin): pede a senha.</summary>
+    public const string Password = "password";
+    /// <summary>Conta pré-criada que nunca entrou: cria a senha.</summary>
+    public const string FirstAccess = "first_access";
+    /// <summary>Celular fora do grupo.</summary>
+    public const string Unknown = "unknown";
+}
+
+public sealed record FirstAccessRequest(string? Phone, string? Password);
+/// <summary>Conta criada pelo admin, sem senha: o jogador cria a dele no primeiro acesso.</summary>
+public sealed record AddPlayerRequest(string? DisplayName, string? Phone);
+public sealed record SetPhoneRequest(string? Phone);
 
 /// <param name="ExpectedUserId">
 /// Opcional (compatibilidade). Quando enviado, o logout só encerra a sessão se for igual ao usuário autenticado;
@@ -43,7 +62,8 @@ public sealed record GroupPlayerDto(
     decimal LineRating,
     bool CanPlayGoalkeeper,
     decimal? GoalkeeperRating,
-    string PrimaryRole = "Line");
+    string PrimaryRole = "Line",
+    bool AwaitingFirstAccess = false);
 
 public sealed record SetNicknameRequest(string? Nickname);
 

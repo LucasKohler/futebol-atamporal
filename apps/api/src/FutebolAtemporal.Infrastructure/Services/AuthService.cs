@@ -114,6 +114,62 @@ public sealed class AuthService : IAuthService
         return (true, null, null);
     }
 
+    public async Task<(string? Status, string? Error)> LookupPhoneAsync(PhoneLookupRequest request, CancellationToken ct = default)
+    {
+        if (!PhoneNormalizer.TryNormalize(request.Phone, out var phone, out var phoneError))
+            return (null, phoneError);
+
+        var user = PhoneNormalizer.IsPlaceholder(phone) ? null : await _userManager.FindByNameAsync(phone);
+        if (user is null || !user.IsActive)
+            return (PhoneLookupStatus.Unknown, null);
+        return (await CanDoFirstAccessAsync(user, ct) ? PhoneLookupStatus.FirstAccess : PhoneLookupStatus.Password, null);
+    }
+
+    public async Task<(bool Succeeded, int Status, string? Error, string? Code)> CompleteFirstAccessAsync(FirstAccessRequest request, CancellationToken ct = default)
+    {
+        if (!PhoneNormalizer.TryNormalize(request.Phone, out var phone, out var phoneError))
+            return (false, 400, phoneError, "invalid_phone");
+        if (string.IsNullOrEmpty(request.Password))
+            return (false, 400, "Informe a senha.", "password_required");
+
+        var user = PhoneNormalizer.IsPlaceholder(phone) ? null : await _userManager.FindByNameAsync(phone);
+        if (user is null || !user.IsActive)
+            return (false, 404, "Este celular não está no grupo. Peça ao admin para te adicionar.", "unknown_phone");
+        if (!await CanDoFirstAccessAsync(user, ct))
+            return (false, 409, "Esta conta já tem senha. Entre com ela.", "already_activated");
+
+        var groupId = await _db.GroupMemberships.AsNoTracking()
+            .Where(m => m.UserId == user.Id).OrderBy(m => m.GroupId).Select(m => m.GroupId).FirstOrDefaultAsync(ct);
+        _db.AuditEntries.Add(new AuditEntry
+        {
+            Id = Guid.NewGuid(),
+            GroupId = groupId,
+            ActorUserId = user.Id,
+            Action = "auth.first_access",
+            EntityType = "User",
+            EntityId = user.Id,
+            PayloadJson = "{}"
+        });
+        user.AwaitingFirstAccess = false;
+
+        // Senha, marca e auditoria saem no mesmo SaveChanges. Duas ativações simultâneas: o ConcurrencyStamp
+        // deixa só a primeira gravar, e a segunda volta como ConcurrencyFailure sem alterar nada.
+        var added = await _userManager.AddPasswordAsync(user, request.Password);
+        if (!added.Succeeded)
+            return added.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.ConcurrencyFailure))
+                ? (false, 409, "Esta conta acabou de ser ativada. Entre com a senha criada.", "already_activated")
+                : (false, 400, string.Join(" ", added.Errors.Select(e => e.Description)), "weak_password");
+
+        await _signInManager.SignInAsync(user, isPersistent: true);
+        return (true, 200, null, null);
+    }
+
+    /// <summary>Só conta pré-criada que nunca entrou. Admin nunca: tem fluxo próprio, com código do servidor.</summary>
+    private async Task<bool> CanDoFirstAccessAsync(ApplicationUser user, CancellationToken ct)
+        => user.AwaitingFirstAccess
+            && user.PasswordHash is null
+            && !await _db.GroupMemberships.AsNoTracking().AnyAsync(m => m.UserId == user.Id && m.Role == GroupRole.Admin, ct);
+
     private static readonly Guid SeedAdminId = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
     public async Task<(bool Succeeded, int Status, string? Error, string? Code)> SetupFirstAdminAsync(AdminSetupRequest request, CancellationToken ct = default)
@@ -288,6 +344,9 @@ public sealed class AuthService : IAuthService
 
         var user = await _userManager.FindByIdAsync(profile.UserId.ToString())
             ?? throw new NotFoundException("Jogador não encontrado.");
+
+        // Senha definida pelo admin também conta como ativação: o celular sozinho deixa de valer.
+        user.AwaitingFirstAccess = false;
 
         // Remove e define: funciona também para conta sem senha. Troca o security stamp (encerra sessões).
         if (await _userManager.HasPasswordAsync(user))

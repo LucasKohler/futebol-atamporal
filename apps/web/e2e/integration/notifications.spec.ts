@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { adminClient, playerClient, testPassword } from './fixtures';
+import { openPasswordStep } from '../login';
 
 /**
  * Avisos e push (task 4.2): aviso nascido de ação real, leitura individual e em massa,
@@ -142,10 +143,7 @@ async function meOf(client: APIRequestContext): Promise<Me> {
 
 /** Espera a hidratação da tela de login (mesma proteção das outras jornadas). */
 async function login(page: Page, phone: string) {
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Mostrar senha' }).click();
-  await expect(page.getByRole('button', { name: 'Ocultar senha' })).toBeVisible();
-  await page.locator('#phone').fill(phone);
+  await openPasswordStep(page, phone);
   await page.locator('#password').fill(testPassword);
   await page.getByRole('button', { name: 'Entrar' }).click();
   await expect(page).not.toHaveURL(/\/login$/);

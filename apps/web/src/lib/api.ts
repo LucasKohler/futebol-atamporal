@@ -39,7 +39,12 @@ export type GroupPlayer = {
   /** Nota de goleiro, 0 a 10; null = sem nota. */
   goalkeeperRating: number | null;
   primaryRole?: PlayerRole;
+  /** Conta criada pelo admin que ainda não fez o primeiro acesso. */
+  awaitingFirstAccess?: boolean;
 };
+
+/** Próximo passo do login: pedir a senha, criar a senha ou recusar o celular. */
+export type PhoneStatus = "password" | "first_access" | "unknown";
 
 export type Group = {
   id: string;
@@ -905,7 +910,7 @@ function requestPath(input: string) {
   return path.split("?")[0];
 }
 
-/** 409: o servidor tem um estado mais novo que o da tela. Em `/api/auth` é só dado repetido no cadastro. */
+/** 409: o servidor tem um estado mais novo que o da tela. Em `/api/auth` é só código ou acesso já usado. */
 function isStaleConflict(response: Response, input: string) {
   return response.status === 409 && cacheRoot(requestPath(input)) !== "/api/auth";
 }
@@ -1270,13 +1275,23 @@ export const api = {
       body: JSON.stringify({ phone, password }),
     }).then((r) => parseJson<User>(r)));
   },
-  register(phone: string, displayName: string, password: string) {
-    // Grava o cookie de sessão: serializado entre abas com o logout (ver authLock).
-    return withAuthCookieLock(() => apiFetch(url("/api/auth/register"), {
+  /** Primeira etapa do login. O celular vai no corpo, nunca na URL. */
+  lookupPhone(phone: string) {
+    return apiFetch(url("/api/auth/phone"), {
       method: "POST",
       headers: jsonHeaders,
       credentials: "include",
-      body: JSON.stringify({ phone, displayName, password }),
+      body: JSON.stringify({ phone }),
+    }).then((r) => parseJson<{ status: PhoneStatus }>(r));
+  },
+  /** Cria a senha de quem nunca entrou e abre a sessão. 409 `already_activated` quando a conta já tem senha. */
+  firstAccess(phone: string, password: string) {
+    // Grava o cookie de sessão: serializado entre abas com o logout (ver authLock).
+    return withAuthCookieLock(() => apiFetch(url("/api/auth/first-access"), {
+      method: "POST",
+      headers: jsonHeaders,
+      credentials: "include",
+      body: JSON.stringify({ phone, password }),
     }).then((r) => parseJson<User>(r)));
   },
   /**
@@ -1460,6 +1475,24 @@ export const api = {
   },
   listPlayers(groupId: string) {
     return cachedGet(`/api/groups/${groupId}/players`, (r) => parseJson<GroupPlayer[]>(r));
+  },
+  /** O admin cria a conta do jogador, sem senha. */
+  addPlayer(groupId: string, displayName: string, phone: string) {
+    return apiFetch(url(`/api/groups/${groupId}/players`), {
+      method: "POST",
+      headers: jsonHeaders,
+      credentials: "include",
+      body: JSON.stringify({ displayName, phone }),
+    }).then((r) => parseJson<GroupPlayer>(r));
+  },
+  /** Corrige o celular de quem ainda não entrou. */
+  setPlayerPhone(groupId: string, playerProfileId: string, phone: string) {
+    return apiFetch(url(`/api/groups/${groupId}/players/${playerProfileId}/phone`), {
+      method: "PUT",
+      headers: jsonHeaders,
+      credentials: "include",
+      body: JSON.stringify({ phone }),
+    }).then((r) => parseJson<GroupPlayer>(r));
   },
   setNickname(groupId: string, playerProfileId: string, nickname: string | null) {
     return apiFetch(url(`/api/groups/${groupId}/players/${playerProfileId}/nickname`), {

@@ -1,8 +1,9 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { adminClient, adminPhone, newApiClient, playerClient, testPassword } from './fixtures';
+import { openPasswordStep } from '../login';
 
 /**
- * Acesso e sessão (task 2.1): cadastro, login, recuperação do admin, recarga, logout,
+ * Acesso e sessão (task 2.1): primeiro acesso, login, recuperação do admin, recarga, logout,
  * bloqueio por tentativas e autorização por papel/usuário. Tudo contra web + API reais;
  * os dados de entrada vêm das fixtures por APIs existentes e as ações são sempre na web.
  */
@@ -47,15 +48,15 @@ async function groupOf(client: APIRequestContext): Promise<Group> {
   return response.json() as Promise<Group>;
 }
 
-/**
- * Espera a hidratação pelo botão de mostrar senha antes de preencher: um clique cedo demais
- * vira submit nativo e perde os campos (mesma proteção usada em group-profile.spec.ts).
- */
+/** Conta criada pelo admin, sem senha: o jogador ainda não fez o primeiro acesso. */
+async function addPlayer(admin: APIRequestContext, name: string, phone: string) {
+  const group = await groupOf(admin);
+  const response = await admin.post(`/api/groups/${group.id}/players`, { data: { displayName: name, phone } });
+  expect(response.ok()).toBe(true);
+}
+
 async function login(page: Page, phone: string, password = testPassword) {
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Mostrar senha' }).click();
-  await expect(page.getByRole('button', { name: 'Ocultar senha' })).toBeVisible();
-  await page.locator('#phone').fill(phone);
+  await openPasswordStep(page, phone);
   await page.locator('#password').fill(password);
   await page.getByRole('button', { name: 'Entrar' }).click();
   await expect(page).not.toHaveURL(/\/login$/);
@@ -206,29 +207,38 @@ test.describe('Acesso e sessão', () => {
     }
   });
 
-  test('AUTH-EXPERIENCE-01 envio vazio bloqueia sem chamar a API', async ({ page }) => {
-    let loginRequests = 0;
-    page.on('request', (request) => {
-      if (request.url().includes('/api/auth/login')) loginRequests += 1;
-    });
+  test('AUTH-EXPERIENCE-01 etapa vazia bloqueia sem chamar a API', async ({ page }) => {
+    const player = await playerClient('Acesso Etapa Vazia');
+    try {
+      let loginRequests = 0;
+      page.on('request', (request) => {
+        if (/\/api\/auth\/(login|phone)/.test(request.url())) loginRequests += 1;
+      });
 
-    await page.goto('/login');
-    await page.getByRole('button', { name: 'Entrar' }).click();
+      await page.goto('/login');
+      await page.getByRole('button', { name: 'Continuar' }).click();
+      await expect(page.locator('#login-erro')).toHaveText('Informe o celular.');
+      await expect(page.locator('#phone')).toHaveAttribute('aria-invalid', 'true');
+      await expect(page.locator('#phone')).toHaveAttribute('aria-describedby', /login-erro/);
+      await expect(page.locator('#phone')).toBeFocused();
+      expect(loginRequests).toBe(0);
 
-    await expect(page.locator('#login-erro')).toHaveText('Preencha celular e senha para entrar.');
-    await expect(page.locator('#phone')).toHaveAttribute('aria-invalid', 'true');
-    await expect(page.locator('#password')).toHaveAttribute('aria-invalid', 'true');
-    await expect(page.locator('#phone')).toHaveAttribute('aria-describedby', /login-erro/);
-    await expect(page.locator('#password')).toHaveAttribute('aria-describedby', /login-erro/);
-    await expect(page.locator('#phone')).toBeFocused();
-    expect(loginRequests).toBe(0);
+      await openPasswordStep(page, player.phone);
+      loginRequests = 0;
+      await page.getByRole('button', { name: 'Entrar' }).click();
+      await expect(page.locator('#login-erro')).toHaveText('Informe a senha.');
+      await expect(page.locator('#password')).toHaveAttribute('aria-invalid', 'true');
+      await expect(page.locator('#password')).toBeFocused();
+      expect(loginRequests).toBe(0);
+    } finally {
+      await player.client.dispose();
+    }
   });
 
-  test('AUTH-EXPERIENCE-02 credenciais inválidas mostram erro e devolvem o foco ao celular', async ({ page }) => {
+  test('AUTH-EXPERIENCE-02 credenciais inválidas mostram erro e devolvem o foco à senha', async ({ page }) => {
     const player = await playerClient('Acesso Credencial Invalida');
     try {
-      await page.goto('/login');
-      await page.locator('#phone').fill(player.phone);
+      await openPasswordStep(page, player.phone);
       await page.locator('#password').fill('SenhaErrada1');
 
       const responsePromise = page.waitForResponse(
@@ -245,7 +255,7 @@ test.describe('Acesso e sessão', () => {
       expect(errorBox).not.toBeNull();
       expect(submitBox).not.toBeNull();
       expect(errorBox!.y).toBeLessThan(submitBox!.y);
-      await expect(page.locator('#phone')).toBeFocused();
+      await expect(page.locator('#password')).toBeFocused();
       await expect(page).toHaveURL(/\/login$/);
 
       const anonymous = await page.request.get('/api/auth/me');
@@ -256,7 +266,7 @@ test.describe('Acesso e sessão', () => {
   });
 
   test('AUTH-EXPERIENCE-03 esqueceu a senha orienta o jogador e abre a recuperação do admin', async ({ page }) => {
-    await page.goto('/login');
+    await openPasswordStep(page, adminPhone);
     await page.getByRole('button', { name: 'Esqueceu a senha?' }).click();
 
     await expect(page.getByText('Jogadores pedem a redefinição da senha ao admin do grupo.')).toBeVisible();
@@ -267,93 +277,106 @@ test.describe('Acesso e sessão', () => {
     await expect(page.getByRole('heading', { name: 'Recuperar acesso do admin' })).toBeVisible();
   });
 
-  test('AUTH-EXPERIENCE-04 checklist de senha atualiza ao digitar', async ({ page }) => {
-    await page.goto('/cadastro');
-    const rules = page.getByRole('list', { name: 'Requisitos da senha' });
-    await expect(rules).toBeVisible();
-
-    await page.locator('#password').fill('abcdefgH');
-    const rule = (label: string) => rules.getByRole('listitem').filter({ hasText: label });
-
-    await expect(rule('8+ caracteres')).toContainText('(atendido)');
-    await expect(rule('1 maiúscula')).toContainText('(atendido)');
-    await expect(rule('1 minúscula')).toContainText('(atendido)');
-    await expect(rule('1 número')).toContainText('(pendente)');
-  });
-
-  test('AUTH-EXPERIENCE-05 cadastro fica bloqueado enquanto a senha não cumpre as regras', async ({ page }) => {
-    await page.goto('/cadastro');
-    await page.locator('#password').fill('abcdefg');
-
-    const submit = page.getByRole('button', { name: 'Cadastrar' });
-    await expect(submit).toBeDisabled();
-    await expect(submit).toHaveAttribute('aria-describedby', /cadastro-motivo/);
-    await expect(page.locator('#cadastro-motivo')).toHaveText(
-      'A senha precisa ter 8 caracteres ou mais, uma letra maiúscula e um número.',
-    );
-
-    await page.locator('#password').fill('Abcdefg1');
-    await expect(submit).toBeEnabled();
-  });
-
-  test('INT-ACCESS-01 cadastro pela web cria a sessão real e persiste após a recarga', async ({ page }) => {
-    const phone = uniquePhone();
-    const name = uniqueName('Acesso Cadastro');
-
-    await page.goto('/cadastro');
-    await expect(page.getByRole('list', { name: 'Requisitos da senha' })).toBeVisible();
-    await page.locator('#displayName').fill(name);
-    await page.locator('#phone').fill(phone);
-    await page.locator('#password').fill(testPassword);
-
-    const responsePromise = page.waitForResponse(
-      (response) => response.url().includes('/api/auth/register') && response.request().method() === 'POST',
-    );
-    await page.getByRole('button', { name: 'Cadastrar' }).click();
-    const response = await responsePromise;
-
-    expect(response.status()).toBe(200);
-    await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
-
-    const signedIn = await page.request.get('/api/auth/me');
-    expect(signedIn.ok()).toBe(true);
-    const me = (await signedIn.json()) as Me;
-    expect(me.phone).toBe(phone);
-    expect(me.registeredName).toBe(name);
-
-    await page.reload();
-    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
-    await expect(page).not.toHaveURL(/\/login$/);
-    const afterReload = await page.request.get('/api/auth/me');
-    expect(afterReload.ok()).toBe(true);
-    expect((await afterReload.json() as Me).phone).toBe(phone);
-  });
-
-  test('INT-ACCESS-02 cadastro recusa celular já cadastrado', async ({ page }) => {
-    const player = await playerClient('Acesso Duplicado');
+  test('AUTH-EXPERIENCE-04 / AUTH-EXPERIENCE-05 primeiro acesso mostra as regras e recusa senha fraca', async ({ page }) => {
+    const admin = await adminClient();
     try {
-      await page.goto('/cadastro');
-      await expect(page.getByRole('list', { name: 'Requisitos da senha' })).toBeVisible();
-      await page.locator('#displayName').fill(uniqueName('Acesso Duplicado Dois'));
-      await page.locator('#phone').fill(player.phone);
-      await page.locator('#password').fill(testPassword);
+      const phone = uniquePhone();
+      await addPlayer(admin, uniqueName('Acesso Regras'), phone);
+      let requests = 0;
+      page.on('request', (request) => {
+        if (request.url().includes('/api/auth/first-access')) requests += 1;
+      });
 
-      const responsePromise = page.waitForResponse(
-        (response) => response.url().includes('/api/auth/register') && response.request().method() === 'POST',
-      );
-      await page.getByRole('button', { name: 'Cadastrar' }).click();
-      const response = await responsePromise;
+      await openPasswordStep(page, phone);
+      const rules = page.getByRole('list', { name: 'Requisitos da senha' });
+      await page.locator('#password').fill('abcdefgH');
+      const rule = (label: string) => rules.getByRole('listitem').filter({ hasText: label });
+      await expect(rule('8+ caracteres')).toContainText('(atendido)');
+      await expect(rule('1 maiúscula')).toContainText('(atendido)');
+      await expect(rule('1 minúscula')).toContainText('(atendido)');
+      await expect(rule('1 número')).toContainText('(pendente)');
 
-      expect(response.status()).toBe(400);
-      await expect(page.locator('#cadastro-erro')).toHaveText('Já existe uma conta com este celular.');
-      await expect(page).toHaveURL(/\/cadastro$/);
-
-      const anonymous = await page.request.get('/api/auth/me');
-      expect(anonymous.status()).toBe(401);
+      await page.getByRole('button', { name: 'Criar senha e entrar' }).click();
+      await expect(page.locator('#login-erro')).toHaveText('A senha precisa ter um número.');
+      await expect(page.locator('#password')).toBeFocused();
+      expect(requests).toBe(0);
     } finally {
-      await player.client.dispose();
+      await admin.dispose();
     }
+  });
+
+  test('INT-ACCESS-01 admin adiciona o jogador e ele cria a senha pelo link, uma única vez', async ({ page, browser }) => {
+    const phone = uniquePhone();
+    const name = uniqueName('Acesso Primeiro');
+
+    await login(page, adminPhone);
+    await page.goto('/admin/elenco');
+    await page.getByRole('button', { name: 'Adicionar jogador' }).click();
+    const form = page.getByRole('form', { name: 'Adicionar jogador' });
+    await form.getByLabel('Nome').fill(name);
+    await form.getByLabel('Celular').fill(phone);
+    await form.getByRole('button', { name: 'Adicionar jogador' }).click();
+
+    const row = page.getByRole('listitem', { name, exact: true });
+    await expect(row.getByText('Nunca entrou')).toBeVisible();
+    const href = await row.getByRole('link', { name: 'Enviar no WhatsApp' }).getAttribute('href');
+    const send = new URL(href!);
+    expect(send.pathname).toBe(`/55${phone}`);
+    const text = send.searchParams.get('text')!;
+    const link = text.slice(text.indexOf('http'));
+
+    const context = await browser.newContext();
+    try {
+      const player = await context.newPage();
+      // O número do link não pode chegar ao servidor em nenhuma URL.
+      const urls: string[] = [];
+      player.on('request', (request) => urls.push(request.url().split('#')[0]));
+
+      await player.goto(link);
+      await expect(player.locator('#phone')).toHaveValue(/^\(11\) 9/);
+      await expect(player).toHaveURL(/\/login$/);
+      await player.getByRole('button', { name: 'Continuar' }).click();
+      await player.getByLabel('Nova senha').fill(testPassword);
+      await player.getByRole('button', { name: 'Criar senha e entrar' }).click();
+      await expect(player.getByRole('heading', { name, exact: true })).toBeVisible();
+
+      await player.reload();
+      await expect(player.getByRole('heading', { name, exact: true })).toBeVisible();
+      const me = (await (await player.request.get('/api/auth/me')).json()) as Me;
+      expect(me.phone).toBe(phone);
+      expect(me.registeredName).toBe(name);
+      expect(urls.filter((url) => url.includes(phone))).toEqual([]);
+    } finally {
+      await context.close();
+    }
+
+    // Segunda abertura do link: a conta já tem senha, então não dá para criar outra.
+    const second = await browser.newContext();
+    try {
+      const other = await second.newPage();
+      await other.goto(link);
+      await expect(other.locator('#phone')).toHaveValue(/^\(11\) 9/);
+      await other.getByRole('button', { name: 'Continuar' }).click();
+      await expect(other.getByLabel('Senha', { exact: true })).toBeVisible();
+      await expect(other.getByRole('button', { name: 'Criar senha e entrar' })).toHaveCount(0);
+      const retry = await other.request.post('/api/auth/first-access', { data: { phone, password: 'OutraSenha9' } });
+      expect(retry.status()).toBe(409);
+      expect((await retry.json() as { code?: string }).code).toBe('already_activated');
+    } finally {
+      await second.close();
+    }
+  });
+
+  test('INT-ACCESS-02 celular fora do grupo não entra e o cadastro antigo cai no login', async ({ page }) => {
+    await page.goto('/cadastro');
+    await expect(page).toHaveURL(/\/login$/);
+    await page.locator('#phone').fill(uniquePhone());
+    await page.getByRole('button', { name: 'Continuar' }).click();
+
+    await expect(page.locator('#login-erro')).toContainText('Este celular não está no grupo.');
+    await expect(page.locator('#password')).toHaveCount(0);
+    const anonymous = await page.request.get('/api/auth/me');
+    expect(anonymous.status()).toBe(401);
   });
 
   test('INT-ACCESS-03 login pela web abre a sessão real e sobrevive à recarga', async ({ page }) => {
@@ -386,7 +409,7 @@ test.describe('Acesso e sessão', () => {
       await page.getByRole('button', { name: 'Sair da conta' }).click();
 
       await expect(page).toHaveURL(/\/login$/, { timeout: 15_000 });
-      await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Continuar' })).toBeVisible();
 
       const ended = await page.request.get('/api/auth/me');
       expect(ended.status()).toBe(401);
@@ -401,8 +424,7 @@ test.describe('Acesso e sessão', () => {
   test('INT-ACCESS-05 bloqueio após cinco senhas erradas aparece na web e na API', async ({ page }) => {
     const player = await playerClient('Acesso Bloqueio');
     try {
-      await page.goto('/login');
-      await page.locator('#phone').fill(player.phone);
+      await openPasswordStep(page, player.phone);
 
       for (let attempt = 1; attempt <= 5; attempt += 1) {
         await page.locator('#password').fill(`Errada${attempt}9`);

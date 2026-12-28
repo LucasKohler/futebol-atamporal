@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { adminClient, adminPhone, chooseByValue, playerClient, selectedValue, testPassword } from './fixtures';
+import { openPasswordStep } from '../login';
 
 /**
  * Central administrativa (task 4.3 / admin-hub-ui): etapa da rodada no hub, cópia do resumo,
@@ -153,10 +154,7 @@ async function listGroupPlayers(client: APIRequestContext, groupId: string): Pro
 
 /** Espera a hidratação da tela de login (mesma proteção das outras jornadas). */
 async function login(page: Page, phone: string) {
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Mostrar senha' }).click();
-  await expect(page.getByRole('button', { name: 'Ocultar senha' })).toBeVisible();
-  await page.locator('#phone').fill(phone);
+  await openPasswordStep(page, phone);
   await page.locator('#password').fill(testPassword);
   await page.getByRole('button', { name: 'Entrar' }).click();
   await expect(page).not.toHaveURL(/\/login$/);

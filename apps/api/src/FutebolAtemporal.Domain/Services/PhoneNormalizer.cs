@@ -35,6 +35,12 @@ public static class PhoneNormalizer
         return true;
     }
 
+    /// <summary>
+    /// Celular provisório de conta pré-criada (DDD iniciado por zero não existe). Identifica a conta até o admin
+    /// informar o número verdadeiro, mas não dá acesso: a sequência é previsível.
+    /// </summary>
+    public static bool IsPlaceholder(string digits) => digits.StartsWith('0');
+
     public static string FormatBr(string digits)
     {
         if (digits.Length == 11)

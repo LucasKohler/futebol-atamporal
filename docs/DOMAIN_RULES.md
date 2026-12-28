@@ -11,8 +11,11 @@ Regras de negócio centralizadas. Hipóteses adotadas no autopilot estão marcad
 ## 1.1 Identidade
 
 - Identificador único: celular BR normalizado (só dígitos; `55` de país é removido).
-- Cadastro: celular + nome. O jogador não altera o nome depois.
-- Login: só o celular, sem senha.
+- Conta: o admin adiciona o jogador no Elenco com nome e celular. Não há cadastro aberto (`Auth:AllowSelfRegistration`, desligado por padrão). O jogador não altera o nome depois.
+- Login: celular e, em seguida, senha.
+- Primeiro acesso: quem nunca entrou cria a senha só com o celular, uma única vez. Não vale para admin, conta inativa nem celular provisório (DDD iniciado por zero).
+- O link do WhatsApp (`/login#cel=<celular>`) só preenche o campo; não é credencial.
+- O admin corrige o celular apenas de quem ainda não entrou.
 - Apelido: só admin. Exibição = apelido se preenchido, senão nome cadastrado.
 
 ## 2. Partida — ciclo de vida
