@@ -205,12 +205,8 @@ public sealed class AuthService : IAuthService
             return (false, 400, "Informe a nova senha.", "password_required");
 
         // Valida a senha antes de remover a atual, para não deixar o admin sem senha.
-        foreach (var validator in _userManager.PasswordValidators)
-        {
-            var check = await validator.ValidateAsync(_userManager, admin, request.NewPassword);
-            if (!check.Succeeded)
-                return (false, 400, string.Join(" ", check.Errors.Select(e => e.Description)), "weak_password");
-        }
+        if (await PasswordErrorAsync(admin, request.NewPassword) is { } weak)
+            return (false, 400, weak, "weak_password");
 
         // Tudo numa transação: registro de consumo, troca de senha, novo security stamp e desbloqueio.
         // Se qualquer passo falhar, nada fica gravado e o código continua sem uso.
@@ -258,6 +254,18 @@ public sealed class AuthService : IAuthService
         return (true, 200, null, null);
     }
 
+    /// <summary>Motivo da recusa da senha pelas regras do Identity, ou null se ela serve.</summary>
+    private async Task<string?> PasswordErrorAsync(ApplicationUser user, string password)
+    {
+        foreach (var validator in _userManager.PasswordValidators)
+        {
+            var check = await validator.ValidateAsync(_userManager, user, password);
+            if (!check.Succeeded)
+                return string.Join(" ", check.Errors.Select(e => e.Description));
+        }
+        return null;
+    }
+
     private sealed class RecoveryWriteFailed : Exception { }
 
     private static void Ensure(IdentityResult result)
@@ -284,6 +292,9 @@ public sealed class AuthService : IAuthService
         // Remove e define: funciona também para conta sem senha. Troca o security stamp (encerra sessões).
         if (await _userManager.HasPasswordAsync(user))
         {
+            // Valida antes de remover: senha recusada não pode deixar o jogador sem a atual.
+            if (await PasswordErrorAsync(user, request.NewPassword) is { } weak)
+                throw new DomainException(weak);
             var removed = await _userManager.RemovePasswordAsync(user);
             if (!removed.Succeeded)
                 throw new DomainException(string.Join(" ", removed.Errors.Select(e => e.Description)));

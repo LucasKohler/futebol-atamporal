@@ -133,6 +133,22 @@ public class PhonePasswordAuthTests : IClassFixture<WebApplicationFactory<Progra
     }
 
     [Fact]
+    public async Task Weak_password_in_admin_reset_keeps_the_current_password_and_session()
+    {
+        var player = NewClient();
+        var reg = await player.PostAsJsonAsync("/api/auth/register", new { phone = "11961115555", displayName = "Senha Mantida", password = TestAuth.Password });
+        var me = await reg.Content.ReadFromJsonAsync<JsonElement>();
+        var url = $"/api/groups/{me.GetProperty("memberships")[0].GetProperty("groupId").GetGuid()}/players/{me.GetProperty("playerProfileId").GetGuid()}/password";
+
+        var admin = NewClient();
+        Assert.Equal(HttpStatusCode.OK, (await Login(admin, AdminPhone, TestAuth.Password)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(url, new { newPassword = "curta" })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await player.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Login(NewClient(), "11961115555", TestAuth.Password)).StatusCode);
+    }
+
+    [Fact]
     public async Task Five_wrong_passwords_lock_the_account_and_admin_reset_unlocks_it()
     {
         var player = NewClient();
