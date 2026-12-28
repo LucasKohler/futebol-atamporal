@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPhone } from "./phone";
+import { formatPhone, maskPhone } from "./phone";
 
 describe("formatPhone", () => {
   it("Celular no Elenco: 11999991012 vira (11) 99999-1012", () => {
@@ -32,5 +32,20 @@ describe("formatPhone", () => {
     expect(formatPhone("")).toBe("");
     expect(formatPhone(null)).toBe("");
     expect(formatPhone(undefined)).toBe("");
+  });
+});
+
+describe("maskPhone", () => {
+  it.each([
+    ["11999991012", "(11) 99999-1012"],
+    ["+55 11 99999-1012", "(11) 99999-1012"],
+    ["5511999991012", "(11) 99999-1012"],
+    ["+551133334444", "(11) 3333-4444"],
+    // DDD 55 (Santa Maria/RS): o dígito a mais é descartado, sem comer o DDD.
+    ["55999991012", "(55) 99999-1012"],
+    ["(55) 99999-10123", "(55) 99999-1012"],
+    ["119", "119"],
+  ])("%s vira %s", (typed, masked) => {
+    expect(maskPhone(typed)).toBe(masked);
   });
 });

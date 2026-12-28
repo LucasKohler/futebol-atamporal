@@ -89,13 +89,6 @@ const SCREENS: Screen[] = [
     ready: "Entrar",
     loaded: { placeholder: "(11) 99999-9999" },
   },
-  {
-    folder: "02_cadastro_refinada",
-    route: "/cadastro",
-    state: { authenticated: false },
-    ready: "Criar conta",
-    loaded: { placeholder: "Como a galera te chama" },
-  },
 
   // ---------- Home do jogador (03-P1..P4) ----------
   {

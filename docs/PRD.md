@@ -21,8 +21,9 @@ Um usuário pode ser membro de um `FootballGroup` com um ou mais papéis. O aces
 
 ### 3.1 Autenticação e autorização
 
-- Cadastro: celular + nome (nome imutável pelo jogador)
-- Login: apenas o número de celular (normalizado, único; sem senha/e-mail/SMS)
+- Conta criada pelo admin no Elenco: nome + celular (nome imutável pelo jogador); sem cadastro aberto
+- Login: celular (normalizado, único) e senha; sem e-mail nem SMS
+- Primeiro acesso: quem nunca entrou informa o celular e cria a senha, uma única vez
 - Sessão via cookies HTTP-only seguros
 - Admin pode definir apelido fixo; a UI usa apelido se existir, senão o nome cadastrado
 - Proteção de rotas no frontend e autorização no backend

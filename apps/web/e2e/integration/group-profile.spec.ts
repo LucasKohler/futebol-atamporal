@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { adminClient, adminPhone, playerClient, testPassword } from './fixtures';
+import { openPasswordStep } from '../login';
 
 type Me = {
   id: string;
@@ -50,10 +51,7 @@ async function listGroupPlayers(client: APIRequestContext, groupId: string): Pro
  * foi aplicada pela web. Sem isso, um clique cedo demais vira submit nativo e perde os campos.
  */
 async function login(page: Page, phone: string) {
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Mostrar senha' }).click();
-  await expect(page.getByRole('button', { name: 'Ocultar senha' })).toBeVisible();
-  await page.locator('#phone').fill(phone);
+  await openPasswordStep(page, phone);
   await page.locator('#password').fill(testPassword);
   await page.getByRole('button', { name: 'Entrar' }).click();
   await expect(page).not.toHaveURL(/\/login$/);
@@ -156,7 +154,7 @@ test.describe('Grupo e perfil', () => {
 
       await page.getByRole('button', { name: 'Sair da conta' }).click();
       await expect(page).toHaveURL(/\/login$/, { timeout: 15_000 });
-      await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Continuar' })).toBeVisible();
 
       const me = await page.request.get('/api/auth/me');
       expect(me.status()).toBe(401);

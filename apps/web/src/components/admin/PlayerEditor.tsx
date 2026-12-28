@@ -6,6 +6,7 @@ import { Button, ConfirmDialog, Overline, StatusBadge } from "@/components/ui";
 import { api, GroupPlayer, MonthlyMember, type PlayerRole } from "@/lib/api";
 import { passwordProblem, registerErrorMessage } from "@/lib/password";
 import { formatRating, validateRatings } from "@/lib/ratings";
+import { PlayerAccess } from "./PlayerAccess";
 import { focusRing, inputClass } from "./ui";
 
 type Status = { error: boolean; text: string } | null;
@@ -105,6 +106,8 @@ export function PlayerEditor({
 
   return (
     <div className="flex flex-col gap-4">
+      {player.awaitingFirstAccess ? <PlayerAccess groupId={groupId} player={player} onPlayerSaved={onPlayerSaved} /> : null}
+
       <form
         aria-label={`Editar ${player.registeredName}`}
         className="flex flex-col gap-4"
@@ -237,7 +240,10 @@ export function PlayerEditor({
         </div>
       </div>
 
-      <PasswordReset groupId={groupId} playerProfileId={id} name={player.registeredName} />
+      {/* Quem nunca entrou ainda não tem senha para redefinir. */}
+      {player.awaitingFirstAccess ? null : (
+        <PasswordReset groupId={groupId} playerProfileId={id} name={player.registeredName} />
+      )}
 
       <StatusLine status={status} />
 

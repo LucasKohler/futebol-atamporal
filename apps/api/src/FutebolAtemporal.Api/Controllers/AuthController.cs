@@ -4,6 +4,7 @@ using FutebolAtemporal.Application.Auth;
 using FutebolAtemporal.Domain.Exceptions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace FutebolAtemporal.Api.Controllers;
 
@@ -11,18 +12,54 @@ namespace FutebolAtemporal.Api.Controllers;
 [Route("api/auth")]
 public sealed class AuthController : ControllerBase
 {
-    private readonly IAuthService _auth;
+    /// <summary>Limite de tentativas das rotas anônimas que recebem só o celular (Program.cs).</summary>
+    public const string PhoneRateLimit = "auth-phone";
 
-    public AuthController(IAuthService auth) => _auth = auth;
+    private readonly IAuthService _auth;
+    private readonly IConfiguration _configuration;
+
+    public AuthController(IAuthService auth, IConfiguration configuration)
+    {
+        _auth = auth;
+        _configuration = configuration;
+    }
 
     [HttpPost("register")]
     [AllowAnonymous]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken ct)
     {
+        // Decisão do Lucas: só entra quem o admin colocou no grupo. O cadastro aberto fica para as suítes de teste.
+        if (!_configuration.GetValue("Auth:AllowSelfRegistration", false))
+            return StatusCode(StatusCodes.Status403Forbidden,
+                new { title = "Cadastro fechado", detail = "Peça ao admin do grupo para te adicionar.", code = "registration_closed" });
+
         var (ok, error) = await _auth.RegisterAsync(request, ct);
         if (!ok) return BadRequest(new { title = "Registro falhou", detail = error });
         var me = await _auth.GetCurrentUserAsync(ct);
         return Ok(me);
+    }
+
+    /// <summary>Primeira etapa do login: com o celular, diz se pede a senha, cria a senha ou recusa.</summary>
+    [HttpPost("phone")]
+    [AllowAnonymous]
+    [EnableRateLimiting(PhoneRateLimit)]
+    public async Task<IActionResult> LookupPhone([FromBody] PhoneLookupRequest request, CancellationToken ct)
+    {
+        var (status, error) = await _auth.LookupPhoneAsync(request, ct);
+        return status is null
+            ? BadRequest(new { title = "Celular inválido", detail = error, code = "invalid_phone" })
+            : Ok(new PhoneLookupResponse(status));
+    }
+
+    /// <summary>Cria a senha da conta pré-criada que nunca entrou. Conta já ativada ou de admin é recusada.</summary>
+    [HttpPost("first-access")]
+    [AllowAnonymous]
+    [EnableRateLimiting(PhoneRateLimit)]
+    public async Task<IActionResult> FirstAccess([FromBody] FirstAccessRequest request, CancellationToken ct)
+    {
+        var (ok, status, error, code) = await _auth.CompleteFirstAccessAsync(request, ct);
+        if (!ok) return StatusCode(status, new { title = "Primeiro acesso falhou", detail = error, code });
+        return Ok(await _auth.GetCurrentUserAsync(ct));
     }
 
     [HttpPost("login")]
@@ -137,6 +174,15 @@ public sealed class GroupsController : ControllerBase
     [HttpGet("{groupId:guid}/players")]
     public async Task<IActionResult> Players(Guid groupId, CancellationToken ct)
         => Ok(await _groups.ListPlayersAsync(User.GetUserId(), groupId, ct));
+
+    /// <summary>O admin cria a conta do jogador, sem senha.</summary>
+    [HttpPost("{groupId:guid}/players")]
+    public async Task<IActionResult> AddPlayer(Guid groupId, [FromBody] AddPlayerRequest body, CancellationToken ct)
+        => Ok(await _groups.AddPlayerAsync(User.GetUserId(), groupId, body, ct));
+
+    [HttpPut("{groupId:guid}/players/{playerProfileId:guid}/phone")]
+    public async Task<IActionResult> Phone(Guid groupId, Guid playerProfileId, [FromBody] SetPhoneRequest body, CancellationToken ct)
+        => Ok(await _groups.SetPhoneAsync(User.GetUserId(), groupId, playerProfileId, body.Phone, ct));
 
     [HttpPut("{groupId:guid}/players/{playerProfileId:guid}/nickname")]
     public async Task<IActionResult> Nickname(Guid groupId, Guid playerProfileId, [FromBody] SetNicknameRequest body, CancellationToken ct)

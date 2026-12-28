@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { AddPlayerForm } from "@/components/admin/PlayerAccess";
 import { PlayerEditor } from "@/components/admin/PlayerEditor";
 import { focusRing } from "@/components/admin/ui";
 import { Icon } from "@/components/icons/Icon";
 import { Avatar, Button, Chip, ChipGroup, EmptyState, SkeletonRows } from "@/components/ui";
 import { countPlayers, filterPlayers, PLAYER_FILTERS, type PlayerFilter } from "@/lib/adminFilters";
 import { api, GroupPlayer, MonthlyMember } from "@/lib/api";
-import { formatPhone } from "@/lib/phone";
+import { formatPhone, isPlaceholderPhone } from "@/lib/phone";
 import { playerDisplayName } from "@/lib/playerDisplayName";
 import { formatRating } from "@/lib/ratings";
 import { useSession } from "@/lib/useSession";
@@ -22,6 +23,7 @@ export default function ElencoPage() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<PlayerFilter>("all");
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
     if (!group) return;
@@ -43,6 +45,14 @@ export default function ElencoPage() {
   function clearFilters() {
     setQuery("");
     setFilter("all");
+  }
+
+  /** Abre o jogador novo na lista: o envio do acesso é o passo seguinte. */
+  function onAdded(player: GroupPlayer) {
+    setPlayers((list) => [...(list ?? []), player]);
+    setAdding(false);
+    clearFilters();
+    setEditingId(player.playerProfileId);
   }
 
   return (
@@ -69,6 +79,14 @@ export default function ElencoPage() {
           error ? null : <SkeletonRows rows={5} label="Carregando elenco" />
         ) : (
           <>
+            {adding ? (
+              <AddPlayerForm groupId={group!.id} onAdded={onAdded} onCancel={() => setAdding(false)} />
+            ) : (
+              <Button variant="secondary" className="self-start" onClick={() => setAdding(true)}>
+                Adicionar jogador
+              </Button>
+            )}
+
             <section aria-label="Buscar e filtrar elenco" className="flex flex-col gap-3">
               <div className="relative">
                 <label htmlFor="busca-elenco" className="sr-only">
@@ -112,7 +130,7 @@ export default function ElencoPage() {
 
             {players.length === 0 ? (
               <EmptyState icon="group" title="Elenco vazio">
-                Nenhum jogador no grupo ainda. Jogadores aparecem aqui depois do primeiro cadastro.
+                Nenhum jogador no grupo ainda.
               </EmptyState>
             ) : visible.length === 0 ? (
               <EmptyState
@@ -146,9 +164,10 @@ export default function ElencoPage() {
                           <h2 id={nameId} className="break-words text-body-strong text-fg">
                             {name}
                           </h2>
-                          <p className="whitespace-nowrap text-caption tabular-nums text-fg-muted">{formatPhone(p.phone, "compact")}</p>
+                          <p className="whitespace-nowrap text-caption tabular-nums text-fg-muted">{isPlaceholderPhone(p.phone) ? "Sem celular" : formatPhone(p.phone, "compact")}</p>
                           <p className="flex flex-wrap gap-x-2 text-caption text-fg-muted">
                             <span>{p.isMonthlyMember ? "Mensalista" : "Avulso"}</span>
+                            {p.awaitingFirstAccess ? <span className="text-warning">Nunca entrou</span> : null}
                             {p.primaryRole === "Goalkeeper" ? (
                               <span className="text-fg-brand">Goleiro</span>
                             ) : p.canPlayGoalkeeper ? (

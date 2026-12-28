@@ -1656,7 +1656,12 @@ export async function mockApi(page: Page, s: MockState): Promise<void> {
       s.authenticated = true;
       return json(route, s.user);
     }
-    if (path === "/api/auth/register" && method === "POST") {
+    // Número terminado em 0000 nunca entrou; 9999 não está no grupo.
+    if (path === "/api/auth/phone" && method === "POST") {
+      const { phone } = route.request().postDataJSON() as { phone: string };
+      return json(route, { status: phone.endsWith("0000") ? "first_access" : phone.endsWith("9999") ? "unknown" : "password" });
+    }
+    if (path === "/api/auth/first-access" && method === "POST") {
       s.authenticated = true;
       return json(route, s.user);
     }

@@ -7,6 +7,7 @@ using FutebolAtemporal.Domain.Exceptions;
 using FutebolAtemporal.Domain.Services;
 using FutebolAtemporal.Infrastructure.Identity;
 using FutebolAtemporal.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace FutebolAtemporal.Infrastructure.Services;
@@ -14,12 +15,14 @@ namespace FutebolAtemporal.Infrastructure.Services;
 public sealed class GroupQueryService : IGroupQueryService
 {
     private readonly AppDbContext _db;
+    private readonly UserManager<ApplicationUser> _users;
     private readonly TimeProvider _clock;
     private readonly INotificationTriggerService? _notifications;
 
-    public GroupQueryService(AppDbContext db, TimeProvider? clock = null, INotificationTriggerService? notifications = null)
+    public GroupQueryService(AppDbContext db, UserManager<ApplicationUser> users, TimeProvider? clock = null, INotificationTriggerService? notifications = null)
     {
         _db = db;
+        _users = users;
         _clock = clock ?? TimeProvider.System;
         _notifications = notifications;
     }
@@ -79,7 +82,7 @@ public sealed class GroupQueryService : IGroupQueryService
             select new
             {
                 p.Id, u.DisplayName, u.Nickname, Phone = u.UserName ?? p.Phone ?? string.Empty,
-                p.SkillRating, p.CanPlayGoalkeeper, p.GoalkeeperRating, p.PrimaryRole
+                p.SkillRating, p.CanPlayGoalkeeper, p.GoalkeeperRating, p.PrimaryRole, u.AwaitingFirstAccess
             }
         ).ToListAsync(ct);
 
@@ -93,8 +96,106 @@ public sealed class GroupQueryService : IGroupQueryService
             r.SkillRating,
             r.CanPlayGoalkeeper,
             r.GoalkeeperRating,
-            r.PrimaryRole.ToString())).ToList();
+            r.PrimaryRole.ToString(),
+            r.AwaitingFirstAccess)).ToList();
     }
+
+    public async Task<GroupPlayerDto> AddPlayerAsync(Guid userId, Guid groupId, AddPlayerRequest request, CancellationToken ct = default)
+    {
+        await AccessHelper.RequireMemberAsync(_db, userId, groupId, ct, adminOnly: true);
+
+        var name = request.DisplayName?.Trim() ?? string.Empty;
+        if (name.Length is < 2 or > 120)
+            throw new DomainException("Informe o nome, com 2 a 120 caracteres.", "invalid_name");
+        var phone = await RequireFreePhoneAsync(request.Phone, null);
+
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = phone,
+            PhoneNumber = phone,
+            PhoneNumberConfirmed = true,
+            DisplayName = name,
+            IsActive = true,
+            AwaitingFirstAccess = true
+        };
+        var profile = new PlayerProfile { Id = Guid.NewGuid(), UserId = user.Id, Phone = phone };
+        _db.PlayerProfiles.Add(profile);
+        _db.GroupMemberships.Add(new GroupMembership
+        {
+            Id = Guid.NewGuid(),
+            GroupId = groupId,
+            UserId = user.Id,
+            Role = GroupRole.Player,
+            Status = MembershipStatus.Active
+        });
+        AuditPlayer(groupId, userId, "player.added_by_admin", profile.Id);
+
+        // O CreateAsync do Identity salva tudo junto: ou a conta sai completa, ou nada é gravado.
+        await SaveAccountAsync(() => _users.CreateAsync(user));
+        return await ToPlayerDtoAsync(groupId, profile, user, ct);
+    }
+
+    public async Task<GroupPlayerDto> SetPhoneAsync(Guid userId, Guid groupId, Guid playerProfileId, string? phone, CancellationToken ct = default)
+    {
+        var (profile, user) = await RequireGroupPlayerForAdminAsync(userId, groupId, playerProfileId, ct);
+        // O celular é o login: trocar o de quem já entrou tiraria a conta da pessoa.
+        if (!user.AwaitingFirstAccess)
+            throw new ConflictException("Este jogador já entrou no app. O celular não pode mais ser trocado.", "already_activated");
+
+        var normalized = await RequireFreePhoneAsync(phone, user.Id);
+        profile.Phone = normalized;
+        user.PhoneNumber = normalized;
+        user.UserName = normalized;
+        AuditPlayer(groupId, userId, "player.phone_changed_by_admin", profile.Id);
+        await SaveAccountAsync(() => _users.UpdateAsync(user));
+        return await ToPlayerDtoAsync(groupId, profile, user, ct);
+    }
+
+    private async Task<string> RequireFreePhoneAsync(string? raw, Guid? ownerId)
+    {
+        if (!PhoneNormalizer.TryNormalize(raw, out var phone, out var error))
+            throw new DomainException(error, "invalid_phone");
+        if (PhoneNormalizer.IsPlaceholder(phone))
+            throw new DomainException("Celular inválido. Use DDD + número.", "invalid_phone");
+        var existing = await _users.FindByNameAsync(phone);
+        if (existing is not null && existing.Id != ownerId)
+            throw PhoneInUse();
+        return phone;
+    }
+
+    private static async Task SaveAccountAsync(Func<Task<IdentityResult>> save)
+    {
+        IdentityResult result;
+        try
+        {
+            result = await save();
+        }
+        catch (DbUpdateException ex) when (ex is not DbUpdateConcurrencyException)
+        {
+            // Duas gravações ao mesmo tempo com o mesmo celular: o índice único recusa a segunda.
+            throw PhoneInUse();
+        }
+        if (result.Succeeded) return;
+        if (result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.ConcurrencyFailure)))
+            throw new ConflictException("O jogador mudou ao mesmo tempo. Atualize e tente de novo.", "player_conflict");
+        throw new DomainException(string.Join(" ", result.Errors.Select(e => e.Description)));
+    }
+
+    private static ConflictException PhoneInUse() => new("Já existe uma conta com este celular.", "phone_in_use");
+
+    /// <summary>Sem nome nem celular no registro: são dados pessoais.</summary>
+    private void AuditPlayer(Guid groupId, Guid actorUserId, string action, Guid playerProfileId)
+        => _db.AuditEntries.Add(new AuditEntry
+        {
+            Id = Guid.NewGuid(),
+            GroupId = groupId,
+            ActorUserId = actorUserId,
+            Action = action,
+            EntityType = nameof(PlayerProfile),
+            EntityId = playerProfileId,
+            PayloadJson = "{}"
+        });
 
     public async Task<GroupPlayerDto> SetNicknameAsync(Guid userId, Guid groupId, Guid playerProfileId, string? nickname, CancellationToken ct = default)
     {
@@ -225,6 +326,7 @@ public sealed class GroupQueryService : IGroupQueryService
             profile.SkillRating,
             profile.CanPlayGoalkeeper,
             profile.GoalkeeperRating,
-            profile.PrimaryRole.ToString());
+            profile.PrimaryRole.ToString(),
+            user.AwaitingFirstAccess);
     }
 }

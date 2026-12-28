@@ -14,7 +14,12 @@ internal static class TestAuth
     public const string SetupCode = "codigo-de-configuracao-teste-2026";
 
     [ModuleInitializer]
-    internal static void Init() => Environment.SetEnvironmentVariable("Seed__AdminSetupCode", SetupCode);
+    internal static void Init()
+    {
+        Environment.SetEnvironmentVariable("Seed__AdminSetupCode", SetupCode);
+        // Em produção o cadastro aberto é recusado (FirstAccessApiTests); aqui ele só cria os jogadores dos testes.
+        Environment.SetEnvironmentVariable("Auth__AllowSelfRegistration", "true");
+    }
 
     /// <summary>Garante a senha do primeiro admin (uso único; depois responde 409/400) e faz o login.</summary>
     public static async Task<HttpResponseMessage> LoginAsync(HttpClient client, string phone)

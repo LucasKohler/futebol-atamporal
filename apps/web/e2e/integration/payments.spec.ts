@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { adminClient, adminPhone, chooseByValue, playerClient, selectedValue, testPassword } from './fixtures';
+import { openPasswordStep } from '../login';
 
 /**
  * Pagamentos e Pix (task 4.1 / payments-pix-ui / cancellation-fine): as jornadas de mensalidade,
@@ -201,10 +202,7 @@ async function currentMe(client: APIRequestContext): Promise<Me> {
 
 /** Espera a hidratação da tela de login (mesma proteção das outras jornadas). */
 async function login(page: Page, phone: string) {
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Mostrar senha' }).click();
-  await expect(page.getByRole('button', { name: 'Ocultar senha' })).toBeVisible();
-  await page.locator('#phone').fill(phone);
+  await openPasswordStep(page, phone);
   await page.locator('#password').fill(testPassword);
   await page.getByRole('button', { name: 'Entrar' }).click();
   await expect(page).not.toHaveURL(/\/login$/);
