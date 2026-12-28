@@ -1249,6 +1249,9 @@ namespace FutebolAtemporal.Infrastructure.Persistence.PostgresMigrations
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("AwaitingFirstAccess")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .HasColumnType("text");

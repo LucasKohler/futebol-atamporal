@@ -564,7 +564,8 @@ test.describe("Revisão UI/UX · telas carregando", () => {
     await sessionChecked;
     await expect(page.getByRole("heading", { name: "Entrar", exact: true })).toBeVisible();
     await page.getByPlaceholder("(11) 99999-9999").fill("11987654321");
-    await page.getByPlaceholder("Sua senha").fill("senha-segura");
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.locator("#password").fill("senha-segura");
     await page.getByRole("button", { name: "Entrar" }).click();
     await expect(page.getByRole("button", { name: "Entrar" })).toHaveAttribute("aria-busy", "true");
 

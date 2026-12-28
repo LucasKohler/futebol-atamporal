@@ -76,11 +76,11 @@ Validação da task 4.2 executada em 2026-12-05: `npm --prefix apps/web run test
 
 | ID | Requirement | Variação | Papel | Condição inicial e ação (WHEN) | Resultado esperado (THEN) | Teste/justificativa | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AUTH-EXPERIENCE-01 | Login com celular e senha | Envio sem preencher | Jogador | o usuário toca "Entrar" com celular ou senha vazios | a mensagem "Preencha celular e senha para entrar." aparece associada aos campos e nenhuma requisição é feita | `access.spec.ts` | Validado |
-| AUTH-EXPERIENCE-02 | Login com celular e senha | Credenciais inválidas | Jogador | a API recusa o login | a mensagem de erro aparece acima do botão e o foco vai para o campo Celular | `access.spec.ts` | Validado |
+| AUTH-EXPERIENCE-01 | Login com celular e senha | Envio sem preencher | Jogador | o usuário toca "Continuar" sem celular ou "Entrar" sem senha | a mensagem do campo que falta aparece associada a ele e nenhuma requisição é feita | `access.spec.ts` | Validado |
+| AUTH-EXPERIENCE-02 | Login com celular e senha | Credenciais inválidas | Jogador | a API recusa o login | a mensagem de erro aparece acima do botão e o foco vai para o campo Senha | `access.spec.ts` | Validado |
 | AUTH-EXPERIENCE-03 | Login com celular e senha | Esqueceu a senha (jogador) | Jogador | o jogador toca "Esqueceu a senha?" | o app explica que jogadores pedem a redefinição ao admin e oferece o caminho de recuperação do admin | `access.spec.ts` | Validado |
-| AUTH-EXPERIENCE-04 | Cadastro com regras de senha visíveis | Checklist atualiza ao digitar | Jogador | o usuário digita "abcdefgH" | "8+ caracteres", "1 maiúscula" e "1 minúscula" ficam marcados e "1 número" não | `access.spec.ts` | Validado |
-| AUTH-EXPERIENCE-05 | Cadastro com regras de senha visíveis | Botão bloqueado até cumprir as regras | Jogador | alguma regra de senha não foi cumprida | "Cadastrar" fica desabilitado com o motivo anunciado | `access.spec.ts` | Validado |
+| AUTH-EXPERIENCE-04 | Primeiro acesso pelo celular | Checklist atualiza ao digitar | Jogador | quem nunca entrou digita "abcdefgH" | "8+ caracteres", "1 maiúscula" e "1 minúscula" ficam marcados e "1 número" não | `access.spec.ts` | Validado |
+| AUTH-EXPERIENCE-05 | Primeiro acesso pelo celular | Senha fora das regras | Jogador | alguma regra de senha não foi cumprida no envio | a tela diz o que falta e nenhuma requisição é feita | `access.spec.ts` | Validado |
 | AUTH-EXPERIENCE-06 | Configuração inicial e recuperação do admin | Troca de aba preserva o celular | Jogador | o admin digita o celular em "Primeiro acesso" e muda para "Esqueci a senha" | o campo celular mantém o valor | `access.spec.ts` | Validado |
 | AUTH-EXPERIENCE-07 | Configuração inicial e recuperação do admin | Código inválido | Jogador | a API recusa o código | o campo de código recebe estado de erro com mensagem e os demais campos mantêm os valores | `access.spec.ts` na fase recovery (`@recovery-active`): 401 `invalid_recovery_code`, `#codigo-erro`, `aria-invalid`, foco no código e celular/senha preservados; `AdminRecoveryApiTests` complementa a API isolada. | Validado |
 
@@ -88,8 +88,8 @@ Validação da task 4.2 executada em 2026-12-05: `npm --prefix apps/web run test
 
 | ID | Jornada | Ação (WHEN) | Resultado esperado (THEN) | Teste/limite | Status |
 | --- | --- | --- | --- | --- | --- |
-| INT-ACCESS-01 | Cadastro pela web | um celular novo, nome e senha válida são enviados em `/cadastro` | a API cria a conta, a web entra na Home, `/api/auth/me` confirma a sessão e a recarga mantém o login | `access.spec.ts` | Validado |
-| INT-ACCESS-02 | Cadastro duplicado | o mesmo celular de uma conta existente é enviado em `/cadastro` | a API responde 400, a tela mostra "Já existe uma conta com este celular." e não há sessão | `access.spec.ts` | Validado |
+| INT-ACCESS-01 | Primeiro acesso pelo link | o admin adiciona o jogador no Elenco, o jogador abre o link e cria a senha; depois o link é aberto de novo | a web entra na Home e a sessão sobrevive à recarga; na segunda abertura a tela pede a senha e a API responde 409; o celular não aparece em nenhuma URL enviada | `access.spec.ts` | Validado |
+| INT-ACCESS-02 | Celular fora do grupo | `/cadastro` é aberto e um celular desconhecido é enviado | a web cai em `/login`, recusa o celular sem pedir senha e não há sessão | `access.spec.ts` | Validado |
 | INT-ACCESS-03 | Login e sessão após recarga | um jogador cadastrado entra pela web | a Home mostra o nome, `/api/auth/me` confirma a sessão real e a recarga mantém o login | `access.spec.ts` | Validado |
 | INT-ACCESS-04 | Logout | o jogador toca "Sair da conta" em `/perfil` | a web volta ao login, `/api/auth/me` responde 401 e `/perfil` redireciona ao login | `access.spec.ts` | Validado |
 | INT-ACCESS-05 | Bloqueio por tentativas | cinco senhas erradas são enviadas em `/login` | a quinta resposta é `locked_out`, a mensagem de bloqueio aparece e a senha correta também é recusada pela API | `access.spec.ts` | Validado |

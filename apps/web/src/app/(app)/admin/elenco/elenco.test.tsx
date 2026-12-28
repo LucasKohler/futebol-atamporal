@@ -12,6 +12,8 @@ const apiMock = vi.hoisted(() => ({
   setMemberStatus: vi.fn(),
   addMember: vi.fn(),
   resetPlayerPassword: vi.fn(),
+  addPlayer: vi.fn(),
+  setPlayerPhone: vi.fn(),
 }));
 
 const sessionMock = vi.hoisted(() => ({
@@ -392,5 +394,106 @@ describe("Elenco & Notas", () => {
 
     expect(within(roleGroup).getByRole("radio", { name: "Linha" }).getAttribute("aria-checked")).toBe("true");
     expect(within(roleGroup).getByRole("radio", { name: "Goleiro" }).getAttribute("aria-checked")).toBe("false");
+  });
+});
+
+describe("Primeiro acesso no Elenco", () => {
+  const pending: GroupPlayer = {
+    ...players[1],
+    playerProfileId: "novo",
+    registeredName: "Novo Jogador",
+    displayName: "Novo Jogador",
+    phone: "11977776666",
+    awaitingFirstAccess: true,
+  };
+
+  async function openEditor(name: string) {
+    const row = await screen.findByRole("listitem", { name });
+    fireEvent.click(within(row).getByRole("button", { name: "Editar" }));
+    return row;
+  }
+
+  it("quem nunca entrou tem o envio pronto para o WhatsApp, com o celular só no fragmento do link", async () => {
+    apiMock.listPlayers.mockResolvedValue([players[0], pending]);
+    render(<ElencoPage />);
+    const row = await openEditor("Novo Jogador");
+
+    expect(within(row).getByText("Nunca entrou")).toBeTruthy();
+    const send = new URL((within(row).getByRole("link", { name: "Enviar no WhatsApp" }) as HTMLAnchorElement).href);
+    expect(send.origin + send.pathname).toBe("https://wa.me/5511977776666");
+    expect(send.hash).toBe("");
+    const text = send.searchParams.get("text")!;
+    expect(text).toContain("Novo Jogador");
+    const link = new URL(text.slice(text.indexOf("http")));
+    expect(link.pathname + link.search).toBe("/login");
+    expect(link.hash).toBe("#cel=11977776666");
+    // Sem senha ainda, não há o que redefinir.
+    expect(within(row).queryByRole("button", { name: "Redefinir senha" })).toBeNull();
+  });
+
+  it("quem já entrou não mostra envio nem troca de celular", async () => {
+    render(<ElencoPage />);
+    const row = await openEditor("Ana Souza");
+    expect(within(row).queryByText("Nunca entrou")).toBeNull();
+    expect(within(row).queryByRole("link", { name: "Enviar no WhatsApp" })).toBeNull();
+    expect(within(row).queryByLabelText("Celular")).toBeNull();
+    expect(within(row).getByRole("button", { name: "Redefinir senha" })).toBeTruthy();
+  });
+
+  it("celular provisório bloqueia o envio até o admin salvar o número verdadeiro", async () => {
+    apiMock.listPlayers.mockResolvedValue([{ ...pending, phone: "00099900001" }]);
+    apiMock.setPlayerPhone.mockResolvedValue(pending);
+    render(<ElencoPage />);
+    const row = await openEditor("Novo Jogador");
+
+    expect(within(row).getByText("Sem celular")).toBeTruthy();
+    expect(within(row).queryByRole("link", { name: "Enviar no WhatsApp" })).toBeNull();
+    expect(within(row).getByText("Salve o celular verdadeiro para enviar o acesso.")).toBeTruthy();
+
+    fireEvent.change(within(row).getByLabelText("Celular"), { target: { value: "11977776666" } });
+    fireEvent.click(within(row).getByRole("button", { name: "Salvar" }));
+    expect(await within(row).findByRole("link", { name: "Enviar no WhatsApp" })).toBeTruthy();
+    expect(apiMock.setPlayerPhone).toHaveBeenCalledWith("group-1", "novo", "11977776666");
+  });
+
+  it("copia o link e, sem permissão, mostra o texto para copiar à mão", async () => {
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("negado"));
+    Object.defineProperty(window.navigator, "clipboard", { configurable: true, value: { writeText } });
+    apiMock.listPlayers.mockResolvedValue([pending]);
+    render(<ElencoPage />);
+    const row = await openEditor("Novo Jogador");
+    const link = `${window.location.origin}/login#cel=11977776666`;
+
+    fireEvent.click(within(row).getByRole("button", { name: "Copiar link" }));
+    expect(await within(row).findByText("Link copiado.")).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith(link);
+
+    fireEvent.click(within(row).getByRole("button", { name: "Copiar link" }));
+    expect(((await within(row).findByLabelText("Link de acesso")) as HTMLInputElement).value).toBe(link);
+  });
+
+  it("adiciona jogador, valida os campos e já abre o envio do acesso", async () => {
+    apiMock.addPlayer.mockRejectedValueOnce(new Error("Já existe uma conta com este celular.")).mockResolvedValueOnce(pending);
+    render(<ElencoPage />);
+    await screen.findByText("Ana Souza");
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar jogador" }));
+    const form = screen.getByRole("form", { name: "Adicionar jogador" });
+    const submit = () => fireEvent.submit(form);
+
+    submit();
+    expect(within(form).getByRole("alert").textContent).toBe("Informe o nome.");
+    fireEvent.change(within(form).getByLabelText("Nome"), { target: { value: " Novo Jogador " } });
+    submit();
+    expect(within(form).getByRole("alert").textContent).toBe("Informe o celular.");
+    expect(apiMock.addPlayer).not.toHaveBeenCalled();
+
+    fireEvent.change(within(form).getByLabelText("Celular"), { target: { value: "11977776666" } });
+    submit();
+    expect(await within(form).findByText("Já existe uma conta com este celular.")).toBeTruthy();
+    submit();
+    const row = await screen.findByRole("listitem", { name: "Novo Jogador" });
+    expect(apiMock.addPlayer).toHaveBeenLastCalledWith("group-1", "Novo Jogador", "11977776666");
+    expect(within(row).getByRole("link", { name: "Enviar no WhatsApp" })).toBeTruthy();
+    expect(screen.queryByRole("form", { name: "Adicionar jogador" })).toBeNull();
   });
 });
