@@ -113,12 +113,12 @@ describe("login e logout serializados entre abas (cookie de sessão)", () => {
     await logoutA;
   });
 
-  it("cadastro e acesso de admin também esperam o logout em voo", async () => {
+  it("primeiro acesso e acesso de admin também esperam o logout em voo", async () => {
     vi.stubGlobal("navigator", { locks: makeLocks() });
     const server = makeServer();
     const logoutA = api.logout("uA");
     await tick();
-    const reg = api.register("11999990000", "B", "senha");
+    const first = api.firstAccess("11999990000", "senha");
     const setup = api.adminSetup("c", "11999990000", "senha");
     const recovery = api.adminRecovery("c", "11999990000", "senha");
     await tick();
@@ -126,7 +126,7 @@ describe("login e logout serializados entre abas (cookie de sessão)", () => {
     server.respond("/api/auth/logout");
     await logoutA;
     for (const [p, path] of [
-      [reg, "/api/auth/register"],
+      [first, "/api/auth/first-access"],
       [setup, "/api/auth/admin-setup"],
       [recovery, "/api/auth/admin-recovery"],
     ] as const) {

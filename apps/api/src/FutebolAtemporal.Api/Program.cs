@@ -1,10 +1,12 @@
 using FutebolAtemporal.Api;
+using FutebolAtemporal.Api.Controllers;
 ﻿using FutebolAtemporal.Domain.Exceptions;
 using FutebolAtemporal.Infrastructure;
 using FutebolAtemporal.Infrastructure.Notifications;
 using FutebolAtemporal.Infrastructure.Persistence;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
 
@@ -27,6 +29,17 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<AppExceptionHandler>();
+// Um limite só para todos, por instância: o IP do cliente chega por cabeçalho, que pode ser forjado chamando a
+// API direto. Impede varrer números atrás de contas; ao bater no limite, a tela segue para a senha.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddFixedWindowLimiter(AuthController.PhoneRateLimit, limiter =>
+    {
+        limiter.PermitLimit = 60;
+        limiter.Window = TimeSpan.FromMinutes(1);
+    });
+});
 
 var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>()
     ?? ["http://localhost:3000"];
@@ -67,6 +80,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseExceptionHandler();
 app.UseCors("WebApp");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

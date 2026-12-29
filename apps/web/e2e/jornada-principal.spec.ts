@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { openPasswordStep } from './login';
 
 /**
  * Jornada semanal em 6 etapas (references/stitch-export-2026-12/jornada_do_usu_rio_futebol_atemporal.md):
@@ -110,6 +111,7 @@ async function mockApi(page: Page, s: State) {
     const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
     if (path === '/api/auth/me') return s.authenticated ? json(s.user) : json({ message: 'Não autenticado' }, 401);
+    if (path === '/api/auth/phone' && method === 'POST') return json({ status: 'password' });
     if (path === '/api/auth/login' && method === 'POST') {
       s.authenticated = true;
       return json(s.user);
@@ -152,9 +154,8 @@ test.describe('Jornada semanal em 6 etapas (API simulada)', () => {
     const s = createState();
     await mockApi(page, s);
 
-    // 1 · Acesso: celular + senha.
-    await page.goto('/login');
-    await page.locator('#phone').fill('11999990000');
+    // 1 · Acesso: celular e depois a senha.
+    await openPasswordStep(page, '11999990000');
     await page.locator('#password').fill('SenhaTeste123!');
     await page.getByRole('button', { name: 'Entrar' }).click();
     await expect(page).not.toHaveURL(/\/login$/);

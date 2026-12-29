@@ -1,4 +1,5 @@
 import { expect, request, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { openPasswordStep } from '../login';
 
 const baseURL = process.env.E2E_BASE_URL;
 if (!baseURL) throw new Error('Use npm run test:integration.');
@@ -59,8 +60,7 @@ export async function createMatch(admin: APIRequestContext, options: { title?: s
 }
 
 export async function loginInBrowser(page: Page, phone: string, password = testPassword) {
-  await page.goto('/login');
-  await page.locator('#phone').fill(phone);
+  await openPasswordStep(page, phone);
   await page.locator('#password').fill(password);
   await page.getByRole('button', { name: 'Entrar' }).click();
 }
